@@ -57,8 +57,19 @@ type Subscription struct {
 	PlanKey string
 	// TrialOwnerID is the account that got its one demo with this business (nil otherwise).
 	TrialOwnerID *uuid.UUID
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	// The paid period (ADR-0024): "" and nil without one. PeriodAmount is its full price (the base
+	// of the proration of a change); Credit the balance in favor of the business.
+	Period       Period
+	PeriodStart  *time.Time
+	PeriodEnd    *time.Time
+	PeriodAmount int64
+	Credit       int64
+	// PaymentToken is the gateway's token of the card for the automatic renewal; never logged nor
+	// shown. PaymentMethodLabel is how the owner sees it ("VISA •••• 4242").
+	PaymentToken       string
+	PaymentMethodLabel string
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
 }
 
 // NewTrial starts the 7-day demo at now: the one demo of the account ownerID.

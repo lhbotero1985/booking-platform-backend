@@ -11,8 +11,9 @@ y negocios de servicios con cita.
 - **Cuentas y seguridad:** registro con correo verificado, sesiones (Bearer y cookie con CSRF),
   roles por negocio (OWNER, PROFESSIONAL) y administrador de la plataforma, auditoría.
 - **Planes (fase 11B, ADR-0023):** Booka Solo, Pro y Premium, mensual o anual, cobrados por
-  negocio; el plan limita los profesionales activos; una demo de 7 días por cuenta (el pago llega
-  en 11B.2, con la pasarela simulada).
+  negocio; el plan limita los profesionales activos; una demo de 7 días por cuenta; **pago con la
+  pasarela** (simulada mientras se negocia Wompi o Mercado Pago, ADR-0024), con prorrateo al
+  cambiar de plan.
 - **Negocios:** alta autoservicio con demo de 7 días (ADR-0018; una por cuenta, ADR-0023), hasta
   `OWNED_BUSINESS_LIMIT` negocios por cuenta (P-11), ubicación por ciudad, políticas de reserva, **logo y portada**
   (ADR-0020), **tipos de negocio** (barbería, spa, uñas…; de 1 a 3 por negocio, lista que
@@ -28,7 +29,7 @@ y negocios de servicios con cita.
 - **Notificaciones:** WhatsApp (Meta Cloud API) y correo, recordatorios, enlaces de confirmar,
   reagendar y cancelar, preferencias y topes de WhatsApp (ADR-0019).
 
-El contrato completo está en `api/openapi.yaml` (128 operaciones).
+El contrato completo está en `api/openapi.yaml` (134 operaciones).
 
 ## Documentación
 

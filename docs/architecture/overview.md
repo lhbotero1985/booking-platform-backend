@@ -46,7 +46,7 @@ flowchart LR
 | 4 | **Professionals** (`professionals`) | Perfil del profesional, horario semanal, descansos recurrentes, ausencias | `Professional` |
 | 5 | **Catalog** (`catalog`) | Categorías, servicios (individuales/combinados), precios, duraciones, profesionales habilitados | `ServiceCategory`, `Service` |
 | 6 | **Scheduling** (`scheduling`) | Disponibilidad, citas, bloqueos, clientes del negocio, historial, enlaces compartidos, reseñas y calificaciones (ADR-0021) | `Appointment`, `TimeBlock`, `BusinessClient`, `Review` |
-| 7b | **Subscriptions** (`subscriptions`) | Demo, planes, estado de la suscripción de cada negocio, límite de profesionales (ADR-0018, ADR-0023); pagos en la fase 11B | `Subscription`, `Plan` (referencia) |
+| 7b | **Subscriptions** (`subscriptions`) | Demo, planes, estado de la suscripción de cada negocio, límite de profesionales, pagos con la pasarela (simulada por ahora) y prorrateo (ADR-0018, ADR-0023, ADR-0024) | `Subscription`, `Plan` (referencia), `Payment` |
 | 7 | **Notifications** (`notifications`) | WhatsApp, push, dispositivos, consentimientos, preferencias, plantillas, webhooks | `Device`, `Consent`, `NotificationMessage` |
 
 Relaciones (context map):

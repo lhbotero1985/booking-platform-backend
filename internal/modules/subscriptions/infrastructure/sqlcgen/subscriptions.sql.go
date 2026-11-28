@@ -50,6 +50,93 @@ func (q *Queries) ExpireDueTrials(ctx context.Context, arg ExpireDueTrialsParams
 	return items, nil
 }
 
+const insertPayment = `-- name: InsertPayment :exec
+
+INSERT INTO payments (id, business_id, reference, kind, plan_key, billing_period, price_minor, credit_applied_minor,
+    amount_minor, currency, status, gateway, gateway_transaction, checkout_url, payment_method_label, created_by,
+    created_at, updated_at, decided_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
+    $9, $10, $11, $12, $13, $14, $15, $16,
+    $17, $18, $19)
+`
+
+type InsertPaymentParams struct {
+	ID                 uuid.UUID
+	BusinessID         uuid.UUID
+	Reference          string
+	Kind               string
+	PlanKey            string
+	BillingPeriod      string
+	PriceMinor         int64
+	CreditAppliedMinor int64
+	AmountMinor        int64
+	Currency           string
+	Status             string
+	Gateway            string
+	GatewayTransaction *string
+	CheckoutUrl        *string
+	PaymentMethodLabel *string
+	CreatedBy          *uuid.UUID
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+	DecidedAt          *time.Time
+}
+
+// Payments (11B.2, ADR-0024).
+func (q *Queries) InsertPayment(ctx context.Context, arg InsertPaymentParams) error {
+	_, err := q.db.Exec(ctx, insertPayment,
+		arg.ID,
+		arg.BusinessID,
+		arg.Reference,
+		arg.Kind,
+		arg.PlanKey,
+		arg.BillingPeriod,
+		arg.PriceMinor,
+		arg.CreditAppliedMinor,
+		arg.AmountMinor,
+		arg.Currency,
+		arg.Status,
+		arg.Gateway,
+		arg.GatewayTransaction,
+		arg.CheckoutUrl,
+		arg.PaymentMethodLabel,
+		arg.CreatedBy,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+		arg.DecidedAt,
+	)
+	return err
+}
+
+const insertPaymentEvent = `-- name: InsertPaymentEvent :execrows
+INSERT INTO payment_events (gateway, event_id, reference, status, received_at)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (gateway, event_id) DO NOTHING
+`
+
+type InsertPaymentEventParams struct {
+	Gateway    string
+	EventID    string
+	Reference  string
+	Status     string
+	ReceivedAt time.Time
+}
+
+// Webhooks are retried: an event already received inserts nothing.
+func (q *Queries) InsertPaymentEvent(ctx context.Context, arg InsertPaymentEventParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertPaymentEvent,
+		arg.Gateway,
+		arg.EventID,
+		arg.Reference,
+		arg.Status,
+		arg.ReceivedAt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const insertSubscription = `-- name: InsertSubscription :exec
 
 INSERT INTO subscriptions (business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, created_at, updated_at)
@@ -144,6 +231,172 @@ func (q *Queries) OwnerHadTrial(ctx context.Context, trialOwnerID *uuid.UUID) (b
 	return exists, err
 }
 
+const paymentByReference = `-- name: PaymentByReference :one
+SELECT id, business_id, reference, kind, plan_key, billing_period, price_minor, credit_applied_minor, amount_minor,
+    currency, status, gateway, gateway_transaction, checkout_url, payment_method_label, created_by, created_at,
+    updated_at, decided_at
+FROM payments
+WHERE reference = $1
+`
+
+func (q *Queries) PaymentByReference(ctx context.Context, reference string) (Payment, error) {
+	row := q.db.QueryRow(ctx, paymentByReference, reference)
+	var i Payment
+	err := row.Scan(
+		&i.ID,
+		&i.BusinessID,
+		&i.Reference,
+		&i.Kind,
+		&i.PlanKey,
+		&i.BillingPeriod,
+		&i.PriceMinor,
+		&i.CreditAppliedMinor,
+		&i.AmountMinor,
+		&i.Currency,
+		&i.Status,
+		&i.Gateway,
+		&i.GatewayTransaction,
+		&i.CheckoutUrl,
+		&i.PaymentMethodLabel,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DecidedAt,
+	)
+	return i, err
+}
+
+const paymentByReferenceForUpdate = `-- name: PaymentByReferenceForUpdate :one
+SELECT id, business_id, reference, kind, plan_key, billing_period, price_minor, credit_applied_minor, amount_minor,
+    currency, status, gateway, gateway_transaction, checkout_url, payment_method_label, created_by, created_at,
+    updated_at, decided_at
+FROM payments
+WHERE reference = $1
+FOR UPDATE
+`
+
+func (q *Queries) PaymentByReferenceForUpdate(ctx context.Context, reference string) (Payment, error) {
+	row := q.db.QueryRow(ctx, paymentByReferenceForUpdate, reference)
+	var i Payment
+	err := row.Scan(
+		&i.ID,
+		&i.BusinessID,
+		&i.Reference,
+		&i.Kind,
+		&i.PlanKey,
+		&i.BillingPeriod,
+		&i.PriceMinor,
+		&i.CreditAppliedMinor,
+		&i.AmountMinor,
+		&i.Currency,
+		&i.Status,
+		&i.Gateway,
+		&i.GatewayTransaction,
+		&i.CheckoutUrl,
+		&i.PaymentMethodLabel,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DecidedAt,
+	)
+	return i, err
+}
+
+const paymentOfBusiness = `-- name: PaymentOfBusiness :one
+SELECT id, business_id, reference, kind, plan_key, billing_period, price_minor, credit_applied_minor, amount_minor,
+    currency, status, gateway, gateway_transaction, checkout_url, payment_method_label, created_by, created_at,
+    updated_at, decided_at
+FROM payments
+WHERE business_id = $1 AND id = $2
+`
+
+type PaymentOfBusinessParams struct {
+	BusinessID uuid.UUID
+	ID         uuid.UUID
+}
+
+func (q *Queries) PaymentOfBusiness(ctx context.Context, arg PaymentOfBusinessParams) (Payment, error) {
+	row := q.db.QueryRow(ctx, paymentOfBusiness, arg.BusinessID, arg.ID)
+	var i Payment
+	err := row.Scan(
+		&i.ID,
+		&i.BusinessID,
+		&i.Reference,
+		&i.Kind,
+		&i.PlanKey,
+		&i.BillingPeriod,
+		&i.PriceMinor,
+		&i.CreditAppliedMinor,
+		&i.AmountMinor,
+		&i.Currency,
+		&i.Status,
+		&i.Gateway,
+		&i.GatewayTransaction,
+		&i.CheckoutUrl,
+		&i.PaymentMethodLabel,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DecidedAt,
+	)
+	return i, err
+}
+
+const paymentsOfBusiness = `-- name: PaymentsOfBusiness :many
+SELECT id, business_id, reference, kind, plan_key, billing_period, price_minor, credit_applied_minor, amount_minor,
+    currency, status, gateway, gateway_transaction, checkout_url, payment_method_label, created_by, created_at,
+    updated_at, decided_at
+FROM payments
+WHERE business_id = $1
+ORDER BY created_at DESC, id DESC
+LIMIT $2
+`
+
+type PaymentsOfBusinessParams struct {
+	BusinessID uuid.UUID
+	Limit      int32
+}
+
+func (q *Queries) PaymentsOfBusiness(ctx context.Context, arg PaymentsOfBusinessParams) ([]Payment, error) {
+	rows, err := q.db.Query(ctx, paymentsOfBusiness, arg.BusinessID, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Payment{}
+	for rows.Next() {
+		var i Payment
+		if err := rows.Scan(
+			&i.ID,
+			&i.BusinessID,
+			&i.Reference,
+			&i.Kind,
+			&i.PlanKey,
+			&i.BillingPeriod,
+			&i.PriceMinor,
+			&i.CreditAppliedMinor,
+			&i.AmountMinor,
+			&i.Currency,
+			&i.Status,
+			&i.Gateway,
+			&i.GatewayTransaction,
+			&i.CheckoutUrl,
+			&i.PaymentMethodLabel,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DecidedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const planByKey = `-- name: PlanByKey :one
 SELECT key, name, max_professionals, monthly_price_minor, annual_price_minor, currency, sort_order, active,
     created_at, updated_at
@@ -196,20 +449,28 @@ func (q *Queries) PlanByKeyForUpdate(ctx context.Context, key string) (Plan, err
 }
 
 const subscriptionByBusiness = `-- name: SubscriptionByBusiness :one
-SELECT business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, created_at, updated_at
+SELECT business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, billing_period, period_start,
+    period_end, period_amount_minor, credit_minor, payment_token, payment_method_label, created_at, updated_at
 FROM subscriptions
 WHERE business_id = $1
 `
 
 type SubscriptionByBusinessRow struct {
-	BusinessID   uuid.UUID
-	Status       string
-	TrialEndsAt  *time.Time
-	ExpiredAt    *time.Time
-	PlanKey      *string
-	TrialOwnerID *uuid.UUID
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	BusinessID         uuid.UUID
+	Status             string
+	TrialEndsAt        *time.Time
+	ExpiredAt          *time.Time
+	PlanKey            *string
+	TrialOwnerID       *uuid.UUID
+	BillingPeriod      *string
+	PeriodStart        *time.Time
+	PeriodEnd          *time.Time
+	PeriodAmountMinor  *int64
+	CreditMinor        int64
+	PaymentToken       *string
+	PaymentMethodLabel *string
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
 }
 
 func (q *Queries) SubscriptionByBusiness(ctx context.Context, businessID uuid.UUID) (SubscriptionByBusinessRow, error) {
@@ -222,6 +483,13 @@ func (q *Queries) SubscriptionByBusiness(ctx context.Context, businessID uuid.UU
 		&i.ExpiredAt,
 		&i.PlanKey,
 		&i.TrialOwnerID,
+		&i.BillingPeriod,
+		&i.PeriodStart,
+		&i.PeriodEnd,
+		&i.PeriodAmountMinor,
+		&i.CreditMinor,
+		&i.PaymentToken,
+		&i.PaymentMethodLabel,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -229,21 +497,29 @@ func (q *Queries) SubscriptionByBusiness(ctx context.Context, businessID uuid.UU
 }
 
 const subscriptionByBusinessForUpdate = `-- name: SubscriptionByBusinessForUpdate :one
-SELECT business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, created_at, updated_at
+SELECT business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, billing_period, period_start,
+    period_end, period_amount_minor, credit_minor, payment_token, payment_method_label, created_at, updated_at
 FROM subscriptions
 WHERE business_id = $1
 FOR UPDATE
 `
 
 type SubscriptionByBusinessForUpdateRow struct {
-	BusinessID   uuid.UUID
-	Status       string
-	TrialEndsAt  *time.Time
-	ExpiredAt    *time.Time
-	PlanKey      *string
-	TrialOwnerID *uuid.UUID
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	BusinessID         uuid.UUID
+	Status             string
+	TrialEndsAt        *time.Time
+	ExpiredAt          *time.Time
+	PlanKey            *string
+	TrialOwnerID       *uuid.UUID
+	BillingPeriod      *string
+	PeriodStart        *time.Time
+	PeriodEnd          *time.Time
+	PeriodAmountMinor  *int64
+	CreditMinor        int64
+	PaymentToken       *string
+	PaymentMethodLabel *string
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
 }
 
 func (q *Queries) SubscriptionByBusinessForUpdate(ctx context.Context, businessID uuid.UUID) (SubscriptionByBusinessForUpdateRow, error) {
@@ -256,6 +532,13 @@ func (q *Queries) SubscriptionByBusinessForUpdate(ctx context.Context, businessI
 		&i.ExpiredAt,
 		&i.PlanKey,
 		&i.TrialOwnerID,
+		&i.BillingPeriod,
+		&i.PeriodStart,
+		&i.PeriodEnd,
+		&i.PeriodAmountMinor,
+		&i.CreditMinor,
+		&i.PaymentToken,
+		&i.PaymentMethodLabel,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -263,20 +546,28 @@ func (q *Queries) SubscriptionByBusinessForUpdate(ctx context.Context, businessI
 }
 
 const subscriptionsOf = `-- name: SubscriptionsOf :many
-SELECT business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, created_at, updated_at
+SELECT business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, billing_period, period_start,
+    period_end, period_amount_minor, credit_minor, payment_token, payment_method_label, created_at, updated_at
 FROM subscriptions
 WHERE business_id = ANY($1::uuid[])
 `
 
 type SubscriptionsOfRow struct {
-	BusinessID   uuid.UUID
-	Status       string
-	TrialEndsAt  *time.Time
-	ExpiredAt    *time.Time
-	PlanKey      *string
-	TrialOwnerID *uuid.UUID
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	BusinessID         uuid.UUID
+	Status             string
+	TrialEndsAt        *time.Time
+	ExpiredAt          *time.Time
+	PlanKey            *string
+	TrialOwnerID       *uuid.UUID
+	BillingPeriod      *string
+	PeriodStart        *time.Time
+	PeriodEnd          *time.Time
+	PeriodAmountMinor  *int64
+	CreditMinor        int64
+	PaymentToken       *string
+	PaymentMethodLabel *string
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
 }
 
 func (q *Queries) SubscriptionsOf(ctx context.Context, businessIds []uuid.UUID) ([]SubscriptionsOfRow, error) {
@@ -295,6 +586,13 @@ func (q *Queries) SubscriptionsOf(ctx context.Context, businessIds []uuid.UUID) 
 			&i.ExpiredAt,
 			&i.PlanKey,
 			&i.TrialOwnerID,
+			&i.BillingPeriod,
+			&i.PeriodStart,
+			&i.PeriodEnd,
+			&i.PeriodAmountMinor,
+			&i.CreditMinor,
+			&i.PaymentToken,
+			&i.PaymentMethodLabel,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -306,6 +604,36 @@ func (q *Queries) SubscriptionsOf(ctx context.Context, businessIds []uuid.UUID) 
 		return nil, err
 	}
 	return items, nil
+}
+
+const updatePayment = `-- name: UpdatePayment :exec
+UPDATE payments
+SET status = $1, gateway_transaction = $2, checkout_url = $3,
+    payment_method_label = $4, updated_at = $5, decided_at = $6
+WHERE id = $7
+`
+
+type UpdatePaymentParams struct {
+	Status             string
+	GatewayTransaction *string
+	CheckoutUrl        *string
+	PaymentMethodLabel *string
+	UpdatedAt          time.Time
+	DecidedAt          *time.Time
+	ID                 uuid.UUID
+}
+
+func (q *Queries) UpdatePayment(ctx context.Context, arg UpdatePaymentParams) error {
+	_, err := q.db.Exec(ctx, updatePayment,
+		arg.Status,
+		arg.GatewayTransaction,
+		arg.CheckoutUrl,
+		arg.PaymentMethodLabel,
+		arg.UpdatedAt,
+		arg.DecidedAt,
+		arg.ID,
+	)
+	return err
 }
 
 const updatePlan = `-- name: UpdatePlan :exec
@@ -342,27 +670,44 @@ func (q *Queries) UpdatePlan(ctx context.Context, arg UpdatePlanParams) error {
 
 const updateSubscription = `-- name: UpdateSubscription :exec
 UPDATE subscriptions
-SET status = $2, trial_ends_at = $3, expired_at = $4, plan_key = $5, updated_at = $6
-WHERE business_id = $1
+SET status = $1, trial_ends_at = $2, expired_at = $3, plan_key = $4,
+    billing_period = $5, period_start = $6, period_end = $7,
+    period_amount_minor = $8, credit_minor = $9, payment_token = $10,
+    payment_method_label = $11, updated_at = $12
+WHERE business_id = $13
 `
 
 type UpdateSubscriptionParams struct {
-	BusinessID  uuid.UUID
-	Status      string
-	TrialEndsAt *time.Time
-	ExpiredAt   *time.Time
-	PlanKey     *string
-	UpdatedAt   time.Time
+	Status             string
+	TrialEndsAt        *time.Time
+	ExpiredAt          *time.Time
+	PlanKey            *string
+	BillingPeriod      *string
+	PeriodStart        *time.Time
+	PeriodEnd          *time.Time
+	PeriodAmountMinor  *int64
+	CreditMinor        int64
+	PaymentToken       *string
+	PaymentMethodLabel *string
+	UpdatedAt          time.Time
+	BusinessID         uuid.UUID
 }
 
 func (q *Queries) UpdateSubscription(ctx context.Context, arg UpdateSubscriptionParams) error {
 	_, err := q.db.Exec(ctx, updateSubscription,
-		arg.BusinessID,
 		arg.Status,
 		arg.TrialEndsAt,
 		arg.ExpiredAt,
 		arg.PlanKey,
+		arg.BillingPeriod,
+		arg.PeriodStart,
+		arg.PeriodEnd,
+		arg.PeriodAmountMinor,
+		arg.CreditMinor,
+		arg.PaymentToken,
+		arg.PaymentMethodLabel,
 		arg.UpdatedAt,
+		arg.BusinessID,
 	)
 	return err
 }

@@ -52,6 +52,14 @@ type Summary struct {
 	PlanName    string
 	// MaxProfessionals bounds the ACTIVE professionals (nil: unlimited).
 	MaxProfessionals *int
+	// The paid period (ADR-0024): BillingPeriod MONTHLY or ANNUAL ("" without one) and its end;
+	// Credit is the balance in favor (minor units of Currency, the plan's currency);
+	// PaymentMethod how the owner sees the card of the automatic renewal ("" without one).
+	BillingPeriod string
+	PeriodEnd     *time.Time
+	Credit        int64
+	Currency      string
+	PaymentMethod string
 }
 
 // Summaries returns a business's subscription summary. The caller authorizes the request.

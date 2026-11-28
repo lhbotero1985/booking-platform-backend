@@ -29,3 +29,4 @@ la fase.
 | [0021](0021-reviews-ratings.md) | Reseñas y calificaciones de negocios y profesionales | Aceptado |
 | [0022](0022-business-types.md) | Tipos de negocio y filtro de la búsqueda | Aceptado |
 | [0023](0023-subscription-plans.md) | Planes de suscripción, una demo por cuenta y límite de profesionales | Aceptado |
+| [0024](0024-payments-simulated-gateway.md) | Pago de planes con pasarela simulada, prorrateo y tarjeta para la renovación | Aceptado |

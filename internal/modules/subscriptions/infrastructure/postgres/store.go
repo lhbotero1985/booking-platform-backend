@@ -42,7 +42,7 @@ type txStore struct {
 func (t *txStore) InsertSubscription(ctx context.Context, s domain.Subscription) error {
 	return t.q.InsertSubscription(ctx, sqlcgen.InsertSubscriptionParams{
 		BusinessID: s.BusinessID, Status: string(s.Status), TrialEndsAt: s.TrialEndsAt, ExpiredAt: s.ExpiredAt,
-		PlanKey: planKey(s.PlanKey), TrialOwnerID: s.TrialOwnerID, CreatedAt: s.CreatedAt,
+		PlanKey: opt(s.PlanKey), TrialOwnerID: s.TrialOwnerID, CreatedAt: s.CreatedAt,
 	})
 }
 
@@ -88,25 +88,45 @@ func toDomain(r sqlcgen.SubscriptionByBusinessRow) (domain.Subscription, error) 
 	}
 	sub := domain.Subscription{
 		BusinessID: r.BusinessID, Status: st, TrialEndsAt: r.TrialEndsAt, ExpiredAt: r.ExpiredAt,
-		TrialOwnerID: r.TrialOwnerID, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		TrialOwnerID: r.TrialOwnerID, PeriodStart: r.PeriodStart, PeriodEnd: r.PeriodEnd, Credit: r.CreditMinor,
+		PlanKey: deref(r.PlanKey), PaymentToken: deref(r.PaymentToken), PaymentMethodLabel: deref(r.PaymentMethodLabel),
+		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}
-	if r.PlanKey != nil {
-		sub.PlanKey = *r.PlanKey
+	if r.BillingPeriod != nil {
+		if sub.Period, err = domain.ParsePeriod(*r.BillingPeriod); err != nil {
+			return domain.Subscription{}, fmt.Errorf("subscription %s: %w", r.BusinessID, err)
+		}
+	}
+	if r.PeriodAmountMinor != nil {
+		sub.PeriodAmount = *r.PeriodAmountMinor
 	}
 	return sub, nil
 }
 
-func planKey(k string) *string {
-	if k == "" {
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
+func opt(s string) *string {
+	if s == "" {
 		return nil
 	}
-	return &k
+	return &s
 }
 
 func (t *txStore) UpdateSubscription(ctx context.Context, s domain.Subscription) error {
+	var amount *int64
+	if s.Period != "" {
+		amount = &s.PeriodAmount
+	}
 	return t.q.UpdateSubscription(ctx, sqlcgen.UpdateSubscriptionParams{
 		BusinessID: s.BusinessID, Status: string(s.Status), TrialEndsAt: s.TrialEndsAt, ExpiredAt: s.ExpiredAt,
-		PlanKey: planKey(s.PlanKey), UpdatedAt: s.UpdatedAt,
+		PlanKey: opt(s.PlanKey), BillingPeriod: opt(string(s.Period)), PeriodStart: s.PeriodStart, PeriodEnd: s.PeriodEnd,
+		PeriodAmountMinor: amount, CreditMinor: s.Credit, PaymentToken: opt(s.PaymentToken),
+		PaymentMethodLabel: opt(s.PaymentMethodLabel), UpdatedAt: s.UpdatedAt,
 	})
 }
 
@@ -181,4 +201,88 @@ func (t *txStore) ExpireDueTrials(ctx context.Context, now time.Time, limit int)
 
 func (t *txStore) AppendAudit(ctx context.Context, e *audit.Entry) error {
 	return audit.Append(ctx, t.tx, e)
+}
+
+func (t *txStore) InsertPayment(ctx context.Context, p domain.Payment) error {
+	return t.q.InsertPayment(ctx, sqlcgen.InsertPaymentParams{
+		ID: p.ID, BusinessID: p.BusinessID, Reference: p.Reference, Kind: string(p.Kind), PlanKey: p.PlanKey,
+		BillingPeriod: string(p.Period), PriceMinor: p.Price, CreditAppliedMinor: p.CreditApplied, AmountMinor: p.Amount,
+		Currency: p.Currency, Status: string(p.Status), Gateway: p.Gateway, GatewayTransaction: opt(p.GatewayTransaction),
+		CheckoutUrl: opt(p.CheckoutURL), PaymentMethodLabel: opt(p.MethodLabel), CreatedBy: p.CreatedBy,
+		CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt, DecidedAt: p.DecidedAt,
+	})
+}
+
+func (t *txStore) UpdatePayment(ctx context.Context, p domain.Payment) error {
+	err := t.q.UpdatePayment(ctx, sqlcgen.UpdatePaymentParams{
+		ID: p.ID, Status: string(p.Status), GatewayTransaction: opt(p.GatewayTransaction), CheckoutUrl: opt(p.CheckoutURL),
+		PaymentMethodLabel: opt(p.MethodLabel), UpdatedAt: p.UpdatedAt, DecidedAt: p.DecidedAt,
+	})
+	if db.IsUniqueViolation(err) {
+		return application.ErrDuplicateTransaction
+	}
+	return err
+}
+
+func (t *txStore) PaymentByReference(ctx context.Context, reference string, forUpdate bool) (domain.Payment, error) {
+	var r sqlcgen.Payment
+	var err error
+	if forUpdate {
+		r, err = t.q.PaymentByReferenceForUpdate(ctx, reference)
+	} else {
+		r, err = t.q.PaymentByReference(ctx, reference)
+	}
+	return toPayment(r, err)
+}
+
+func (t *txStore) PaymentOfBusiness(ctx context.Context, businessID, id uuid.UUID) (domain.Payment, error) {
+	r, err := t.q.PaymentOfBusiness(ctx, sqlcgen.PaymentOfBusinessParams{BusinessID: businessID, ID: id})
+	return toPayment(r, err)
+}
+
+func (t *txStore) PaymentsOfBusiness(ctx context.Context, businessID uuid.UUID, limit int) ([]domain.Payment, error) {
+	rows, err := t.q.PaymentsOfBusiness(ctx, sqlcgen.PaymentsOfBusinessParams{BusinessID: businessID, Limit: int32(limit)}) //nolint:gosec // bounded by the service
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.Payment, 0, len(rows))
+	for _, r := range rows {
+		p, err := toPayment(r, nil)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, nil
+}
+
+func (t *txStore) RecordPaymentEvent(ctx context.Context, gateway, eventID, reference, status string, at time.Time) (bool, error) {
+	n, err := t.q.InsertPaymentEvent(ctx, sqlcgen.InsertPaymentEventParams{
+		Gateway: gateway, EventID: eventID, Reference: reference, Status: status, ReceivedAt: at,
+	})
+	return n == 1, err
+}
+
+func toPayment(r sqlcgen.Payment, err error) (domain.Payment, error) {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.Payment{}, application.ErrPaymentNotFound
+	}
+	if err != nil {
+		return domain.Payment{}, err
+	}
+	st, err := domain.ParsePaymentStatus(r.Status)
+	if err != nil {
+		return domain.Payment{}, err
+	}
+	period, err := domain.ParsePeriod(r.BillingPeriod)
+	if err != nil {
+		return domain.Payment{}, err
+	}
+	return domain.Payment{
+		ID: r.ID, BusinessID: r.BusinessID, Reference: r.Reference, Kind: domain.PaymentKind(r.Kind), PlanKey: r.PlanKey,
+		Period: period, Price: r.PriceMinor, CreditApplied: r.CreditAppliedMinor, Amount: r.AmountMinor, Currency: r.Currency,
+		Status: st, Gateway: r.Gateway, GatewayTransaction: deref(r.GatewayTransaction), CheckoutURL: deref(r.CheckoutUrl),
+		MethodLabel: deref(r.PaymentMethodLabel), CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		DecidedAt: r.DecidedAt,
+	}, nil
 }

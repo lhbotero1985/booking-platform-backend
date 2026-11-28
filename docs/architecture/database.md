@@ -129,6 +129,17 @@ idempotency_keys(user_id, key text, request_hash bytea, response_status int, res
 Índices clave: `appointments(business_id, start_at)`, `appointments(professional_id, start_at)`,
 `appointments(client_id, start_at desc)`.
 
+Pagos (00033, ADR-0024):
+```sql
+subscriptions.billing_period, period_start, period_end, period_amount_minor  -- período pagado (completo o nulo)
+subscriptions.credit_minor (>= 0), payment_token, payment_method_label
+payments(id, business_id, reference único, kind, plan_key, billing_period, price_minor,
+         credit_applied_minor, amount_minor  -- price = credit + amount
+         currency, status PENDING|APPROVED|DECLINED|ERROR, gateway, gateway_transaction (único por
+         pasarela), checkout_url, payment_method_label, created_by, created_at, updated_at, decided_at)
+payment_events(gateway, event_id) pk, reference, status, received_at  -- cada evento se aplica una vez
+```
+
 Planes (00032, ADR-0023):
 ```sql
 plans(key text pk, name 2–60 (único sin mayúsculas), max_professionals int null (1–10000; nulo =

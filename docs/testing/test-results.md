@@ -1279,4 +1279,25 @@ PR #9 (`feature/t1.8-ci` → `qa`) y push a `qa` tras el merge (`bbf7626`).
 | `task check` | ✅ | build, vet, golangci-lint (0), pruebas; govulncheck sin vulnerabilidades (reintento por DNS) |
 | `task sqlc:check`, `task shellcheck` | ✅ | SQLC al día; script E2E sin hallazgos |
 | `task test:integration` (completa) | ✅ tras reintento | 46 paquetes OK; `internal/platform/db` falló al arrancar el contenedor (testcontainers: «rootless Docker is not supported on Windows», falla del entorno) y pasó al repetirlo junto con `migrate` (ida y vuelta de las migraciones, incluida la 00032) |
-| E2E en QA | ⏳ | Tras el PR y el despliegue (comprobaciones nuevas de planes y de `PENDING_PAYMENT`) |
+| CI del PR #89 | ✅ 6/6 | Incluye `-race`, integración PostgreSQL, Trivy y gitleaks |
+| Despliegue en QA (PR #89) | ✅ | `release-qa` ✅; migración 00032 aplicada (`goose_db_version` = 32; 3 planes; 336 demos existentes asignadas a su cuenta); `/readyz` 200 |
+| E2E en QA, 1.ª corrida | ❌ 274 PASS, 6 fallos | Todos en estadísticas (400): el contenedor Alpine sin `coreutils` no entiende `date -d '-1 day'` y el rango salía vacío. Falla del ejecutor, no del backend |
+| E2E en QA, 2.ª corrida (con `coreutils`) | ✅ **280 PASS, 0 fallos** | Planes públicos con precios y límites, demo sin plan con límite 5, solo el administrador asigna y edita planes, segundo negocio `PENDING_PAYMENT` no visible. Bloque de administrador omitido (sin `ADMIN_EMAIL`/`ADMIN_PASSWORD` en esta sesión) |
+
+## 2026-11-28 · Fase 11B · 11B.2 — Pago de planes con pasarela simulada (ADR-0024)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `TestPeriods`, `TestSubscribeDuringTheDemo`, `TestSubscribeAfterTheDemo`, `TestProratedChange`, `TestUnusedValue`, `TestPaymentDecide` (dominio) | ✅ | Fin de período mensual y anual; pagar en la demo empieza al vencer la demo; prorrateo al subir (mitad de Solo paga parte de Pro) y al bajar (sobra saldo, no se cobra); valor no usado redondeado a pesos; un pago decidido no cambia |
+| `TestCheckoutAndApproval`, `TestDeclineMismatchAndUnknown`, `TestProratedChangeAndCredit`, `TestCheckoutRules` (casos de uso) | ✅ | URL de pago con la URL de regreso; evento falsificado y otra pasarela rechazados; la aprobación repetida se aplica una vez; tarjeta guardada; rechazo y monto distinto (ERROR, auditado) no activan; evento de referencia desconocida aceptado sin cambios; saldo que cubre todo sin pasarela; días exactos de prorrateo; dueño ajeno 404, validación, plan inexistente, inactivo, que no cabe, falla de la pasarela (pago ERROR), sin pasarela |
+| `TestSignedEventsRoundTrip` (pasarela simulada) | ✅ | Firma HMAC válida; cuerpo alterado, otro secreto, sin firma, hex inválido, sin prefijo, evento incompleto y estado desconocido rechazados; el rechazo no trae tarjeta |
+| `TestLoadPayments` (configuración) | ✅ | `fake` por defecto fuera de producción, prohibida en producción, vacía por defecto en producción; URL de regreso derivada de `PUBLIC_APP_URL`, con query o http en QA rechazada |
+| `TestContractPayments` (contrato OpenAPI, HTTP real) | ✅ | Checkout 400/404/401 y de otro dueño 404; página simulada con el monto; webhook falsificado 401 y pasarela desconocida 404; aprobación por JSON; segunda decisión 409 `PAYMENT_NOT_PENDING`; vista del dueño `ACTIVE` con plan, período, tarjeta; pago y lista; mismo plan 409 `ALREADY_SUBSCRIBED`; cambio pagado con saldo (sin `checkoutUrl`); rechazo por formulario (página de resultado) deja el segundo negocio `PENDING_PAYMENT` |
+| `TestPaymentsOnPostgres` (`-tags integration`) | ✅ | **La misma aprobación entregada 20 veces a la vez → 1 evento y 1 activación**; período desde el fin de la demo y tarjeta guardada; **aprobación y rechazo simultáneos → el pago se decide una vez** y coincide con el plan; `CHECK` de montos, fecha de decisión, período completo y saldo no negativo; evento falsificado rechazado |
+| Mutación: sin bloqueo del pago al aplicar eventos | ✅ detectada (3 de 3 corridas) | 10 decisiones en vez de 1; código restaurado |
+| Suite de seguridad | ✅ | Rutas nuevas con aislamiento por negocio (incluido el checkout con cuerpo válido) |
+| `task check` | ✅ | build, vet, golangci-lint (0) tras corregir `misspell`, `nilerr`, `revive`, `staticcheck` y formato; pruebas; govulncheck sin vulnerabilidades |
+| `task sqlc:check`, `task shellcheck` | ✅ | SQLC al día; script E2E sin hallazgos |
+| `task test:integration` (completa) | ✅ | 48 paquetes, salida 0 |
+| E2E en QA | ⏳ | Tras el PR y el despliegue (bloque nuevo de pagos con la pasarela simulada) |
+

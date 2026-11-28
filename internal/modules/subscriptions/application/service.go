@@ -55,11 +55,13 @@ type Tx interface {
 	ExpireDueTrials(ctx context.Context, now time.Time, limit int) ([]uuid.UUID, error)
 	AppendAudit(ctx context.Context, e *audit.Entry) error
 	PlansTx
+	PaymentsTx
 }
 
 // Authorizer is the part of the identity contract these use cases need.
 type Authorizer interface {
 	RequirePlatformAdmin(ctx context.Context, p contract.Principal) error
+	RequireBusinessRole(ctx context.Context, p contract.Principal, businessID uuid.UUID, allowed ...contract.Role) (contract.Role, error)
 }
 
 // Service implements the subscriptions use cases.
@@ -70,6 +72,9 @@ type Service struct {
 	// counter counts the ACTIVE professionals of a business for plan changes (nil: not checked;
 	// set by the composition root).
 	counter professionals.ActiveCounter
+	// gateway collects the payments (nil: payments not available); see SetPayments.
+	gateway   PaymentGateway
+	returnURL string
 }
 
 // SetProfessionalCounter plugs the professionals module (composition root only, before serving).
@@ -174,8 +179,10 @@ func (s *Service) SummaryOf(ctx context.Context, businessID uuid.UUID) (subscrip
 			return err
 		}
 		if plan != nil {
-			out.PlanKey, out.PlanName = plan.Key, plan.Name
+			out.PlanKey, out.PlanName, out.Currency = plan.Key, plan.Name, plan.Currency
 		}
+		out.BillingPeriod, out.PeriodEnd, out.Credit = string(sub.Period), sub.PeriodEnd, sub.Credit
+		out.PaymentMethod = sub.PaymentMethodLabel
 		if l := domain.LimitOf(plan); !l.Unlimited {
 			out.MaxProfessionals = &l.Max
 		}

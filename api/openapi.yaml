@@ -3444,6 +3444,301 @@ paths:
                     items:
                       $ref: "#/components/schemas/Plan"
 
+  /api/v1/business/{businessId}/subscription/checkout:
+    post:
+      tags: [Subscriptions]
+      operationId: checkoutPlan
+      summary: Pay a plan (OWNER)
+      description: |
+        Starts the payment of a plan and period for the business (ADR-0024). The plan must be
+        offered (409 `PLAN_INACTIVE`) and the ACTIVE professionals must fit in it (409
+        `PLAN_TOO_SMALL`); the plan and period already paid is 409 `ALREADY_SUBSCRIBED` (it
+        renews automatically). Paid during the demo, the period starts when the demo ends. During
+        a paid period another plan or period applies at once with proration: the unused part of
+        the period becomes credit and pays part of the new one (`creditApplied`). The response
+        brings the gateway's page (`checkoutUrl`) where the owner pays; the gateway's notification
+        activates the plan. When the credit pays it all, nothing is charged: the payment is
+        `APPROVED` and `checkoutUrl` null. 503 `PAYMENTS_UNAVAILABLE` without a gateway, 502
+        `PAYMENT_GATEWAY_ERROR` when it fails. While a real gateway is negotiated, QA uses a
+        simulated one (`/payments/fake-checkout/{reference}`). Audited.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      parameters:
+        - name: businessId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [plan, period]
+              properties:
+                plan:
+                  description: Key of the plan (`INVALID_PLAN`; unknown → 404).
+                  type: string
+                period:
+                  description: "`INVALID_PERIOD` otherwise."
+                  type: string
+                  enum: [MONTHLY, ANNUAL]
+      responses:
+        "201":
+          description: The payment and the gateway's page.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [payment, checkoutUrl]
+                properties:
+                  payment:
+                    $ref: "#/components/schemas/Payment"
+                  checkoutUrl:
+                    type: [string, "null"]
+                    format: uri
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "502":
+          description: The payment gateway failed (`PAYMENT_GATEWAY_ERROR`); the payment is left `ERROR`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "503":
+          description: Payments are not available (`PAYMENTS_UNAVAILABLE`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+
+  /api/v1/business/{businessId}/payments:
+    get:
+      tags: [Subscriptions]
+      operationId: listPayments
+      summary: Payments of your business, latest first (OWNER)
+      description: The last 50.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      parameters:
+        - name: businessId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The payments.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Payment"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/business/{businessId}/payments/{paymentId}:
+    get:
+      tags: [Subscriptions]
+      operationId: getPayment
+      summary: A payment of your business (OWNER)
+      description: |
+        The frontend's result page (`PAYMENT_RETURN_URL?businessId=…&paymentId=…`) reads it until
+        it leaves `PENDING`.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      parameters:
+        - name: businessId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: paymentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The payment.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Payment"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/payments/webhooks/{gateway}:
+    post:
+      tags: [Subscriptions]
+      operationId: paymentWebhook
+      summary: Notification of a payment gateway (public, signed)
+      description: |
+        The gateway reports a payment. The event is verified (signature; 401 `INVALID_SIGNATURE`)
+        and applied once (retries change nothing); an event about an unknown or already decided
+        payment is acknowledged without changes; an approval whose amount or currency differs is
+        refused and the payment left `ERROR` (audited). Unknown gateway → 404.
+      security: []
+      parameters:
+        - name: gateway
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Received.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [received]
+                properties:
+                  received:
+                    type: boolean
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          description: The event is too large.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+
+  /api/v1/payments/fake-checkout/{reference}:
+    parameters:
+      - name: reference
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags: [Subscriptions]
+      operationId: fakeCheckoutPage
+      summary: Checkout page of the simulated gateway (development and QA only)
+      description: |
+        Shows the payment and three buttons (approve, decline, gateway error). Not served in
+        production. Unknown reference → 404.
+      security: []
+      responses:
+        "200":
+          description: The page.
+          content:
+            text/html:
+              schema:
+                type: string
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [Subscriptions]
+      operationId: fakeCheckoutPay
+      summary: Decide a simulated payment (development and QA only)
+      description: |
+        The simulated gateway sends its signed event through the same verification as a real
+        webhook. A form (the page's buttons) gets the result page; JSON gets the status and the
+        frontend's return URL. 409 `PAYMENT_NOT_PENDING` for a decided payment.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [outcome]
+              properties:
+                outcome:
+                  type: string
+                  enum: [APPROVED, DECLINED, ERROR]
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                outcome:
+                  type: string
+      responses:
+        "200":
+          description: The decision.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status, returnUrl]
+                properties:
+                  status:
+                    type: string
+                    enum: [PENDING, APPROVED, DECLINED, ERROR]
+                  returnUrl:
+                    type: string
+                    format: uri
+            text/html:
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+
   /api/v1/admin/plans:
     get:
       tags: [Subscriptions]
@@ -5788,6 +6083,55 @@ components:
           description: "Key of the plan (null without one: demo or pending payment)."
           type: [string, "null"]
 
+    Payment:
+      type: object
+      additionalProperties: false
+      required: [id, kind, plan, period, price, creditApplied, amount, currency, status, paymentMethod,
+                 checkoutUrl, createdAt, decidedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          description: "`SUBSCRIBE` (no paid period), `CHANGE` (prorated, during a paid period), `RENEWAL` (automatic)."
+          type: string
+          enum: [SUBSCRIBE, CHANGE, RENEWAL]
+        plan:
+          type: string
+        period:
+          type: string
+          enum: [MONTHLY, ANNUAL]
+        price:
+          description: Price of the period (minor units); `price = creditApplied + amount`.
+          type: integer
+          format: int64
+        creditApplied:
+          description: Part the business's credit pays.
+          type: integer
+          format: int64
+        amount:
+          description: Part charged at the gateway.
+          type: integer
+          format: int64
+        currency:
+          type: string
+        status:
+          type: string
+          enum: [PENDING, APPROVED, DECLINED, ERROR]
+        paymentMethod:
+          description: The card as the owner sees it ("VISA •••• 4242"), once approved.
+          type: [string, "null"]
+        checkoutUrl:
+          description: The gateway's page while the payment is `PENDING`.
+          type: [string, "null"]
+          format: uri
+        createdAt:
+          type: string
+          format: date-time
+        decidedAt:
+          type: [string, "null"]
+          format: date-time
+
     Plan:
       type: object
       additionalProperties: false
@@ -5855,7 +6199,7 @@ components:
     SubscriptionSummary:
       type: object
       additionalProperties: false
-      required: [status, trialEndsAt, entitled, plan, maxProfessionals]
+      required: [status, trialEndsAt, entitled, plan, maxProfessionals, billingPeriod, periodEnd, credit, currency, paymentMethod]
       properties:
         status:
           description: |
@@ -5886,6 +6230,24 @@ components:
             pending payment). Creating or reactivating a professional beyond it → 409
             `PLAN_LIMIT_REACHED`.
           type: [integer, "null"]
+        billingPeriod:
+          description: The paid period (null without one, ADR-0024).
+          type: [string, "null"]
+          enum: [MONTHLY, ANNUAL, null]
+        periodEnd:
+          description: End of the paid period (it renews automatically, 11B.3).
+          type: [string, "null"]
+          format: date-time
+        credit:
+          description: Balance in favour of the business (proration), minor units of `currency`.
+          type: integer
+          format: int64
+        currency:
+          description: Currency of the plan (null without one).
+          type: [string, "null"]
+        paymentMethod:
+          description: The card of the automatic renewal as the owner sees it (null without one).
+          type: [string, "null"]
 
     ManagedBusiness:
       type: object

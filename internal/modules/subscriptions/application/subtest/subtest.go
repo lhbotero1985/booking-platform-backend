@@ -3,6 +3,7 @@ package subtest
 
 import (
 	"context"
+	"maps"
 	"sort"
 	"strings"
 	"sync"
@@ -17,10 +18,12 @@ import (
 
 // Store is an in-memory application.Store: changes commit only when fn succeeds.
 type Store struct {
-	mu    sync.Mutex
-	subs  map[uuid.UUID]domain.Subscription
-	plans map[string]domain.Plan
-	Audit []audit.Entry
+	mu       sync.Mutex
+	subs     map[uuid.UUID]domain.Subscription
+	plans    map[string]domain.Plan
+	payments map[string]domain.Payment // by reference
+	events   map[string]bool
+	Audit    []audit.Entry
 }
 
 // NewStore returns a store with the initial plans of migration 00032 and no subscriptions.
@@ -36,7 +39,7 @@ func NewStore() *Store {
 		p.Currency, p.Active, p.CreatedAt, p.UpdatedAt = "COP", true, t0, t0
 		plans[p.Key] = p
 	}
-	return &Store{subs: map[uuid.UUID]domain.Subscription{}, plans: plans}
+	return &Store{subs: map[uuid.UUID]domain.Subscription{}, plans: plans, payments: map[string]domain.Payment{}, events: map[string]bool{}}
 }
 
 // Get returns the stored subscription of a business (test helper).
@@ -62,25 +65,84 @@ func (s *Store) AuditActions() []string {
 func (s *Store) WithinTx(ctx context.Context, fn func(context.Context, application.Tx) error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	t := &tx{subs: make(map[uuid.UUID]domain.Subscription, len(s.subs)), plans: make(map[string]domain.Plan, len(s.plans))}
-	for k, v := range s.subs {
-		t.subs[k] = v
-	}
-	for k, v := range s.plans {
-		t.plans[k] = v
-	}
+	t := &tx{subs: maps.Clone(s.subs), plans: maps.Clone(s.plans), payments: maps.Clone(s.payments), events: maps.Clone(s.events)}
 	if err := fn(ctx, t); err != nil {
 		return err
 	}
-	s.subs, s.plans = t.subs, t.plans
+	s.subs, s.plans, s.payments, s.events = t.subs, t.plans, t.payments, t.events
 	s.Audit = append(s.Audit, t.audit...)
 	return nil
 }
 
 type tx struct {
-	subs  map[uuid.UUID]domain.Subscription
-	plans map[string]domain.Plan
-	audit []audit.Entry
+	subs     map[uuid.UUID]domain.Subscription
+	plans    map[string]domain.Plan
+	payments map[string]domain.Payment
+	events   map[string]bool
+	audit    []audit.Entry
+}
+
+// Payment returns a stored payment by reference (test helper).
+func (s *Store) Payment(reference string) (domain.Payment, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p, ok := s.payments[reference]
+	return p, ok
+}
+
+func (t *tx) InsertPayment(_ context.Context, p domain.Payment) error {
+	t.payments[p.Reference] = p
+	return nil
+}
+
+func (t *tx) UpdatePayment(_ context.Context, p domain.Payment) error {
+	for _, o := range t.payments {
+		if o.ID != p.ID && p.GatewayTransaction != "" && o.Gateway == p.Gateway && o.GatewayTransaction == p.GatewayTransaction {
+			return application.ErrDuplicateTransaction
+		}
+	}
+	t.payments[p.Reference] = p
+	return nil
+}
+
+func (t *tx) PaymentByReference(_ context.Context, reference string, _ bool) (domain.Payment, error) {
+	p, ok := t.payments[reference]
+	if !ok {
+		return domain.Payment{}, application.ErrPaymentNotFound
+	}
+	return p, nil
+}
+
+func (t *tx) PaymentOfBusiness(_ context.Context, businessID, id uuid.UUID) (domain.Payment, error) {
+	for _, p := range t.payments {
+		if p.ID == id && p.BusinessID == businessID {
+			return p, nil
+		}
+	}
+	return domain.Payment{}, application.ErrPaymentNotFound
+}
+
+func (t *tx) PaymentsOfBusiness(_ context.Context, businessID uuid.UUID, limit int) ([]domain.Payment, error) {
+	var out []domain.Payment
+	for _, p := range t.payments {
+		if p.BusinessID == businessID {
+			out = append(out, p)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID.String() > out[j].ID.String() })
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
+}
+
+func (t *tx) RecordPaymentEvent(_ context.Context, gateway, eventID, _, _ string, _ time.Time) (bool, error) {
+	k := gateway + "/" + eventID
+	if t.events[k] {
+		return false, nil
+	}
+	t.events[k] = true
+	return true, nil
 }
 
 func (t *tx) LockOwnerTrial(context.Context, uuid.UUID) error { return nil }

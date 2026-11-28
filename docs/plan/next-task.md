@@ -1,16 +1,17 @@
 # Siguiente tarea
 
 ## Última tarea completada
-Fase 11B, tarea 11B.1 — Planes, una demo por cuenta y límite de profesionales (2026-11-28,
-ADR-0023), en `feature/subscription-plans` con commit y push. Falta autorizar: PR, merge,
-despliegue y E2E en QA. **Cambio para el frontend:** el segundo negocio de una cuenta nace
-`PENDING_PAYMENT` (no visible); `GET /plans` para la página de planes; `subscription.plan` y
-`subscription.maxProfessionals` en `GET /business/{id}`; 409 `PLAN_LIMIT_REACHED` al crear o
-reactivar un profesional.
+Fase 11B, tarea 11B.2 — Pago de planes con pasarela simulada (2026-11-28, ADR-0024), en
+`feature/payments-simulated` con commit y push. Falta autorizar: PR, merge, despliegue y E2E en QA.
+**Para el frontend:** página de planes con «Pagar» (`POST /business/{id}/subscription/checkout` →
+redirigir a `checkoutUrl`), página `/pagos/resultado?businessId=&paymentId=` que consulta el pago,
+y mostrar período, fecha de renovación, saldo y tarjeta en `GET /business/{id}`.
 
-**Siguiente (requiere autorización):** 11B.2 — elegir plan y período y pagar con la pasarela
-simulada (interfaz `PaymentGateway`, checkout, webhook firmado e idempotente, tarjeta tokenizada
-para el cobro automático, simulación de aprobado/rechazado/pendiente solo fuera de PROD).
+**Siguiente (requiere autorización):** 11B.3 — cobro automático con la tarjeta al vencer el
+período, `PAST_DUE` con reintentos, avisos por correo, vencimiento y retención de 30 días.
+
+Anterior: Fase 11B, tarea 11B.1 — Planes, una demo por cuenta y límite de profesionales (ADR-0023), en
+`qa` (PR #89) y validada en QA: E2E 280/280.
 
 Anterior: Tipos de negocio y filtro de la búsqueda (2026-11-28, ADR-0022), en `qa` (PR #86) y validados en
 QA: E2E 275/275. **El frontend debe enviar

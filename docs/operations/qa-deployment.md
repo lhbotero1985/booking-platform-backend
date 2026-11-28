@@ -196,7 +196,7 @@ ssh -f -N -M -S ~/.ssh/bp-tun -L 18025:127.0.0.1:8025 deploy@HOST          # Mai
 scripts/e2e-qa.sh https://booking-platform-col.duckdns.org http://127.0.0.1:18025
 # Sin bash/jq locales (Windows): en un contenedor
 docker run --rm -v "$PWD/scripts:/s:ro" alpine:3.22 sh -c \
-  "apk add -q bash curl jq && bash /s/e2e-qa.sh https://booking-platform-col.duckdns.org http://host.docker.internal:18025"
+  "apk add -q bash curl jq coreutils && bash /s/e2e-qa.sh https://booking-platform-col.duckdns.org http://host.docker.internal:18025"
 ssh -S ~/.ssh/bp-tun -O exit deploy@HOST                                      # cerrar túnel
 ```
 
@@ -204,6 +204,17 @@ Con `ADMIN_EMAIL`/`ADMIN_PASSWORD` (cuenta `PLATFORM_ADMIN` de QA) el script tam
 alta de negocios; cada corrida deja un negocio `QA E2E <timestamp>` en estado `SUSPENDED`. Cada
 corrida también deja un negocio autoservicio `QA E2E propia <timestamp>` cuya demo vence sola a
 los 7 días.
+
+`coreutils` es necesario: el `date` de busybox no entiende `-d '-1 day'` (sin él fallan las
+comprobaciones de estadísticas con 400). En Git Bash, `MSYS_NO_PATHCONV=1` y la ruta del volumen
+con letra de unidad (`C:/…/scripts:/s:ro`) evitan que la ruta se reescriba.
+
+### Pagos con la pasarela simulada (11B.2, ADR-0024)
+
+QA usa `PAYMENT_GATEWAY=fake` (valor por defecto fuera de producción; no requiere variables en el
+`.env`). El `checkoutUrl` de un pago abre `https://<api>/api/v1/payments/fake-checkout/<referencia>`
+con los botones aprobar, rechazar y error; quien paga vuelve a `PUBLIC_APP_URL/pagos/resultado`
+(o `PAYMENT_RETURN_URL`). Ningún cobro es real.
 
 ### Vencimiento de demos (T4.3b)
 

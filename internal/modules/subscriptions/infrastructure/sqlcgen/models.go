@@ -6,7 +6,31 @@ package sqlcgen
 
 import (
 	"time"
+
+	"github.com/google/uuid"
 )
+
+type Payment struct {
+	ID                 uuid.UUID
+	BusinessID         uuid.UUID
+	Reference          string
+	Kind               string
+	PlanKey            string
+	BillingPeriod      string
+	PriceMinor         int64
+	CreditAppliedMinor int64
+	AmountMinor        int64
+	Currency           string
+	Status             string
+	Gateway            string
+	GatewayTransaction *string
+	CheckoutUrl        *string
+	PaymentMethodLabel *string
+	CreatedBy          *uuid.UUID
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+	DecidedAt          *time.Time
+}
 
 type Plan struct {
 	Key               string
