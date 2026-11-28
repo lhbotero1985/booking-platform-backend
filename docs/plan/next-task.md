@@ -1,8 +1,8 @@
 # Siguiente tarea
 
 ## Última tarea completada
-Tipos de negocio y filtro de la búsqueda (2026-11-28, ADR-0022), en `feature/business-types` con
-commit y push. Falta autorizar: PR, merge, despliegue y E2E en QA. **El frontend debe enviar
+Tipos de negocio y filtro de la búsqueda (2026-11-28, ADR-0022), en `qa` (PR #86) y validados en
+QA: E2E 275/275. **El frontend debe enviar
 `types` al crear un negocio** (ahora obligatorio), mostrar `types` y usar `GET /business-types`
 para el selector y el filtro `type` de la búsqueda.
 

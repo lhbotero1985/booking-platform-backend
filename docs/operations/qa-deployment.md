@@ -264,6 +264,8 @@ WHATSAPP_ALLOWLIST=+57XXXXXXXXXX[,+57…]   # obligatorio fuera de PROD; máx. 5
 - Negocios propios por cuenta (P-11): `OWNED_BUSINESS_LIMIT` (por defecto 2 en el compose; no hace
   falta ponerla en el `.env` salvo para cambiarla).
 - Botón «Reagendar» de los correos: `APPOINTMENT_RESCHEDULE_URL=https://booka-app-qa.duckdns.org/citas/reagendar`
+- Botón «Calificar» del correo de invitación (ADR-0021, configurado el 2026-11-28):
+  `APPOINTMENT_REVIEW_URL=https://booka-app-qa.duckdns.org/citas/calificar` (recibe `?appointmentId=`)
   en el `.env` desde el 2026-11-27 (página del portal, F9.5; recibe `?token=`). Sin ella el botón
   abre la página de la API. Antes de ese día el compose no pasaba la variable ni `APP_DOWNLOAD_URL`
   a los contenedores: ponerla en el `.env` no tenía efecto.

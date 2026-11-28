@@ -174,6 +174,7 @@ Las fases 8–13 se desglosarán en tareas al iniciar cada una.
 | 2026-11-27 | Varios negocios por dueño y estadísticas | P-11, P-12 (PR #80) | ✅ E2E 248/248 |
 | 2026-11-27 | Logo y portada del negocio, portafolio de los profesionales | ADR-0020 (PR #82) | ✅ E2E 257/257 |
 | 2026-11-28 | Reseñas y calificaciones de negocios y profesionales | ADR-0021 (PR #84) | ✅ E2E 266/266 |
+| 2026-11-28 | Tipos de negocio y filtro de la búsqueda | ADR-0022 (PR #86) | ✅ E2E 275/275 |
 
 ## Riesgos identificados
 

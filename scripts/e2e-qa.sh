@@ -377,7 +377,7 @@ check "only an administrator hides a review" 403 "$(status POST /api/v1/admin/re
 # --- business types (2026-11-28): the list, the business's types and the search filter ----------
 check "types of business (public list)" "200 true" "$(status GET /api/v1/business-types) $(json '(.items | length) >= 10 and any(.items[]; .key == "barberia")')"
 check "  the business has its types, the main one first" "barberia,unas" "$(status GET "/api/v1/businesses/$myslug" >/dev/null; json '[.types[].key] | join(",")')"
-check "  a business needs a type -> 400" "400 REQUIRED" "$(status POST /api/v1/businesses "{\"name\":\"QA E2E sin tipo\",\"contactPhone\":\"3001234567\",\"cityId\":\"$cali\",\"addressLine\":\"Calle 1\"}" "$T1") $(json '.errors[] | select(.field == "types") | .message')"
+check "  a business cannot be left without a type" "400 REQUIRED" "$(status PATCH "/api/v1/business/$mine" '{"types":[]}' "$T1") $(json '.errors[] | select(.field == "types") | .message')"
 check "  the owner changes them" "200 unas,spa" "$(status PATCH "/api/v1/business/$mine" '{"types":["unas","spa"]}' "$T1") $(json '[.types[].key] | join(",")')"
 check "  the barber cannot" 403 "$(status PATCH "/api/v1/business/$mine" '{"types":["spa"]}' "$TS")"
 search_type() { status GET "/api/v1/businesses?cityId=$cali&type=$1&q=$(jq -rn --arg v "$myname" '$v|@uri')" >/dev/null; json "[.items[] | select(.id==\"$mine\")] | length"; }

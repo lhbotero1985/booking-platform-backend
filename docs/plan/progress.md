@@ -468,7 +468,7 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 
 ## 2026-11-28 · Fuera de fase · Tipos de negocio y filtro de la búsqueda (G-07, G-08)
 
-- **Estado:** ✅ en `feature/business-types` (commit y push). PR pendiente de autorización.
+- **Estado:** ✅ en `qa` (PR #86, 2026-11-28, autorizado por el usuario) y validado en QA: E2E 275/275.
 - **Decisiones del usuario:** lista administrable; hasta 3 tipos por negocio; obligatorio al crear;
   lista inicial de 10.
 - **Hecho:** migración 00031 (`business_types` con la lista inicial, `businesses.type_keys` con
@@ -478,7 +478,10 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   `GET /businesses`. ADR-0022. OpenAPI: **124 operaciones**. README, overview, modelo de dominio y
   base de datos actualizados.
 - **Cambio para el frontend:** crear un negocio exige `types`.
-- **Pendiente:** E2E en QA tras el PR.
+- **QA (2026-11-28):** CI 6/6; `release-qa` ✅; migración 00031 aplicada (10 tipos activos);
+  `/readyz` 200. 1.ª corrida del E2E: 274 PASS y 1 fallo del script (la comprobación «crear sin
+  tipo» gastaba un alta más y chocó con el límite de 10 por minuto: 429); se cambió por un `PATCH`
+  que deja el negocio sin tipos (400 `REQUIRED`). 2.ª corrida: **275 PASS, 0 FAIL**.
 
 ## 2026-11-28 · Fuera de fase · Reseñas y calificaciones (G-18)
 
