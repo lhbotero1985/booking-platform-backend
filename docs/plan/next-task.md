@@ -2,8 +2,7 @@
 
 ## Última tarea completada
 Fase 11B, tarea 11B.3 — Renovación automática, pago atrasado, avisos y retención (2026-11-28,
-ADR-0025), en `feature/renewals-retention` con commit y push. Falta autorizar: PR, merge,
-despliegue y E2E en QA. **Para el frontend:** mostrar `PAST_DUE` («no pudimos cobrar, actualiza tu
+ADR-0025), en `qa` (PR #91) y validada en QA: E2E 289/289. **Para el frontend:** mostrar `PAST_DUE` («no pudimos cobrar, actualiza tu
 pago») con el botón de pagar, y `EXPIRED` con la fecha de borrado.
 
 **Siguiente:** cerrar la fase 11B (P46, P47 pasarela real, P48) o continuar con la fase que el

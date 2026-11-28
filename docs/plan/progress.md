@@ -1225,3 +1225,11 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   `OwnerEmails` en el contrato de identidad; el worker monta el volumen de imágenes (compose DEV y
   QA). ADR-0025.
 - **Pendiente:** PR, despliegue y E2E en QA. **Preguntas abiertas:** P46, P47, P48.
+
+## 2026-11-28 · Fase 11B · 11B.3 en QA
+
+- PR #91 mezclado en `qa` (`649547f`, CI 6/6), rama borrada; `release-qa` ✅; migración 00034
+  aplicada; `/readyz` 200; primer `subscriptions.billing` completado sin errores (ninguna demo
+  vencida en QA, ningún aviso de borrado). E2E en QA: **289/289**.
+- **Pendiente:** cierre de la fase 11B (P46, P47 pasarela real, P48 borrado de negocios nunca
+  pagados) y frontend de planes y pagos.

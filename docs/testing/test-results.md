@@ -1317,5 +1317,7 @@ PR #9 (`feature/t1.8-ci` → `qa`) y push a `qa` tras el merge (`bbf7626`).
 | `task check` | ✅ | build, vet, golangci-lint (0) tras permitir palabras en español en `misspell`; pruebas; govulncheck sin vulnerabilidades (reintento por DNS) |
 | `task sqlc:check`, `task shellcheck` | ✅ | SQLC al día; scripts sin hallazgos |
 | `task test:integration` (completa) | ✅ tras reintento | 48 paquetes OK; `internal/platform/jobs` falló al arrancar el contenedor (testcontainers: «rootless Docker is not supported on Windows», falla del entorno) y pasó al repetirlo |
-| E2E en QA | ⏳ | Tras el PR y el despliegue (los ciclos de días se prueban con integración; el E2E verifica que nada se rompa) |
+| CI del PR #91 | ✅ 6/6 | Incluye `-race`, integración PostgreSQL, Trivy y gitleaks |
+| Despliegue en QA (PR #91) | ✅ | `release-qa` ✅; migración 00034 aplicada (versión 34); `/readyz` 200; el worker corrió `subscriptions.billing` sin errores (ninguna demo vencida en QA: 0 avisos de borrado) |
+| E2E en QA | ✅ **289 PASS, 0 fallos** | Sin regresiones (los ciclos de días se prueban con integración). Bloque de administrador omitido (sin credenciales) |
 
