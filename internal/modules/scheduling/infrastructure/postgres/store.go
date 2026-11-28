@@ -387,3 +387,28 @@ func (t *txStore) AppointmentsDuring(ctx context.Context, businessID, profession
 		BusinessID: businessID, ProfessionalID: professionalID, FromAt: from, ToAt: to,
 	}))
 }
+
+// PurgeBusiness deletes this module's rows of a business whose retention ended (ADR-0025). It
+// joins the transaction ctx carries (db.ContextWithTx): the deletion of a business is one
+// transaction across the modules.
+func (s *Store) PurgeBusiness(ctx context.Context, businessID uuid.UUID) error {
+	return db.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
+		q := sqlcgen.New(tx)
+		if err := q.PurgeIdempotencyKeys(ctx, businessID); err != nil {
+			return err
+		}
+		if err := q.PurgeReviews(ctx, businessID); err != nil {
+			return err
+		}
+		if err := q.PurgeAppointmentEvents(ctx, businessID); err != nil {
+			return err
+		}
+		if err := q.PurgeAppointments(ctx, businessID); err != nil {
+			return err
+		}
+		if err := q.PurgeCustomers(ctx, businessID); err != nil {
+			return err
+		}
+		return nil
+	})
+}

@@ -74,6 +74,13 @@ Pasarela simulada (solo DEV y QA): `GET|POST /payments/fake-checkout/{reference}
 (`{outcome: APPROVED|DECLINED|ERROR}`; 409 `PAYMENT_NOT_PENDING`). `GET /business/{id}` suma
 `subscription.billingPeriod`, `periodEnd`, `credit`, `currency` y `paymentMethod`.
 
+### Renovación y retención (fase 11B.3, ADR-0025)
+Sin endpoints nuevos: el worker cobra cada período con la tarjeta (`payments` de tipo `RENEWAL`).
+Un cobro fallido deja `subscription.status = PAST_DUE` (sigue visible) y se reintenta 3 veces, una
+por día; luego `EXPIRED`. A los 30 días de vencida (o de creada sin pago) el negocio se **borra**
+(aviso por correo 7 días antes); `GET /business/{id}` responde 404 desde entonces. La pasarela
+simulada suma el resultado `APPROVED_CARD_FAILS` para probarlo.
+
 ### Tipos de negocio (2026-11-28, ADR-0022)
 `GET /business-types` (público): los tipos activos en orden, `{items: [{key, name}]}`. Crear un
 negocio (`POST /businesses` y `POST /admin/businesses`) **exige** `types`: de 1 a 3 claves de tipos

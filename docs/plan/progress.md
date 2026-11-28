@@ -1207,3 +1207,21 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   tarjeta.
 - **Pendiente:** PR, despliegue y E2E en QA; 11B.3 (renovación automática, `PAST_DUE`, avisos,
   retención). **Preguntas abiertas:** P46, P47.
+
+## 2026-11-28 · Fase 11B · 11B.2 en QA
+
+- PR #90 mezclado en `qa` (`fb6a48e`, CI 6/6), rama borrada; `release-qa` ✅; migración 00033
+  aplicada; `/readyz` 200. E2E en QA: **289/289** (pago simulado de punta a punta).
+
+## 2026-11-28 · Fase 11B · 11B.3 — Renovación, pago atrasado, avisos y retención (ADR-0025)
+
+- **Estado:** ✅ en `feature/renewals-retention` (commit y push). PR pendiente de autorización.
+- **Decisiones del usuario:** 3 reintentos en 3 días; borrado definitivo a los 30 días de vencida
+  con aviso 7 días antes.
+- **Hecho:** migración 00034; job `subscriptions.billing` (renovación con lease contra cobros
+  dobles, `PAST_DUE`, reintentos, `EXPIRED`, avisos, retención y borrado); job
+  `subscriptions.notice` (correos a los OWNER); `PaymentGateway.Charge` (simulada, con tarjeta que
+  falla); `PurgeBusiness` en notificaciones, agenda, identidad y negocios + borrado de imágenes;
+  `OwnerEmails` en el contrato de identidad; el worker monta el volumen de imágenes (compose DEV y
+  QA). ADR-0025.
+- **Pendiente:** PR, despliegue y E2E en QA. **Preguntas abiertas:** P46, P47, P48.

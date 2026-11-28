@@ -84,6 +84,24 @@ func (s *Service) ClaimOwnership(ctx context.Context, actor contract.Principal, 
 	})
 }
 
+// OwnerEmails implements contract.OwnerEmails.
+func (s *Service) OwnerEmails(ctx context.Context, businessID uuid.UUID) ([]string, error) {
+	var out []string
+	err := s.store.WithinTx(ctx, func(tx Tx) error {
+		ms, err := tx.ActiveMembers(ctx, businessID)
+		if err != nil {
+			return err
+		}
+		for _, m := range ms {
+			if m.Role == contract.RoleOwner && m.Email != "" {
+				out = append(out, m.Email)
+			}
+		}
+		return nil
+	})
+	return out, err
+}
+
 // ListMembers returns the active members of a business to its OWNERs (and
 // PLATFORM_ADMIN). Another business answers ErrNotFound.
 func (s *Service) ListMembers(ctx context.Context, actor contract.Principal, businessID uuid.UUID) ([]contract.Member, error) {

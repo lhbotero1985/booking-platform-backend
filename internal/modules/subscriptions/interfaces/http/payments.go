@@ -284,7 +284,7 @@ const fakeCSP = "default-src 'none'; style-src 'unsafe-inline'; form-action 'sel
 func (h *Payments) page(w http.ResponseWriter, status int, v fakeView) {
 	v.PeriodName = "mensual"
 	if v.Payment.Period == domain.PeriodAnnual {
-		v.PeriodName = "anual" //nolint:misspell // Spanish
+		v.PeriodName = "anual"
 	}
 	hd := w.Header()
 	hd.Set("Content-Type", "text/html; charset=utf-8")
@@ -310,6 +310,7 @@ var fakeTemplate = template.Must(template.New("fake").Parse(`<!doctype html>
 {{if .Pending}}
 <form method="post" style="display:flex;flex-direction:column;gap:8px;margin-top:16px;">
 <button name="outcome" value="APPROVED" style="padding:12px;border:0;border-radius:8px;background:#16A34A;color:#fff;font-size:16px;">Aprobar pago</button>
+<button name="outcome" value="APPROVED_CARD_FAILS" style="padding:12px;border:0;border-radius:8px;background:#CA8A04;color:#fff;font-size:16px;">Aprobar con tarjeta que fallará al renovar</button>
 <button name="outcome" value="DECLINED" style="padding:12px;border:0;border-radius:8px;background:#DC2626;color:#fff;font-size:16px;">Rechazar (tarjeta sin fondos)</button>
 <button name="outcome" value="ERROR" style="padding:12px;border:0;border-radius:8px;background:#6B7280;color:#fff;font-size:16px;">Error de la pasarela</button>
 </form>

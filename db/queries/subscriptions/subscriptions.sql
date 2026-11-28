@@ -6,13 +6,15 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $7);
 
 -- name: SubscriptionByBusiness :one
 SELECT business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, billing_period, period_start,
-    period_end, period_amount_minor, credit_minor, payment_token, payment_method_label, created_at, updated_at
+    period_end, period_amount_minor, credit_minor, payment_token, payment_method_label, renewal_failures, next_charge_at,
+    trial_notice_at, deletion_notice_at, created_at, updated_at
 FROM subscriptions
 WHERE business_id = $1;
 
 -- name: SubscriptionByBusinessForUpdate :one
 SELECT business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, billing_period, period_start,
-    period_end, period_amount_minor, credit_minor, payment_token, payment_method_label, created_at, updated_at
+    period_end, period_amount_minor, credit_minor, payment_token, payment_method_label, renewal_failures, next_charge_at,
+    trial_notice_at, deletion_notice_at, created_at, updated_at
 FROM subscriptions
 WHERE business_id = $1
 FOR UPDATE;
@@ -22,7 +24,9 @@ UPDATE subscriptions
 SET status = @status, trial_ends_at = @trial_ends_at, expired_at = @expired_at, plan_key = @plan_key,
     billing_period = @billing_period, period_start = @period_start, period_end = @period_end,
     period_amount_minor = @period_amount_minor, credit_minor = @credit_minor, payment_token = @payment_token,
-    payment_method_label = @payment_method_label, updated_at = @updated_at
+    payment_method_label = @payment_method_label, renewal_failures = @renewal_failures,
+    next_charge_at = @next_charge_at, trial_notice_at = @trial_notice_at, deletion_notice_at = @deletion_notice_at,
+    updated_at = @updated_at
 WHERE business_id = @business_id;
 
 -- name: ExpireDueTrials :many
@@ -39,7 +43,8 @@ RETURNING s.business_id;
 
 -- name: SubscriptionsOf :many
 SELECT business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, billing_period, period_start,
-    period_end, period_amount_minor, credit_minor, payment_token, payment_method_label, created_at, updated_at
+    period_end, period_amount_minor, credit_minor, payment_token, payment_method_label, renewal_failures, next_charge_at,
+    trial_notice_at, deletion_notice_at, created_at, updated_at
 FROM subscriptions
 WHERE business_id = ANY(sqlc.arg(business_ids)::uuid[]);
 
@@ -132,3 +137,35 @@ LIMIT $2;
 INSERT INTO payment_events (gateway, event_id, reference, status, received_at)
 VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (gateway, event_id) DO NOTHING;
+
+-- Renewals, notices and retention (11B.3, ADR-0025): the hourly job's batches.
+
+-- name: DueRenewals :many
+SELECT business_id FROM subscriptions
+WHERE billing_period IS NOT NULL AND period_end <= sqlc.arg(now)::timestamptz
+  AND ((status = 'ACTIVE' AND (next_charge_at IS NULL OR next_charge_at <= sqlc.arg(now)::timestamptz))
+    OR (status = 'PAST_DUE' AND next_charge_at <= sqlc.arg(now)::timestamptz))
+ORDER BY period_end
+LIMIT sqlc.arg(max_rows);
+
+-- name: TrialsEndingBy :many
+SELECT business_id FROM subscriptions
+WHERE status = 'TRIALING' AND trial_notice_at IS NULL AND trial_ends_at <= sqlc.arg(until)::timestamptz
+ORDER BY trial_ends_at
+LIMIT sqlc.arg(max_rows);
+
+-- name: DeletionNoticesDue :many
+-- Businesses whose data is deleted within the notice lead (expired, or never paid).
+SELECT business_id FROM subscriptions
+WHERE deletion_notice_at IS NULL
+  AND ((status = 'EXPIRED' AND expired_at <= sqlc.arg(since)::timestamptz)
+    OR (status = 'PENDING_PAYMENT' AND created_at <= sqlc.arg(since)::timestamptz))
+ORDER BY created_at
+LIMIT sqlc.arg(max_rows);
+
+-- name: PurgesDue :many
+SELECT business_id FROM subscriptions
+WHERE (status = 'EXPIRED' AND expired_at <= sqlc.arg(cutoff)::timestamptz)
+   OR (status = 'PENDING_PAYMENT' AND created_at <= sqlc.arg(cutoff)::timestamptz)
+ORDER BY created_at
+LIMIT sqlc.arg(max_rows);

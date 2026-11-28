@@ -99,6 +99,9 @@ Gestionado solo por `PLATFORM_ADMIN`; se siembra con un seed de los países del 
 - Invariantes: una demo por cuenta; los profesionales `ACTIVE` del negocio no superan el límite de
   su plan (5 sin plan); no se cambia a un plan en el que no caben; un pago se decide una sola vez y
   solo con su monto y moneda.
+- **Renovación y retención** (ADR-0025): `ACTIVE` → (cobro fallido) `PAST_DUE` → (3 reintentos
+  diarios fallidos) `EXPIRED` → (30 días; aviso a los 23, al menos 7 días antes) borrado del
+  negocio y sus datos. Un pago en cualquier momento vuelve a `ACTIVE`.
 
 ## 5. Professionals
 

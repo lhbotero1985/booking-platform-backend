@@ -13,7 +13,8 @@ y negocios de servicios con cita.
 - **Planes (fase 11B, ADR-0023):** Booka Solo, Pro y Premium, mensual o anual, cobrados por
   negocio; el plan limita los profesionales activos; una demo de 7 días por cuenta; **pago con la
   pasarela** (simulada mientras se negocia Wompi o Mercado Pago, ADR-0024), con prorrateo al
-  cambiar de plan.
+  cambiar de plan; **renovación automática**, pago atrasado con 3 reintentos, avisos por correo y
+  borrado de los datos a los 30 días de vencida (ADR-0025).
 - **Negocios:** alta autoservicio con demo de 7 días (ADR-0018; una por cuenta, ADR-0023), hasta
   `OWNED_BUSINESS_LIMIT` negocios por cuenta (P-11), ubicación por ciudad, políticas de reserva, **logo y portada**
   (ADR-0020), **tipos de negocio** (barbería, spa, uñas…; de 1 a 3 por negocio, lista que

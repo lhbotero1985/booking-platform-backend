@@ -17,8 +17,27 @@ import (
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/clock"
 )
 
-// testGateway signs events with a fixed word; Fail makes the checkout fail.
-type testGateway struct{ Fail error }
+// testGateway signs events with a fixed word; Fail makes the checkout fail; Charges answers the
+// renewal charges in order (APPROVED when empty) and Charged records them.
+type testGateway struct {
+	Fail    error
+	Charges *[]domain.PaymentStatus
+	Charged *[]application.ChargeRequest
+}
+
+func (g testGateway) Charge(_ context.Context, r application.ChargeRequest) (application.ChargeResult, error) {
+	if g.Charged != nil {
+		*g.Charged = append(*g.Charged, r)
+	}
+	st := domain.PaymentApproved
+	if g.Charges != nil && len(*g.Charges) > 0 {
+		st, *g.Charges = (*g.Charges)[0], (*g.Charges)[1:]
+	}
+	if st == "" {
+		return application.ChargeResult{}, errors.New("network")
+	}
+	return application.ChargeResult{Status: st, Transaction: "ch-" + r.Reference}, nil
+}
 
 func (testGateway) Name() string { return "test" }
 

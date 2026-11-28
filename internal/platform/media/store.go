@@ -115,6 +115,17 @@ func (l *Local) Delete(_ context.Context, key string) error {
 	return nil
 }
 
+// DeleteBusiness removes every image of a business (its logo, cover and portfolio): the deletion of
+// a business whose retention ended (ADR-0025). Missing folders are not an error.
+func (l *Local) DeleteBusiness(_ context.Context, businessID uuid.UUID) error {
+	for _, folder := range []string{FolderLogos, FolderCovers, FolderPortfolio} {
+		if err := os.RemoveAll(filepath.Join(l.dir, folder, businessID.String())); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // Handler serves GET /media/{key...}: public, immutable (a new upload gets a new key), and
 // readable from the portal's domain (Cross-Origin-Resource-Policy: cross-origin).
 func (l *Local) Handler() http.Handler {

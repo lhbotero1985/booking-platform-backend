@@ -363,7 +363,7 @@ linters:
     misspell:
       locale: US
       # Spanish words of the user-facing texts (emails and pages).
-      ignore-rules: [confirmas, cancelas]
+      ignore-rules: [confirmas, cancelas, clientes, anual]
   exclusions:
     presets:
       - std-error-handling

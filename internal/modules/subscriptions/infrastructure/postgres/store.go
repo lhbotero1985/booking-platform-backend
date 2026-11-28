@@ -11,32 +11,42 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/rivertype"
 
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/application"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/domain"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/infrastructure/sqlcgen"
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/infrastructure/worker"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/audit"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/db"
 )
 
+// JobInserter is the subset of the River client used to enqueue the notices transactionally.
+type JobInserter interface {
+	InsertTx(ctx context.Context, tx pgx.Tx, args river.JobArgs, opts *river.InsertOpts) (*rivertype.JobInsertResult, error)
+}
+
 // Store implements application.Store.
 type Store struct {
 	pool *pgxpool.Pool
+	jobs JobInserter
 }
 
-// NewStore builds the store.
-func NewStore(pool *pgxpool.Pool) *Store { return &Store{pool: pool} }
+// NewStore builds the store; jobs enqueues the notices to the owners (ADR-0025).
+func NewStore(pool *pgxpool.Pool, jobs JobInserter) *Store { return &Store{pool: pool, jobs: jobs} }
 
 // WithinTx implements application.Store.
 func (s *Store) WithinTx(ctx context.Context, fn func(ctx context.Context, tx application.Tx) error) error {
 	return db.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
-		return fn(db.ContextWithTx(ctx, tx), &txStore{tx: tx, q: sqlcgen.New(tx)})
+		return fn(db.ContextWithTx(ctx, tx), &txStore{tx: tx, q: sqlcgen.New(tx), jobs: s.jobs})
 	})
 }
 
 type txStore struct {
-	tx pgx.Tx
-	q  *sqlcgen.Queries
+	tx   pgx.Tx
+	q    *sqlcgen.Queries
+	jobs JobInserter
 }
 
 func (t *txStore) InsertSubscription(ctx context.Context, s domain.Subscription) error {
@@ -90,7 +100,8 @@ func toDomain(r sqlcgen.SubscriptionByBusinessRow) (domain.Subscription, error) 
 		BusinessID: r.BusinessID, Status: st, TrialEndsAt: r.TrialEndsAt, ExpiredAt: r.ExpiredAt,
 		TrialOwnerID: r.TrialOwnerID, PeriodStart: r.PeriodStart, PeriodEnd: r.PeriodEnd, Credit: r.CreditMinor,
 		PlanKey: deref(r.PlanKey), PaymentToken: deref(r.PaymentToken), PaymentMethodLabel: deref(r.PaymentMethodLabel),
-		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		RenewalFailures: int(r.RenewalFailures), NextChargeAt: r.NextChargeAt, TrialNoticeAt: r.TrialNoticeAt,
+		DeletionNoticeAt: r.DeletionNoticeAt, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}
 	if r.BillingPeriod != nil {
 		if sub.Period, err = domain.ParsePeriod(*r.BillingPeriod); err != nil {
@@ -126,7 +137,8 @@ func (t *txStore) UpdateSubscription(ctx context.Context, s domain.Subscription)
 		BusinessID: s.BusinessID, Status: string(s.Status), TrialEndsAt: s.TrialEndsAt, ExpiredAt: s.ExpiredAt,
 		PlanKey: opt(s.PlanKey), BillingPeriod: opt(string(s.Period)), PeriodStart: s.PeriodStart, PeriodEnd: s.PeriodEnd,
 		PeriodAmountMinor: amount, CreditMinor: s.Credit, PaymentToken: opt(s.PaymentToken),
-		PaymentMethodLabel: opt(s.PaymentMethodLabel), UpdatedAt: s.UpdatedAt,
+		PaymentMethodLabel: opt(s.PaymentMethodLabel), RenewalFailures: int32(s.RenewalFailures), //nolint:gosec // 0..10 (CHECK)
+		NextChargeAt: s.NextChargeAt, TrialNoticeAt: s.TrialNoticeAt, DeletionNoticeAt: s.DeletionNoticeAt, UpdatedAt: s.UpdatedAt,
 	})
 }
 
@@ -285,4 +297,30 @@ func toPayment(r sqlcgen.Payment, err error) (domain.Payment, error) {
 		MethodLabel: deref(r.PaymentMethodLabel), CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 		DecidedAt: r.DecidedAt,
 	}, nil
+}
+
+func (t *txStore) DueRenewals(ctx context.Context, now time.Time, limit int) ([]uuid.UUID, error) {
+	return t.q.DueRenewals(ctx, sqlcgen.DueRenewalsParams{Now: now, MaxRows: int32(limit)}) //nolint:gosec // small constant
+}
+
+func (t *txStore) TrialsEndingBy(ctx context.Context, until time.Time, limit int) ([]uuid.UUID, error) {
+	return t.q.TrialsEndingBy(ctx, sqlcgen.TrialsEndingByParams{Until: until, MaxRows: int32(limit)}) //nolint:gosec // small constant
+}
+
+func (t *txStore) DeletionNoticesDue(ctx context.Context, since time.Time, limit int) ([]uuid.UUID, error) {
+	return t.q.DeletionNoticesDue(ctx, sqlcgen.DeletionNoticesDueParams{Since: since, MaxRows: int32(limit)}) //nolint:gosec // small constant
+}
+
+func (t *txStore) PurgesDue(ctx context.Context, cutoff time.Time, limit int) ([]uuid.UUID, error) {
+	return t.q.PurgesDue(ctx, sqlcgen.PurgesDueParams{Cutoff: cutoff, MaxRows: int32(limit)}) //nolint:gosec // small constant
+}
+
+// EnqueueNotice enqueues the email to the owners in this transaction: it is sent only if the
+// change that caused it commits.
+func (t *txStore) EnqueueNotice(ctx context.Context, n application.Notice) error {
+	if t.jobs == nil {
+		return errors.New("subscriptions: no job inserter for the notices")
+	}
+	_, err := t.jobs.InsertTx(ctx, t.tx, worker.SendNoticeArgs{BusinessID: n.BusinessID, Notice: n.Kind, Date: n.Date}, nil)
+	return err
 }

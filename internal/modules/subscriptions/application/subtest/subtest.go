@@ -24,6 +24,7 @@ type Store struct {
 	payments map[string]domain.Payment // by reference
 	events   map[string]bool
 	Audit    []audit.Entry
+	Notices  []application.Notice
 }
 
 // NewStore returns a store with the initial plans of migration 00032 and no subscriptions.
@@ -70,6 +71,7 @@ func (s *Store) WithinTx(ctx context.Context, fn func(context.Context, applicati
 		return err
 	}
 	s.subs, s.plans, s.payments, s.events = t.subs, t.plans, t.payments, t.events
+	s.Notices = append(s.Notices, t.notices...)
 	s.Audit = append(s.Audit, t.audit...)
 	return nil
 }
@@ -80,6 +82,62 @@ type tx struct {
 	payments map[string]domain.Payment
 	events   map[string]bool
 	audit    []audit.Entry
+	notices  []application.Notice
+}
+
+// Purge removes a subscription (what the purge of a business does to it).
+func (s *Store) Purge(businessID uuid.UUID) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.subs, businessID)
+}
+
+func (t *tx) EnqueueNotice(_ context.Context, n application.Notice) error {
+	t.notices = append(t.notices, n)
+	return nil
+}
+
+func (t *tx) ids(match func(domain.Subscription) bool, order func(domain.Subscription) time.Time, limit int) []uuid.UUID {
+	var subs []domain.Subscription
+	for _, s := range t.subs {
+		if match(s) {
+			subs = append(subs, s)
+		}
+	}
+	sort.Slice(subs, func(i, j int) bool { return order(subs[i]).Before(order(subs[j])) })
+	out := make([]uuid.UUID, 0, len(subs))
+	for i, s := range subs {
+		if i == limit {
+			break
+		}
+		out = append(out, s.BusinessID)
+	}
+	return out
+}
+
+func (t *tx) DueRenewals(_ context.Context, now time.Time, limit int) ([]uuid.UUID, error) {
+	return t.ids(func(s domain.Subscription) bool { return s.RenewalDue(now) },
+		func(s domain.Subscription) time.Time { return *s.PeriodEnd }, limit), nil
+}
+
+func (t *tx) TrialsEndingBy(_ context.Context, until time.Time, limit int) ([]uuid.UUID, error) {
+	return t.ids(func(s domain.Subscription) bool {
+		return s.Status == domain.StatusTrialing && s.TrialNoticeAt == nil && s.TrialEndsAt != nil && !s.TrialEndsAt.After(until)
+	}, func(s domain.Subscription) time.Time { return *s.TrialEndsAt }, limit), nil
+}
+
+func (t *tx) DeletionNoticesDue(_ context.Context, since time.Time, limit int) ([]uuid.UUID, error) {
+	return t.ids(func(s domain.Subscription) bool {
+		return s.DeletionNoticeAt == nil && ((s.Status == domain.StatusExpired && s.ExpiredAt != nil && !s.ExpiredAt.After(since)) ||
+			(s.Status == domain.StatusPendingPayment && !s.CreatedAt.After(since)))
+	}, func(s domain.Subscription) time.Time { return s.CreatedAt }, limit), nil
+}
+
+func (t *tx) PurgesDue(_ context.Context, cutoff time.Time, limit int) ([]uuid.UUID, error) {
+	return t.ids(func(s domain.Subscription) bool {
+		return (s.Status == domain.StatusExpired && s.ExpiredAt != nil && !s.ExpiredAt.After(cutoff)) ||
+			(s.Status == domain.StatusPendingPayment && !s.CreatedAt.After(cutoff))
+	}, func(s domain.Subscription) time.Time { return s.CreatedAt }, limit), nil
 }
 
 // Payment returns a stored payment by reference (test helper).

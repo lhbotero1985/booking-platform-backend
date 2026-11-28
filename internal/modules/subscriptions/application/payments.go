@@ -79,6 +79,8 @@ type PaymentGateway interface {
 	CreateCheckout(ctx context.Context, r CheckoutRequest) (string, error)
 	// ParseEvent verifies a notification (signature) and reads it; ErrInvalidSignature otherwise.
 	ParseEvent(body []byte, header func(string) string) (GatewayEvent, error)
+	// Charge charges a stored card (automatic renewal, ADR-0025).
+	Charge(ctx context.Context, r ChargeRequest) (ChargeResult, error)
 }
 
 // PaymentsTx is the persistence of payments inside a transaction.
@@ -260,17 +262,7 @@ func (s *Service) HandlePaymentEvent(ctx context.Context, gateway string, body [
 			return tx.AppendAudit(ctx, s.paymentAudit(ctx, AuditPaymentMismatch, pay).
 				Meta("event_amount", strconv.FormatInt(ev.Amount, 10)).Meta("event_currency", ev.Currency))
 		}
-		pay.MethodLabel = ev.MethodLabel
-		if err := pay.Decide(ev.Status, now); err != nil {
-			return err
-		}
-		if err := tx.UpdatePayment(ctx, pay); err != nil {
-			return err
-		}
-		if ev.Status != domain.PaymentApproved {
-			return tx.AppendAudit(ctx, s.paymentAudit(ctx, AuditPaymentDeclined, pay).Meta("status", string(ev.Status)))
-		}
-		return s.applyApproved(ctx, tx, pay, ev, now, nil)
+		return s.decide(ctx, tx, pay, ev, now)
 	})
 }
 
@@ -352,7 +344,7 @@ func newReference() string {
 
 func periodName(p domain.Period) string {
 	if p == domain.PeriodAnnual {
-		return "anual" //nolint:misspell // Spanish
+		return "anual"
 	}
 	return "mensual"
 }

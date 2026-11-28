@@ -56,6 +56,7 @@ type Tx interface {
 	AppendAudit(ctx context.Context, e *audit.Entry) error
 	PlansTx
 	PaymentsTx
+	BillingTx
 }
 
 // Authorizer is the part of the identity contract these use cases need.
@@ -75,6 +76,8 @@ type Service struct {
 	// gateway collects the payments (nil: payments not available); see SetPayments.
 	gateway   PaymentGateway
 	returnURL string
+	// purger deletes the businesses whose retention ended (nil: only notices); see SetPurger.
+	purger BusinessPurger
 }
 
 // SetProfessionalCounter plugs the professionals module (composition root only, before serving).
@@ -270,6 +273,9 @@ func (s *Service) ExpireDueTrials(ctx context.Context) (int, error) {
 			for _, id := range ids {
 				if err := tx.AppendAudit(ctx, audit.New(ctx, now, AuditTrialExpired, audit.Success).
 					Business(id).Resource("subscription", id.String()).Meta("source", "job")); err != nil {
+					return err
+				}
+				if err := tx.EnqueueNotice(ctx, Notice{BusinessID: id, Kind: NoticeExpired, Date: now}); err != nil {
 					return err
 				}
 			}

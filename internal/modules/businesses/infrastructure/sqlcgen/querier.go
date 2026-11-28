@@ -29,6 +29,10 @@ type Querier interface {
 	ListBusinesses(ctx context.Context, arg ListBusinessesParams) ([]ListBusinessesRow, error)
 	LockBusinessImages(ctx context.Context, id uuid.UUID) (LockBusinessImagesRow, error)
 	LockBusinessType(ctx context.Context, key string) (BusinessType, error)
+	// Deletion of a business whose retention ended (ADR-0025): this module's rows, inside the
+	// caller's transaction.
+	// Its professionals, catalog, subscription, payments and settings go with it (ON DELETE CASCADE).
+	PurgeBusiness(ctx context.Context, id uuid.UUID) error
 	// Public search (T4.6): ACTIVE businesses of a city, optional name filter (the caller escapes
 	// LIKE wildcards), keyset pagination after (lower(name), id). Entitlement (demo or payment) is
 	// filtered by the subscriptions module. sort_name is the keyset (PostgreSQL's lower()).

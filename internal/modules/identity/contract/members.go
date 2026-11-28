@@ -61,3 +61,9 @@ type MemberEnsurer interface {
 type MembershipChecker interface {
 	ActiveMembersAmong(ctx context.Context, businessID uuid.UUID, userIDs []uuid.UUID) (map[uuid.UUID]bool, error)
 }
+
+// OwnerEmails returns the emails of the active OWNERs of a business (the notices of its
+// subscription, ADR-0025). Not authorized: the caller is a background job of the platform.
+type OwnerEmails interface {
+	OwnerEmails(ctx context.Context, businessID uuid.UUID) ([]string, error)
+}

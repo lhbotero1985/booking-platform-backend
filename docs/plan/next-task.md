@@ -1,14 +1,16 @@
 # Siguiente tarea
 
 ## Última tarea completada
-Fase 11B, tarea 11B.2 — Pago de planes con pasarela simulada (2026-11-28, ADR-0024), en
-`feature/payments-simulated` con commit y push. Falta autorizar: PR, merge, despliegue y E2E en QA.
-**Para el frontend:** página de planes con «Pagar» (`POST /business/{id}/subscription/checkout` →
-redirigir a `checkoutUrl`), página `/pagos/resultado?businessId=&paymentId=` que consulta el pago,
-y mostrar período, fecha de renovación, saldo y tarjeta en `GET /business/{id}`.
+Fase 11B, tarea 11B.3 — Renovación automática, pago atrasado, avisos y retención (2026-11-28,
+ADR-0025), en `feature/renewals-retention` con commit y push. Falta autorizar: PR, merge,
+despliegue y E2E en QA. **Para el frontend:** mostrar `PAST_DUE` («no pudimos cobrar, actualiza tu
+pago») con el botón de pagar, y `EXPIRED` con la fecha de borrado.
 
-**Siguiente (requiere autorización):** 11B.3 — cobro automático con la tarjeta al vencer el
-período, `PAST_DUE` con reintentos, avisos por correo, vencimiento y retención de 30 días.
+**Siguiente:** cerrar la fase 11B (P46, P47 pasarela real, P48) o continuar con la fase que el
+usuario autorice.
+
+Anterior: Fase 11B, tarea 11B.2 — Pago de planes con pasarela simulada (ADR-0024), en `qa` (PR #90) y
+validada en QA: E2E 289/289.
 
 Anterior: Fase 11B, tarea 11B.1 — Planes, una demo por cuenta y límite de profesionales (ADR-0023), en
 `qa` (PR #89) y validada en QA: E2E 280/280.

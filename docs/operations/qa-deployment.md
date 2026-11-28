@@ -216,6 +216,14 @@ QA usa `PAYMENT_GATEWAY=fake` (valor por defecto fuera de producción; no requie
 con los botones aprobar, rechazar y error; quien paga vuelve a `PUBLIC_APP_URL/pagos/resultado`
 (o `PAYMENT_RETURN_URL`). Ningún cobro es real.
 
+### Renovación, avisos y borrado (11B.3, ADR-0025)
+
+El job `subscriptions.billing` (cada hora, cola `maintenance`) cobra los períodos vencidos,
+reintenta los atrasados, envía los avisos (Mailpit en QA) y **borra** los negocios cuya retención
+terminó (30 días vencidos, aviso 7 días antes). El worker monta el volumen `media` para borrar sus
+imágenes. Para probar un pago atrasado: en la página simulada, «Aprobar con tarjeta que fallará al
+renovar».
+
 ### Vencimiento de demos (T4.3b)
 
 El worker ejecuta cada hora (y al arrancar) el job `subscriptions.expire_trials` (cola

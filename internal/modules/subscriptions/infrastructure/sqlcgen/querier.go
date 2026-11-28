@@ -11,6 +11,10 @@ import (
 )
 
 type Querier interface {
+	// Businesses whose data is deleted within the notice lead (expired, or never paid).
+	DeletionNoticesDue(ctx context.Context, arg DeletionNoticesDueParams) ([]uuid.UUID, error)
+	// Renewals, notices and retention (11B.3, ADR-0025): the hourly job's batches.
+	DueRenewals(ctx context.Context, arg DueRenewalsParams) ([]uuid.UUID, error)
 	// Batch for the hourly job; SKIP LOCKED lets two workers run without blocking each other.
 	ExpireDueTrials(ctx context.Context, arg ExpireDueTrialsParams) ([]uuid.UUID, error)
 	// Payments (11B.2, ADR-0024).
@@ -31,9 +35,11 @@ type Querier interface {
 	PaymentsOfBusiness(ctx context.Context, arg PaymentsOfBusinessParams) ([]Payment, error)
 	PlanByKey(ctx context.Context, key string) (Plan, error)
 	PlanByKeyForUpdate(ctx context.Context, key string) (Plan, error)
+	PurgesDue(ctx context.Context, arg PurgesDueParams) ([]uuid.UUID, error)
 	SubscriptionByBusiness(ctx context.Context, businessID uuid.UUID) (SubscriptionByBusinessRow, error)
 	SubscriptionByBusinessForUpdate(ctx context.Context, businessID uuid.UUID) (SubscriptionByBusinessForUpdateRow, error)
 	SubscriptionsOf(ctx context.Context, businessIds []uuid.UUID) ([]SubscriptionsOfRow, error)
+	TrialsEndingBy(ctx context.Context, arg TrialsEndingByParams) ([]uuid.UUID, error)
 	UpdatePayment(ctx context.Context, arg UpdatePaymentParams) error
 	UpdatePlan(ctx context.Context, arg UpdatePlanParams) error
 	UpdateSubscription(ctx context.Context, arg UpdateSubscriptionParams) error

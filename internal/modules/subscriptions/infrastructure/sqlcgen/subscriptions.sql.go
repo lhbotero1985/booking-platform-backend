@@ -12,6 +12,77 @@ import (
 	"github.com/google/uuid"
 )
 
+const deletionNoticesDue = `-- name: DeletionNoticesDue :many
+SELECT business_id FROM subscriptions
+WHERE deletion_notice_at IS NULL
+  AND ((status = 'EXPIRED' AND expired_at <= $1::timestamptz)
+    OR (status = 'PENDING_PAYMENT' AND created_at <= $1::timestamptz))
+ORDER BY created_at
+LIMIT $2
+`
+
+type DeletionNoticesDueParams struct {
+	Since   time.Time
+	MaxRows int32
+}
+
+// Businesses whose data is deleted within the notice lead (expired, or never paid).
+func (q *Queries) DeletionNoticesDue(ctx context.Context, arg DeletionNoticesDueParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, deletionNoticesDue, arg.Since, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var business_id uuid.UUID
+		if err := rows.Scan(&business_id); err != nil {
+			return nil, err
+		}
+		items = append(items, business_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const dueRenewals = `-- name: DueRenewals :many
+
+SELECT business_id FROM subscriptions
+WHERE billing_period IS NOT NULL AND period_end <= $1::timestamptz
+  AND ((status = 'ACTIVE' AND (next_charge_at IS NULL OR next_charge_at <= $1::timestamptz))
+    OR (status = 'PAST_DUE' AND next_charge_at <= $1::timestamptz))
+ORDER BY period_end
+LIMIT $2
+`
+
+type DueRenewalsParams struct {
+	Now     time.Time
+	MaxRows int32
+}
+
+// Renewals, notices and retention (11B.3, ADR-0025): the hourly job's batches.
+func (q *Queries) DueRenewals(ctx context.Context, arg DueRenewalsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, dueRenewals, arg.Now, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var business_id uuid.UUID
+		if err := rows.Scan(&business_id); err != nil {
+			return nil, err
+		}
+		items = append(items, business_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const expireDueTrials = `-- name: ExpireDueTrials :many
 UPDATE subscriptions s
 SET status = 'EXPIRED', expired_at = $1::timestamptz, updated_at = $1::timestamptz
@@ -448,9 +519,43 @@ func (q *Queries) PlanByKeyForUpdate(ctx context.Context, key string) (Plan, err
 	return i, err
 }
 
+const purgesDue = `-- name: PurgesDue :many
+SELECT business_id FROM subscriptions
+WHERE (status = 'EXPIRED' AND expired_at <= $1::timestamptz)
+   OR (status = 'PENDING_PAYMENT' AND created_at <= $1::timestamptz)
+ORDER BY created_at
+LIMIT $2
+`
+
+type PurgesDueParams struct {
+	Cutoff  time.Time
+	MaxRows int32
+}
+
+func (q *Queries) PurgesDue(ctx context.Context, arg PurgesDueParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, purgesDue, arg.Cutoff, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var business_id uuid.UUID
+		if err := rows.Scan(&business_id); err != nil {
+			return nil, err
+		}
+		items = append(items, business_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const subscriptionByBusiness = `-- name: SubscriptionByBusiness :one
 SELECT business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, billing_period, period_start,
-    period_end, period_amount_minor, credit_minor, payment_token, payment_method_label, created_at, updated_at
+    period_end, period_amount_minor, credit_minor, payment_token, payment_method_label, renewal_failures, next_charge_at,
+    trial_notice_at, deletion_notice_at, created_at, updated_at
 FROM subscriptions
 WHERE business_id = $1
 `
@@ -469,6 +574,10 @@ type SubscriptionByBusinessRow struct {
 	CreditMinor        int64
 	PaymentToken       *string
 	PaymentMethodLabel *string
+	RenewalFailures    int32
+	NextChargeAt       *time.Time
+	TrialNoticeAt      *time.Time
+	DeletionNoticeAt   *time.Time
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
 }
@@ -490,6 +599,10 @@ func (q *Queries) SubscriptionByBusiness(ctx context.Context, businessID uuid.UU
 		&i.CreditMinor,
 		&i.PaymentToken,
 		&i.PaymentMethodLabel,
+		&i.RenewalFailures,
+		&i.NextChargeAt,
+		&i.TrialNoticeAt,
+		&i.DeletionNoticeAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -498,7 +611,8 @@ func (q *Queries) SubscriptionByBusiness(ctx context.Context, businessID uuid.UU
 
 const subscriptionByBusinessForUpdate = `-- name: SubscriptionByBusinessForUpdate :one
 SELECT business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, billing_period, period_start,
-    period_end, period_amount_minor, credit_minor, payment_token, payment_method_label, created_at, updated_at
+    period_end, period_amount_minor, credit_minor, payment_token, payment_method_label, renewal_failures, next_charge_at,
+    trial_notice_at, deletion_notice_at, created_at, updated_at
 FROM subscriptions
 WHERE business_id = $1
 FOR UPDATE
@@ -518,6 +632,10 @@ type SubscriptionByBusinessForUpdateRow struct {
 	CreditMinor        int64
 	PaymentToken       *string
 	PaymentMethodLabel *string
+	RenewalFailures    int32
+	NextChargeAt       *time.Time
+	TrialNoticeAt      *time.Time
+	DeletionNoticeAt   *time.Time
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
 }
@@ -539,6 +657,10 @@ func (q *Queries) SubscriptionByBusinessForUpdate(ctx context.Context, businessI
 		&i.CreditMinor,
 		&i.PaymentToken,
 		&i.PaymentMethodLabel,
+		&i.RenewalFailures,
+		&i.NextChargeAt,
+		&i.TrialNoticeAt,
+		&i.DeletionNoticeAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -547,7 +669,8 @@ func (q *Queries) SubscriptionByBusinessForUpdate(ctx context.Context, businessI
 
 const subscriptionsOf = `-- name: SubscriptionsOf :many
 SELECT business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, billing_period, period_start,
-    period_end, period_amount_minor, credit_minor, payment_token, payment_method_label, created_at, updated_at
+    period_end, period_amount_minor, credit_minor, payment_token, payment_method_label, renewal_failures, next_charge_at,
+    trial_notice_at, deletion_notice_at, created_at, updated_at
 FROM subscriptions
 WHERE business_id = ANY($1::uuid[])
 `
@@ -566,6 +689,10 @@ type SubscriptionsOfRow struct {
 	CreditMinor        int64
 	PaymentToken       *string
 	PaymentMethodLabel *string
+	RenewalFailures    int32
+	NextChargeAt       *time.Time
+	TrialNoticeAt      *time.Time
+	DeletionNoticeAt   *time.Time
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
 }
@@ -593,12 +720,48 @@ func (q *Queries) SubscriptionsOf(ctx context.Context, businessIds []uuid.UUID) 
 			&i.CreditMinor,
 			&i.PaymentToken,
 			&i.PaymentMethodLabel,
+			&i.RenewalFailures,
+			&i.NextChargeAt,
+			&i.TrialNoticeAt,
+			&i.DeletionNoticeAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const trialsEndingBy = `-- name: TrialsEndingBy :many
+SELECT business_id FROM subscriptions
+WHERE status = 'TRIALING' AND trial_notice_at IS NULL AND trial_ends_at <= $1::timestamptz
+ORDER BY trial_ends_at
+LIMIT $2
+`
+
+type TrialsEndingByParams struct {
+	Until   time.Time
+	MaxRows int32
+}
+
+func (q *Queries) TrialsEndingBy(ctx context.Context, arg TrialsEndingByParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, trialsEndingBy, arg.Until, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var business_id uuid.UUID
+		if err := rows.Scan(&business_id); err != nil {
+			return nil, err
+		}
+		items = append(items, business_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -673,8 +836,10 @@ UPDATE subscriptions
 SET status = $1, trial_ends_at = $2, expired_at = $3, plan_key = $4,
     billing_period = $5, period_start = $6, period_end = $7,
     period_amount_minor = $8, credit_minor = $9, payment_token = $10,
-    payment_method_label = $11, updated_at = $12
-WHERE business_id = $13
+    payment_method_label = $11, renewal_failures = $12,
+    next_charge_at = $13, trial_notice_at = $14, deletion_notice_at = $15,
+    updated_at = $16
+WHERE business_id = $17
 `
 
 type UpdateSubscriptionParams struct {
@@ -689,6 +854,10 @@ type UpdateSubscriptionParams struct {
 	CreditMinor        int64
 	PaymentToken       *string
 	PaymentMethodLabel *string
+	RenewalFailures    int32
+	NextChargeAt       *time.Time
+	TrialNoticeAt      *time.Time
+	DeletionNoticeAt   *time.Time
 	UpdatedAt          time.Time
 	BusinessID         uuid.UUID
 }
@@ -706,6 +875,10 @@ func (q *Queries) UpdateSubscription(ctx context.Context, arg UpdateSubscription
 		arg.CreditMinor,
 		arg.PaymentToken,
 		arg.PaymentMethodLabel,
+		arg.RenewalFailures,
+		arg.NextChargeAt,
+		arg.TrialNoticeAt,
+		arg.DeletionNoticeAt,
 		arg.UpdatedAt,
 		arg.BusinessID,
 	)
