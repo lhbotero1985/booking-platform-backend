@@ -9,8 +9,8 @@ para el selector y el filtro `type` de la búsqueda.
 Anterior: Reseñas y calificaciones de negocios y profesionales (2026-11-28, ADR-0021), en `qa` (PR #84) y
 validadas en QA: E2E 266/266. El frontend debe crear la página para calificar (recibe
 `?appointmentId=`), mostrar `rating` en la página pública, la búsqueda y el catálogo, y la lista de
-reseñas; con esa página se configura `APPOINTMENT_REVIEW_URL` en QA (P45, junto con el texto del
-correo).
+reseñas. `APPOINTMENT_REVIEW_URL` ya apunta en QA a `/citas/calificar` y el texto del correo está
+aprobado (P45 resuelta).
 
 Anterior: Imágenes del negocio (logo, portada) y portafolio de los profesionales (2026-11-27), en `qa`
 (PR #82, 2026-11-28) y validadas en QA: E2E 257/257. El frontend puede usar `logoUrl`, `coverUrl`,

@@ -265,7 +265,11 @@ sale de inmediato**.
   cuenta sale un correo `APPOINTMENT_REVIEW_REQUEST` (sin WhatsApp ni aviso al barbero) con el
   botón «Calificar» hacia `APPOINTMENT_REVIEW_URL?appointmentId=…`; sin esa URL invita a calificar
   desde «Mis citas». Se omite (`CHANGED`) si al enviarlo la cita ya no está completada; respeta la
-  preferencia de correo del cliente. Texto propuesto, pendiente de aprobación (P45).
+  preferencia de correo del cliente. Texto aprobado por el usuario el 2026-11-28 (P45): asunto
+  «¿Cómo te fue en {negocio}?», título «Cuéntanos cómo te fue», «Hola {nombre}, gracias por tu
+  visita. Califica a {negocio} y a quien te atendió: tu opinión ayuda a otros clientes y al
+  negocio.», botón «Calificar» y la nota «Inicia sesión con tu cuenta de Booka para calificar.
+  Tienes 30 días.».
 
 ## 13. Acciones desde el correo (T7.7, ADR-0019)
 

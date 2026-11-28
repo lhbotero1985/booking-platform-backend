@@ -498,7 +498,8 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - **QA (2026-11-28):** CI 6/6; `release-qa` ✅ (`405961b`); migración 00030 aplicada (tabla
   `appointment_reviews`); `/readyz` 200; E2E 266 PASS, 0 FAIL. Documentación general actualizada
   (README, overview, modelo de dominio, roadmap).
-- **Pendiente:** P45 (texto del correo y página del frontend para calificar).
+- **P45 resuelta (2026-11-28):** página `…/citas/calificar` configurada en QA y texto del correo
+  aprobado por el usuario.
 
 ## 2026-11-27 · Fuera de fase · Imágenes del negocio y portafolio de los profesionales
 
