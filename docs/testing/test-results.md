@@ -1252,3 +1252,13 @@ PR #9 (`feature/t1.8-ci` → `qa`) y push a `qa` tras el merge (`bbf7626`).
 | Despliegue en QA (PR #86) | ✅ | `release-qa` ✅; migración 00031 aplicada (`goose_db_version` = 31, 10 tipos activos); `/readyz` 200 |
 | E2E en QA, 1.ª corrida | ❌ 274 PASS, 1 fallo | «Crear un negocio sin tipo» respondió 429: la comprobación gastaba un alta más y superó el límite de autenticación (10 por minuto). Falla del script, no del backend (la regla la cubren el contrato y la suite de seguridad) |
 | E2E en QA, 2.ª corrida (script: `PATCH` con `types: []` → 400 `REQUIRED`) | ✅ **275 PASS, 0 fallos** | 9 comprobaciones de tipos: lista pública, tipos del negocio en orden, no se deja sin tipo, el dueño los cambia, barbero 403, filtro bajo «spa» y no bajo «barberia», `INVALID_TYPE`, solo el administrador gestiona la lista |
+
+## 2026-11-28 · Operación QA · `APPOINTMENT_REVIEW_URL`
+
+| Comando / verificación | Resultado | Observaciones |
+|---|---|---|
+| `.env` de QA | ✅ | `APPOINTMENT_REVIEW_URL=https://booka-app-qa.duckdns.org/citas/calificar` (copia previa `.env.bak-review-url`) |
+| `docker compose up -d api worker` | ✅ | Los dos contenedores recreados y en ejecución; `/readyz` 200; worker sin errores al arrancar |
+| Variable dentro de los contenedores (`docker inspect`) | ✅ | Presente en `api` y `worker` (el worker envía el correo) |
+| Correo «Calificar» de punta a punta | ⏳ | Necesita una cita completada en QA (la hora de la cita debe llegar); el botón con `?appointmentId=` está cubierto por `TestRenderReviewRequest` |
+
