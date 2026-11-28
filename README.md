@@ -16,7 +16,7 @@ y negocios de servicios con cita.
   cambiar de plan; **renovación automática**, pago atrasado con 3 reintentos, avisos por correo y
   borrado de los datos a los 30 días de vencida (ADR-0025).
 - **Negocios:** alta autoservicio con demo de 7 días (ADR-0018; una por cuenta, ADR-0023), hasta
-  `OWNED_BUSINESS_LIMIT` negocios por cuenta (P-11), ubicación por ciudad, políticas de reserva, **logo y portada**
+  negocios pagados sin límite (uno pendiente de pago a la vez, ADR-0023), ubicación por ciudad, políticas de reserva, **logo y portada**
   (ADR-0020), **tipos de negocio** (barbería, spa, uñas…; de 1 a 3 por negocio, lista que
   administra la plataforma, ADR-0022), búsqueda por ciudad, texto y tipo, y página pública.
 - **Profesionales y catálogo:** horarios, descansos, ausencias, servicios con precio y duración,

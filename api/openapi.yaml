@@ -1582,8 +1582,9 @@ paths:
       description: |
         The authenticated (verified) account becomes OWNER of a new `ACTIVE` business with a
         7-day demo subscription; business, membership, subscription and audit entries are created
-        atomically. An account may own up to `OWNED_BUSINESS_LIMIT` businesses created this way
-        (2 during the demo, P-11), each with its own demo; beyond it 409 `OWNED_BUSINESS_LIMIT`.
+        atomically. One demo per account: the next businesses are `PENDING_PAYMENT` until paid
+        (ADR-0023). Paid businesses have no limit, but while one is `PENDING_PAYMENT` another
+        one is 409 `UNPAID_BUSINESS_PENDING` (pay it first).
         With the optional `Idempotency-Key`, repeating the request returns the same business
         (201); the same key with a different body is 422 `IDEMPOTENCY_KEY_REUSED`. Strict
         per-client rate limit. `ALREADY_OWNER` is no longer returned.
@@ -7844,7 +7845,7 @@ components:
         A record with the same code or name already exists (`ALREADY_EXISTS`), a country,
         division or city with active businesses cannot be deactivated (`IN_USE`), a business
         cannot be activated while its location is inactive (`LOCATION_INACTIVE`), the account
-        already owns the most businesses it can create (`OWNED_BUSINESS_LIMIT`), the subscription is not a demo
+        has a business pending payment and must pay it before creating another (`UNPAID_BUSINESS_PENDING`), the subscription is not a demo
         (`NOT_EXTENDABLE`), the account is already a member (`ALREADY_MEMBER`) or the change
         would leave the business without an OWNER (`LAST_OWNER`), or the account already has a
         professional profile in the business (`ALREADY_PROFESSIONAL`), the portfolio already has 10

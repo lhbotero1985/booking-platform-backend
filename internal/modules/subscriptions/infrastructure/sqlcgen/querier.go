@@ -29,6 +29,8 @@ type Querier interface {
 	// Serializes the creations of one account's businesses (transaction-scoped advisory lock).
 	LockOwnerTrial(ctx context.Context, ownerID uuid.UUID) error
 	OwnerHadTrial(ctx context.Context, trialOwnerID *uuid.UUID) (bool, error)
+	// Whether one of the account's businesses was never paid (it blocks creating another).
+	OwnerHasPendingPayment(ctx context.Context, ownerID *uuid.UUID) (bool, error)
 	PaymentByReference(ctx context.Context, reference string) (Payment, error)
 	PaymentByReferenceForUpdate(ctx context.Context, reference string) (Payment, error)
 	PaymentOfBusiness(ctx context.Context, arg PaymentOfBusinessParams) (Payment, error)

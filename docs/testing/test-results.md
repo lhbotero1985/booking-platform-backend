@@ -1321,3 +1321,17 @@ PR #9 (`feature/t1.8-ci` → `qa`) y push a `qa` tras el merge (`bbf7626`).
 | Despliegue en QA (PR #91) | ✅ | `release-qa` ✅; migración 00034 aplicada (versión 34); `/readyz` 200; el worker corrió `subscriptions.billing` sin errores (ninguna demo vencida en QA: 0 avisos de borrado) |
 | E2E en QA | ✅ **289 PASS, 0 fallos** | Sin regresiones (los ciclos de días se prueban con integración). Bloque de administrador omitido (sin credenciales) |
 
+## 2026-11-28 · Fase 11B · 11B.4 — Negocios pagados sin límite
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `TestSelfServiceOnboarding` (casos de uso) | ✅ | Segundo negocio `PENDING_PAYMENT`; el tercero → `ErrUnpaidBusinessPending` sin persistir nada; tras pagar el pendiente se crean otros (3 más), siempre uno pendiente a la vez |
+| `TestContractBusinessEndpoints` (contrato OpenAPI) | ✅ | 409 `UNPAID_BUSINESS_PENDING` |
+| `tests/security` | ✅ | Tercer negocio con el segundo sin pagar → 409, nada persistido |
+| `TestSelfServiceOnboardingOnPostgres` (`-tags integration`) | ✅ (3 de 3) | 3 peticiones simultáneas con nombres distintos → la demo, uno pendiente y uno rechazado; `owner_id` guardado; pagar el pendiente permite otro y el siguiente vuelve a rechazarse |
+| Mutación: sin el bloqueo por cuenta en `CheckNewBusiness` | ✅ detectada (3 de 3) | 3 creados en vez de 2. Antes de cambiar la prueba a nombres distintos la mutación **no** se detectaba (el índice único del slug serializaba las peticiones); código restaurado |
+| `task check` | ✅ | build, vet, golangci-lint (0), pruebas, govulncheck sin vulnerabilidades |
+| `task sqlc:check` | ✅ | SQLC al día |
+| `task test:integration` (completa) | ✅ | 49 paquetes OK |
+| E2E en QA | ⏳ | Tras el PR y el despliegue (la comprobación del tercer negocio pasa a 409 `UNPAID_BUSINESS_PENDING`) |
+

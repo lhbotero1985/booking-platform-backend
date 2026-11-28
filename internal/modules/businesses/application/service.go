@@ -201,9 +201,9 @@ func (s *Service) CreateBusiness(ctx context.Context, p identity.Principal, in C
 // CreateOwnBusiness is the self-service onboarding (ADR-0018): the authenticated account
 // creates a business, which is ACTIVE at once (it can take real bookings during the demo),
 // becomes its OWNER and gets the 7-day demo if it is the account's first business; the next ones
-// are PENDING_PAYMENT, not visible until paid (one demo per account, ADR-0023). Each account may
-// own up to OWNED_BUSINESS_LIMIT
-// businesses (P-11, identity.ErrOwnedBusinessLimit). With in.IdempotencyKey, repeating the
+// are PENDING_PAYMENT, not visible until paid (one demo per account, ADR-0023). Paid businesses
+// have no limit, but a new one is refused while another is pending payment
+// (subscriptions.ErrUnpaidBusinessPending). With in.IdempotencyKey, repeating the
 // request returns the same business (ErrIdempotencyKeyReused with other data).
 func (s *Service) CreateOwnBusiness(ctx context.Context, p identity.Principal, in BusinessInput) (*domain.Business, error) {
 	if p.UserID == uuid.Nil {
@@ -222,6 +222,9 @@ func (s *Service) CreateOwnBusiness(ctx context.Context, p identity.Principal, i
 		key = &creationKey{userID: p.UserID, key: in.IdempotencyKey, fingerprint: in.fingerprint()}
 	}
 	return s.create(ctx, p, v, domain.StatusActive, "self_service", key, func(ctx context.Context, businessID uuid.UUID) (uuid.UUID, error) {
+		if err := s.trials.CheckNewBusiness(ctx, p.UserID); err != nil {
+			return uuid.Nil, err
+		}
 		return p.UserID, s.owners.ClaimOwnership(ctx, p, businessID)
 	})
 }

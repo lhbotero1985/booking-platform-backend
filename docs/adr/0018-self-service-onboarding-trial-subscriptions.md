@@ -70,9 +70,10 @@ Decisión del usuario: un dueño crea otro negocio él mismo desde el portal. Du
 cuenta puede tener **hasta 2 negocios propios** creados por autoservicio; los planes de la fase 11B
 ajustarán el número (idea del usuario: un plan siguiente con 2 y otro ilimitado).
 
-- `OWNED_BUSINESS_LIMIT` (por defecto 2, entre 1 y 1000) cuenta las membresías OWNER activas de la
-  cuenta; más allá → 409 `OWNED_BUSINESS_LIMIT` (`ALREADY_OWNER` ya no se emite). El bloqueo de la
-  fila del usuario sigue serializando las peticiones simultáneas.
+- ~~`OWNED_BUSINESS_LIMIT` (por defecto 2, entre 1 y 1000) cuenta las membresías OWNER activas de la
+  cuenta; más allá → 409 `OWNED_BUSINESS_LIMIT`~~ (`ALREADY_OWNER` ya no se emite). **Reemplazado el
+  2026-11-28 (ADR-0023):** negocios pagados sin límite; 409 `UNPAID_BUSINESS_PENDING` mientras haya
+  uno pendiente de pago.
 - Cada negocio nuevo trae **su propia demo de 7 días** (la suscripción sigue siendo por negocio);
   el tope limita el encadenamiento de demos hasta que existan los pagos.
 - `Idempotency-Key` opcional en `POST /api/v1/businesses` (tabla `business_creation_keys`,

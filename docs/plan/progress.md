@@ -1236,3 +1236,15 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - **Decisiones del usuario (2026-11-28):** P48 correcto (se borran los negocios nunca pagados);
   P46: en la demo un negocio por cuenta y 5 especialistas (como está implementado); P47: la
   pasarela real se define al pasar a productivo.
+
+## 2026-11-28 · Fase 11B · 11B.4 — Negocios pagados sin límite (ADR-0023, actualización)
+
+- **Estado:** ✅ en `feature/unpaid-business-limit` (commit y push). PR pendiente de autorización.
+- **Decisión del usuario:** "si paga puede tener los negocios que quiera"; precios anuales exactos.
+- **Hecho:** se elimina `OWNED_BUSINESS_LIMIT` (identidad, configuración, compose QA,
+  `.env.example`); migración 00035 `subscriptions.owner_id` (con relleno desde las membresías);
+  `Trials.CheckNewBusiness` en el contrato de suscripciones (mismo bloqueo por cuenta): 409
+  `UNPAID_BUSINESS_PENDING` mientras la cuenta tenga un negocio `PENDING_PAYMENT` (solo
+  autoservicio). OpenAPI, E2E y pruebas actualizados.
+- **Para el frontend:** el código `OWNED_BUSINESS_LIMIT` desaparece; ante 409
+  `UNPAID_BUSINESS_PENDING` mostrar «Paga tu negocio pendiente para crear otro» con el botón de pago.

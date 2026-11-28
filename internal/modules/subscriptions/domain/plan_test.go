@@ -10,7 +10,7 @@ import (
 )
 
 func TestPendingPayment(t *testing.T) {
-	s := NewPendingPayment(uuid.Must(uuid.NewV7()), t0)
+	s := NewPendingPayment(uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), t0)
 	if s.Status != StatusPendingPayment || s.TrialEndsAt != nil || s.TrialOwnerID != nil || s.Entitled(t0) {
 		t.Fatalf("pending payment = %+v (entitled %v)", s, s.Entitled(t0))
 	}

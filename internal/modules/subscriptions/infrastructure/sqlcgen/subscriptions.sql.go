@@ -210,8 +210,8 @@ func (q *Queries) InsertPaymentEvent(ctx context.Context, arg InsertPaymentEvent
 
 const insertSubscription = `-- name: InsertSubscription :exec
 
-INSERT INTO subscriptions (business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $7)
+INSERT INTO subscriptions (business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, owner_id, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)
 `
 
 type InsertSubscriptionParams struct {
@@ -221,6 +221,7 @@ type InsertSubscriptionParams struct {
 	ExpiredAt    *time.Time
 	PlanKey      *string
 	TrialOwnerID *uuid.UUID
+	OwnerID      *uuid.UUID
 	CreatedAt    time.Time
 }
 
@@ -233,6 +234,7 @@ func (q *Queries) InsertSubscription(ctx context.Context, arg InsertSubscription
 		arg.ExpiredAt,
 		arg.PlanKey,
 		arg.TrialOwnerID,
+		arg.OwnerID,
 		arg.CreatedAt,
 	)
 	return err
@@ -297,6 +299,18 @@ SELECT EXISTS (SELECT 1 FROM subscriptions WHERE trial_owner_id = $1)
 
 func (q *Queries) OwnerHadTrial(ctx context.Context, trialOwnerID *uuid.UUID) (bool, error) {
 	row := q.db.QueryRow(ctx, ownerHadTrial, trialOwnerID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const ownerHasPendingPayment = `-- name: OwnerHasPendingPayment :one
+SELECT EXISTS (SELECT 1 FROM subscriptions WHERE owner_id = $1 AND status = 'PENDING_PAYMENT')
+`
+
+// Whether one of the account's businesses was never paid (it blocks creating another).
+func (q *Queries) OwnerHasPendingPayment(ctx context.Context, ownerID *uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, ownerHasPendingPayment, ownerID)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err

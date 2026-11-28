@@ -46,9 +46,10 @@ Estado: **Propuesta — Fase 0.** ADR-0011.
 `POST /admin/businesses/{id}/activate`, `POST /admin/businesses/{id}/suspend`.
 
 ### Alta autoservicio y suscripciones (ADR-0018, T4.3b)
-`POST /businesses` (cuenta verificada → OWNER de un negocio `ACTIVE` con demo de 7 días; hasta
-`OWNED_BUSINESS_LIMIT` negocios propios por cuenta, 2 durante la demo, luego 409
-`OWNED_BUSINESS_LIMIT` (P-11); `Idempotency-Key` opcional; límite estricto por cliente).
+`POST /businesses` (cuenta verificada → OWNER de un negocio `ACTIVE` con demo de 7 días; una demo
+por cuenta, los siguientes quedan `PENDING_PAYMENT`; negocios pagados sin límite, pero mientras uno
+esté pendiente de pago otro → 409 `UNPAID_BUSINESS_PENDING` (ADR-0023, 2026-11-28; reemplaza a
+`OWNED_BUSINESS_LIMIT`); `Idempotency-Key` opcional; límite estricto por cliente).
 ### Planes (fase 11B, ADR-0023)
 `GET /plans` (público): planes ofrecidos en orden, `{items: [{key, name, maxProfessionals,
 monthlyPrice, annualPrice, currency}]}` (precios en unidades menores; `maxProfessionals` nulo =

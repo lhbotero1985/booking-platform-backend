@@ -303,35 +303,18 @@ func (s Summaries) SummaryOf(context.Context, uuid.UUID) (subscriptions.Summary,
 	return s.Summary, s.Err
 }
 
-// Owners records self-service ownership claims; like the identity module, a claim beyond Limit
-// owned businesses per user (default 2) fails. Err makes every claim fail.
+// Owners records self-service ownership claims; Err makes every claim fail.
 type Owners struct {
-	Err   error
-	Limit int
-	owned map[uuid.UUID]int
+	Err error
 }
 
 // ClaimOwnership implements identity.OwnershipClaimer.
-func (o *Owners) ClaimOwnership(_ context.Context, p identity.Principal, _ uuid.UUID) error {
-	if o.Err != nil {
-		return o.Err
-	}
-	if o.owned == nil {
-		o.owned = map[uuid.UUID]int{}
-	}
-	limit := o.Limit
-	if limit == 0 {
-		limit = 2
-	}
-	if o.owned[p.UserID] >= limit {
-		return identity.ErrOwnedBusinessLimit
-	}
-	o.owned[p.UserID]++
-	return nil
+func (o *Owners) ClaimOwnership(context.Context, identity.Principal, uuid.UUID) error {
+	return o.Err
 }
 
-// Trials records opened subscriptions (one demo per owner, like the real module); Err makes
-// StartSubscription fail.
+// Trials records opened subscriptions (one demo per owner and no new business while one is
+// pending payment, like the real module); Err makes StartSubscription fail.
 type Trials struct {
 	Err     error
 	Started []uuid.UUID // every business, demo or not
@@ -350,6 +333,24 @@ func (t *Trials) StartSubscription(_ context.Context, businessID, ownerID uuid.U
 		t.Pending = append(t.Pending, businessID)
 	}
 	return trial, nil
+}
+
+// CheckNewBusiness implements subscriptions contract Trials.
+func (t *Trials) CheckNewBusiness(_ context.Context, ownerID uuid.UUID) error {
+	if t.Err != nil {
+		return t.Err
+	}
+	for _, id := range t.Pending {
+		if t.Owners[slices.Index(t.Started, id)] == ownerID {
+			return subscriptions.ErrUnpaidBusinessPending
+		}
+	}
+	return nil
+}
+
+// Pay marks the pending business businessID as paid.
+func (t *Trials) Pay(businessID uuid.UUID) {
+	t.Pending = slices.DeleteFunc(t.Pending, func(id uuid.UUID) bool { return id == businessID })
 }
 
 // SeedTypes are the types of migration 00031.

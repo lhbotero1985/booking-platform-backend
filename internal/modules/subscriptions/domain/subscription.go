@@ -57,6 +57,9 @@ type Subscription struct {
 	PlanKey string
 	// TrialOwnerID is the account that got its one demo with this business (nil otherwise).
 	TrialOwnerID *uuid.UUID
+	// OwnerID is the account that created the business (self-service or by the administrator);
+	// only written when the subscription is opened.
+	OwnerID *uuid.UUID
 	// The paid period (ADR-0024): "" and nil without one. PeriodAmount is its full price (the base
 	// of the proration of a change); Credit the balance in favor of the business.
 	Period       Period
@@ -81,13 +84,13 @@ type Subscription struct {
 // NewTrial starts the 7-day demo at now: the one demo of the account ownerID.
 func NewTrial(businessID, ownerID uuid.UUID, now time.Time) Subscription {
 	end := now.Add(TrialDuration)
-	return Subscription{BusinessID: businessID, Status: StatusTrialing, TrialEndsAt: &end, TrialOwnerID: &ownerID, CreatedAt: now, UpdatedAt: now}
+	return Subscription{BusinessID: businessID, Status: StatusTrialing, TrialEndsAt: &end, TrialOwnerID: &ownerID, OwnerID: &ownerID, CreatedAt: now, UpdatedAt: now}
 }
 
 // NewPendingPayment is the subscription of a business whose owner already had a demo: it is not
 // visible until paid.
-func NewPendingPayment(businessID uuid.UUID, now time.Time) Subscription {
-	return Subscription{BusinessID: businessID, Status: StatusPendingPayment, CreatedAt: now, UpdatedAt: now}
+func NewPendingPayment(businessID, ownerID uuid.UUID, now time.Time) Subscription {
+	return Subscription{BusinessID: businessID, Status: StatusPendingPayment, OwnerID: &ownerID, CreatedAt: now, UpdatedAt: now}
 }
 
 // Entitled reports whether the business may be visible and take bookings at now. A demo whose

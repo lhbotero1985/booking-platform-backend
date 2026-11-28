@@ -4,6 +4,7 @@ package contract
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -13,9 +14,18 @@ import (
 // demo per account, ADR-0023), otherwise PENDING_PAYMENT (not visible until paid); trial tells
 // which. Called with a context carrying the caller's transaction (db.ContextWithTx) it is atomic
 // with the business creation.
+//
+// CheckNewBusiness, before a self-service creation in the same transaction: paid businesses have
+// no limit, but an account cannot create another one while one of its businesses is
+// PENDING_PAYMENT (ErrUnpaidBusinessPending; decision of the user, 2026-11-28).
 type Trials interface {
 	StartSubscription(ctx context.Context, businessID, ownerID uuid.UUID) (trial bool, err error)
+	CheckNewBusiness(ctx context.Context, ownerID uuid.UUID) error
 }
+
+// ErrUnpaidBusinessPending means the account has a business waiting for its first payment; it must pay
+// it before creating another one.
+var ErrUnpaidBusinessPending = errors.New("subscriptions: pay the pending business first")
 
 // Limit is how many ACTIVE professionals a business may have under its plan.
 type Limit struct {

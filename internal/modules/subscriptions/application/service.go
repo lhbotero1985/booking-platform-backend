@@ -108,7 +108,7 @@ func (s *Service) StartSubscription(ctx context.Context, businessID, ownerID uui
 		}
 		now := s.clock.Now()
 		trial = !had
-		sub := domain.NewPendingPayment(businessID, now)
+		sub := domain.NewPendingPayment(businessID, ownerID, now)
 		if trial {
 			sub = domain.NewTrial(businessID, ownerID, now)
 		}
@@ -124,6 +124,25 @@ func (s *Service) StartSubscription(ctx context.Context, businessID, ownerID uui
 			Meta("trial_ends_at", sub.TrialEndsAt.Format(time.RFC3339)))
 	})
 	return trial, err
+}
+
+// CheckNewBusiness implements contract.Trials: paid businesses have no limit, but an account
+// pays its pending business before creating another one (decision of the user, 2026-11-28). It
+// takes the same per-account lock as StartSubscription, so concurrent creations are serialized.
+func (s *Service) CheckNewBusiness(ctx context.Context, ownerID uuid.UUID) error {
+	return s.store.WithinTx(ctx, func(ctx context.Context, tx Tx) error {
+		if err := tx.LockOwnerTrial(ctx, ownerID); err != nil {
+			return err
+		}
+		pending, err := tx.OwnerHasPendingPayment(ctx, ownerID)
+		if err != nil {
+			return err
+		}
+		if pending {
+			return subscriptions.ErrUnpaidBusinessPending
+		}
+		return nil
+	})
 }
 
 // Entitled implements contract.Entitlements.

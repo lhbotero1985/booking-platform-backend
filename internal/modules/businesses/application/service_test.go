@@ -16,6 +16,7 @@ import (
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/domain"
 	geography "github.com/lhbotero1985/booking-platform-backend/internal/modules/geography/contract"
 	identity "github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/contract"
+	subscriptions "github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/authz"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/clock"
 )
@@ -300,12 +301,23 @@ func TestSelfServiceOnboarding(t *testing.T) {
 	if a := e.store.Audit[len(e.store.Audit)-1]; a.Metadata["trial"] != "false" {
 		t.Errorf("audit of the second business = %+v", a.Metadata)
 	}
+	// No other business while the second is pending payment; nothing is persisted.
 	before := e.store.Count()
-	if _, err := e.svc.CreateOwnBusiness(ctx, owner, validBusiness()); !errors.Is(err, identity.ErrOwnedBusinessLimit) {
-		t.Errorf("third self-service business: %v, want ErrOwnedBusinessLimit", err)
+	if _, err := e.svc.CreateOwnBusiness(ctx, owner, validBusiness()); !errors.Is(err, subscriptions.ErrUnpaidBusinessPending) {
+		t.Errorf("third business with one pending payment: %v, want ErrUnpaidBusinessPending", err)
 	}
 	if e.store.Count() != before || len(e.trials.Started) != 2 {
-		t.Error("business persisted beyond the limit")
+		t.Error("business persisted while another is pending payment")
+	}
+	// Paid businesses have no limit: once the second is paid, a third (pending) and so on.
+	for range 3 {
+		e.trials.Pay(e.trials.Pending[0])
+		if _, err := e.svc.CreateOwnBusiness(ctx, owner, validBusiness()); err != nil {
+			t.Fatalf("a new business after paying the pending one: %v", err)
+		}
+	}
+	if e.store.Count() != before+3 || len(e.trials.Pending) != 1 {
+		t.Errorf("businesses %d, pending %v", e.store.Count(), e.trials.Pending)
 	}
 	// Validation and authentication.
 	in := validBusiness()

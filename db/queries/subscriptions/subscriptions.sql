@@ -1,8 +1,8 @@
 -- Subscriptions module (T4.3b, ADR-0018). One row per business.
 
 -- name: InsertSubscription :exec
-INSERT INTO subscriptions (business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $7);
+INSERT INTO subscriptions (business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, owner_id, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8);
 
 -- name: SubscriptionByBusiness :one
 SELECT business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, billing_period, period_start,
@@ -56,6 +56,10 @@ SELECT pg_advisory_xact_lock(hashtextextended('subscriptions.trial:' || sqlc.arg
 
 -- name: OwnerHadTrial :one
 SELECT EXISTS (SELECT 1 FROM subscriptions WHERE trial_owner_id = $1);
+
+-- name: OwnerHasPendingPayment :one
+-- Whether one of the account's businesses was never paid (it blocks creating another).
+SELECT EXISTS (SELECT 1 FROM subscriptions WHERE owner_id = $1 AND status = 'PENDING_PAYMENT');
 
 -- Plans (ADR-0023).
 

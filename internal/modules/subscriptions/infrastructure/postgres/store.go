@@ -52,7 +52,7 @@ type txStore struct {
 func (t *txStore) InsertSubscription(ctx context.Context, s domain.Subscription) error {
 	return t.q.InsertSubscription(ctx, sqlcgen.InsertSubscriptionParams{
 		BusinessID: s.BusinessID, Status: string(s.Status), TrialEndsAt: s.TrialEndsAt, ExpiredAt: s.ExpiredAt,
-		PlanKey: opt(s.PlanKey), TrialOwnerID: s.TrialOwnerID, CreatedAt: s.CreatedAt,
+		PlanKey: opt(s.PlanKey), TrialOwnerID: s.TrialOwnerID, OwnerID: s.OwnerID, CreatedAt: s.CreatedAt,
 	})
 }
 
@@ -148,6 +148,10 @@ func (t *txStore) LockOwnerTrial(ctx context.Context, ownerID uuid.UUID) error {
 
 func (t *txStore) OwnerHadTrial(ctx context.Context, ownerID uuid.UUID) (bool, error) {
 	return t.q.OwnerHadTrial(ctx, &ownerID)
+}
+
+func (t *txStore) OwnerHasPendingPayment(ctx context.Context, ownerID uuid.UUID) (bool, error) {
+	return t.q.OwnerHasPendingPayment(ctx, &ownerID)
 }
 
 func (t *txStore) Plans(ctx context.Context, onlyActive bool) ([]domain.Plan, error) {

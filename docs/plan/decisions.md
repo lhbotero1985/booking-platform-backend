@@ -4,6 +4,7 @@ Decisiones relevantes no arquitectónicas (las arquitectónicas tienen ADR en `d
 
 | Fecha | Decisión | Motivo | Estado |
 |---|---|---|---|
+| 2026-11-28 | Negocios pagados sin límite ("si paga puede tener los negocios que quiera"): se elimina `OWNED_BUSINESS_LIMIT`; una demo por cuenta y no se crea otro negocio mientras uno esté `PENDING_PAYMENT` (409 `UNPAID_BUSINESS_PENDING`, solo autoservicio); precios anuales exactos | Usuario (el bloqueo del pendiente, propuesta de Claude para no acumular negocios sin pagar) | ADR-0023 (actualización); migración 00035 |
 | 2026-11-28 | Demo: un solo negocio por cuenta y 5 especialistas (P46); la pasarela real y la facturación DIAN se definen al pasar a productivo (P47); se borran los negocios pendientes de pago nunca pagados (P48) | Decisiones del usuario | ADR-0023, ADR-0024, ADR-0025 |
 | 2026-11-28 | Renovación (11B.3): cobro automático al vencer el período; si falla, `PAST_DUE` (visible) con 3 reintentos en 3 días y luego `EXPIRED`; borrado definitivo a los 30 días de vencida con aviso 7 días antes (también negocios pendientes de pago nunca pagados, desde su creación) | Decisiones del usuario (los negocios nunca pagados confirmados el 2026-11-28, P48) | ADR-0025; en `qa` (PR #91) |
 | 2026-11-28 | Pagos (11B.2): pagar durante la demo empieza el período al vencer la demo; cambiar de plan o período con un período pagado se aplica de inmediato con prorrateo (lo no usado queda como saldo a favor); pasarela simulada solo en DEV y QA | Decisiones del usuario | ADR-0024; en `feature/payments-simulated` |

@@ -16,6 +16,7 @@ import (
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/domain"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/contract"
 	scheduling "github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/contract"
+	subscriptions "github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/httpx"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/media"
 )
@@ -25,9 +26,10 @@ const (
 	// CodeLocationInactive: the business cannot be activated while its city, division or
 	// country is inactive.
 	CodeLocationInactive = "LOCATION_INACTIVE"
-	// CodeAlreadyOwner: the account already owns a business (one demo per account, ADR-0018).
-	CodeOwnedBusinessLimit   = "OWNED_BUSINESS_LIMIT"
-	CodeIdempotencyKeyReused = "IDEMPOTENCY_KEY_REUSED"
+	// CodeUnpaidBusinessPending: the account has a business waiting for its first payment; it
+	// pays it before creating another (paid businesses have no limit, ADR-0023).
+	CodeUnpaidBusinessPending = "UNPAID_BUSINESS_PENDING"
+	CodeIdempotencyKeyReused  = "IDEMPOTENCY_KEY_REUSED"
 )
 
 // Service is the subset of the application used by these handlers.
@@ -314,8 +316,8 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeAlreadyExists, "a type with that key or name already exists"))
 	case errors.Is(err, application.ErrLocationInactive):
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeLocationInactive, "activate the business's city, division and country first"))
-	case errors.Is(err, contract.ErrOwnedBusinessLimit):
-		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeOwnedBusinessLimit, "this account already owns the most businesses it can create"))
+	case errors.Is(err, subscriptions.ErrUnpaidBusinessPending):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeUnpaidBusinessPending, "pay the business that is pending payment before creating another one"))
 	case errors.Is(err, application.ErrInvalidIdempotencyKey):
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusBadRequest, httpx.CodeInvalidRequest, "the Idempotency-Key header must have 8-100 characters: letters, digits, - and _"))
 	case errors.Is(err, application.ErrIdempotencyKeyReused):
