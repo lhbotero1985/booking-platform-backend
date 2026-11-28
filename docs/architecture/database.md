@@ -129,6 +129,12 @@ idempotency_keys(user_id, key text, request_hash bytea, response_status int, res
 Índices clave: `appointments(business_id, start_at)`, `appointments(professional_id, start_at)`,
 `appointments(client_id, start_at desc)`.
 
+Dueño de la suscripción y cancelación (00035 y 00036, ADR-0023 y ADR-0026):
+```sql
+subscriptions.owner_id uuid              -- cuenta que creó el negocio; índice parcial (PENDING_PAYMENT)
+subscriptions.cancel_at_period_end boolean NOT NULL DEFAULT false
+```
+
 Renovación y retención (00034, ADR-0025):
 ```sql
 subscriptions.renewal_failures (0–10), next_charge_at, trial_notice_at, deletion_notice_at

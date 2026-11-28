@@ -1335,3 +1335,18 @@ PR #9 (`feature/t1.8-ci` → `qa`) y push a `qa` tras el merge (`bbf7626`).
 | `task test:integration` (completa) | ✅ | 49 paquetes OK |
 | E2E en QA | ⏳ | Tras el PR y el despliegue (la comprobación del tercer negocio pasa a 409 `UNPAID_BUSINESS_PENDING`) |
 
+## 2026-11-28 · Fase 11B · 11B.5 — Cancelar la renovación (P-15, ADR-0026)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `TestCancelRenewalRules` (dominio) | ✅ | Cancelar en `ACTIVE` (repetir no cambia), termina justo al fin del período con `expired_at = period_end`; una renovación en curso y un cambio pagado con saldo conservan la cancelación, un pago con tarjeta la quita; reanudar tras el fin → `ErrNotResumable`; cortesía sin período → `ErrNotRenewing`; quitar la tarjeta cancela, sin tarjeta no cambia, reanudar sin tarjeta → `ErrPaymentMethodRequired`; quitar la tarjeta de una suscripción vencida no la toca |
+| `TestCancelRenewal`, `TestResumeRenewal`, `TestRemovePaymentMethodAndPastDue` (casos de uso) | ✅ | Un extraño no puede; un aviso de cancelación con la fecha de fin y su auditoría; sigue visible; al fin del período **0 cobros**, `EXPIRED`, aviso de vencimiento y plazo de retención; reanudar → se cobra como siempre; `PAST_DUE` cancelado vence ya; una demo → `ErrNotRenewing` |
+| `TestNotices` (correos) | ✅ | Aviso `RENEWAL_CANCELED` con la fecha de fin en la zona del negocio |
+| `TestContractCancelRenewal` (contrato OpenAPI) | ✅ | Demo → 409 `NOT_RENEWING` / `NOT_RESUMABLE`; otro usuario 404, anónimo 401; cancelar (dos veces) 204 y `cancelAtPeriodEnd:true`; reanudar; quitar la tarjeta → `paymentMethod:null`; reanudar sin tarjeta 409 `PAYMENT_METHOD_REQUIRED`; pagar otro plan con tarjeta reanuda |
+| `TestCancelRenewalOnPostgres` (`-tags integration`) | ✅ | SQL real: el job no cobra un plan cancelado, `EXPIRED` con `expired_at = period_end`, jobs de aviso en River; la tarjeta queda en NULL |
+| Mutación: el job sin la comprobación de cancelación | ✅ detectada | Unitaria y de integración: 1 cobro en vez de 0; código restaurado |
+| `task check` | ✅ | build, vet, golangci-lint (0), pruebas, govulncheck sin vulnerabilidades |
+| `task sqlc:check`, `task shellcheck` | ✅ | SQLC al día; scripts sin hallazgos |
+| `task test:integration` (completa) | ✅ | 49 paquetes OK |
+| E2E en QA | ⏳ | Tras el PR y el despliegue (bloque nuevo de 8 comprobaciones de cancelación) |
+

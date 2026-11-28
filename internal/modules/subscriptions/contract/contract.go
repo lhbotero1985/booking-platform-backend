@@ -70,6 +70,8 @@ type Summary struct {
 	Credit        int64
 	Currency      string
 	PaymentMethod string
+	// CancelAtPeriodEnd: the owner canceled the renewal; the plan ends at PeriodEnd (ADR-0026).
+	CancelAtPeriodEnd bool
 }
 
 // Summaries returns a business's subscription summary. The caller authorizes the request.

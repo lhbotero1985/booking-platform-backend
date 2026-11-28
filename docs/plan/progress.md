@@ -1248,3 +1248,17 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   autoservicio). OpenAPI, E2E y pruebas actualizados.
 - **Para el frontend:** el código `OWNED_BUSINESS_LIMIT` desaparece; ante 409
   `UNPAID_BUSINESS_PENDING` mostrar «Paga tu negocio pendiente para crear otro» con el botón de pago.
+
+## 2026-11-28 · Fase 11B · 11B.5 — Cancelar la renovación automática (P-15, ADR-0026)
+
+- **Estado:** ✅ en `feature/cancel-renewal` (sale de `feature/unpaid-business-limit`; commit y
+  push). PR pendiente de autorización (un solo PR con 11B.4 y la documentación de 11B.3).
+- **Pedido del usuario:** propuesta P-15 del frontend (G-32).
+- **Hecho:** migración 00036 `cancel_at_period_end`; dominio `CancelRenewal`, `ResumeRenewal`,
+  `RemovePaymentMethod`, `EndCanceled`; el job de renovación no cobra un plan cancelado y lo vence
+  al fin del período; 3 endpoints (204); `cancelAtPeriodEnd` en el resumen; correo
+  `RENEWAL_CANCELED`; auditoría; OpenAPI (137 operaciones) y E2E.
+- **Pregunta abierta:** P49 (reembolso del tiempo no usado).
+- **Para el frontend:** botón «Cancelar la renovación» con confirmación y «Tu plan termina el
+  {periodEnd}; no se renovará» cuando `cancelAtPeriodEnd`; «Reanudar» mientras dure el período;
+  «Quitar tarjeta».

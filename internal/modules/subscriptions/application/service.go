@@ -204,7 +204,7 @@ func (s *Service) SummaryOf(ctx context.Context, businessID uuid.UUID) (subscrip
 			out.PlanKey, out.PlanName, out.Currency = plan.Key, plan.Name, plan.Currency
 		}
 		out.BillingPeriod, out.PeriodEnd, out.Credit = string(sub.Period), sub.PeriodEnd, sub.Credit
-		out.PaymentMethod = sub.PaymentMethodLabel
+		out.PaymentMethod, out.CancelAtPeriodEnd = sub.PaymentMethodLabel, sub.CancelAtPeriodEnd
 		if l := domain.LimitOf(plan); !l.Unlimited {
 			out.MaxProfessionals = &l.Max
 		}

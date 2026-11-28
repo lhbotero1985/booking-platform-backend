@@ -9,6 +9,9 @@ pago») con el botón de pagar, y `EXPIRED` con la fecha de borrado.
 `UNPAID_BUSINESS_PENDING`) en `feature/unpaid-business-limit`; falta autorizar PR, merge,
 despliegue y E2E en QA.
 
+**Después:** 11B.5 — cancelar la renovación automática (P-15, ADR-0026) en `feature/cancel-renewal`
+(incluye 11B.4); falta autorizar PR, merge, despliegue y E2E en QA.
+
 **Siguiente:** P46 y P48 resueltas; P47 (pasarela real y DIAN) aplazada a productivo. Cerrar la fase 11B o continuar con la fase que el
 usuario autorice.
 

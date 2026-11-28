@@ -101,7 +101,7 @@ func toDomain(r sqlcgen.SubscriptionByBusinessRow) (domain.Subscription, error) 
 		TrialOwnerID: r.TrialOwnerID, PeriodStart: r.PeriodStart, PeriodEnd: r.PeriodEnd, Credit: r.CreditMinor,
 		PlanKey: deref(r.PlanKey), PaymentToken: deref(r.PaymentToken), PaymentMethodLabel: deref(r.PaymentMethodLabel),
 		RenewalFailures: int(r.RenewalFailures), NextChargeAt: r.NextChargeAt, TrialNoticeAt: r.TrialNoticeAt,
-		DeletionNoticeAt: r.DeletionNoticeAt, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		DeletionNoticeAt: r.DeletionNoticeAt, CancelAtPeriodEnd: r.CancelAtPeriodEnd, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}
 	if r.BillingPeriod != nil {
 		if sub.Period, err = domain.ParsePeriod(*r.BillingPeriod); err != nil {
@@ -138,7 +138,8 @@ func (t *txStore) UpdateSubscription(ctx context.Context, s domain.Subscription)
 		PlanKey: opt(s.PlanKey), BillingPeriod: opt(string(s.Period)), PeriodStart: s.PeriodStart, PeriodEnd: s.PeriodEnd,
 		PeriodAmountMinor: amount, CreditMinor: s.Credit, PaymentToken: opt(s.PaymentToken),
 		PaymentMethodLabel: opt(s.PaymentMethodLabel), RenewalFailures: int32(s.RenewalFailures), //nolint:gosec // 0..10 (CHECK)
-		NextChargeAt: s.NextChargeAt, TrialNoticeAt: s.TrialNoticeAt, DeletionNoticeAt: s.DeletionNoticeAt, UpdatedAt: s.UpdatedAt,
+		NextChargeAt: s.NextChargeAt, TrialNoticeAt: s.TrialNoticeAt, DeletionNoticeAt: s.DeletionNoticeAt,
+		CancelAtPeriodEnd: s.CancelAtPeriodEnd, UpdatedAt: s.UpdatedAt,
 	})
 }
 

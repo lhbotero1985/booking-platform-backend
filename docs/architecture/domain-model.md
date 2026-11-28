@@ -99,6 +99,9 @@ Gestionado solo por `PLATFORM_ADMIN`; se siembra con un seed de los países del 
 - Invariantes: una demo por cuenta; los profesionales `ACTIVE` del negocio no superan el límite de
   su plan (5 sin plan); no se cambia a un plan en el que no caben; un pago se decide una sola vez y
   solo con su monto y moneda.
+- **Cancelar la renovación** (ADR-0026): `ACTIVE` + `cancelAtPeriodEnd` → al terminar el período
+  `EXPIRED` sin cobro; en `PAST_DUE` cancelar vence ya. Quitar la tarjeta cancela; un pago con
+  tarjeta reanuda.
 - **Renovación y retención** (ADR-0025): `ACTIVE` → (cobro fallido) `PAST_DUE` → (3 reintentos
   diarios fallidos) `EXPIRED` → (30 días; aviso a los 23, al menos 7 días antes) borrado del
   negocio y sus datos. Un pago en cualquier momento vuelve a `ACTIVE`.

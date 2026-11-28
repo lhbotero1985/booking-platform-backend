@@ -75,6 +75,12 @@ Pasarela simulada (solo DEV y QA): `GET|POST /payments/fake-checkout/{reference}
 (`{outcome: APPROVED|DECLINED|ERROR}`; 409 `PAYMENT_NOT_PENDING`). `GET /business/{id}` suma
 `subscription.billingPeriod`, `periodEnd`, `credit`, `currency` y `paymentMethod`.
 
+### Cancelar la renovación (P-15, ADR-0026)
+`POST /business/{id}/subscription/cancel`, `POST /business/{id}/subscription/resume` y
+`DELETE /business/{id}/subscription/payment-method` (OWNER, 204). `subscription.cancelAtPeriodEnd`
+indica que el plan termina en `periodEnd` sin renovarse; luego pasa a `EXPIRED` (retención de 30
+días). 409 `NOT_RENEWING`, `NOT_RESUMABLE`, `PAYMENT_METHOD_REQUIRED`.
+
 ### Renovación y retención (fase 11B.3, ADR-0025)
 Sin endpoints nuevos: el worker cobra cada período con la tarjeta (`payments` de tipo `RENEWAL`).
 Un cobro fallido deja `subscription.status = PAST_DUE` (sigue visible) y se reintenta 3 veces, una

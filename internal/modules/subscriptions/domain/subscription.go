@@ -77,8 +77,10 @@ type Subscription struct {
 	NextChargeAt     *time.Time
 	TrialNoticeAt    *time.Time
 	DeletionNoticeAt *time.Time
-	CreatedAt        time.Time
-	UpdatedAt        time.Time
+	// CancelAtPeriodEnd: the owner canceled the renewal; the plan ends at PeriodEnd (ADR-0026).
+	CancelAtPeriodEnd bool
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
 }
 
 // NewTrial starts the 7-day demo at now: the one demo of the account ownerID.
@@ -116,7 +118,7 @@ func (s *Subscription) ExtendTrial(until, now time.Time) error {
 		return ErrInvalidExtension
 	}
 	s.Status, s.TrialEndsAt, s.ExpiredAt, s.UpdatedAt = StatusTrialing, &until, nil, now
-	s.TrialNoticeAt, s.DeletionNoticeAt = nil, nil
+	s.TrialNoticeAt, s.DeletionNoticeAt, s.CancelAtPeriodEnd = nil, nil, false
 	return nil
 }
 
@@ -127,7 +129,7 @@ func (s *Subscription) ActivateCourtesy(now time.Time) bool {
 		return false
 	}
 	s.Status, s.ExpiredAt, s.UpdatedAt = StatusActive, nil, now
-	s.RenewalFailures, s.NextChargeAt, s.DeletionNoticeAt = 0, nil, nil
+	s.RenewalFailures, s.NextChargeAt, s.DeletionNoticeAt, s.CancelAtPeriodEnd = 0, nil, nil, false
 	return true
 }
 

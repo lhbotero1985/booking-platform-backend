@@ -30,6 +30,10 @@ const (
 	CodeGatewayError        = "PAYMENT_GATEWAY_ERROR"
 	CodeInvalidSignature    = "INVALID_SIGNATURE"
 	CodePaymentNotPending   = "PAYMENT_NOT_PENDING"
+	// Cancellation of the renewal (ADR-0026).
+	CodeNotRenewing           = "NOT_RENEWING"
+	CodeNotResumable          = "NOT_RESUMABLE"
+	CodePaymentMethodRequired = "PAYMENT_METHOD_REQUIRED"
 )
 
 // maxEventBytes bounds a gateway notification.
@@ -43,6 +47,9 @@ type PaymentsService interface {
 	HandlePaymentEvent(ctx context.Context, gateway string, body []byte, header func(string) string) error
 	PaymentByReference(ctx context.Context, reference string) (domain.Payment, error)
 	PaymentReturnURL(p domain.Payment) string
+	CancelRenewal(ctx context.Context, p contract.Principal, businessID uuid.UUID) error
+	ResumeRenewal(ctx context.Context, p contract.Principal, businessID uuid.UUID) error
+	RemovePaymentMethod(ctx context.Context, p contract.Principal, businessID uuid.UUID) error
 }
 
 // Simulator builds the signed events of the simulated gateway (fake.Gateway).
@@ -69,6 +76,9 @@ func NewPayments(svc PaymentsService, sim Simulator, sigHeader string, logger *s
 func (h *Payments) Routes(rt *httpx.Router) {
 	auth := func(f http.HandlerFunc) http.Handler { return h.requireAuth(f) }
 	rt.Handle("POST /api/v1/business/{businessId}/subscription/checkout", auth(h.checkout))
+	rt.Handle("POST /api/v1/business/{businessId}/subscription/cancel", auth(h.ownerAction(h.svc.CancelRenewal)))
+	rt.Handle("POST /api/v1/business/{businessId}/subscription/resume", auth(h.ownerAction(h.svc.ResumeRenewal)))
+	rt.Handle("DELETE /api/v1/business/{businessId}/subscription/payment-method", auth(h.ownerAction(h.svc.RemovePaymentMethod)))
 	rt.Handle("GET /api/v1/business/{businessId}/payments", auth(h.list))
 	rt.Handle("GET /api/v1/business/{businessId}/payments/{paymentId}", auth(h.get))
 	rt.HandleFunc("POST /api/v1/payments/webhooks/{gateway}", h.webhook)
@@ -141,6 +151,23 @@ func (h *Payments) checkout(w http.ResponseWriter, r *http.Request) {
 		out.CheckoutURL = &res.CheckoutURL
 	}
 	httpx.WriteJSON(w, http.StatusCreated, out)
+}
+
+// ownerAction serves a change of the renewal without body: 204, the new state in GET /business/{id}.
+func (h *Payments) ownerAction(f func(ctx context.Context, p contract.Principal, businessID uuid.UUID) error) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, ok := pathID(r, "businessId")
+		if !ok {
+			h.fail(w, r, application.ErrNotFound)
+			return
+		}
+		p, _ := contract.PrincipalFrom(r.Context())
+		if err := f(r.Context(), p, id); err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
 }
 
 func (h *Payments) list(w http.ResponseWriter, r *http.Request) {
@@ -356,6 +383,12 @@ func (h *Payments) fail(w http.ResponseWriter, r *http.Request, err error) {
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeAlreadySubscribed, "the business already pays that plan and period; it renews automatically"))
 	case errors.Is(err, application.ErrPlanInactive):
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodePlanInactive, "the plan is not offered"))
+	case errors.Is(err, domain.ErrNotRenewing):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeNotRenewing, "the subscription does not renew automatically"))
+	case errors.Is(err, domain.ErrNotResumable):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeNotResumable, "only a paid period that has not ended can resume its renewal; pay a plan instead"))
+	case errors.Is(err, domain.ErrPaymentMethodRequired):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodePaymentMethodRequired, "there is no card to renew with; pay a plan to store one"))
 	case errors.Is(err, domain.ErrPaymentNotPending):
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodePaymentNotPending, "the payment is already decided"))
 	case errors.Is(err, application.ErrPaymentsDisabled):

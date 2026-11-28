@@ -569,7 +569,7 @@ func (q *Queries) PurgesDue(ctx context.Context, arg PurgesDueParams) ([]uuid.UU
 const subscriptionByBusiness = `-- name: SubscriptionByBusiness :one
 SELECT business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, billing_period, period_start,
     period_end, period_amount_minor, credit_minor, payment_token, payment_method_label, renewal_failures, next_charge_at,
-    trial_notice_at, deletion_notice_at, created_at, updated_at
+    trial_notice_at, deletion_notice_at, cancel_at_period_end, created_at, updated_at
 FROM subscriptions
 WHERE business_id = $1
 `
@@ -592,6 +592,7 @@ type SubscriptionByBusinessRow struct {
 	NextChargeAt       *time.Time
 	TrialNoticeAt      *time.Time
 	DeletionNoticeAt   *time.Time
+	CancelAtPeriodEnd  bool
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
 }
@@ -617,6 +618,7 @@ func (q *Queries) SubscriptionByBusiness(ctx context.Context, businessID uuid.UU
 		&i.NextChargeAt,
 		&i.TrialNoticeAt,
 		&i.DeletionNoticeAt,
+		&i.CancelAtPeriodEnd,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -626,7 +628,7 @@ func (q *Queries) SubscriptionByBusiness(ctx context.Context, businessID uuid.UU
 const subscriptionByBusinessForUpdate = `-- name: SubscriptionByBusinessForUpdate :one
 SELECT business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, billing_period, period_start,
     period_end, period_amount_minor, credit_minor, payment_token, payment_method_label, renewal_failures, next_charge_at,
-    trial_notice_at, deletion_notice_at, created_at, updated_at
+    trial_notice_at, deletion_notice_at, cancel_at_period_end, created_at, updated_at
 FROM subscriptions
 WHERE business_id = $1
 FOR UPDATE
@@ -650,6 +652,7 @@ type SubscriptionByBusinessForUpdateRow struct {
 	NextChargeAt       *time.Time
 	TrialNoticeAt      *time.Time
 	DeletionNoticeAt   *time.Time
+	CancelAtPeriodEnd  bool
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
 }
@@ -675,6 +678,7 @@ func (q *Queries) SubscriptionByBusinessForUpdate(ctx context.Context, businessI
 		&i.NextChargeAt,
 		&i.TrialNoticeAt,
 		&i.DeletionNoticeAt,
+		&i.CancelAtPeriodEnd,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -684,7 +688,7 @@ func (q *Queries) SubscriptionByBusinessForUpdate(ctx context.Context, businessI
 const subscriptionsOf = `-- name: SubscriptionsOf :many
 SELECT business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, billing_period, period_start,
     period_end, period_amount_minor, credit_minor, payment_token, payment_method_label, renewal_failures, next_charge_at,
-    trial_notice_at, deletion_notice_at, created_at, updated_at
+    trial_notice_at, deletion_notice_at, cancel_at_period_end, created_at, updated_at
 FROM subscriptions
 WHERE business_id = ANY($1::uuid[])
 `
@@ -707,6 +711,7 @@ type SubscriptionsOfRow struct {
 	NextChargeAt       *time.Time
 	TrialNoticeAt      *time.Time
 	DeletionNoticeAt   *time.Time
+	CancelAtPeriodEnd  bool
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
 }
@@ -738,6 +743,7 @@ func (q *Queries) SubscriptionsOf(ctx context.Context, businessIds []uuid.UUID) 
 			&i.NextChargeAt,
 			&i.TrialNoticeAt,
 			&i.DeletionNoticeAt,
+			&i.CancelAtPeriodEnd,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -852,8 +858,9 @@ SET status = $1, trial_ends_at = $2, expired_at = $3, plan_key = $4,
     period_amount_minor = $8, credit_minor = $9, payment_token = $10,
     payment_method_label = $11, renewal_failures = $12,
     next_charge_at = $13, trial_notice_at = $14, deletion_notice_at = $15,
-    updated_at = $16
-WHERE business_id = $17
+    cancel_at_period_end = $16,
+    updated_at = $17
+WHERE business_id = $18
 `
 
 type UpdateSubscriptionParams struct {
@@ -872,6 +879,7 @@ type UpdateSubscriptionParams struct {
 	NextChargeAt       *time.Time
 	TrialNoticeAt      *time.Time
 	DeletionNoticeAt   *time.Time
+	CancelAtPeriodEnd  bool
 	UpdatedAt          time.Time
 	BusinessID         uuid.UUID
 }
@@ -893,6 +901,7 @@ func (q *Queries) UpdateSubscription(ctx context.Context, arg UpdateSubscription
 		arg.NextChargeAt,
 		arg.TrialNoticeAt,
 		arg.DeletionNoticeAt,
+		arg.CancelAtPeriodEnd,
 		arg.UpdatedAt,
 		arg.BusinessID,
 	)

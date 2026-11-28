@@ -406,6 +406,16 @@ check "  the payment cannot be decided again" "409 PAYMENT_NOT_PENDING" "$(statu
 check "  the plan is active and the card kept" "ACTIVE pro MONTHLY VISA •••• 4242"   "$(status GET "/api/v1/business/$mine" "" "$T1" >/dev/null; json '"\(.subscription.status) \(.subscription.plan.key) \(.subscription.billingPeriod) \(.subscription.paymentMethod)"')"
 check "  the owner reads the payment" "200 APPROVED" "$(status GET "/api/v1/business/$mine/payments/$payid" "" "$T1") $(json .status)"
 check "  the same plan again -> 409 ALREADY_SUBSCRIBED" "409 ALREADY_SUBSCRIBED"   "$(status POST "/api/v1/business/$mine/subscription/checkout" '{"plan":"pro","period":"MONTHLY"}' "$T1") $(json .code)"
+# Cancel the automatic renewal (P-15, ADR-0026): the plan stays until the end of the period.
+sub_state() { status GET "/api/v1/business/$mine" "" "$T1" >/dev/null; json '"\(.subscription.status) \(.subscription.cancelAtPeriodEnd) \(.subscription.paymentMethod)"'; }
+check "  the barber cannot cancel the renewal" 403 "$(status POST "/api/v1/business/$mine/subscription/cancel" "" "$TS")"
+check "  the owner cancels the renewal" 204 "$(status POST "/api/v1/business/$mine/subscription/cancel" "" "$T1")"
+check "  still active, it will not renew" "ACTIVE true VISA •••• 4242" "$(sub_state)"
+check "  the owner resumes it" 204 "$(status POST "/api/v1/business/$mine/subscription/resume" "" "$T1")"
+check "  it renews again" "ACTIVE false VISA •••• 4242" "$(sub_state)"
+check "  the owner removes the card" 204 "$(status DELETE "/api/v1/business/$mine/subscription/payment-method" "" "$T1")"
+check "  no card, the renewal canceled" "ACTIVE true null" "$(sub_state)"
+check "  resuming needs a card -> 409" "409 PAYMENT_METHOD_REQUIRED" "$(status POST "/api/v1/business/$mine/subscription/resume" "" "$T1") $(json .code)"
 
 # --- changes of an appointment (T6.6) ------------------------------------------------------------
 me_appt="/api/v1/me/appointments/$appt"
