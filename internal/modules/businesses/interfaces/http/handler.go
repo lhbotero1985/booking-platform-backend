@@ -44,6 +44,7 @@ type Service interface {
 	SetImage(ctx context.Context, p contract.Principal, businessID uuid.UUID, kind application.ImageKind, up media.Upload) (*domain.Business, error)
 	RemoveImage(ctx context.Context, p contract.Principal, businessID uuid.UUID, kind application.ImageKind) (*domain.Business, error)
 	GetPublic(ctx context.Context, slug string) (*domain.Business, error)
+	TypesService
 }
 
 // Handler serves the businesses endpoints.
@@ -53,12 +54,13 @@ type Handler struct {
 	requireAuth   httpx.Middleware
 	createLimiter httpx.Allower
 	ratings       scheduling.Ratings
+	types         TypesService
 }
 
 // New builds the handler; requireAuth is the identity module's authentication middleware and
 // createLimiter the strict per-client limit applied to self-service creation (nil disables it).
 func New(svc Service, logger *slog.Logger, requireAuth httpx.Middleware, createLimiter httpx.Allower) *Handler {
-	return &Handler{svc: svc, logger: logger, requireAuth: requireAuth, createLimiter: createLimiter}
+	return &Handler{svc: svc, types: svc, logger: logger, requireAuth: requireAuth, createLimiter: createLimiter}
 }
 
 // Routes registers the endpoints.
@@ -72,6 +74,7 @@ func (h *Handler) Routes(rt *httpx.Router) {
 	rt.Handle("POST /api/v1/admin/businesses/{id}/suspend", auth(h.suspend))
 	h.manageRoutes(rt)
 	h.publicRoutes(rt)
+	h.typeRoutes(rt)
 }
 
 // --- representation ----------------------------------------------------------------------
@@ -119,6 +122,7 @@ type businessDTO struct {
 	Reminders     remindersDTO `json:"reminders"`
 	LogoURL       *string      `json:"logoUrl"`
 	CoverURL      *string      `json:"coverUrl"`
+	Types         []typeRefDTO `json:"types"`
 	CreatedAt     time.Time    `json:"createdAt"`
 	UpdatedAt     time.Time    `json:"updatedAt"`
 }
@@ -153,6 +157,7 @@ func toDTO(b *domain.Business) businessDTO {
 		},
 		Reminders: remindersDTO{Enabled: r.Enabled, HoursBefore: r.HoursBefore},
 		LogoURL:   imageURL(b.Images().Logo), CoverURL: imageURL(b.Images().Cover),
+		Types: toTypeRefs(b.Types()),
 	}
 	if l.Coordinates != nil {
 		out.Location.Coordinates = &coordinatesDTO{Latitude: l.Coordinates.Lat, Longitude: l.Coordinates.Lng}
@@ -169,11 +174,13 @@ type businessFields struct {
 	CityID       uuid.UUID       `json:"cityId"`
 	AddressLine  string          `json:"addressLine"`
 	Coordinates  *coordinatesDTO `json:"coordinates"`
+	Types        []string        `json:"types"`
 }
 
 func (f businessFields) input() application.BusinessInput {
 	in := application.BusinessInput{
 		Name: f.Name, ContactPhone: f.ContactPhone, Description: f.Description, CityID: f.CityID, AddressLine: f.AddressLine,
+		Types: f.Types,
 	}
 	if f.Coordinates != nil {
 		in.Latitude, in.Longitude = &f.Coordinates.Latitude, &f.Coordinates.Longitude
@@ -303,6 +310,8 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		httpx.WriteProblem(w, r, p)
 	case errors.Is(err, application.ErrNotFound):
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusNotFound, httpx.CodeNotFound, ""))
+	case errors.Is(err, application.ErrTypeExists):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeAlreadyExists, "a type with that key or name already exists"))
 	case errors.Is(err, application.ErrLocationInactive):
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeLocationInactive, "activate the business's city, division and country first"))
 	case errors.Is(err, contract.ErrOwnedBusinessLimit):

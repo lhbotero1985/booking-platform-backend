@@ -36,6 +36,7 @@ const (
 type SearchFilter struct {
 	CityID    uuid.UUID
 	NameLike  string // LIKE pattern with wildcards escaped; "" = any
+	TypeKey   string // only businesses of this active type; "" = any
 	AfterName string // keyset: lower(name) of the last item seen ("" = from the start)
 	AfterID   uuid.UUID
 	Limit     int
@@ -51,6 +52,9 @@ type SearchHit struct {
 type SearchQuery struct {
 	CityID uuid.UUID
 	Text   string
+	// Type is the key of a business type ("" = any; 2026-11-28); an unknown or inactive one
+	// finds nothing.
+	Type   string
 	Cursor string
 	Limit  int
 }
@@ -70,6 +74,13 @@ func (s *Service) SearchPublic(ctx context.Context, q SearchQuery) (items []*dom
 			verr.add("q", CodeInvalidQuery)
 		}
 		f.NameLike = "%" + escapeLike(text) + "%"
+	}
+	if q.Type != "" {
+		k, err := domain.ParseTypeKey(q.Type)
+		if err != nil {
+			verr.add("type", CodeInvalidType)
+		}
+		f.TypeKey = k
 	}
 	if q.Cursor != "" {
 		var ok bool

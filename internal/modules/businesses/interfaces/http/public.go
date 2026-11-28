@@ -41,6 +41,7 @@ type publicBusinessDTO struct {
 	BookingPolicy publicPolicyDTO `json:"bookingPolicy"`
 	LogoURL       *string         `json:"logoUrl"`
 	CoverURL      *string         `json:"coverUrl"`
+	Types         []typeRefDTO    `json:"types"`
 	// Rating of the business from its customers' reviews (2026-11-28).
 	Rating ratingDTO `json:"rating"`
 }
@@ -82,13 +83,13 @@ func toPublicDTO(b *domain.Business, rating scheduling.Rating) publicBusinessDTO
 			CancellationCutoffHours: p.CancellationCutoffHours, RescheduleCutoffHours: p.RescheduleCutoffHours,
 			MaxCustomerReschedules: p.MaxCustomerReschedules,
 		},
-		LogoURL: full.LogoURL, CoverURL: full.CoverURL, Rating: ratingDTO{Average: rating.Average, Count: rating.Count},
+		LogoURL: full.LogoURL, CoverURL: full.CoverURL, Types: full.Types, Rating: ratingDTO{Average: rating.Average, Count: rating.Count},
 	}
 }
 
 func (h *Handler) search(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	in := application.SearchQuery{Text: q.Get("q"), Cursor: q.Get("cursor")}
+	in := application.SearchQuery{Text: q.Get("q"), Cursor: q.Get("cursor"), Type: q.Get("type")}
 	if v := q.Get("cityId"); v != "" {
 		id, err := uuid.Parse(v)
 		if err != nil {

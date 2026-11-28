@@ -79,6 +79,11 @@ Gestionado solo por `PLATFORM_ADMIN`; se siembra con un seed de los países del 
     negocio `SUSPENDED` no acepta reservas nuevas ni aparece en búsquedas.
 - Eventos: `BusinessRegistered`, `BusinessActivated`, `BusinessSuspended`, `BookingPolicyChanged`.
 
+- **Tipos de negocio** (ADR-0022): `BusinessType` (dato de referencia global: `key` estable,
+  `name`, `sortOrder`, `active`; lo administra el PLATFORM_ADMIN, no se borra) y en `Business`
+  `types` (1 a 3 claves de tipos activos, sin repetir, el principal primero; obligatorio al crear,
+  vacío en negocios anteriores). Un tipo inactivo no se elige y no se muestra ni filtra.
+
 ## 5. Professionals
 
 - **Professional (A)**: `id`, `businessId`, `userId?`, `displayName`, `bio`, `status`

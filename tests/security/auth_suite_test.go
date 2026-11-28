@@ -218,7 +218,7 @@ var geographyAdminRoutes = []struct{ method, path, body string }{
 
 // businessAdminRoutes are the PLATFORM_ADMIN endpoints of the businesses module (T4.3).
 var businessAdminRoutes = []struct{ method, path, body string }{
-	{http.MethodPost, "/api/v1/admin/businesses", `{"name":"Barbería","contactPhone":"3001234567","cityId":"` + geotest.CaliID.String() + `","addressLine":"Calle 1","ownerEmail":"ana@example.com"}`},
+	{http.MethodPost, "/api/v1/admin/businesses", `{"types":["barberia"],"name":"Barbería","contactPhone":"3001234567","cityId":"` + geotest.CaliID.String() + `","addressLine":"Calle 1","ownerEmail":"ana@example.com"}`},
 	{http.MethodGet, "/api/v1/admin/businesses", ""},
 	{http.MethodGet, "/api/v1/admin/businesses/01a20aae-7e5d-73d7-b7d3-a11c5afb9655", ""},
 	{http.MethodPost, "/api/v1/admin/businesses/01a20aae-7e5d-73d7-b7d3-a11c5afb9655/activate", ""},
@@ -240,7 +240,7 @@ func init() {
 		struct{ method, path, body string }{http.MethodDelete, "/api/v1/business/01a20aae-7e5d-73d7-b7d3-a11c5afb9655/members/01a20aae-7e5d-73d7-b7d3-a11c5afb9655", ""},
 	)
 	authenticatedRoutes = append(authenticatedRoutes, struct{ method, path, body string }{
-		http.MethodPost, "/api/v1/businesses", `{"name":"Mía","contactPhone":"3001234567","cityId":"` + geotest.CaliID.String() + `","addressLine":"Calle 1"}`,
+		http.MethodPost, "/api/v1/businesses", `{"types":["barberia"],"name":"Mía","contactPhone":"3001234567","cityId":"` + geotest.CaliID.String() + `","addressLine":"Calle 1"}`,
 	})
 }
 

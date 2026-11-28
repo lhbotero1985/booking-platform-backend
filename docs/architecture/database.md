@@ -129,6 +129,13 @@ idempotency_keys(user_id, key text, request_hash bytea, response_status int, res
 Índices clave: `appointments(business_id, start_at)`, `appointments(professional_id, start_at)`,
 `appointments(client_id, start_at desc)`.
 
+Tipos de negocio (00031, ADR-0022):
+```sql
+business_types(key text pk ^[a-z0-9]+(-[a-z0-9]+)*$ 2–40, name 2–60 (único sin mayúsculas),
+               sort_order 0–1000, active, created_at, updated_at)  -- 10 tipos iniciales
+businesses.type_keys text[] not null default '{}'  -- CHECK cardinality ≤ 3; índice GIN
+```
+
 Reseñas (00030, ADR-0021):
 ```sql
 appointment_reviews(id, business_id, appointment_id unique, professional_id, customer_user_id → users,

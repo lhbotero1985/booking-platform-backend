@@ -1233,3 +1233,19 @@ PR #9 (`feature/t1.8-ci` → `qa`) y push a `qa` tras el merge (`bbf7626`).
 | CI del PR #84 | ✅ 6/6 | Incluye `-race`, integración PostgreSQL, Trivy y gitleaks |
 | Despliegue en QA (PR #84) | ✅ | `release-qa` ✅ (`405961b`); migración 00030 aplicada (`goose_db_version` = 30, tabla `appointment_reviews`); `/readyz` 200 |
 | E2E en QA | ✅ **266 PASS, 0 fallos** | 9 comprobaciones nuevas de reseñas: cita pendiente → 409 `NOT_REVIEWABLE`; cita ajena → 404; `review` y `reviewableUntil` null; lista pública vacía con `rating` 0/null; `rating` en la página pública y en cada profesional del catálogo; listas del personal (dueño y barbero 200, barbero sobre el dueño 403); ocultar sin ser administrador → 403. El flujo completo necesita una cita completada: lo cubren el contrato y la integración. Omitidos el alta por el admin y el límite de peticiones (`SKIP_RATE_LIMIT=1`) |
+
+## 2026-11-28 · Fuera de fase · Tipos de negocio y filtro de la búsqueda (ADR-0022)
+
+| Comando / verificación | Resultado | Observaciones |
+|---|---|---|
+| `TestParseTypeKey`, `TestParseTypeName` (dominio) | ✅ | Claves en minúsculas, dígitos y guiones (2–40; «Spa», «uñas», «spa-», «cejas--pestanas» rechazadas); nombres 2–60 caracteres (no bytes), espacios normalizados; orden 0–1000 |
+| `TestBusinessTypesOnCreation` (casos de uso) | ✅ | Sin tipos → `REQUIRED` (autoservicio y administrador); 4 → `TOO_MANY_TYPES`; repetido → `DUPLICATE_TYPE`; desconocido o mal formado → `UNKNOWN_TYPE`; orden guardado con el principal primero y nombres; la misma `Idempotency-Key` con otros tipos → `IDEMPOTENCY_KEY_REUSED` |
+| `TestBusinessTypesUpdateAndList` (casos de uso) | ✅ | Solo el OWNER los cambia (barbero 403); vaciarlos → `REQUIRED`, junto con otros errores del mismo PATCH; repetir los mismos no audita; filtro de la búsqueda (por tipo, desconocido vacío, sin filtro, mal formado → `INVALID_TYPE`); lista pública y del administrador; crear (validación, clave o nombre repetido sin importar mayúsculas → `ALREADY_EXISTS`); desactivar: no se elige, sale de la vista y del filtro, el negocio lo conserva y vuelve al reactivar; renombrar; auditoría |
+| `TestContractBusinessTypes` (contrato OpenAPI, HTTP real) | ✅ | Lista pública de 10; crear sin tipos 400, con 4 400, con 2 → 201 con nombres; PATCH 200 y repetido 400; detalle público con `types`; administrador: 403 para el dueño, 400, 409, 201, desactivar, 404, nombre repetido 409; lista del admin con el inactivo; filtro `type` (lista bajo «spa» y «unas», no bajo «barberia» ni uno desconocido) y 400 `INVALID_TYPE` |
+| `TestBusinessTypesOnPostgres` (`-tags integration`) | ✅ | Lista inicial de la migración (10, en orden); orden de los tipos del negocio; filtro con el índice GIN; desactivar oculta el tipo (la fila lo conserva) y reactivar lo devuelve; nombre repetido en otras mayúsculas rechazado; `CHECK` rechaza 4 tipos, clave mal formada y orden fuera de rango; un negocio sin tipos sale sin filtro y no con filtro |
+| Mutaciones | ✅ detectadas | La búsqueda ignorando el filtro (integración); poder elegir un tipo inactivo (casos de uso). Código restaurado |
+| Suite de seguridad | ✅ | Campo público `types` permitido; creaciones con tipo; aislamiento en las rutas nuevas |
+| `task check` | ✅ | build, vet, golangci-lint (0) tras corregir formato y `nilerr`, pruebas; govulncheck sin vulnerabilidades (reintento por DNS) |
+| `task sqlc:check`, `task shellcheck` | ✅ | SQLC al día; script E2E sin hallazgos |
+| `task test:integration` (completa) | ✅ | 47 paquetes, salida 0 |
+| E2E en QA | ⏳ | Tras PR, merge y despliegue (requieren autorización): 9 comprobaciones nuevas (lista pública, tipos del negocio, sin tipo → 400, cambiar tipos, barbero 403, filtro por tipo dentro y fuera, `INVALID_TYPE`, solo el administrador gestiona la lista); las creaciones del script ya envían `types` |

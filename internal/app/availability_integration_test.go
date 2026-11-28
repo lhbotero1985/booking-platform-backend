@@ -45,7 +45,7 @@ func TestPublicAvailabilityOnPostgres(t *testing.T) {
 
 	ownerID, _ := activeUser(t, pool, "ACTIVE")
 	owner := identitycontract.Principal{UserID: ownerID}
-	b, err := biz.CreateOwnBusiness(ctx, owner, bizapp.BusinessInput{Name: "Barbería Agenda Yumbo", ContactPhone: "3001234567", CityID: pgtest.SeedYumboID, AddressLine: "Calle 1"})
+	b, err := biz.CreateOwnBusiness(ctx, owner, bizapp.BusinessInput{Types: []string{"barberia"}, Name: "Barbería Agenda Yumbo", ContactPhone: "3001234567", CityID: pgtest.SeedYumboID, AddressLine: "Calle 1"})
 	if err != nil {
 		t.Fatal(err)
 	}

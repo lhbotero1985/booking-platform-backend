@@ -23,7 +23,7 @@ func TestContractBusinessEndpoints(t *testing.T) {
 		t.Fatal(err)
 	}
 	cali := geotest.CaliID.String()
-	create := `{"name":"Barbería El Paisa","contactPhone":"300 123 4567","cityId":"` + cali + `","addressLine":"Calle 5 # 38-25","coordinates":{"latitude":3.4516,"longitude":-76.532},"ownerEmail":"dueno@example.com"}`
+	create := `{"types":["barberia"],"name":"Barbería El Paisa","contactPhone":"300 123 4567","cityId":"` + cali + `","addressLine":"Calle 5 # 38-25","coordinates":{"latitude":3.4516,"longitude":-76.532},"ownerEmail":"dueno@example.com"}`
 
 	body := c.callAuth(t, e.srv, http.MethodPost, "/api/v1/admin/businesses", create, adminTok, http.StatusCreated)
 	for _, want := range []string{`"status":"ACTIVE"`, `"slug":"barberia-el-paisa"`, `"contactPhone":"+573001234567"`, `"currency":"COP"`, `"timeZone":"America/Bogota"`} {
@@ -34,8 +34,8 @@ func TestContractBusinessEndpoints(t *testing.T) {
 	id := regexp.MustCompile(`"id":"([^"]+)"`).FindStringSubmatch(body)[1]
 
 	// Second business without coordinates (null in the representation).
-	c.callAuth(t, e.srv, http.MethodPost, "/api/v1/admin/businesses", `{"name":"Uñas Spa","contactPhone":"+57 602 486 1234","cityId":"`+cali+`","addressLine":"Cra 1","ownerEmail":"ana@example.com"}`, adminTok, http.StatusCreated)
-	c.callAuth(t, e.srv, http.MethodPost, "/api/v1/admin/businesses", `{"name":"X","contactPhone":"1","cityId":"`+cali+`","addressLine":"","ownerEmail":"nadie@example.com"}`, adminTok, http.StatusBadRequest)
+	c.callAuth(t, e.srv, http.MethodPost, "/api/v1/admin/businesses", `{"types":["barberia"],"name":"Uñas Spa","contactPhone":"+57 602 486 1234","cityId":"`+cali+`","addressLine":"Cra 1","ownerEmail":"ana@example.com"}`, adminTok, http.StatusCreated)
+	c.callAuth(t, e.srv, http.MethodPost, "/api/v1/admin/businesses", `{"types":["barberia"],"name":"X","contactPhone":"1","cityId":"`+cali+`","addressLine":"","ownerEmail":"nadie@example.com"}`, adminTok, http.StatusBadRequest)
 
 	c.callAuth(t, e.srv, http.MethodGet, "/api/v1/admin/businesses/"+id, "", adminTok, http.StatusOK)
 	c.callAuth(t, e.srv, http.MethodGet, "/api/v1/admin/businesses/00000000-0000-0000-0000-000000000001", "", adminTok, http.StatusNotFound)
@@ -76,7 +76,7 @@ func TestContractSelfServiceAndSubscriptions(t *testing.T) {
 		t.Fatal(err)
 	}
 	cali := geotest.CaliID.String()
-	own := `{"name":"Barbería Propia","contactPhone":"3001234567","cityId":"` + cali + `","addressLine":"Calle 1"}`
+	own := `{"types":["barberia"],"name":"Barbería Propia","contactPhone":"3001234567","cityId":"` + cali + `","addressLine":"Calle 1"}`
 
 	body := c.callAuth(t, e.srv, http.MethodPost, "/api/v1/businesses", own, ownerTok, http.StatusCreated)
 	if !strings.Contains(body, `"status":"ACTIVE"`) {
@@ -90,14 +90,14 @@ func TestContractSelfServiceAndSubscriptions(t *testing.T) {
 	if again := c.callWith(t, e.srv, http.MethodPost, "/api/v1/businesses", own, ownerTok, key, http.StatusCreated); idIn(again) != idIn(second) || idIn(second) == id {
 		t.Errorf("replay of the second business: %s / %s", second, again)
 	}
-	if b := c.callWith(t, e.srv, http.MethodPost, "/api/v1/businesses", `{"name":"Otra","contactPhone":"3001234567","cityId":"`+cali+`","addressLine":"Calle 2"}`, ownerTok, key, http.StatusUnprocessableEntity); !strings.Contains(b, `"IDEMPOTENCY_KEY_REUSED"`) {
+	if b := c.callWith(t, e.srv, http.MethodPost, "/api/v1/businesses", `{"types":["barberia"],"name":"Otra","contactPhone":"3001234567","cityId":"`+cali+`","addressLine":"Calle 2"}`, ownerTok, key, http.StatusUnprocessableEntity); !strings.Contains(b, `"IDEMPOTENCY_KEY_REUSED"`) {
 		t.Errorf("same key, other data: %s", b)
 	}
 	c.callWith(t, e.srv, http.MethodPost, "/api/v1/businesses", own, ownerTok, map[string]string{"Idempotency-Key": "corta"}, http.StatusBadRequest)
 	if b := c.callAuth(t, e.srv, http.MethodPost, "/api/v1/businesses", own, ownerTok, http.StatusConflict); !strings.Contains(b, `"OWNED_BUSINESS_LIMIT"`) {
 		t.Errorf("third business of the same account: %s", b)
 	}
-	c.callAuth(t, e.srv, http.MethodPost, "/api/v1/businesses", `{"name":"x","contactPhone":"1","cityId":"`+cali+`","addressLine":""}`, userTok, http.StatusBadRequest)
+	c.callAuth(t, e.srv, http.MethodPost, "/api/v1/businesses", `{"types":["barberia"],"name":"x","contactPhone":"1","cityId":"`+cali+`","addressLine":""}`, userTok, http.StatusBadRequest)
 	c.callAuth(t, e.srv, http.MethodPost, "/api/v1/businesses", own, "", http.StatusUnauthorized)
 
 	sub := c.callAuth(t, e.srv, http.MethodGet, "/api/v1/admin/businesses/"+id+"/subscription", "", adminTok, http.StatusOK)
@@ -123,9 +123,9 @@ func TestContractBusinessManagement(t *testing.T) {
 	ctx := context.Background()
 	cali := geotest.CaliID.String()
 
-	body := c.callAuth(t, e.srv, http.MethodPost, "/api/v1/businesses", `{"name":"Barbería Propia","contactPhone":"3001234567","cityId":"`+cali+`","addressLine":"Calle 1","coordinates":{"latitude":3.45,"longitude":-76.53}}`, ownerTok, http.StatusCreated)
+	body := c.callAuth(t, e.srv, http.MethodPost, "/api/v1/businesses", `{"types":["barberia"],"name":"Barbería Propia","contactPhone":"3001234567","cityId":"`+cali+`","addressLine":"Calle 1","coordinates":{"latitude":3.45,"longitude":-76.53}}`, ownerTok, http.StatusCreated)
 	id := regexp.MustCompile(`"id":"([^"]+)"`).FindStringSubmatch(body)[1]
-	c.callAuth(t, e.srv, http.MethodPost, "/api/v1/businesses", `{"name":"Otra","contactPhone":"3001234567","cityId":"`+cali+`","addressLine":"Calle 2"}`, otherTok, http.StatusCreated)
+	c.callAuth(t, e.srv, http.MethodPost, "/api/v1/businesses", `{"types":["barberia"],"name":"Otra","contactPhone":"3001234567","cityId":"`+cali+`","addressLine":"Calle 2"}`, otherTok, http.StatusCreated)
 	admin := identityPrincipalOf(t, e, "admin-mgmt@example.com")
 	if _, err := e.identity.AddMember(ctx, admin, uuidOf(t, id), "gerente@example.com", "PROFESSIONAL"); err != nil {
 		t.Fatal(err)
@@ -175,7 +175,7 @@ func TestContractBusinessMembers(t *testing.T) {
 	barberTok := e.signIn(t, "barbero@example.com")
 	e.signIn(t, "socio@example.com")
 	cali := geotest.CaliID.String()
-	body := c.callAuth(t, e.srv, http.MethodPost, "/api/v1/businesses", `{"name":"Barbería Miembros","contactPhone":"3001234567","cityId":"`+cali+`","addressLine":"Calle 1"}`, ownerTok, http.StatusCreated)
+	body := c.callAuth(t, e.srv, http.MethodPost, "/api/v1/businesses", `{"types":["barberia"],"name":"Barbería Miembros","contactPhone":"3001234567","cityId":"`+cali+`","addressLine":"Calle 1"}`, ownerTok, http.StatusCreated)
 	id := regexp.MustCompile(`"id":"([^"]+)"`).FindStringSubmatch(body)[1]
 	base := "/api/v1/business/" + id + "/members"
 
@@ -213,7 +213,7 @@ func TestContractPublicBusinesses(t *testing.T) {
 	idOf := func(s string) string { return regexp.MustCompile(`"id":"([^"]+)"`).FindStringSubmatch(s)[1] }
 	for i, email := range []string{"a@example.com", "b@example.com", "c@example.com", "d@example.com"} {
 		tok := e.signIn(t, email)
-		base := "/api/v1/business/" + idOf(c.callAuth(t, e.srv, http.MethodPost, "/api/v1/businesses", `{"name":"Barbería `+string(rune('A'+i))+`","contactPhone":"3001234567","cityId":"`+cali+`","addressLine":"Calle 1","coordinates":{"latitude":3.45,"longitude":-76.53}}`, tok, http.StatusCreated))
+		base := "/api/v1/business/" + idOf(c.callAuth(t, e.srv, http.MethodPost, "/api/v1/businesses", `{"types":["barberia"],"name":"Barbería `+string(rune('A'+i))+`","contactPhone":"3001234567","cityId":"`+cali+`","addressLine":"Calle 1","coordinates":{"latitude":3.45,"longitude":-76.53}}`, tok, http.StatusCreated))
 		svc := idOf(c.callAuth(t, e.srv, http.MethodPost, base+"/services", `{"name":"Corte","durationMinutes":30,"priceMinor":2500000}`, tok, http.StatusCreated))
 		if i == 3 {
 			continue // Barbería D has a service but nobody performs it: not listed (T5.7)
@@ -254,7 +254,7 @@ func TestContractProfessionals(t *testing.T) {
 	ownerTok := e.signIn(t, "dueno@example.com")
 	barberTok := e.signIn(t, "barbero@example.com")
 	cali := geotest.CaliID.String()
-	body := c.callAuth(t, e.srv, http.MethodPost, "/api/v1/businesses", `{"name":"Barbería Profesionales","contactPhone":"3001234567","cityId":"`+cali+`","addressLine":"Calle 1"}`, ownerTok, http.StatusCreated)
+	body := c.callAuth(t, e.srv, http.MethodPost, "/api/v1/businesses", `{"types":["barberia"],"name":"Barbería Profesionales","contactPhone":"3001234567","cityId":"`+cali+`","addressLine":"Calle 1"}`, ownerTok, http.StatusCreated)
 	biz := "/api/v1/business/" + regexp.MustCompile(`"id":"([^"]+)"`).FindStringSubmatch(body)[1] + "/professionals"
 
 	created := c.callAuth(t, e.srv, http.MethodPost, biz, `{"email":"barbero@example.com","displayName":"Juan el Barbero","bio":"Fades","sortOrder":1}`, ownerTok, http.StatusCreated)
@@ -311,7 +311,7 @@ func TestContractCatalog(t *testing.T) {
 	e := newGeoServer(t)
 	ownerTok := e.signIn(t, "dueno@example.com")
 	barberTok := e.signIn(t, "barbero@example.com")
-	body := c.callAuth(t, e.srv, http.MethodPost, "/api/v1/businesses", `{"name":"Barbería Catálogo","contactPhone":"3001234567","cityId":"`+geotest.CaliID.String()+`","addressLine":"Calle 1"}`, ownerTok, http.StatusCreated)
+	body := c.callAuth(t, e.srv, http.MethodPost, "/api/v1/businesses", `{"types":["barberia"],"name":"Barbería Catálogo","contactPhone":"3001234567","cityId":"`+geotest.CaliID.String()+`","addressLine":"Calle 1"}`, ownerTok, http.StatusCreated)
 	base := "/api/v1/business/" + regexp.MustCompile(`"id":"([^"]+)"`).FindStringSubmatch(body)[1]
 	c.callAuth(t, e.srv, http.MethodPost, base+"/members", `{"email":"barbero@example.com","role":"PROFESSIONAL"}`, ownerTok, http.StatusCreated)
 	idOf := func(s string) string { return regexp.MustCompile(`"id":"([^"]+)"`).FindStringSubmatch(s)[1] }

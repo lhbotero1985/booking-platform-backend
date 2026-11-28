@@ -59,7 +59,7 @@ func TestBusinessOnboardingOnPostgres(t *testing.T) {
 	_, pendingEmail := activeUser(t, pool, "PENDING_VERIFICATION")
 
 	in := bizapp.CreateInput{
-		Name: "Barbería El Paisa", ContactPhone: "3001234567", CityID: pgtest.SeedCaliID,
+		Types: []string{"barberia"}, Name: "Barbería El Paisa", ContactPhone: "3001234567", CityID: pgtest.SeedCaliID,
 		AddressLine: "Calle 5 # 38-25", OwnerEmail: ownerEmail,
 	}
 	b, err := biz.CreateBusiness(ctx, admin, in)

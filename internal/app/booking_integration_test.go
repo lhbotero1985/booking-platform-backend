@@ -73,7 +73,7 @@ func newBookingWorld(t *testing.T) bookingWorld {
 
 	ownerID, _ := activeUser(t, pool, "ACTIVE")
 	w.owner = identitycontract.Principal{UserID: ownerID}
-	b, err := biz.CreateOwnBusiness(ctx, w.owner, bizapp.BusinessInput{Name: "Barbería Reservas", ContactPhone: "3001234567", CityID: pgtest.SeedCaliID, AddressLine: "Calle 1"})
+	b, err := biz.CreateOwnBusiness(ctx, w.owner, bizapp.BusinessInput{Types: []string{"barberia"}, Name: "Barbería Reservas", ContactPhone: "3001234567", CityID: pgtest.SeedCaliID, AddressLine: "Calle 1"})
 	if err != nil {
 		t.Fatal(err)
 	}

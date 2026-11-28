@@ -40,7 +40,7 @@ func TestPublicCatalogOnPostgres(t *testing.T) {
 	mk := func(name string) (identitycontract.Principal, uuid.UUID, string) {
 		ownerID, _ := activeUser(t, pool, "ACTIVE")
 		p := identitycontract.Principal{UserID: ownerID}
-		b, err := biz.CreateOwnBusiness(ctx, p, bizapp.BusinessInput{Name: name, ContactPhone: "3001234567", CityID: city, AddressLine: "Calle 1"})
+		b, err := biz.CreateOwnBusiness(ctx, p, bizapp.BusinessInput{Types: []string{"barberia"}, Name: name, ContactPhone: "3001234567", CityID: city, AddressLine: "Calle 1"})
 		if err != nil {
 			t.Fatal(err)
 		}

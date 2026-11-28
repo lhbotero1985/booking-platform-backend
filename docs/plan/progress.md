@@ -466,6 +466,20 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - PR #24 → `qa`: 6/6 ✅, squash merge `9bacd39`. Rama `feature/t3.1-qa-server-bootstrap` borrada.
 - El usuario pidió configurar el despliegue desde GitHub al servidor (T3.4 + T3.5, tras T3.3).
 
+## 2026-11-28 · Fuera de fase · Tipos de negocio y filtro de la búsqueda (G-07, G-08)
+
+- **Estado:** ✅ en `feature/business-types` (commit y push). PR pendiente de autorización.
+- **Decisiones del usuario:** lista administrable; hasta 3 tipos por negocio; obligatorio al crear;
+  lista inicial de 10.
+- **Hecho:** migración 00031 (`business_types` con la lista inicial, `businesses.type_keys` con
+  `CHECK` e índice GIN); `types` obligatorio al crear (autoservicio y administrador) y editable con
+  `PATCH /business/{id}`; `types` en `Business` y `PublicBusiness`; `GET /business-types`;
+  `GET|POST /admin/business-types`, `PATCH /admin/business-types/{key}`; filtro `type` en
+  `GET /businesses`. ADR-0022. OpenAPI: **124 operaciones**. README, overview, modelo de dominio y
+  base de datos actualizados.
+- **Cambio para el frontend:** crear un negocio exige `types`.
+- **Pendiente:** E2E en QA tras el PR.
+
 ## 2026-11-28 · Fuera de fase · Reseñas y calificaciones (G-18)
 
 - **Estado:** ✅ en `qa` (PR #84, 2026-11-28, autorizado por el usuario) y validado en QA: E2E 266/266.

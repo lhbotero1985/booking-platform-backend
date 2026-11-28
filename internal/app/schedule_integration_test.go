@@ -42,7 +42,7 @@ func TestProfessionalScheduleOnPostgres(t *testing.T) {
 	ownerID, ownerEmail := activeUser(t, pool, "ACTIVE")
 	barberID, barberEmail := activeUser(t, pool, "ACTIVE")
 	owner, barber := identitycontract.Principal{UserID: ownerID}, identitycontract.Principal{UserID: barberID}
-	b, err := biz.CreateOwnBusiness(ctx, owner, bizapp.BusinessInput{Name: "Barbería Horarios", ContactPhone: "3001234567", CityID: pgtest.SeedCaliID, AddressLine: "Calle 1"})
+	b, err := biz.CreateOwnBusiness(ctx, owner, bizapp.BusinessInput{Types: []string{"barberia"}, Name: "Barbería Horarios", ContactPhone: "3001234567", CityID: pgtest.SeedCaliID, AddressLine: "Calle 1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +84,7 @@ func TestProfessionalScheduleOnPostgres(t *testing.T) {
 
 	// Schema: rows cannot point to a professional of another business, nor be inverted ranges.
 	otherOwner, _ := activeUser(t, pool, "ACTIVE")
-	b2, err := biz.CreateOwnBusiness(ctx, identitycontract.Principal{UserID: otherOwner}, bizapp.BusinessInput{Name: "Otra Barbería", ContactPhone: "3001234567", CityID: pgtest.SeedCaliID, AddressLine: "Calle 2"})
+	b2, err := biz.CreateOwnBusiness(ctx, identitycontract.Principal{UserID: otherOwner}, bizapp.BusinessInput{Types: []string{"barberia"}, Name: "Otra Barbería", ContactPhone: "3001234567", CityID: pgtest.SeedCaliID, AddressLine: "Calle 2"})
 	if err != nil {
 		t.Fatal(err)
 	}

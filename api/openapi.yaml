@@ -1361,6 +1361,164 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /api/v1/business-types:
+    get:
+      tags: [Businesses]
+      operationId: listBusinessTypes
+      summary: Types of business (public)
+      description: |
+        The active types (barbershop, spa, nails…) in order: what an owner chooses for its
+        business and what customers filter the search by (`type`).
+      security: []
+      responses:
+        "200":
+          description: The active types.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/BusinessTypeRef"
+
+  /api/v1/admin/business-types:
+    get:
+      tags: [Businesses]
+      operationId: adminListBusinessTypes
+      summary: Every type of business, inactive ones too (platform administrator)
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The types.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/BusinessType"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      tags: [Businesses]
+      operationId: createBusinessType
+      summary: Add a type of business (platform administrator)
+      description: Active from the start. The key never changes; 409 `ALREADY_EXISTS` for a taken key or name.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [key, name]
+              properties:
+                key:
+                  description: 2–40 lowercase letters, digits and hyphens (`INVALID_KEY`).
+                  type: string
+                  pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+                name:
+                  description: 2–60 characters (`INVALID_NAME`).
+                  type: string
+                sortOrder:
+                  description: 0–1000 (`INVALID_SORT_ORDER`).
+                  type: integer
+                  minimum: 0
+                  maximum: 1000
+      responses:
+        "201":
+          description: The type.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BusinessType"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /api/v1/admin/business-types/{key}:
+    patch:
+      tags: [Businesses]
+      operationId: updateBusinessType
+      summary: Rename, reorder, deactivate or reactivate a type (platform administrator)
+      description: |
+        A deactivated type cannot be chosen and leaves the businesses' views and the search
+        filter; the businesses keep it and it shows again when it is reactivated.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                sortOrder:
+                  type: integer
+                  minimum: 0
+                  maximum: 1000
+                active:
+                  type: boolean
+      responses:
+        "200":
+          description: The type.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BusinessType"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
   /api/v1/businesses:
     get:
       tags: [Businesses]
@@ -1382,6 +1540,13 @@ paths:
         - name: q
           in: query
           description: 2–60 characters contained in the name (case-insensitive).
+          schema:
+            type: string
+        - name: type
+          in: query
+          description: |
+            Only businesses of this business type (its key, `GET /api/v1/business-types`). An
+            unknown or inactive type finds nothing; a malformed key is 400 `INVALID_TYPE`.
           schema:
             type: string
         - name: cursor
@@ -5242,12 +5407,47 @@ components:
           minimum: 1
           maximum: 72
 
+    BusinessTypeRef:
+      type: object
+      additionalProperties: false
+      required: [key, name]
+      properties:
+        key:
+          description: Stable key ("barberia", "unas", "spa"…).
+          type: string
+        name:
+          type: string
+    BusinessType:
+      type: object
+      additionalProperties: false
+      required: [key, name, sortOrder, active, createdAt, updatedAt]
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+        sortOrder:
+          type: integer
+        active:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
     Business:
       type: object
       additionalProperties: false
       required: [id, name, slug, status, contactPhone, description, location, timeZone, currency,
-                 bookingPolicy, reminders, logoUrl, coverUrl, createdAt, updatedAt]
+                 bookingPolicy, reminders, logoUrl, coverUrl, types, createdAt, updatedAt]
       properties:
+        types:
+          description: Active types of the business, the main one first (none for a business created before 2026-11-28 until its owner picks them).
+          type: array
+          maxItems: 3
+          items:
+            $ref: "#/components/schemas/BusinessTypeRef"
         logoUrl:
           description: Public URL of the logo (512 px at most), null without one.
           type: [string, "null"]
@@ -5303,8 +5503,19 @@ components:
     CreateBusinessRequest:
       type: object
       additionalProperties: false
-      required: [name, contactPhone, cityId, addressLine, ownerEmail]
+      required: [name, contactPhone, cityId, addressLine, types, ownerEmail]
       properties:
+        types:
+          description: |
+            1 to 3 keys of active business types (`GET /api/v1/business-types`), the main one
+            first (`REQUIRED`, `TOO_MANY_TYPES`, `DUPLICATE_TYPE`, `UNKNOWN_TYPE`).
+          type: array
+          minItems: 1
+          maxItems: 3
+          uniqueItems: true
+          items:
+            type: string
+
         name:
           type: string
           maxLength: 120
@@ -5329,8 +5540,19 @@ components:
     CreateOwnBusinessRequest:
       type: object
       additionalProperties: false
-      required: [name, contactPhone, cityId, addressLine]
+      required: [name, contactPhone, cityId, addressLine, types]
       properties:
+        types:
+          description: |
+            1 to 3 keys of active business types (`GET /api/v1/business-types`), the main one
+            first (`REQUIRED`, `TOO_MANY_TYPES`, `DUPLICATE_TYPE`, `UNKNOWN_TYPE`).
+          type: array
+          minItems: 1
+          maxItems: 3
+          uniqueItems: true
+          items:
+            type: string
+
         name:
           type: string
           maxLength: 120
@@ -5407,6 +5629,16 @@ components:
       type: object
       additionalProperties: false
       properties:
+        types:
+          description: |
+            Replaces the types: 1 to 3 keys of active business types (`GET /api/v1/business-types`), the main one
+            first (`REQUIRED`, `TOO_MANY_TYPES`, `DUPLICATE_TYPE`, `UNKNOWN_TYPE`).
+          type: array
+          minItems: 1
+          maxItems: 3
+          uniqueItems: true
+          items:
+            type: string
         name:
           type: string
           maxLength: 120
@@ -5520,8 +5752,15 @@ components:
     PublicBusiness:
       type: object
       additionalProperties: false
-      required: [id, name, slug, description, contactPhone, location, timeZone, currency, bookingPolicy, logoUrl, coverUrl, rating]
+      required: [id, name, slug, description, contactPhone, location, timeZone, currency, bookingPolicy, logoUrl, coverUrl, types, rating]
       properties:
+        types:
+          description: Active types of the business, the main one first (none for a business created before 2026-11-28 until its owner picks them).
+          type: array
+          maxItems: 3
+          items:
+            $ref: "#/components/schemas/BusinessTypeRef"
+
         rating:
           description: From the customers' visible reviews.
           $ref: "#/components/schemas/Rating"

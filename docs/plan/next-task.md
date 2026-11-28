@@ -1,7 +1,12 @@
 # Siguiente tarea
 
 ## Última tarea completada
-Reseñas y calificaciones de negocios y profesionales (2026-11-28, ADR-0021), en `qa` (PR #84) y
+Tipos de negocio y filtro de la búsqueda (2026-11-28, ADR-0022), en `feature/business-types` con
+commit y push. Falta autorizar: PR, merge, despliegue y E2E en QA. **El frontend debe enviar
+`types` al crear un negocio** (ahora obligatorio), mostrar `types` y usar `GET /business-types`
+para el selector y el filtro `type` de la búsqueda.
+
+Anterior: Reseñas y calificaciones de negocios y profesionales (2026-11-28, ADR-0021), en `qa` (PR #84) y
 validadas en QA: E2E 266/266. El frontend debe crear la página para calificar (recibe
 `?appointmentId=`), mostrar `rating` en la página pública, la búsqueda y el catálogo, y la lista de
 reseñas; con esa página se configura `APPOINTMENT_REVIEW_URL` en QA (P45, junto con el texto del

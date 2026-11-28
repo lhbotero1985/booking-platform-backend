@@ -135,6 +135,7 @@ type updateRequest struct {
 	Coordinates   nullableCoordinates `json:"coordinates"`
 	BookingPolicy *policyPatchDTO     `json:"bookingPolicy"`
 	Reminders     *remindersPatchDTO  `json:"reminders"`
+	Types         *[]string           `json:"types"`
 }
 
 func (h *Handler) updateManaged(w http.ResponseWriter, r *http.Request) {
@@ -149,7 +150,7 @@ func (h *Handler) updateManaged(w http.ResponseWriter, r *http.Request) {
 	}
 	in := application.UpdateInput{
 		Name: req.Name, ContactPhone: req.ContactPhone, Description: req.Description,
-		AddressLine: req.AddressLine, CityID: req.CityID,
+		AddressLine: req.AddressLine, CityID: req.CityID, Types: req.Types,
 	}
 	if req.Coordinates.Present {
 		if req.Coordinates.Value == nil {

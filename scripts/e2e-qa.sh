@@ -148,7 +148,7 @@ cali=$(curl -s "${X[@]}" "$B/api/v1/divisions/$valle/cities" | jq -r '.items[] |
 check "business list as normal user" 403 "$(status GET /api/v1/admin/businesses "" "$T1")"
 
 # --- self-service onboarding (ADR-0018): ACTIVE business + 7-day demo, one per account --------
-own="{\"name\":\"QA E2E propia $(date +%s)\",\"contactPhone\":\"3001234567\",\"cityId\":\"$cali\",\"addressLine\":\"Calle 1\"}"
+own="{\"types\":[\"barberia\",\"unas\"],\"name\":\"QA E2E propia $(date +%s)\",\"contactPhone\":\"3001234567\",\"cityId\":\"$cali\",\"addressLine\":\"Calle 1\"}"
 check "self-service business" 201 "$(status POST /api/v1/businesses "$own" "$T1")"
 check "  ACTIVE at once (demo)" ACTIVE "$(json .status)"
 mine=$(json .id)
@@ -374,6 +374,18 @@ check "staff reviews: owner and barber" "200 200" "$(status GET "/api/v1/busines
 check "  the barber cannot read the owner's" 403 "$(status GET "/api/v1/business/$mine/reviews?professionalId=$powner" "" "$TS")"
 check "only an administrator hides a review" 403 "$(status POST /api/v1/admin/reviews/01a20aae-0000-7000-8000-000000000000/hide '{"reason":"x"}' "$T1")"
 
+# --- business types (2026-11-28): the list, the business's types and the search filter ----------
+check "types of business (public list)" "200 true" "$(status GET /api/v1/business-types) $(json '(.items | length) >= 10 and any(.items[]; .key == "barberia")')"
+check "  the business has its types, the main one first" "barberia,unas" "$(status GET "/api/v1/businesses/$myslug" >/dev/null; json '[.types[].key] | join(",")')"
+check "  a business needs a type -> 400" "400 REQUIRED" "$(status POST /api/v1/businesses "{\"name\":\"QA E2E sin tipo\",\"contactPhone\":\"3001234567\",\"cityId\":\"$cali\",\"addressLine\":\"Calle 1\"}" "$T1") $(json '.errors[] | select(.field == "types") | .message')"
+check "  the owner changes them" "200 unas,spa" "$(status PATCH "/api/v1/business/$mine" '{"types":["unas","spa"]}' "$T1") $(json '[.types[].key] | join(",")')"
+check "  the barber cannot" 403 "$(status PATCH "/api/v1/business/$mine" '{"types":["spa"]}' "$TS")"
+search_type() { status GET "/api/v1/businesses?cityId=$cali&type=$1&q=$(jq -rn --arg v "$myname" '$v|@uri')" >/dev/null; json "[.items[] | select(.id==\"$mine\")] | length"; }
+check "search by type: listed under spa" 1 "$(search_type spa)"
+check "  not under barbería any more" 0 "$(search_type barberia)"
+check "  malformed type -> 400 INVALID_TYPE" "400 INVALID_TYPE" "$(status GET "/api/v1/businesses?cityId=$cali&type=No%20Valido") $(json '.errors[0].message')"
+check "only an administrator manages the types" 403 "$(status POST /api/v1/admin/business-types '{"key":"qa-tipo","name":"QA tipo"}' "$T1")"
+
 # --- changes of an appointment (T6.6) ------------------------------------------------------------
 me_appt="/api/v1/me/appointments/$appt"
 st_appt="/api/v1/business/$mine/appointments/$appt"
@@ -551,14 +563,14 @@ check "  the third: 409 OWNED_BUSINESS_LIMIT" "409 OWNED_BUSINESS_LIMIT" "$(stat
 if [[ -n ${ADMIN_EMAIL:-} && -n ${ADMIN_PASSWORD:-} ]]; then
   check "admin login" 200 "$(login "$ADMIN_EMAIL" "$ADMIN_PASSWORD")"
   TA=$(token)
-  check "create business (owner = e2e user)" 201 "$(status POST /api/v1/admin/businesses "{\"name\":\"QA E2E $(date +%s)\",\"contactPhone\":\"300 123 4567\",\"cityId\":\"$cali\",\"addressLine\":\"Calle 5 # 38-25\",\"ownerEmail\":\"$EMAIL\"}" "$TA")"
+  check "create business (owner = e2e user)" 201 "$(status POST /api/v1/admin/businesses "{\"types\":[\"spa\"],\"name\":\"QA E2E $(date +%s)\",\"contactPhone\":\"300 123 4567\",\"cityId\":\"$cali\",\"addressLine\":\"Calle 5 # 38-25\",\"ownerEmail\":\"$EMAIL\"}" "$TA")"
   biz=$(json .id)
   check "  starts ACTIVE (no activation needed), COP, America/Bogota" "ACTIVE COP America/Bogota \\+573001234567" "$(json '"\(.status) \(.currency) \(.timeZone) \(.contactPhone)"')"
   check "owner sees the membership" OWNER "$(status GET /api/v1/me/memberships "" "$T1" >/dev/null; json ".items[] | select(.businessId==\"$biz\") | .role")"
   check "suspend business (moderation)" SUSPENDED "$(status POST "/api/v1/admin/businesses/$biz/suspend" "" "$TA" >/dev/null; json .status)"
   check "reactivate business" ACTIVE "$(status POST "/api/v1/admin/businesses/$biz/activate" "" "$TA" >/dev/null; json .status)"
   check "suspend again (left suspended)" SUSPENDED "$(status POST "/api/v1/admin/businesses/$biz/suspend" "" "$TA" >/dev/null; json .status)"
-  check "unverified owner rejected" 400 "$(status POST /api/v1/admin/businesses "{\"name\":\"QA E2E bad\",\"contactPhone\":\"3001234567\",\"cityId\":\"$cali\",\"addressLine\":\"Calle 1\",\"ownerEmail\":\"nobody-$EMAIL\"}" "$TA")"
+  check "unverified owner rejected" 400 "$(status POST /api/v1/admin/businesses "{\"types\":[\"spa\"],\"name\":\"QA E2E bad\",\"contactPhone\":\"3001234567\",\"cityId\":\"$cali\",\"addressLine\":\"Calle 1\",\"ownerEmail\":\"nobody-$EMAIL\"}" "$TA")"
   # T7.9: the WhatsApp cap of a business (the platform pays): the default, then its own.
   check "WhatsApp cap of a business (default)" "200 true" "$(status GET "/api/v1/admin/businesses/$mine/whatsapp-limit" "" "$TA") $(json .isDefault)"
   check "  its own cap" "200 800 false" "$(status PUT "/api/v1/admin/businesses/$mine/whatsapp-limit" '{"monthlyLimit":800}' "$TA") $(json '"\(.monthlyLimit) \(.isDefault)"')"

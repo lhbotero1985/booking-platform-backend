@@ -80,7 +80,10 @@ func (t *txStore) InsertBusiness(ctx context.Context, b *domain.Business) error 
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "businesses_slug_unique" {
 		return application.ErrSlugTaken
 	}
-	return err
+	if err != nil || len(b.Types()) == 0 {
+		return err
+	}
+	return t.SetTypes(ctx, b.ID(), b.TypeKeys(), b.CreatedAt())
 }
 
 func (t *txStore) UpdateBusiness(ctx context.Context, b *domain.Business) error {
@@ -151,6 +154,9 @@ func (t *txStore) SearchActive(ctx context.Context, f application.SearchFilter) 
 	if f.NameLike != "" {
 		p.NameLike = &f.NameLike
 	}
+	if f.TypeKey != "" {
+		p.TypeKey = &f.TypeKey
+	}
 	if f.AfterName != "" {
 		p.AfterName, p.AfterID = &f.AfterName, &f.AfterID
 	}
@@ -169,7 +175,7 @@ func (t *txStore) SearchActive(ctx context.Context, f application.SearchFilter) 
 			RescheduleCutoffHours: r.RescheduleCutoffHours, RequireCustomerConfirmation: r.RequireCustomerConfirmation,
 			RemindersEnabled: r.RemindersEnabled, ReminderHoursBefore: r.ReminderHoursBefore,
 			MaxCustomerReschedules: r.MaxCustomerReschedules, LogoKey: r.LogoKey, CoverKey: r.CoverKey,
-			CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+			TypeKeys: r.TypeKeys, TypeNames: r.TypeNames, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 		})
 		if err != nil {
 			return nil, err
@@ -278,6 +284,7 @@ func toDomain(r sqlcgen.BusinessByIDRow) (*domain.Business, error) {
 		},
 		Reminders: domain.Reminders{Enabled: r.RemindersEnabled, HoursBefore: int(r.ReminderHoursBefore)},
 		Images:    domain.Images{Logo: deref(r.LogoKey), Cover: deref(r.CoverKey)},
+		Types:     typeRefs(r.TypeKeys, r.TypeNames),
 		Now:       r.CreatedAt,
 	}, r.CreatedAt, r.UpdatedAt)
 	if err != nil {
