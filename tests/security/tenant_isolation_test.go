@@ -20,6 +20,7 @@ import (
 // tenantBodies are valid request bodies for the business-scoped write operations, so a 404
 // cannot come from body validation. Unknown operations default to "{}" and still must be 404.
 var tenantBodies = map[string]string{
+	"POST /api/v1/business/{businessId}/subscription/checkout":                                `{"plan":"pro","period":"MONTHLY"}`,
 	"PATCH /api/v1/business/{businessId}":                                                     `{"name":"Hackeada","description":"x"}`,
 	"POST /api/v1/business/{businessId}/members":                                              `{"email":"intruso@example.com","role":"OWNER"}`,
 	"PATCH /api/v1/business/{businessId}/members/{userId}":                                    `{"role":"OWNER"}`,
@@ -133,7 +134,7 @@ func TestEveryBusinessRouteIsTenantIsolated(t *testing.T) {
 				body = "{}"
 			}
 			url := func(biz string) string {
-				return strings.NewReplacer("{businessId}", biz, "{userId}", staffID, "{professionalId}", prof.ID, "{absenceId}", absence.ID, "{categoryId}", categoryID, "{serviceId}", serviceID, "{customerId}", customerID, "{appointmentId}", appt.ID, "{imageId}", missing, "{reviewId}", missing).Replace(path)
+				return strings.NewReplacer("{businessId}", biz, "{userId}", staffID, "{professionalId}", prof.ID, "{absenceId}", absence.ID, "{categoryId}", categoryID, "{serviceId}", serviceID, "{customerId}", customerID, "{appointmentId}", appt.ID, "{imageId}", missing, "{reviewId}", missing, "{paymentId}", missing).Replace(path)
 			}
 			if strings.Contains(url(bobBiz), "{") {
 				t.Fatalf("%s: unresolved path placeholder in %s", op, url(bobBiz))

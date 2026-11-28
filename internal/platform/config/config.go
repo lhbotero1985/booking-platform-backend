@@ -161,6 +161,19 @@ type Config struct {
 	// MediaDir is the directory of the images of businesses and professionals (server's disk,
 	// decision of the user 2026-11-27).
 	MediaDir string
+	// Payments of the plans (11B.2, ADR-0024).
+	Payments Payments
+}
+
+// Payments configures the payment gateway of the plans (ADR-0024).
+type Payments struct {
+	// Gateway: "fake" (simulated; the default outside production, refused in production) or ""
+	// (payments not available). Wompi or Mercado Pago will be added when negotiated.
+	Gateway string
+	// WebhookSecret signs the gateway's events; empty with "fake" gets a random one per process.
+	WebhookSecret string
+	// ReturnURL is the frontend's page the payer comes back to (it receives ?businessId=&paymentId=).
+	ReturnURL string
 }
 
 // Load reads configuration using getenv (usually os.Getenv) and validates it.
@@ -217,8 +230,12 @@ func Load(getenv func(string) string) (Config, error) {
 		PublicAppURL:       p.str("PUBLIC_APP_URL", "http://localhost:3000"),
 		OwnedBusinessLimit: int(p.intRange("OWNED_BUSINESS_LIMIT", 2, 1, 1000)),
 		MediaDir:           p.str("MEDIA_DIR", "./data/media"),
-		AppDownloadURL:     p.str("APP_DOWNLOAD_URL", ""),
-		PublicAPIURL:       strings.TrimRight(p.str("PUBLIC_API_URL", "http://localhost:8080"), "/"),
+		Payments: Payments{
+			WebhookSecret: strings.TrimSpace(p.getenv("PAYMENT_WEBHOOK_SECRET")),
+			ReturnURL:     p.str("PAYMENT_RETURN_URL", ""),
+		},
+		AppDownloadURL: p.str("APP_DOWNLOAD_URL", ""),
+		PublicAPIURL:   strings.TrimRight(p.str("PUBLIC_API_URL", "http://localhost:8080"), "/"),
 
 		AppointmentRescheduleURL: p.str("APPOINTMENT_RESCHEDULE_URL", ""),
 		AppointmentReviewURL:     p.str("APPOINTMENT_REVIEW_URL", ""),
@@ -240,6 +257,7 @@ func Load(getenv func(string) string) (Config, error) {
 	if cfg.Database.MigratorURL == "" {
 		cfg.Database.MigratorURL = cfg.Database.URL
 	}
+	p.payments(&cfg)
 
 	p.validateOrigins(cfg.Env, cfg.HTTP.CORSAllowedOrigins)
 	p.validateSMTP(cfg.Env, cfg.SMTP)
@@ -271,6 +289,36 @@ func Load(getenv func(string) string) (Config, error) {
 		return Config{}, fmt.Errorf("invalid configuration: %w", err)
 	}
 	return cfg, nil
+}
+
+// payments reads PAYMENT_GATEWAY (default "fake" outside production) and validates the payments.
+func (p *parser) payments(cfg *Config) {
+	def := "fake"
+	if cfg.Env == EnvProduction {
+		def = ""
+	}
+	gw := strings.ToLower(strings.TrimSpace(p.getenv("PAYMENT_GATEWAY")))
+	if p.getenv("PAYMENT_GATEWAY") == "" {
+		gw = def
+	}
+	switch gw {
+	case "none":
+		gw = ""
+	case "", "fake":
+	default:
+		p.fail("PAYMENT_GATEWAY", `must be "fake" or "none"`)
+	}
+	if gw == "fake" && cfg.Env == EnvProduction {
+		p.fail("PAYMENT_GATEWAY", "the simulated gateway is not allowed in production")
+	}
+	cfg.Payments.Gateway = gw
+	if cfg.Payments.ReturnURL == "" {
+		cfg.Payments.ReturnURL = strings.TrimRight(cfg.PublicAppURL, "/") + "/pagos/resultado"
+	}
+	if u, err := url.Parse(cfg.Payments.ReturnURL); err != nil || u.Host == "" || u.RawQuery != "" || u.Fragment != "" ||
+		(u.Scheme != "https" && (cfg.Env.IsDeployed() || u.Scheme != "http")) {
+		p.fail("PAYMENT_RETURN_URL", "must be an absolute URL (https when deployed) without query or fragment")
+	}
 }
 
 type parser struct {

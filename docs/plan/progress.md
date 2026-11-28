@@ -1182,3 +1182,28 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   plan, el límite y el error `PLAN_LIMIT_REACHED`; página de planes con `GET /plans`.
 - **Pendiente:** PR, despliegue y E2E en QA; 11B.2 (pasarela simulada, cobro, webhooks) y 11B.3.
 - **Preguntas abiertas:** P46.
+
+## 2026-11-28 · Fase 11B · 11B.1 en QA
+
+- PR #89 mezclado en `qa` (`9eac43a`, CI 6/6), rama borrada; `release-qa` ✅; migración 00032
+  aplicada (versión 32, 3 planes; 336 demos existentes asignadas a su cuenta); `/readyz` 200.
+- E2E en QA: **280/280** (comprobaciones de planes y `PENDING_PAYMENT` incluidas; bloque de
+  administrador omitido por no tener sus credenciales en esta sesión).
+
+## 2026-11-28 · Fase 11B · 11B.2 — Pago de planes con pasarela simulada (ADR-0024)
+
+- **Estado:** ✅ en `feature/payments-simulated` (commit y push). PR pendiente de autorización.
+- **Decisiones del usuario:** pagar durante la demo empieza el período al vencer la demo; cambio
+  de plan o período inmediato con prorrateo; renovación automática con la tarjeta (11B.3).
+- **Hecho:** migración 00033 (período pagado, saldo y tarjeta en `subscriptions`; `payments`;
+  `payment_events`); puerto `PaymentGateway` y pasarela simulada (`fake`, rechazada en
+  producción, página de pago con aprobar/rechazar/error y eventos firmados HMAC); checkout,
+  webhook idempotente con bloqueo del pago y verificación de monto y moneda; prorrateo y saldo a
+  favor; pagos del negocio; vista del dueño con período, saldo y tarjeta. Configuración
+  `PAYMENT_GATEWAY`, `PAYMENT_WEBHOOK_SECRET`, `PAYMENT_RETURN_URL`. ADR-0024. OpenAPI: **134
+  operaciones**. E2E de QA ampliado.
+- **Cambio para el frontend:** página de planes con «Pagar» → `checkoutUrl`; página
+  `/pagos/resultado` (recibe `businessId` y `paymentId`); mostrar período, renovación, saldo y
+  tarjeta.
+- **Pendiente:** PR, despliegue y E2E en QA; 11B.3 (renovación automática, `PAST_DUE`, avisos,
+  retención). **Preguntas abiertas:** P46, P47.

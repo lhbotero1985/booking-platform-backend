@@ -394,6 +394,19 @@ check "  the demo has no plan and allows 5 professionals" "TRIALING null 5" \
 check "only an administrator sets a plan" 403 "$(status PUT "/api/v1/admin/businesses/$mine/subscription/plan" '{"plan":"pro"}' "$T1")"
 check "only an administrator edits the plans" 403 "$(status PATCH /api/v1/admin/plans/pro '{"active":false}' "$T1")"
 
+# --- payments (11B.2, ADR-0024): the simulated gateway (development and QA only) ---------------
+check "pay Booka Pro monthly" "201 PENDING 5990000 SUBSCRIBE"   "$(status POST "/api/v1/business/$mine/subscription/checkout" '{"plan":"pro","period":"MONTHLY"}' "$T1") $(json '"\(.payment.status) \(.payment.amount) \(.payment.kind)"')"
+payref=$(json '.checkoutUrl | split("/") | last')
+payid=$(json .payment.id)
+check "  the barber cannot pay" 403 "$(status POST "/api/v1/business/$mine/subscription/checkout" '{"plan":"pro","period":"MONTHLY"}' "$TS")"
+check "  the simulator's page" 200 "$(status GET "/api/v1/payments/fake-checkout/$payref")"
+check "  a forged event -> 401" 401 "$(status POST /api/v1/payments/webhooks/fake "{\"id\":\"evt-e2e\",\"reference\":\"$payref\",\"status\":\"APPROVED\",\"amount\":5990000,\"currency\":\"COP\"}")"
+check "  the payer approves" "200 APPROVED" "$(status POST "/api/v1/payments/fake-checkout/$payref" '{"outcome":"APPROVED"}') $(json .status)"
+check "  the payment cannot be decided again" "409 PAYMENT_NOT_PENDING" "$(status POST "/api/v1/payments/fake-checkout/$payref" '{"outcome":"DECLINED"}') $(json .code)"
+check "  the plan is active and the card kept" "ACTIVE pro MONTHLY VISA •••• 4242"   "$(status GET "/api/v1/business/$mine" "" "$T1" >/dev/null; json '"\(.subscription.status) \(.subscription.plan.key) \(.subscription.billingPeriod) \(.subscription.paymentMethod)"')"
+check "  the owner reads the payment" "200 APPROVED" "$(status GET "/api/v1/business/$mine/payments/$payid" "" "$T1") $(json .status)"
+check "  the same plan again -> 409 ALREADY_SUBSCRIBED" "409 ALREADY_SUBSCRIBED"   "$(status POST "/api/v1/business/$mine/subscription/checkout" '{"plan":"pro","period":"MONTHLY"}' "$T1") $(json .code)"
+
 # --- changes of an appointment (T6.6) ------------------------------------------------------------
 me_appt="/api/v1/me/appointments/$appt"
 st_appt="/api/v1/business/$mine/appointments/$appt"

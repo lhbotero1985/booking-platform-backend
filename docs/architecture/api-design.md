@@ -61,6 +61,19 @@ visible). `GET /business/{id}` trae `subscription.plan` (`{key, name}` o nulo) y
 `ALREADY_EXISTS`) y `PUT /admin/businesses/{id}/subscription/plan` (`{plan}`; 409 `PLAN_TOO_SMALL`
 si los profesionales activos no caben, 409 `PLAN_INACTIVE`). El pago llega en 11B.2.
 
+### Pagos de planes (fase 11B.2, ADR-0024)
+`POST /business/{id}/subscription/checkout` (OWNER) `{plan, period: MONTHLY|ANNUAL}` → 201
+`{payment, checkoutUrl}`: el dueño paga en la página de la pasarela y vuelve a
+`PAYMENT_RETURN_URL?businessId=…&paymentId=…`. Durante la demo el período empieza al vencer la
+demo; con un período pagado, otro plan o período se aplica ya con prorrateo (`kind: CHANGE`,
+`creditApplied`); si el saldo lo cubre, `checkoutUrl` es nulo y el pago ya está `APPROVED`. Errores:
+409 `ALREADY_SUBSCRIBED`, `PLAN_TOO_SMALL`, `PLAN_INACTIVE`; 502 `PAYMENT_GATEWAY_ERROR`; 503
+`PAYMENTS_UNAVAILABLE`. `GET /business/{id}/payments` y `GET /business/{id}/payments/{paymentId}`
+(OWNER). Webhook público y firmado: `POST /payments/webhooks/{gateway}` (401 `INVALID_SIGNATURE`).
+Pasarela simulada (solo DEV y QA): `GET|POST /payments/fake-checkout/{reference}`
+(`{outcome: APPROVED|DECLINED|ERROR}`; 409 `PAYMENT_NOT_PENDING`). `GET /business/{id}` suma
+`subscription.billingPeriod`, `periodEnd`, `credit`, `currency` y `paymentMethod`.
+
 ### Tipos de negocio (2026-11-28, ADR-0022)
 `GET /business-types` (público): los tipos activos en orden, `{items: [{key, name}]}`. Crear un
 negocio (`POST /businesses` y `POST /admin/businesses`) **exige** `types`: de 1 a 3 claves de tipos

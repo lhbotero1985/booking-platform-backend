@@ -458,3 +458,39 @@ func TestOwnedBusinessLimitConfig(t *testing.T) {
 		}
 	}
 }
+
+// Payments (ADR-0024): the simulated gateway by default outside production, refused in it; the
+// return URL derives from PUBLIC_APP_URL.
+func TestLoadPayments(t *testing.T) {
+	cfg, err := Load(envFrom(map[string]string{"APP_ENV": "development", "PUBLIC_APP_URL": "http://localhost:3000/"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Payments.Gateway != "fake" || cfg.Payments.ReturnURL != "http://localhost:3000/pagos/resultado" || cfg.Payments.WebhookSecret != "" {
+		t.Errorf("development payments = %+v", cfg.Payments)
+	}
+	cfg, err = Load(envFrom(map[string]string{"APP_ENV": "development", "PAYMENT_GATEWAY": "none", "PAYMENT_RETURN_URL": "https://app.test/pago", "PAYMENT_WEBHOOK_SECRET": " s3 "}))
+	if err != nil || cfg.Payments.Gateway != "" || cfg.Payments.ReturnURL != "https://app.test/pago" || cfg.Payments.WebhookSecret != "s3" {
+		t.Errorf("overrides = %+v %v", cfg.Payments, err)
+	}
+	for name, tc := range map[string]struct {
+		env  map[string]string
+		want string
+	}{
+		"fake in production":       {map[string]string{"APP_ENV": "production", "PAYMENT_GATEWAY": "fake"}, "not allowed in production"},
+		"unknown gateway":          {map[string]string{"APP_ENV": "development", "PAYMENT_GATEWAY": "wompi"}, "PAYMENT_GATEWAY"},
+		"return URL with query":    {map[string]string{"APP_ENV": "development", "PAYMENT_RETURN_URL": "https://a.test/p?x=1"}, "PAYMENT_RETURN_URL"},
+		"http return URL deployed": {map[string]string{"APP_ENV": "qa", "PAYMENT_RETURN_URL": "http://a.test/p"}, "PAYMENT_RETURN_URL"},
+	} {
+		if _, err := Load(envFrom(tc.env)); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: %v, want %q", name, err, tc.want)
+		}
+	}
+	// Production without PAYMENT_GATEWAY: no payments (no simulated gateway).
+	g := &parser{getenv: envFrom(map[string]string{"PUBLIC_APP_URL": "https://app.test"})}
+	c := Config{Env: EnvProduction, PublicAppURL: "https://app.test"}
+	g.payments(&c)
+	if c.Payments.Gateway != "" || len(g.errs) != 0 {
+		t.Errorf("production default = %+v %v", c.Payments, g.errs)
+	}
+}

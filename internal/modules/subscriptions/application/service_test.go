@@ -23,6 +23,16 @@ func (adminOnly) RequirePlatformAdmin(_ context.Context, p contract.Principal) e
 	return contract.CheckPlatformAdmin(p)
 }
 
+// owners maps a business to its OWNER (the business roles of these tests).
+var owners = map[uuid.UUID]uuid.UUID{}
+
+func (adminOnly) RequireBusinessRole(_ context.Context, p contract.Principal, businessID uuid.UUID, _ ...contract.Role) (contract.Role, error) {
+	if p.IsPlatformAdmin || (p.UserID != uuid.Nil && owners[businessID] == p.UserID) {
+		return contract.RoleOwner, nil
+	}
+	return "", contract.ErrNotFound
+}
+
 var (
 	admin   = contract.Principal{UserID: uuid.Must(uuid.NewV7()), IsPlatformAdmin: true}
 	someone = contract.Principal{UserID: uuid.Must(uuid.NewV7())}

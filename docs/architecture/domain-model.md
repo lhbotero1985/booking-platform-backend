@@ -92,8 +92,13 @@ Gestionado solo por `PLATFORM_ADMIN`; se siembra con un seed de los países del 
 - **`Plan`** (dato de referencia que administra el PLATFORM_ADMIN, no se borra): `key` estable,
   `name`, `maxProfessionals` (nulo = ilimitados), precio mensual y anual en unidades menores,
   `currency`, `sortOrder`, `active`.
+- **`Payment`** (ADR-0024): cobro de un plan y período a un negocio; tipo `SUBSCRIBE`, `CHANGE`
+  (prorrateado) o `RENEWAL`; `price = creditApplied + amount`; estado `PENDING` → `APPROVED`,
+  `DECLINED` o `ERROR` (final). La `Subscription` guarda el período pagado (`period`, inicio, fin,
+  precio completo), el saldo a favor y el token de la tarjeta para la renovación.
 - Invariantes: una demo por cuenta; los profesionales `ACTIVE` del negocio no superan el límite de
-  su plan (5 sin plan); no se cambia a un plan en el que no caben.
+  su plan (5 sin plan); no se cambia a un plan en el que no caben; un pago se decide una sola vez y
+  solo con su monto y moneda.
 
 ## 5. Professionals
 

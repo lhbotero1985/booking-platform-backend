@@ -5,20 +5,25 @@ INSERT INTO subscriptions (business_id, status, trial_ends_at, expired_at, plan_
 VALUES ($1, $2, $3, $4, $5, $6, $7, $7);
 
 -- name: SubscriptionByBusiness :one
-SELECT business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, created_at, updated_at
+SELECT business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, billing_period, period_start,
+    period_end, period_amount_minor, credit_minor, payment_token, payment_method_label, created_at, updated_at
 FROM subscriptions
 WHERE business_id = $1;
 
 -- name: SubscriptionByBusinessForUpdate :one
-SELECT business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, created_at, updated_at
+SELECT business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, billing_period, period_start,
+    period_end, period_amount_minor, credit_minor, payment_token, payment_method_label, created_at, updated_at
 FROM subscriptions
 WHERE business_id = $1
 FOR UPDATE;
 
 -- name: UpdateSubscription :exec
 UPDATE subscriptions
-SET status = $2, trial_ends_at = $3, expired_at = $4, plan_key = $5, updated_at = $6
-WHERE business_id = $1;
+SET status = @status, trial_ends_at = @trial_ends_at, expired_at = @expired_at, plan_key = @plan_key,
+    billing_period = @billing_period, period_start = @period_start, period_end = @period_end,
+    period_amount_minor = @period_amount_minor, credit_minor = @credit_minor, payment_token = @payment_token,
+    payment_method_label = @payment_method_label, updated_at = @updated_at
+WHERE business_id = @business_id;
 
 -- name: ExpireDueTrials :many
 -- Batch for the hourly job; SKIP LOCKED lets two workers run without blocking each other.
@@ -33,7 +38,8 @@ WHERE s.business_id IN (
 RETURNING s.business_id;
 
 -- name: SubscriptionsOf :many
-SELECT business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, created_at, updated_at
+SELECT business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, billing_period, period_start,
+    period_end, period_amount_minor, credit_minor, payment_token, payment_method_label, created_at, updated_at
 FROM subscriptions
 WHERE business_id = ANY(sqlc.arg(business_ids)::uuid[]);
 
@@ -73,3 +79,56 @@ UPDATE plans
 SET name = $2, max_professionals = $3, monthly_price_minor = $4, annual_price_minor = $5, sort_order = $6,
     active = $7, updated_at = $8
 WHERE key = $1;
+
+-- Payments (11B.2, ADR-0024).
+
+-- name: InsertPayment :exec
+INSERT INTO payments (id, business_id, reference, kind, plan_key, billing_period, price_minor, credit_applied_minor,
+    amount_minor, currency, status, gateway, gateway_transaction, checkout_url, payment_method_label, created_by,
+    created_at, updated_at, decided_at)
+VALUES (@id, @business_id, @reference, @kind, @plan_key, @billing_period, @price_minor, @credit_applied_minor,
+    @amount_minor, @currency, @status, @gateway, @gateway_transaction, @checkout_url, @payment_method_label, @created_by,
+    @created_at, @updated_at, @decided_at);
+
+-- name: UpdatePayment :exec
+UPDATE payments
+SET status = @status, gateway_transaction = @gateway_transaction, checkout_url = @checkout_url,
+    payment_method_label = @payment_method_label, updated_at = @updated_at, decided_at = @decided_at
+WHERE id = @id;
+
+-- name: PaymentByReference :one
+SELECT id, business_id, reference, kind, plan_key, billing_period, price_minor, credit_applied_minor, amount_minor,
+    currency, status, gateway, gateway_transaction, checkout_url, payment_method_label, created_by, created_at,
+    updated_at, decided_at
+FROM payments
+WHERE reference = $1;
+
+-- name: PaymentByReferenceForUpdate :one
+SELECT id, business_id, reference, kind, plan_key, billing_period, price_minor, credit_applied_minor, amount_minor,
+    currency, status, gateway, gateway_transaction, checkout_url, payment_method_label, created_by, created_at,
+    updated_at, decided_at
+FROM payments
+WHERE reference = $1
+FOR UPDATE;
+
+-- name: PaymentOfBusiness :one
+SELECT id, business_id, reference, kind, plan_key, billing_period, price_minor, credit_applied_minor, amount_minor,
+    currency, status, gateway, gateway_transaction, checkout_url, payment_method_label, created_by, created_at,
+    updated_at, decided_at
+FROM payments
+WHERE business_id = $1 AND id = $2;
+
+-- name: PaymentsOfBusiness :many
+SELECT id, business_id, reference, kind, plan_key, billing_period, price_minor, credit_applied_minor, amount_minor,
+    currency, status, gateway, gateway_transaction, checkout_url, payment_method_label, created_by, created_at,
+    updated_at, decided_at
+FROM payments
+WHERE business_id = $1
+ORDER BY created_at DESC, id DESC
+LIMIT $2;
+
+-- name: InsertPaymentEvent :execrows
+-- Webhooks are retried: an event already received inserts nothing.
+INSERT INTO payment_events (gateway, event_id, reference, status, received_at)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (gateway, event_id) DO NOTHING;

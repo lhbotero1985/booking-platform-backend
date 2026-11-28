@@ -13,6 +13,10 @@ import (
 type Querier interface {
 	// Batch for the hourly job; SKIP LOCKED lets two workers run without blocking each other.
 	ExpireDueTrials(ctx context.Context, arg ExpireDueTrialsParams) ([]uuid.UUID, error)
+	// Payments (11B.2, ADR-0024).
+	InsertPayment(ctx context.Context, arg InsertPaymentParams) error
+	// Webhooks are retried: an event already received inserts nothing.
+	InsertPaymentEvent(ctx context.Context, arg InsertPaymentEventParams) (int64, error)
 	// Subscriptions module (T4.3b, ADR-0018). One row per business.
 	InsertSubscription(ctx context.Context, arg InsertSubscriptionParams) error
 	// Plans (ADR-0023).
@@ -21,11 +25,16 @@ type Querier interface {
 	// Serializes the creations of one account's businesses (transaction-scoped advisory lock).
 	LockOwnerTrial(ctx context.Context, ownerID uuid.UUID) error
 	OwnerHadTrial(ctx context.Context, trialOwnerID *uuid.UUID) (bool, error)
+	PaymentByReference(ctx context.Context, reference string) (Payment, error)
+	PaymentByReferenceForUpdate(ctx context.Context, reference string) (Payment, error)
+	PaymentOfBusiness(ctx context.Context, arg PaymentOfBusinessParams) (Payment, error)
+	PaymentsOfBusiness(ctx context.Context, arg PaymentsOfBusinessParams) ([]Payment, error)
 	PlanByKey(ctx context.Context, key string) (Plan, error)
 	PlanByKeyForUpdate(ctx context.Context, key string) (Plan, error)
 	SubscriptionByBusiness(ctx context.Context, businessID uuid.UUID) (SubscriptionByBusinessRow, error)
 	SubscriptionByBusinessForUpdate(ctx context.Context, businessID uuid.UUID) (SubscriptionByBusinessForUpdateRow, error)
 	SubscriptionsOf(ctx context.Context, businessIds []uuid.UUID) ([]SubscriptionsOfRow, error)
+	UpdatePayment(ctx context.Context, arg UpdatePaymentParams) error
 	UpdatePlan(ctx context.Context, arg UpdatePlanParams) error
 	UpdateSubscription(ctx context.Context, arg UpdateSubscriptionParams) error
 }

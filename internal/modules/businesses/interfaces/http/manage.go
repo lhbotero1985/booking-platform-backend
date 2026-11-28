@@ -71,6 +71,12 @@ type subscriptionSummaryDTO struct {
 	Plan *planRefDTO `json:"plan"`
 	// MaxProfessionals bounds the ACTIVE professionals (null: unlimited).
 	MaxProfessionals *int `json:"maxProfessionals"`
+	// The paid period, the balance in favor and the card of the renewal (ADR-0024).
+	BillingPeriod *string    `json:"billingPeriod"`
+	PeriodEnd     *time.Time `json:"periodEnd"`
+	Credit        int64      `json:"credit"`
+	Currency      *string    `json:"currency"`
+	PaymentMethod *string    `json:"paymentMethod"`
 }
 
 type planRefDTO struct {
@@ -84,11 +90,22 @@ type managedDTO struct {
 }
 
 func toSummaryDTO(s subscriptions.Summary) subscriptionSummaryDTO {
-	d := subscriptionSummaryDTO{Status: s.Status, TrialEndsAt: s.TrialEndsAt, Entitled: s.Entitled, MaxProfessionals: s.MaxProfessionals}
+	d := subscriptionSummaryDTO{
+		Status: s.Status, TrialEndsAt: s.TrialEndsAt, Entitled: s.Entitled, MaxProfessionals: s.MaxProfessionals,
+		BillingPeriod: nonEmpty(s.BillingPeriod), PeriodEnd: s.PeriodEnd, Credit: s.Credit, Currency: nonEmpty(s.Currency),
+		PaymentMethod: nonEmpty(s.PaymentMethod),
+	}
 	if s.PlanKey != "" {
 		d.Plan = &planRefDTO{Key: s.PlanKey, Name: s.PlanName}
 	}
 	return d
+}
+
+func nonEmpty(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }
 
 func (h *Handler) getManaged(w http.ResponseWriter, r *http.Request) {
