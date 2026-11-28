@@ -173,6 +173,7 @@ func (s Subscription) Quote(plan Plan, period Period, now time.Time) (Quote, err
 // ApplyPayment activates the plan an approved payment bought, at now:
 //   - SUBSCRIBE: the period starts when a running demo ends, otherwise now;
 //   - CHANGE: the unused part of the current period becomes credit and the new period starts now;
+//   - RENEWAL: the next period follows the one that ended;
 //
 // the credit the payment used is taken from the balance. token and label, when given, are the
 // card for the automatic renewal.
@@ -180,6 +181,11 @@ func (s *Subscription) ApplyPayment(p Payment, token, label string, now time.Tim
 	credit := s.Credit
 	start := now
 	switch {
+	case p.Kind == KindRenewal && s.PeriodEnd != nil:
+		// The next period follows the one that ended (now if the renewal is very late).
+		if start = *s.PeriodEnd; !p.Period.End(start).After(now) {
+			start = now
+		}
 	case p.Kind == KindChange || s.Paid(now):
 		credit += s.unused(now)
 	case s.Status == StatusTrialing && s.TrialEndsAt != nil && s.TrialEndsAt.After(now):
@@ -194,6 +200,7 @@ func (s *Subscription) ApplyPayment(p Payment, token, label string, now time.Tim
 	s.Status, s.PlanKey, s.Period = StatusActive, p.PlanKey, p.Period
 	s.PeriodStart, s.PeriodEnd, s.PeriodAmount = &start, &end, price
 	s.Credit, s.ExpiredAt, s.UpdatedAt = credit, nil, now
+	s.RenewalFailures, s.NextChargeAt, s.DeletionNoticeAt = 0, nil, nil
 	if token != "" {
 		s.PaymentToken, s.PaymentMethodLabel = token, label
 	}

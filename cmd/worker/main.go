@@ -90,13 +90,18 @@ func run() error {
 		return err
 	}
 	subscriptionsSvc := app.NewSubscriptionsService(pool, identitySvc)
-	if err := subscriptionsworker.Register(workers, subscriptionsSvc, logger); err != nil {
-		return err
-	}
 	// Messages name the business and the professional (T7.3).
 	businessesSvc := app.NewBusinessesService(pool, identitySvc, app.NewGeographyService(pool, identitySvc), subscriptionsSvc)
 	professionalsSvc := app.NewProfessionalsService(pool, identitySvc)
 	app.LinkPlanLimits(subscriptionsSvc, professionalsSvc)
+	// Renewals, notices and retention (ADR-0025).
+	notices, err := app.LinkBilling(cfg, pool, subscriptionsSvc, identitySvc, businessesSvc)
+	if err != nil {
+		return err
+	}
+	if err := subscriptionsworker.Register(workers, subscriptionsSvc, notices, logger); err != nil {
+		return err
+	}
 	schedulingReader := app.NewSchedulingReader(pool, identitySvc, businessesSvc, professionalsSvc)
 	notificationsSvc, err := app.NewNotificationsService(cfg, pool, inserter, schedulingReader, businessesSvc,
 		app.NewEmailRecipients(identitySvc, professionalsSvc), identitySvc, logger)

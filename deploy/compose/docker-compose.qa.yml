@@ -157,6 +157,10 @@ services:
       WHATSAPP_BUSINESS_ACCOUNT_ID: ${WHATSAPP_BUSINESS_ACCOUNT_ID:-}
       ARGON2_MAX_CONCURRENT: "1"
       GOMEMLIMIT: 110MiB
+      # The deletion of a business whose retention ended removes its images (ADR-0025).
+      MEDIA_DIR: /data/media
+    volumes:
+      - media:/data/media
     depends_on:
       postgres:
         condition: service_healthy

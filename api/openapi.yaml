@@ -3703,8 +3703,9 @@ paths:
               required: [outcome]
               properties:
                 outcome:
+                  description: "`APPROVED_CARD_FAILS` approves with a card whose renewal charges are declined (to try `PAST_DUE`)."
                   type: string
-                  enum: [APPROVED, DECLINED, ERROR]
+                  enum: [APPROVED, APPROVED_CARD_FAILS, DECLINED, ERROR]
           application/x-www-form-urlencoded:
             schema:
               type: object

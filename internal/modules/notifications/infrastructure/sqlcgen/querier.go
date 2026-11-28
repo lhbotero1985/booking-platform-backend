@@ -31,6 +31,10 @@ type Querier interface {
 	LockMessageTokens(ctx context.Context, messageID uuid.UUID) ([][]byte, error)
 	MessageByID(ctx context.Context, id uuid.UUID) (NotificationMessage, error)
 	ProfessionalEmailEnabled(ctx context.Context, arg ProfessionalEmailEnabledParams) (bool, error)
+	// Deletion of a business whose retention ended (ADR-0025): this module's rows, inside the
+	// caller's transaction.
+	PurgeActionTokens(ctx context.Context, businessID uuid.UUID) error
+	PurgeNotificationMessages(ctx context.Context, businessID uuid.UUID) error
 	SetCustomerPreferences(ctx context.Context, arg SetCustomerPreferencesParams) error
 	SetProfessionalEmailEnabled(ctx context.Context, arg SetProfessionalEmailEnabledParams) error
 	SetWhatsAppMonthlyLimit(ctx context.Context, arg SetWhatsAppMonthlyLimitParams) error

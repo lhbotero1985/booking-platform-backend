@@ -1299,5 +1299,23 @@ PR #9 (`feature/t1.8-ci` → `qa`) y push a `qa` tras el merge (`bbf7626`).
 | `task check` | ✅ | build, vet, golangci-lint (0) tras corregir `misspell`, `nilerr`, `revive`, `staticcheck` y formato; pruebas; govulncheck sin vulnerabilidades |
 | `task sqlc:check`, `task shellcheck` | ✅ | SQLC al día; script E2E sin hallazgos |
 | `task test:integration` (completa) | ✅ | 48 paquetes, salida 0 |
-| E2E en QA | ⏳ | Tras el PR y el despliegue (bloque nuevo de pagos con la pasarela simulada) |
+| CI del PR #90 | ✅ 6/6 | Incluye `-race`, integración PostgreSQL, Trivy y gitleaks |
+| Despliegue en QA (PR #90) | ✅ | `release-qa` ✅; migración 00033 aplicada (versión 33); `/readyz` 200 |
+| E2E en QA | ✅ **289 PASS, 0 fallos** | 9 comprobaciones de pagos: checkout `PENDING` de Pro mensual, barbero 403, página simulada, evento falsificado 401, aprobación, segunda decisión 409, plan `ACTIVE` con tarjeta «VISA •••• 4242», el dueño lee el pago, mismo plan 409 `ALREADY_SUBSCRIBED`. Bloque de administrador omitido (sin credenciales) |
+
+## 2026-11-28 · Fase 11B · 11B.3 — Renovación, pago atrasado, avisos y retención (ADR-0025)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `TestRenewalApproved`, `TestRenewalFailures`, `TestRetentionDeadline` (dominio) | ✅ | El período sigue al anterior (o empieza ahora si es muy tarde); el saldo paga primero; lease; `PAST_DUE` visible, reintento a las 24 h, `EXPIRED` al tercer reintento; pago manual en `PAST_DUE` reactiva; plazos de retención (vencida y pendiente de pago); cortesía sin período no renueva |
+| `TestRenewalCharged`, `TestRenewalFailsAndExpires`, `TestRenewalCreditAndNoCard`, `TestNoticesAndRetention`, `TestRetentionSafety` (casos de uso) | ✅ | Un cobro por período aunque el job corra dos veces; tarjeta rechazada → 3 avisos de cobro fallido, vencimiento y su aviso (un error de red cuenta como fallo); renovación pagada con saldo sin cobro; sin tarjeta → `PAST_DUE`; aviso de demo 2 días antes (una vez); aviso de borrado a los 23 días con la fecha; borrado al día 30 auditado y con imágenes; un aviso tardío da 7 días completos; pagar evita el borrado; un borrado fallido no deja nada a medias |
+| `TestNotices` (correos) | ✅ | Los 4 avisos a cada OWNER, fecha en la zona del negocio, nombre escapado en HTML, enlace al portal, «especialistas»; negocio borrado no envía; errores devueltos para que River reintente |
+| `TestWorkers` | ✅ | Jobs de vencimiento, facturación (cada hora, únicos por hora) y avisos; errores propagados |
+| `TestPurgeBusinessOnPostgres` (`-tags integration`) | ✅ | Negocio con citas completadas y reseñadas, mensajes, clientes, profesionales, catálogo y suscripción: **0 filas en las 20 tablas del negocio**, auditoría y cuentas conservadas, imágenes borradas, **otro negocio intacto**; un paso que falla revierte todo |
+| `TestBillingOnPostgres` (`-tags integration`) | ✅ | **Dos ejecuciones simultáneas cobran la renovación una vez**; tarjeta que falla → `PAST_DUE`, 3 reintentos, `EXPIRED` con sus jobs de aviso en River; aviso de borrado y borrado real 7 días después, auditado |
+| Mutación: sin lease del cobro en curso | ✅ detectada (3 de 3) | 2 cobros en vez de 1; código restaurado |
+| `task check` | ✅ | build, vet, golangci-lint (0) tras permitir palabras en español en `misspell`; pruebas; govulncheck sin vulnerabilidades (reintento por DNS) |
+| `task sqlc:check`, `task shellcheck` | ✅ | SQLC al día; scripts sin hallazgos |
+| `task test:integration` (completa) | ✅ tras reintento | 48 paquetes OK; `internal/platform/jobs` falló al arrancar el contenedor (testcontainers: «rootless Docker is not supported on Windows», falla del entorno) y pasó al repetirlo |
+| E2E en QA | ⏳ | Tras el PR y el despliegue (los ciclos de días se prueban con integración; el E2E verifica que nada se rompa) |
 

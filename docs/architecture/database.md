@@ -129,6 +129,14 @@ idempotency_keys(user_id, key text, request_hash bytea, response_status int, res
 Índices clave: `appointments(business_id, start_at)`, `appointments(professional_id, start_at)`,
 `appointments(client_id, start_at desc)`.
 
+Renovación y retención (00034, ADR-0025):
+```sql
+subscriptions.renewal_failures (0–10), next_charge_at, trial_notice_at, deletion_notice_at
+-- índices parciales: period_end (ACTIVE, PAST_DUE) y expired_at (EXPIRED)
+```
+Borrado de un negocio: una transacción; cada módulo borra sus filas (`db/queries/*/purge.sql`) y
+`businesses` arrastra el resto por `ON DELETE CASCADE`; `audit_log` se conserva.
+
 Pagos (00033, ADR-0024):
 ```sql
 subscriptions.billing_period, period_start, period_end, period_amount_minor  -- período pagado (completo o nulo)

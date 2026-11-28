@@ -292,3 +292,16 @@ func toDomain(r sqlcgen.BusinessByIDRow) (*domain.Business, error) {
 	}
 	return b, nil
 }
+
+// PurgeBusiness deletes this module's rows of a business whose retention ended (ADR-0025). It
+// joins the transaction ctx carries (db.ContextWithTx): the deletion of a business is one
+// transaction across the modules.
+func (s *Store) PurgeBusiness(ctx context.Context, businessID uuid.UUID) error {
+	return db.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
+		q := sqlcgen.New(tx)
+		if err := q.PurgeBusiness(ctx, businessID); err != nil {
+			return err
+		}
+		return nil
+	})
+}

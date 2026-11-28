@@ -1,9 +1,22 @@
 package app
 
 import (
+	"context"
+	"fmt"
 	"log/slog"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	bizcontract "github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/contract"
+	bizpg "github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/infrastructure/postgres"
+	identitycontract "github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/contract"
+	idpg "github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/infrastructure/postgres"
+	notifpg "github.com/lhbotero1985/booking-platform-backend/internal/modules/notifications/infrastructure/postgres"
+	schedpg "github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/infrastructure/postgres"
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/infrastructure/notice"
+	"github.com/lhbotero1985/booking-platform-backend/internal/platform/mail"
+	"github.com/lhbotero1985/booking-platform-backend/internal/platform/media"
 
 	profcontract "github.com/lhbotero1985/booking-platform-backend/internal/modules/professionals/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/application"
@@ -14,11 +27,17 @@ import (
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/clock"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/config"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/httpx"
+	"github.com/lhbotero1985/booking-platform-backend/internal/platform/jobs"
 )
 
 // NewSubscriptionsService wires the subscriptions use cases (ADR-0018).
+// Its store enqueues the notices to the owners with its own River insert client (ADR-0025).
 func NewSubscriptionsService(pool *pgxpool.Pool, authz application.Authorizer) *application.Service {
-	return application.NewService(postgres.NewStore(pool), authz, clock.System{})
+	inserter, err := jobs.NewInsertClient(pool, slog.New(slog.DiscardHandler))
+	if err != nil {
+		panic(fmt.Sprintf("subscriptions: River insert client: %v", err)) // static configuration
+	}
+	return application.NewService(postgres.NewStore(pool, inserter), authz, clock.System{})
 }
 
 // LinkPlanLimits connects plans and professionals (ADR-0023): the professionals module bounds the
@@ -48,4 +67,66 @@ func NewPaymentsHandler(cfg config.Config, svc *application.Service, logger *slo
 		sim = gw
 	}
 	return subscriptionshttp.NewPayments(svc, sim, fake.SignatureHeader, logger, requireAuth)
+}
+
+// LinkBilling prepares the billing run of the worker (ADR-0025): the payment gateway (the
+// renewal charges), the deletion of businesses whose retention ended (every module's rows in one
+// transaction, then the images) and the notices to the owners, which it returns.
+func LinkBilling(cfg config.Config, pool *pgxpool.Pool, svc *application.Service, owners identitycontract.OwnerEmails,
+	businesses bizcontract.PublicBooking) (*notice.Sender, error) {
+	if cfg.Payments.Gateway == fake.Name {
+		svc.SetPayments(fake.New(cfg.Payments.WebhookSecret, cfg.PublicAPIURL), cfg.Payments.ReturnURL)
+	}
+	files, err := media.NewLocal(cfg.MediaDir)
+	if err != nil {
+		return nil, err
+	}
+	svc.SetPurger(businessPurger{
+		// Order: what references appointments, the appointments, the memberships, the business
+		// (its professionals, catalog, subscription and payments go by ON DELETE CASCADE).
+		steps: []interface {
+			PurgeBusiness(ctx context.Context, businessID uuid.UUID) error
+		}{notifpg.NewStore(pool, nil), schedpg.NewStore(pool), idpg.NewStore(pool, nil), bizpg.NewStore(pool)},
+		files: files,
+	})
+	mailer, err := mail.NewSMTP(mail.Config{
+		Host: cfg.SMTP.Host, Port: cfg.SMTP.Port, From: cfg.SMTP.From,
+		Username: cfg.SMTP.Username, Password: cfg.SMTP.Password, TLSMode: cfg.SMTP.TLSMode,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &notice.Sender{
+		Owners: owners, Mailer: mailer, PortalURL: cfg.PublicAppURL,
+		Businesses: func(ctx context.Context, id uuid.UUID) (notice.Business, bool, error) {
+			sums, err := businesses.BusinessSummaries(ctx, []uuid.UUID{id})
+			b, ok := sums[id]
+			return notice.Business{Name: b.Name, TimeZone: b.TimeZone}, ok, err
+		},
+	}, nil
+}
+
+// businessPurger implements application.BusinessPurger.
+type businessPurger struct {
+	steps []interface {
+		PurgeBusiness(ctx context.Context, businessID uuid.UUID) error
+	}
+	files interface {
+		DeleteBusiness(ctx context.Context, businessID uuid.UUID) error
+	}
+}
+
+// PurgeBusiness runs every module's deletion in the transaction ctx carries.
+func (p businessPurger) PurgeBusiness(ctx context.Context, businessID uuid.UUID) error {
+	for _, s := range p.steps {
+		if err := s.PurgeBusiness(ctx, businessID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// DeleteFiles removes the images of the business (after the deletion commits).
+func (p businessPurger) DeleteFiles(ctx context.Context, businessID uuid.UUID) error {
+	return p.files.DeleteBusiness(ctx, businessID)
 }

@@ -1,5 +1,6 @@
 // Package worker holds the River jobs of the subscriptions module: the hourly expiry of demos
-// (ADR-0018).
+// (ADR-0018), the hourly billing run (renewals, notices and retention, ADR-0025) and the
+// notices to the owners.
 package worker
 
 import (
@@ -8,6 +9,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/riverqueue/river"
 
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/jobs"
@@ -29,15 +31,52 @@ func (ExpireTrialsArgs) InsertOpts() river.InsertOpts {
 	}
 }
 
-// Expirer is the use case run by the job.
-type Expirer interface {
-	ExpireDueTrials(ctx context.Context) (int, error)
+// BillingArgs runs the renewals, the notices and the retention (ADR-0025). It carries no data.
+type BillingArgs struct{}
+
+// Kind implements river.JobArgs.
+func (BillingArgs) Kind() string { return "subscriptions.billing" }
+
+// InsertOpts implements river.JobArgsWithInsertOpts: unique per hour.
+func (BillingArgs) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{
+		Queue:       jobs.QueueMaintenance,
+		MaxAttempts: 5,
+		UniqueOpts:  river.UniqueOpts{ByPeriod: time.Hour},
+	}
 }
 
-// ExpireTrialsWorker runs Expirer.
+// SendNoticeArgs sends a notice of the subscription to the owners of a business; Date is the
+// date the notice is about (end of the demo, next charge, deletion).
+type SendNoticeArgs struct {
+	BusinessID uuid.UUID `json:"businessId"`
+	Notice     string    `json:"notice"`
+	Date       time.Time `json:"date"`
+}
+
+// Kind implements river.JobArgs.
+func (SendNoticeArgs) Kind() string { return "subscriptions.notice" }
+
+// InsertOpts implements river.JobArgsWithInsertOpts.
+func (SendNoticeArgs) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{Queue: jobs.QueueNotifications, MaxAttempts: 8}
+}
+
+// Service is what the jobs run.
+type Service interface {
+	ExpireDueTrials(ctx context.Context) (int, error)
+	RunBilling(ctx context.Context) error
+}
+
+// NoticeSender sends a notice by email to the owners of a business.
+type NoticeSender interface {
+	SendNotice(ctx context.Context, businessID uuid.UUID, kind string, date time.Time) error
+}
+
+// ExpireTrialsWorker runs the expiry of demos.
 type ExpireTrialsWorker struct {
 	river.WorkerDefaults[ExpireTrialsArgs]
-	svc    Expirer
+	svc    Service
 	logger *slog.Logger
 }
 
@@ -53,16 +92,54 @@ func (w *ExpireTrialsWorker) Work(ctx context.Context, _ *river.Job[ExpireTrials
 	return nil
 }
 
-// Register adds the workers of the module.
-func Register(workers *river.Workers, svc Expirer, logger *slog.Logger) error {
-	return river.AddWorkerSafely(workers, &ExpireTrialsWorker{svc: svc, logger: logger})
+// BillingWorker runs the billing.
+type BillingWorker struct {
+	river.WorkerDefaults[BillingArgs]
+	svc Service
 }
 
-// PeriodicJobs returns the module's scheduled jobs: demo expiry every hour, also at startup.
+// Work implements river.Worker.
+func (w *BillingWorker) Work(ctx context.Context, _ *river.Job[BillingArgs]) error {
+	if err := w.svc.RunBilling(ctx); err != nil {
+		return fmt.Errorf("billing: %w", err)
+	}
+	return nil
+}
+
+// NoticeWorker sends the notices.
+type NoticeWorker struct {
+	river.WorkerDefaults[SendNoticeArgs]
+	sender NoticeSender
+}
+
+// Work implements river.Worker.
+func (w *NoticeWorker) Work(ctx context.Context, j *river.Job[SendNoticeArgs]) error {
+	if err := w.sender.SendNotice(ctx, j.Args.BusinessID, j.Args.Notice, j.Args.Date); err != nil {
+		return fmt.Errorf("subscription notice %s: %w", j.Args.Notice, err)
+	}
+	return nil
+}
+
+// Register adds the workers of the module.
+func Register(workers *river.Workers, svc Service, sender NoticeSender, logger *slog.Logger) error {
+	if err := river.AddWorkerSafely(workers, &ExpireTrialsWorker{svc: svc, logger: logger}); err != nil {
+		return err
+	}
+	if err := river.AddWorkerSafely(workers, &BillingWorker{svc: svc}); err != nil {
+		return err
+	}
+	return river.AddWorkerSafely(workers, &NoticeWorker{sender: sender})
+}
+
+// PeriodicJobs returns the module's scheduled jobs: demo expiry and billing every hour, also at
+// startup.
 func PeriodicJobs() []*river.PeriodicJob {
 	return []*river.PeriodicJob{
 		river.NewPeriodicJob(river.PeriodicInterval(time.Hour),
 			func() (river.JobArgs, *river.InsertOpts) { return ExpireTrialsArgs{}, nil },
+			&river.PeriodicJobOpts{RunOnStart: true}),
+		river.NewPeriodicJob(river.PeriodicInterval(time.Hour),
+			func() (river.JobArgs, *river.InsertOpts) { return BillingArgs{}, nil },
 			&river.PeriodicJobOpts{RunOnStart: true}),
 	}
 }

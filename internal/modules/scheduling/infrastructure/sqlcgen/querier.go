@@ -60,6 +60,13 @@ type Querier interface {
 	LockReview(ctx context.Context, arg LockReviewParams) (AppointmentReview, error)
 	// Visible reviews of the professionals of a business.
 	ProfessionalRatings(ctx context.Context, businessID uuid.UUID) ([]ProfessionalRatingsRow, error)
+	PurgeAppointmentEvents(ctx context.Context, businessID uuid.UUID) error
+	PurgeAppointments(ctx context.Context, businessID uuid.UUID) error
+	PurgeCustomers(ctx context.Context, businessID uuid.UUID) error
+	// Deletion of a business whose retention ended (ADR-0025): this module's rows, inside the
+	// caller's transaction.
+	PurgeIdempotencyKeys(ctx context.Context, businessID uuid.UUID) error
+	PurgeReviews(ctx context.Context, businessID uuid.UUID) error
 	ReviewByID(ctx context.Context, arg ReviewByIDParams) (AppointmentReview, error)
 	ReviewOfAppointment(ctx context.Context, arg ReviewOfAppointmentParams) (AppointmentReview, error)
 	// Reviews of some appointments of a customer (its "my appointments").

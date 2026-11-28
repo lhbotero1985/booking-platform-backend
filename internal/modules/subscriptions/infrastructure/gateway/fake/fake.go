@@ -30,7 +30,13 @@ const (
 	OutcomeApproved = "APPROVED"
 	OutcomeDeclined = "DECLINED"
 	OutcomeError    = "ERROR"
+	// OutcomeApprovedCardFails approves the payment with a card whose renewal charges fail
+	// (to try PAST_DUE and the expiry, ADR-0025).
+	OutcomeApprovedCardFails = "APPROVED_CARD_FAILS"
 )
+
+// failingCard marks the tokens whose charges the simulator declines.
+const failingCard = "fake_tok_declines_"
 
 // Gateway implements application.PaymentGateway.
 type Gateway struct {
@@ -91,23 +97,34 @@ func (g *Gateway) ParseEvent(body []byte, header func(string) string) (applicati
 // SignedEvent builds the event the simulator sends for a payment: the body and the value of
 // SignatureHeader. An approval carries a card token for the automatic renewal.
 func (g *Gateway) SignedEvent(reference, outcome string, amount int64, currency string) ([]byte, string, error) {
-	switch outcome {
-	case OutcomeApproved, OutcomeDeclined, OutcomeError:
-	default:
-		return nil, "", fmt.Errorf("fake gateway: unknown outcome %q", outcome)
-	}
 	e := event{
 		ID: "evt_" + random(12), Reference: reference, Transaction: "fake_tx_" + random(12), Status: outcome,
 		Amount: amount, Currency: currency,
 	}
-	if outcome == OutcomeApproved {
+	switch outcome {
+	case OutcomeApproved:
 		e.Token, e.MethodLabel = "fake_tok_"+random(12), "VISA •••• 4242"
+	case OutcomeApprovedCardFails:
+		e.Status, e.Token, e.MethodLabel = OutcomeApproved, failingCard+random(12), "VISA •••• 0002"
+	case OutcomeDeclined, OutcomeError:
+	default:
+		return nil, "", fmt.Errorf("fake gateway: unknown outcome %q", outcome)
 	}
 	body, err := json.Marshal(e)
 	if err != nil {
 		return nil, "", err
 	}
 	return body, "sha256=" + hex.EncodeToString(g.sign(body)), nil
+}
+
+// Charge implements application.PaymentGateway: the simulator approves every charge except those
+// of the failing card (OutcomeApprovedCardFails).
+func (g *Gateway) Charge(_ context.Context, r application.ChargeRequest) (application.ChargeResult, error) {
+	st := domain.PaymentApproved
+	if strings.HasPrefix(r.Token, failingCard) {
+		st = domain.PaymentDeclined
+	}
+	return application.ChargeResult{Status: st, Transaction: "fake_tx_" + random(12)}, nil
 }
 
 // Sign returns the value of SignatureHeader for body (tests send their own events).

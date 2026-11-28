@@ -44,6 +44,9 @@ type Querier interface {
 	// Serializes per-user decisions (one self-service demo per account) inside a transaction.
 	LockUser(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	MarkUserEmailVerified(ctx context.Context, arg MarkUserEmailVerifiedParams) error
+	// Deletion of a business whose retention ended (ADR-0025): this module's rows, inside the
+	// caller's transaction.
+	PurgeMemberships(ctx context.Context, businessID uuid.UUID) error
 	RevokeAllUserSessions(ctx context.Context, arg RevokeAllUserSessionsParams) (int64, error)
 	RevokeMembership(ctx context.Context, arg RevokeMembershipParams) error
 	// Used after an authenticated password change: keeps the current session.
