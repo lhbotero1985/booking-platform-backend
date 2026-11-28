@@ -41,6 +41,6 @@ cuenta de cliente.
 - Migración 00030: tabla `appointment_reviews` (con `CHECK` de estrellas, largos y coherencia de
   respuesta y ocultamiento) y el tipo de mensaje `APPOINTMENT_REVIEW_REQUEST`.
 - Nueva variable opcional `APPOINTMENT_REVIEW_URL` (https, sin query).
-- El texto del correo es una propuesta (P45): el usuario puede ajustarlo.
+- El texto del correo lo aprobó el usuario el 2026-11-28 (P45).
 - Los promedios se calculan al leer (sin columnas denormalizadas): suficiente para el volumen del
   MVP; si crece, se pueden materializar.

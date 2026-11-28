@@ -92,7 +92,7 @@ func copyOf(kind domain.Kind, role domain.Role, c domain.Content) (texts, bool) 
 	case domain.KindReminder:
 		return texts{"Recordatorio: tu cita en " + b + " es el " + short, "Te esperamos",
 			"Hola " + cust + ", te recordamos tu cita. Si no puedes asistir, cancélala a tiempo o comunícate con el negocio."}, true
-	case domain.KindReviewRequest: // 2026-11-28
+	case domain.KindReviewRequest: // approved by the user on 2026-11-28 (P45)
 		return texts{"¿Cómo te fue en " + b + "?", "Cuéntanos cómo te fue",
 			"Hola " + cust + ", gracias por tu visita. Califica a " + b + " y a quien te atendió: tu opinión ayuda a otros clientes y al negocio."}, true //nolint:misspell // Spanish
 	}
