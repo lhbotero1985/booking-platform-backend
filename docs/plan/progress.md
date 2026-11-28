@@ -1162,3 +1162,23 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - **Problemas:** el health check activo de Caddy marcaba la API caída durante el arranque (un
   bot recibió 503) → reemplazado por reintentos; DNS local intermitente → pruebas con `--resolve`;
   el socket de control SSH en el scratchpad excedía 108 bytes → `~/.ssh/bp-tun`.
+
+## 2026-11-28 · Fase 11B · 11B.1 — Planes, una demo por cuenta y límite de profesionales (ADR-0023)
+
+- **Estado:** ✅ en `feature/subscription-plans` (commit y push). PR pendiente de autorización.
+- **Decisiones del usuario:** se cobra por negocio; el plan limita los profesionales activos (Solo
+  1, Pro 5, Premium ilimitados); anual con 20 % de descuento; una demo por cuenta; bajar de plan se
+  bloquea si sobran profesionales; renovación automática; pasarela simulada (Wompi o Mercado Pago
+  en negociación).
+- **Hecho:** migración 00032 (`plans` con los 3 planes, `subscriptions.plan_key`,
+  `trial_owner_id` con índice único parcial, estado `PENDING_PAYMENT`, demo de los negocios
+  existentes asignada al negocio más antiguo de cada dueño); el alta abre la demo o
+  `PENDING_PAYMENT`; límite de profesionales activos con bloqueo de la suscripción (409
+  `PLAN_LIMIT_REACHED`); `GET /plans`, `GET /admin/plans`, `PATCH /admin/plans/{key}`,
+  `PUT /admin/businesses/{id}/subscription/plan` (409 `PLAN_TOO_SMALL`, `PLAN_INACTIVE`);
+  `subscription.plan` y `maxProfessionals` en la vista del dueño. ADR-0023. OpenAPI: **128
+  operaciones**. E2E de QA ampliado.
+- **Cambio para el frontend:** el segundo negocio de una cuenta queda `PENDING_PAYMENT`; mostrar el
+  plan, el límite y el error `PLAN_LIMIT_REACHED`; página de planes con `GET /plans`.
+- **Pendiente:** PR, despliegue y E2E en QA; 11B.2 (pasarela simulada, cobro, webhooks) y 11B.3.
+- **Preguntas abiertas:** P46.

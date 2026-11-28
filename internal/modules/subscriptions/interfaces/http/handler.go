@@ -1,9 +1,12 @@
-// Package httpapi exposes the subscriptions endpoints (PLATFORM_ADMIN, T4.3b).
+// Package httpapi exposes the subscriptions endpoints (PLATFORM_ADMIN, T4.3b) and the plans
+// (public list and administration, ADR-0023).
 package httpapi
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"time"
@@ -16,14 +19,27 @@ import (
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/httpx"
 )
 
-// CodeNotExtendable is returned when the subscription is not a (running or expired) demo.
-const CodeNotExtendable = "NOT_EXTENDABLE"
+// Problem codes.
+const (
+	// CodeNotExtendable: the subscription is not a demo (running or expired) nor pending payment.
+	CodeNotExtendable = "NOT_EXTENDABLE"
+	// CodePlanTooSmall: the business has more ACTIVE professionals than the plan allows.
+	CodePlanTooSmall = "PLAN_TOO_SMALL"
+	// CodePlanInactive: the plan is no longer offered.
+	CodePlanInactive = "PLAN_INACTIVE"
+	// CodeAlreadyExists: another plan has that name.
+	CodeAlreadyExists = "ALREADY_EXISTS"
+)
 
 // Service is the subset of the application used by these handlers.
 type Service interface {
 	Get(ctx context.Context, p contract.Principal, businessID uuid.UUID) (domain.Subscription, error)
 	ExtendTrial(ctx context.Context, p contract.Principal, businessID uuid.UUID, days int) (domain.Subscription, error)
 	ActivateCourtesy(ctx context.Context, p contract.Principal, businessID uuid.UUID) (domain.Subscription, error)
+	ChangePlan(ctx context.Context, p contract.Principal, businessID uuid.UUID, key string) (domain.Subscription, error)
+	ActivePlans(ctx context.Context) ([]domain.Plan, error)
+	AllPlans(ctx context.Context, p contract.Principal) ([]domain.Plan, error)
+	UpdatePlan(ctx context.Context, p contract.Principal, key string, in application.PlanPatch) (domain.Plan, error)
 }
 
 // Handler serves the subscriptions endpoints.
@@ -45,6 +61,10 @@ func (h *Handler) Routes(rt *httpx.Router) {
 	rt.Handle("GET /api/v1/admin/businesses/{id}/subscription", auth(h.get))
 	rt.Handle("POST /api/v1/admin/businesses/{id}/subscription/extend-trial", auth(h.extend))
 	rt.Handle("POST /api/v1/admin/businesses/{id}/subscription/activate", auth(h.activate))
+	rt.Handle("PUT /api/v1/admin/businesses/{id}/subscription/plan", auth(h.changePlan))
+	rt.HandleFunc("GET /api/v1/plans", h.listPlans)
+	rt.Handle("GET /api/v1/admin/plans", auth(h.adminPlans))
+	rt.Handle("PATCH /api/v1/admin/plans/{key}", auth(h.updatePlan))
 }
 
 // SubscriptionDTO is the representation of a subscription; Entitled tells whether the business
@@ -55,18 +75,131 @@ type SubscriptionDTO struct {
 	TrialEndsAt *time.Time `json:"trialEndsAt"`
 	ExpiredAt   *time.Time `json:"expiredAt"`
 	Entitled    bool       `json:"entitled"`
+	// Plan is the key of the plan (null without one: demo or pending payment).
+	Plan *string `json:"plan"`
 }
 
 // ToDTO converts a subscription evaluated at now.
 func ToDTO(s domain.Subscription, now time.Time) SubscriptionDTO {
-	return SubscriptionDTO{
+	d := SubscriptionDTO{
 		BusinessID: s.BusinessID, Status: string(s.Status), TrialEndsAt: s.TrialEndsAt, ExpiredAt: s.ExpiredAt,
 		Entitled: s.Entitled(now),
 	}
+	if s.PlanKey != "" {
+		k := s.PlanKey
+		d.Plan = &k
+	}
+	return d
+}
+
+// PlanDTO is a plan as anyone sees it: prices in minor units of currency; maxProfessionals null
+// is unlimited.
+type PlanDTO struct {
+	Key              string `json:"key"`
+	Name             string `json:"name"`
+	MaxProfessionals *int   `json:"maxProfessionals"`
+	MonthlyPrice     int64  `json:"monthlyPrice"`
+	AnnualPrice      int64  `json:"annualPrice"`
+	Currency         string `json:"currency"`
+}
+
+// AdminPlanDTO adds what the administrator manages.
+type AdminPlanDTO struct {
+	PlanDTO
+	SortOrder int       `json:"sortOrder"`
+	Active    bool      `json:"active"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+func toPlanDTO(p domain.Plan) PlanDTO {
+	return PlanDTO{
+		Key: p.Key, Name: p.Name, MaxProfessionals: p.MaxProfessionals, MonthlyPrice: p.MonthlyPrice,
+		AnnualPrice: p.AnnualPrice, Currency: p.Currency,
+	}
+}
+
+func toAdminPlanDTO(p domain.Plan) AdminPlanDTO {
+	return AdminPlanDTO{PlanDTO: toPlanDTO(p), SortOrder: p.SortOrder, Active: p.Active, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt}
+}
+
+type planList[T any] struct {
+	Items []T `json:"items"`
+}
+
+func (h *Handler) listPlans(w http.ResponseWriter, r *http.Request) {
+	plans, err := h.svc.ActivePlans(r.Context())
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	out := planList[PlanDTO]{Items: make([]PlanDTO, 0, len(plans))}
+	for _, p := range plans {
+		out.Items = append(out.Items, toPlanDTO(p))
+	}
+	httpx.WriteJSON(w, http.StatusOK, out)
+}
+
+func (h *Handler) adminPlans(w http.ResponseWriter, r *http.Request) {
+	p, _ := contract.PrincipalFrom(r.Context())
+	plans, err := h.svc.AllPlans(r.Context(), p)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	out := planList[AdminPlanDTO]{Items: make([]AdminPlanDTO, 0, len(plans))}
+	for _, pl := range plans {
+		out.Items = append(out.Items, toAdminPlanDTO(pl))
+	}
+	httpx.WriteJSON(w, http.StatusOK, out)
+}
+
+type updatePlanRequest struct {
+	Name *string `json:"name"`
+	// MaxProfessionals: absent keeps it, null makes the plan unlimited.
+	MaxProfessionals json.RawMessage `json:"maxProfessionals"`
+	MonthlyPrice     *int64          `json:"monthlyPrice"`
+	AnnualPrice      *int64          `json:"annualPrice"`
+	SortOrder        *int            `json:"sortOrder"`
+	Active           *bool           `json:"active"`
+}
+
+func (h *Handler) updatePlan(w http.ResponseWriter, r *http.Request) {
+	var req updatePlanRequest
+	if !httpx.DecodeJSON(w, r, &req) {
+		return
+	}
+	in := application.PlanPatch{
+		Name: req.Name, MonthlyPrice: req.MonthlyPrice, AnnualPrice: req.AnnualPrice, SortOrder: req.SortOrder, Active: req.Active,
+	}
+	if req.MaxProfessionals != nil {
+		in.SetMaxProfessionals = true
+		if string(req.MaxProfessionals) != "null" {
+			var n int
+			if err := json.Unmarshal(req.MaxProfessionals, &n); err != nil {
+				h.fail(w, r, &application.ValidationError{Fields: []application.FieldError{
+					{Field: "maxProfessionals", Code: application.CodeInvalidProfessionals},
+				}})
+				return
+			}
+			in.MaxProfessionals = &n
+		}
+	}
+	p, _ := contract.PrincipalFrom(r.Context())
+	plan, err := h.svc.UpdatePlan(r.Context(), p, r.PathValue("key"), in)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, toAdminPlanDTO(plan))
 }
 
 type extendRequest struct {
 	Days int `json:"days"`
+}
+
+type changePlanRequest struct {
+	Plan string `json:"plan"`
 }
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
@@ -89,6 +222,16 @@ func (h *Handler) activate(w http.ResponseWriter, r *http.Request) {
 	h.byID(w, r, h.svc.ActivateCourtesy)
 }
 
+func (h *Handler) changePlan(w http.ResponseWriter, r *http.Request) {
+	var req changePlanRequest
+	if !httpx.DecodeJSON(w, r, &req) {
+		return
+	}
+	h.byID(w, r, func(ctx context.Context, p contract.Principal, id uuid.UUID) (domain.Subscription, error) {
+		return h.svc.ChangePlan(ctx, p, id, req.Plan)
+	})
+}
+
 func (h *Handler) byID(w http.ResponseWriter, r *http.Request, f func(context.Context, contract.Principal, uuid.UUID) (domain.Subscription, error)) {
 	id, err := uuid.Parse(r.PathValue("id"))
 	if err != nil || id == uuid.Nil {
@@ -108,15 +251,30 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	if httpx.WriteAuthzProblem(w, r, err) {
 		return
 	}
+	var verr *application.ValidationError
+	var small *application.PlanTooSmallError
 	switch {
-	case errors.Is(err, application.ErrNotFound):
+	case errors.As(err, &verr):
+		p := httpx.NewProblem(http.StatusBadRequest, httpx.CodeInvalidRequest, "one or more fields are invalid")
+		for _, f := range verr.Fields {
+			p.Errors = append(p.Errors, httpx.FieldError{Field: f.Field, Message: f.Code})
+		}
+		httpx.WriteProblem(w, r, p)
+	case errors.As(err, &small):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodePlanTooSmall, fmt.Sprintf(
+			"the business has %d active professionals and the plan allows %d; deactivate professionals first", small.Active, small.Max)))
+	case errors.Is(err, application.ErrPlanInactive):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodePlanInactive, "the plan is not offered"))
+	case errors.Is(err, application.ErrPlanNameTaken):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeAlreadyExists, "another plan has that name"))
+	case errors.Is(err, application.ErrNotFound), errors.Is(err, application.ErrPlanNotFound):
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusNotFound, httpx.CodeNotFound, ""))
 	case errors.Is(err, domain.ErrInvalidExtension):
 		p := httpx.NewProblem(http.StatusBadRequest, httpx.CodeInvalidRequest, "one or more fields are invalid")
 		p.Errors = []httpx.FieldError{{Field: "days", Message: "INVALID_DAYS"}}
 		httpx.WriteProblem(w, r, p)
 	case errors.Is(err, domain.ErrNotExtendable):
-		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeNotExtendable, "only running or expired demos can be extended"))
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeNotExtendable, "only demos and businesses pending payment can be extended"))
 	default:
 		h.logger.ErrorContext(r.Context(), "subscriptions request failed",
 			slog.String("request_id", httpx.RequestIDFrom(r.Context())),

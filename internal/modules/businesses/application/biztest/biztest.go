@@ -330,19 +330,26 @@ func (o *Owners) ClaimOwnership(_ context.Context, p identity.Principal, _ uuid.
 	return nil
 }
 
-// Trials records started demos; Err makes StartTrial fail.
+// Trials records opened subscriptions (one demo per owner, like the real module); Err makes
+// StartSubscription fail.
 type Trials struct {
 	Err     error
-	Started []uuid.UUID
+	Started []uuid.UUID // every business, demo or not
+	Owners  []uuid.UUID // the owner of each business in Started
+	Pending []uuid.UUID // the businesses opened PENDING_PAYMENT
 }
 
-// StartTrial implements subscriptions contract Trials.
-func (t *Trials) StartTrial(_ context.Context, businessID uuid.UUID) error {
+// StartSubscription implements subscriptions contract Trials.
+func (t *Trials) StartSubscription(_ context.Context, businessID, ownerID uuid.UUID) (bool, error) {
 	if t.Err != nil {
-		return t.Err
+		return false, t.Err
 	}
-	t.Started = append(t.Started, businessID)
-	return nil
+	trial := !slices.Contains(t.Owners, ownerID)
+	t.Started, t.Owners = append(t.Started, businessID), append(t.Owners, ownerID)
+	if !trial {
+		t.Pending = append(t.Pending, businessID)
+	}
+	return trial, nil
 }
 
 // SeedTypes are the types of migration 00031.

@@ -88,6 +88,10 @@ WHERE business_id = @business_id AND professional_id = @professional_id
 ORDER BY starts_at
 LIMIT @max_rows;
 
+-- name: CountActiveProfessionals :one
+-- The plans bound the ACTIVE profiles of a business (ADR-0023).
+SELECT count(*)::int FROM professionals WHERE business_id = $1 AND status = 'ACTIVE';
+
 -- Public view (T5.7): ACTIVE profiles of several businesses.
 
 -- name: ActiveProfessionalsIn :many

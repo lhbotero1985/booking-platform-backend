@@ -1,8 +1,8 @@
 // Package application holds the subscriptions use cases (ADR-0018): starting demos, the
 // administrator's adjustments and the hourly expiry.
 //
-// Rules (enforced by depguard): may import domain, the identity contract and platform packages;
-// no HTTP, database drivers or River.
+// Rules (enforced by depguard): may import domain, the identity and professionals contracts and
+// platform packages; no HTTP, database drivers or River.
 package application
 
 import (
@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/contract"
+	professionals "github.com/lhbotero1985/booking-platform-backend/internal/modules/professionals/contract"
 	subscriptions "github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/domain"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/audit"
@@ -22,6 +23,7 @@ import (
 // Audited actions.
 const (
 	AuditTrialStarted      = "subscription.trial_started"
+	AuditPendingPayment    = "subscription.pending_payment"
 	AuditTrialExtended     = "subscription.trial_extended"
 	AuditTrialExpired      = "subscription.expired"
 	AuditCourtesyActivated = "subscription.courtesy_activated"
@@ -38,7 +40,7 @@ const MaxExtensionDays = 90
 
 // Store runs a unit of work in a transaction (joining the caller's one when ctx carries it).
 type Store interface {
-	WithinTx(ctx context.Context, fn func(tx Tx) error) error
+	WithinTx(ctx context.Context, fn func(ctx context.Context, tx Tx) error) error
 }
 
 // Tx is the persistence available inside a transaction.
@@ -52,6 +54,7 @@ type Tx interface {
 	// ExpireDueTrials marks up to limit demos ended at now as EXPIRED and returns their businesses.
 	ExpireDueTrials(ctx context.Context, now time.Time, limit int) ([]uuid.UUID, error)
 	AppendAudit(ctx context.Context, e *audit.Entry) error
+	PlansTx
 }
 
 // Authorizer is the part of the identity contract these use cases need.
@@ -64,7 +67,13 @@ type Service struct {
 	store Store
 	authz Authorizer
 	clock clock.Clock
+	// counter counts the ACTIVE professionals of a business for plan changes (nil: not checked;
+	// set by the composition root).
+	counter professionals.ActiveCounter
 }
+
+// SetProfessionalCounter plugs the professionals module (composition root only, before serving).
+func (s *Service) SetProfessionalCounter(c professionals.ActiveCounter) { s.counter = c }
 
 // NewService builds the service; a nil clock defaults to the system clock.
 func NewService(store Store, authz Authorizer, clk clock.Clock) *Service {
@@ -74,25 +83,45 @@ func NewService(store Store, authz Authorizer, clk clock.Clock) *Service {
 	return &Service{store: store, authz: authz, clock: clk}
 }
 
-// StartTrial implements contract.Trials. It is not authorized here: only the businesses use
-// cases call it, right after creating the business in the same transaction.
-func (s *Service) StartTrial(ctx context.Context, businessID uuid.UUID) error {
-	now := s.clock.Now()
-	sub := domain.NewTrial(businessID, now)
-	return s.store.WithinTx(ctx, func(tx Tx) error {
+// StartSubscription implements contract.Trials: the 7-day demo if ownerID never had one (one
+// demo per account, ADR-0023), otherwise PENDING_PAYMENT. It is not authorized here: only the
+// businesses use cases call it, right after creating the business in the same transaction. The
+// account's creations are serialized (advisory lock); the unique index on trial_owner_id is
+// the safety net.
+func (s *Service) StartSubscription(ctx context.Context, businessID, ownerID uuid.UUID) (bool, error) {
+	var trial bool
+	err := s.store.WithinTx(ctx, func(ctx context.Context, tx Tx) error {
+		if err := tx.LockOwnerTrial(ctx, ownerID); err != nil {
+			return err
+		}
+		had, err := tx.OwnerHadTrial(ctx, ownerID)
+		if err != nil {
+			return err
+		}
+		now := s.clock.Now()
+		trial = !had
+		sub := domain.NewPendingPayment(businessID, now)
+		if trial {
+			sub = domain.NewTrial(businessID, ownerID, now)
+		}
 		if err := tx.InsertSubscription(ctx, sub); err != nil {
 			return err
+		}
+		if !trial {
+			return tx.AppendAudit(ctx, audit.New(ctx, now, AuditPendingPayment, audit.Success).
+				Business(businessID).Resource("subscription", businessID.String()))
 		}
 		return tx.AppendAudit(ctx, audit.New(ctx, now, AuditTrialStarted, audit.Success).
 			Business(businessID).Resource("subscription", businessID.String()).
 			Meta("trial_ends_at", sub.TrialEndsAt.Format(time.RFC3339)))
 	})
+	return trial, err
 }
 
 // Entitled implements contract.Entitlements.
 func (s *Service) Entitled(ctx context.Context, businessID uuid.UUID) (bool, error) {
 	var ok bool
-	err := s.store.WithinTx(ctx, func(tx Tx) error {
+	err := s.store.WithinTx(ctx, func(ctx context.Context, tx Tx) error {
 		sub, err := tx.SubscriptionByBusiness(ctx, businessID, false)
 		if errors.Is(err, ErrNotFound) {
 			return nil
@@ -112,7 +141,7 @@ func (s *Service) EntitledAmong(ctx context.Context, ids []uuid.UUID) (map[uuid.
 	if len(ids) == 0 {
 		return out, nil
 	}
-	err := s.store.WithinTx(ctx, func(tx Tx) error {
+	err := s.store.WithinTx(ctx, func(ctx context.Context, tx Tx) error {
 		subs, err := tx.SubscriptionsOf(ctx, ids)
 		if err != nil {
 			return err
@@ -131,7 +160,7 @@ func (s *Service) EntitledAmong(ctx context.Context, ids []uuid.UUID) (map[uuid.
 // SummaryOf implements contract.Summaries (the caller has authorized the request).
 func (s *Service) SummaryOf(ctx context.Context, businessID uuid.UUID) (subscriptions.Summary, error) {
 	var out subscriptions.Summary
-	err := s.store.WithinTx(ctx, func(tx Tx) error {
+	err := s.store.WithinTx(ctx, func(ctx context.Context, tx Tx) error {
 		sub, err := tx.SubscriptionByBusiness(ctx, businessID, false)
 		if errors.Is(err, ErrNotFound) {
 			return nil
@@ -140,6 +169,16 @@ func (s *Service) SummaryOf(ctx context.Context, businessID uuid.UUID) (subscrip
 			return err
 		}
 		out = subscriptions.Summary{Status: string(sub.Status), TrialEndsAt: sub.TrialEndsAt, Entitled: sub.Entitled(s.clock.Now())}
+		plan, err := planOf(ctx, tx, sub, false)
+		if err != nil {
+			return err
+		}
+		if plan != nil {
+			out.PlanKey, out.PlanName = plan.Key, plan.Name
+		}
+		if l := domain.LimitOf(plan); !l.Unlimited {
+			out.MaxProfessionals = &l.Max
+		}
 		return nil
 	})
 	return out, err
@@ -151,7 +190,7 @@ func (s *Service) Get(ctx context.Context, p contract.Principal, businessID uuid
 		return domain.Subscription{}, err
 	}
 	var sub domain.Subscription
-	err := s.store.WithinTx(ctx, func(tx Tx) (err error) {
+	err := s.store.WithinTx(ctx, func(ctx context.Context, tx Tx) (err error) {
 		sub, err = tx.SubscriptionByBusiness(ctx, businessID, false)
 		return err
 	})
@@ -186,7 +225,7 @@ func (s *Service) ActivateCourtesy(ctx context.Context, p contract.Principal, bu
 func (s *Service) change(ctx context.Context, p contract.Principal, businessID uuid.UUID, action string,
 	apply func(*domain.Subscription, time.Time) (bool, error)) (domain.Subscription, error) {
 	var sub domain.Subscription
-	err := s.store.WithinTx(ctx, func(tx Tx) error {
+	err := s.store.WithinTx(ctx, func(ctx context.Context, tx Tx) error {
 		var err error
 		if sub, err = tx.SubscriptionByBusiness(ctx, businessID, true); err != nil {
 			return err
@@ -215,7 +254,7 @@ func (s *Service) ExpireDueTrials(ctx context.Context) (int, error) {
 	total := 0
 	for {
 		var n int
-		err := s.store.WithinTx(ctx, func(tx Tx) error {
+		err := s.store.WithinTx(ctx, func(ctx context.Context, tx Tx) error {
 			now := s.clock.Now()
 			ids, err := tx.ExpireDueTrials(ctx, now, expireBatch)
 			if err != nil {

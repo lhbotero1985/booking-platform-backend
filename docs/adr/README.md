@@ -28,3 +28,4 @@ la fase.
 | [0020](0020-media-storage-images.md) | Imágenes de negocios y profesionales en el disco del servidor | Aceptado |
 | [0021](0021-reviews-ratings.md) | Reseñas y calificaciones de negocios y profesionales | Aceptado |
 | [0022](0022-business-types.md) | Tipos de negocio y filtro de la búsqueda | Aceptado |
+| [0023](0023-subscription-plans.md) | Planes de suscripción, una demo por cuenta y límite de profesionales | Aceptado |

@@ -126,6 +126,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	}
 	schedulingSvc := app.NewSchedulingService(pool, identitySvc, businessesSvc, catalogSvc, professionalsSvc)
 	app.LinkAgendaGuard(professionalsSvc, schedulingSvc)
+	app.LinkPlanLimits(subscriptionsSvc, professionalsSvc)
 	notificationsSvc, err := app.NewNotificationsService(cfg, pool, jobClient, schedulingSvc, businessesSvc,
 		app.NewEmailRecipients(identitySvc, professionalsSvc), identitySvc, logger)
 	if err != nil {

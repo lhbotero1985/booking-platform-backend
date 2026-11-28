@@ -49,6 +49,18 @@ Estado: **Propuesta — Fase 0.** ADR-0011.
 `POST /businesses` (cuenta verificada → OWNER de un negocio `ACTIVE` con demo de 7 días; hasta
 `OWNED_BUSINESS_LIMIT` negocios propios por cuenta, 2 durante la demo, luego 409
 `OWNED_BUSINESS_LIMIT` (P-11); `Idempotency-Key` opcional; límite estricto por cliente).
+### Planes (fase 11B, ADR-0023)
+`GET /plans` (público): planes ofrecidos en orden, `{items: [{key, name, maxProfessionals,
+monthlyPrice, annualPrice, currency}]}` (precios en unidades menores; `maxProfessionals` nulo =
+ilimitados). Se cobra **por negocio**; el plan limita sus profesionales **activos** (Solo 1, Pro 5,
+Premium ilimitados; sin plan, en demo o pendiente de pago, 5): crear o reactivar uno de más → 409
+`PLAN_LIMIT_REACHED`. **Una demo por cuenta:** el segundo negocio nace `PENDING_PAYMENT` (no
+visible). `GET /business/{id}` trae `subscription.plan` (`{key, name}` o nulo) y
+`subscription.maxProfessionals`. Administrador: `GET /admin/plans`, `PATCH /admin/plans/{key}`
+(`name`, `maxProfessionals` o `null`, `monthlyPrice`, `annualPrice`, `sortOrder`, `active`; 409
+`ALREADY_EXISTS`) y `PUT /admin/businesses/{id}/subscription/plan` (`{plan}`; 409 `PLAN_TOO_SMALL`
+si los profesionales activos no caben, 409 `PLAN_INACTIVE`). El pago llega en 11B.2.
+
 ### Tipos de negocio (2026-11-28, ADR-0022)
 `GET /business-types` (público): los tipos activos en orden, `{items: [{key, name}]}`. Crear un
 negocio (`POST /businesses` y `POST /admin/businesses`) **exige** `types`: de 1 a 3 claves de tipos

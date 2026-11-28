@@ -6,6 +6,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"time"
@@ -20,6 +21,10 @@ import (
 
 // CodeAlreadyProfessional is returned when the account already has a profile in this business.
 const CodeAlreadyProfessional = "ALREADY_PROFESSIONAL"
+
+// CodePlanLimitReached means the plan of the business allows no more ACTIVE professionals
+// (ADR-0023).
+const CodePlanLimitReached = "PLAN_LIMIT_REACHED"
 
 // Service is the subset of the application used by these handlers.
 type Service interface {
@@ -196,7 +201,11 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	}
 	var verr *application.ValidationError
 	var conflict *application.ConflictError
+	var limit *application.PlanLimitError
 	switch {
+	case errors.As(err, &limit):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodePlanLimitReached,
+			fmt.Sprintf("the plan of the business allows at most %d active professionals; change the plan or deactivate one", limit.Max)))
 	case errors.Is(err, application.ErrPortfolioFull):
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodePortfolioFull, "the portfolio already has 10 images; delete one first"))
 	case errors.As(err, &conflict):

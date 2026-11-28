@@ -15,9 +15,18 @@ type Querier interface {
 	ExpireDueTrials(ctx context.Context, arg ExpireDueTrialsParams) ([]uuid.UUID, error)
 	// Subscriptions module (T4.3b, ADR-0018). One row per business.
 	InsertSubscription(ctx context.Context, arg InsertSubscriptionParams) error
-	SubscriptionByBusiness(ctx context.Context, businessID uuid.UUID) (Subscription, error)
-	SubscriptionByBusinessForUpdate(ctx context.Context, businessID uuid.UUID) (Subscription, error)
-	SubscriptionsOf(ctx context.Context, businessIds []uuid.UUID) ([]Subscription, error)
+	// Plans (ADR-0023).
+	ListPlans(ctx context.Context, onlyActive bool) ([]Plan, error)
+	// One demo per account (ADR-0023).
+	// Serializes the creations of one account's businesses (transaction-scoped advisory lock).
+	LockOwnerTrial(ctx context.Context, ownerID uuid.UUID) error
+	OwnerHadTrial(ctx context.Context, trialOwnerID *uuid.UUID) (bool, error)
+	PlanByKey(ctx context.Context, key string) (Plan, error)
+	PlanByKeyForUpdate(ctx context.Context, key string) (Plan, error)
+	SubscriptionByBusiness(ctx context.Context, businessID uuid.UUID) (SubscriptionByBusinessRow, error)
+	SubscriptionByBusinessForUpdate(ctx context.Context, businessID uuid.UUID) (SubscriptionByBusinessForUpdateRow, error)
+	SubscriptionsOf(ctx context.Context, businessIds []uuid.UUID) ([]SubscriptionsOfRow, error)
+	UpdatePlan(ctx context.Context, arg UpdatePlanParams) error
 	UpdateSubscription(ctx context.Context, arg UpdateSubscriptionParams) error
 }
 

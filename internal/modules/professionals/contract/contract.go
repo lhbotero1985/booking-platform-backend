@@ -100,3 +100,9 @@ type Schedules interface {
 
 // ErrProfessionalNotFound means there is no such professional in the business.
 var ErrProfessionalNotFound = errors.New("professionals: professional not found")
+
+// ActiveCounter counts the ACTIVE professional profiles of a business (the plans of ADR-0023
+// bound them). Called with the caller's transaction in ctx it reads inside it. No authorization.
+type ActiveCounter interface {
+	ActiveProfessionals(ctx context.Context, businessID uuid.UUID) (int, error)
+}

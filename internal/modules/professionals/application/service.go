@@ -17,6 +17,7 @@ import (
 	profcontract "github.com/lhbotero1985/booking-platform-backend/internal/modules/professionals/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/professionals/domain"
 	scheduling "github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/contract"
+	subscriptions "github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/audit"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/clock"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/media"
@@ -33,6 +34,14 @@ var (
 	ErrNotFound      = errors.New("professionals: not found")
 	ErrAlreadyExists = errors.New("professionals: the account already has a profile in this business")
 )
+
+// PlanLimitError refuses a new or reactivated ACTIVE professional beyond the plan of the business
+// (ADR-0023).
+type PlanLimitError struct{ Max int }
+
+func (e *PlanLimitError) Error() string {
+	return "professionals: the plan allows no more active professionals"
+}
 
 // Field error codes.
 const (
@@ -90,6 +99,7 @@ type Tx interface {
 	// ProfessionalByID returns ErrNotFound when absent in that business.
 	ProfessionalByID(ctx context.Context, businessID, id uuid.UUID) (domain.Professional, error)
 	ListProfessionals(ctx context.Context, businessID uuid.UUID) ([]domain.Professional, error)
+	CountActiveProfessionals(ctx context.Context, businessID uuid.UUID) (int, error)
 	// ActiveProfessionalsIn returns the ACTIVE profiles of several businesses (public view).
 	ActiveProfessionalsIn(ctx context.Context, businessIDs []uuid.UUID) ([]domain.Professional, error)
 	AppendAudit(ctx context.Context, e *audit.Entry) error
@@ -109,13 +119,48 @@ type Service struct {
 	store    Store
 	identity Identity
 	clock    clock.Clock
-	guard    scheduling.AgendaGuard // nil: no appointment checks (set by the composition root)
-	media    media.Store            // portfolio images, see SetMedia
+	guard    scheduling.AgendaGuard           // nil: no appointment checks (set by the composition root)
+	limits   subscriptions.ProfessionalLimits // nil: no plan limits (set by the composition root)
+	media    media.Store                      // portfolio images, see SetMedia
 }
 
 // SetAgendaGuard plugs the scheduling module's guard (composition root only, before serving):
 // absences and schedules that would break active appointments are refused (T6.7, P11).
 func (s *Service) SetAgendaGuard(g scheduling.AgendaGuard) { s.guard = g }
+
+// SetPlanLimits plugs the subscriptions module's limits (composition root only, before serving):
+// the ACTIVE professionals of a business are bounded by its plan (ADR-0023).
+func (s *Service) SetPlanLimits(l subscriptions.ProfessionalLimits) { s.limits = l }
+
+// checkPlanLimit refuses one more ACTIVE professional beyond the plan. It locks the business's
+// subscription in tx (ctx), so concurrent additions and plan changes are serialized.
+func (s *Service) checkPlanLimit(ctx context.Context, tx Tx, businessID uuid.UUID) error {
+	if s.limits == nil {
+		return nil
+	}
+	limit, err := s.limits.LockProfessionalLimit(ctx, businessID)
+	if err != nil {
+		return err
+	}
+	active, err := tx.CountActiveProfessionals(ctx, businessID)
+	if err != nil {
+		return err
+	}
+	if !limit.Allows(active) {
+		return &PlanLimitError{Max: limit.Max}
+	}
+	return nil
+}
+
+// ActiveProfessionals implements the professionals contract ActiveCounter.
+func (s *Service) ActiveProfessionals(ctx context.Context, businessID uuid.UUID) (int, error) {
+	var n int
+	err := s.store.WithinTx(ctx, func(ctx context.Context, tx Tx) (err error) {
+		n, err = tx.CountActiveProfessionals(ctx, businessID)
+		return err
+	})
+	return n, err
+}
 
 // ConflictError refuses a change of the agenda that would break active appointments; they must
 // be rescheduled or canceled first (P11).
@@ -161,7 +206,8 @@ type CreateInput struct {
 
 // Create adds a professional (OWNER or PLATFORM_ADMIN). If the account is not a member yet it
 // becomes a PROFESSIONAL member in the same transaction; an existing member (e.g. an OWNER who
-// also serves customers) keeps its role. One profile per account and business.
+// also serves customers) keeps its role. One profile per account and business. The new profile
+// is ACTIVE: beyond the plan of the business it is refused (*PlanLimitError, ADR-0023).
 func (s *Service) Create(ctx context.Context, p identity.Principal, businessID uuid.UUID, in CreateInput) (View, error) {
 	if _, err := s.identity.RequireBusinessRole(ctx, p, businessID, identity.RolesOwner...); err != nil {
 		return View{}, err
@@ -190,6 +236,9 @@ func (s *Service) Create(ctx context.Context, p identity.Principal, businessID u
 	}
 	var prof domain.Professional
 	err = s.store.WithinTx(ctx, func(ctx context.Context, tx Tx) error {
+		if err := s.checkPlanLimit(ctx, tx, businessID); err != nil {
+			return err
+		}
 		userID, err := s.identity.EnsureMember(ctx, p, businessID, in.Email, identity.RoleProfessional)
 		if errors.Is(err, identity.ErrAccountNotEligible) {
 			return &ValidationError{Fields: []FieldError{{"email", CodeAccountNotEligible}}}
@@ -257,7 +306,8 @@ type UpdateInput struct {
 }
 
 // Update changes a professional (OWNER or PLATFORM_ADMIN). Audited with the changed fields; a
-// request that changes nothing is a no-op.
+// request that changes nothing is a no-op. Reactivating a profile beyond the plan of the business
+// is refused (*PlanLimitError, ADR-0023).
 func (s *Service) Update(ctx context.Context, p identity.Principal, businessID, id uuid.UUID, in UpdateInput) (View, error) {
 	if _, err := s.identity.RequireBusinessRole(ctx, p, businessID, identity.RolesOwner...); err != nil {
 		return View{}, err
@@ -292,6 +342,11 @@ func (s *Service) Update(ctx context.Context, p identity.Principal, businessID, 
 		var err error
 		if prof, err = tx.ProfessionalByID(ctx, businessID, id); err != nil {
 			return err
+		}
+		if in.Status != nil && status == domain.StatusActive && prof.Status != domain.StatusActive {
+			if err := s.checkPlanLimit(ctx, tx, businessID); err != nil {
+				return err
+			}
 		}
 		var changed []string
 		set := func(cond bool, field string, apply func()) {

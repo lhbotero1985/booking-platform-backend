@@ -96,6 +96,7 @@ func startAuth(t *testing.T) authHarness {
 	sched := schedapp.NewService(schedapp.Deps{Store: schedtest.NewStore(), Authz: h.svc, Businesses: biz, Catalog: cat, Professionals: profs, Bookable: profs, Customers: h.svc, Clock: h.clock,
 		Schedules: profs, Currencies: biz, Memberships: h.svc, Admins: h.svc})
 	app.LinkAgendaGuard(profs, sched)
+	app.LinkPlanLimits(subs, profs)
 	mediaStore, err := media.NewLocal(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

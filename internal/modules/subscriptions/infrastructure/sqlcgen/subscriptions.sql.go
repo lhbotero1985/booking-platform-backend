@@ -52,16 +52,18 @@ func (q *Queries) ExpireDueTrials(ctx context.Context, arg ExpireDueTrialsParams
 
 const insertSubscription = `-- name: InsertSubscription :exec
 
-INSERT INTO subscriptions (business_id, status, trial_ends_at, expired_at, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $5)
+INSERT INTO subscriptions (business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $7)
 `
 
 type InsertSubscriptionParams struct {
-	BusinessID  uuid.UUID
-	Status      string
-	TrialEndsAt *time.Time
-	ExpiredAt   *time.Time
-	CreatedAt   time.Time
+	BusinessID   uuid.UUID
+	Status       string
+	TrialEndsAt  *time.Time
+	ExpiredAt    *time.Time
+	PlanKey      *string
+	TrialOwnerID *uuid.UUID
+	CreatedAt    time.Time
 }
 
 // Subscriptions module (T4.3b, ADR-0018). One row per business.
@@ -71,72 +73,41 @@ func (q *Queries) InsertSubscription(ctx context.Context, arg InsertSubscription
 		arg.Status,
 		arg.TrialEndsAt,
 		arg.ExpiredAt,
+		arg.PlanKey,
+		arg.TrialOwnerID,
 		arg.CreatedAt,
 	)
 	return err
 }
 
-const subscriptionByBusiness = `-- name: SubscriptionByBusiness :one
-SELECT business_id, status, trial_ends_at, expired_at, created_at, updated_at
-FROM subscriptions
-WHERE business_id = $1
+const listPlans = `-- name: ListPlans :many
+
+SELECT key, name, max_professionals, monthly_price_minor, annual_price_minor, currency, sort_order, active,
+    created_at, updated_at
+FROM plans
+WHERE active OR NOT $1::boolean
+ORDER BY sort_order, name
 `
 
-func (q *Queries) SubscriptionByBusiness(ctx context.Context, businessID uuid.UUID) (Subscription, error) {
-	row := q.db.QueryRow(ctx, subscriptionByBusiness, businessID)
-	var i Subscription
-	err := row.Scan(
-		&i.BusinessID,
-		&i.Status,
-		&i.TrialEndsAt,
-		&i.ExpiredAt,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
-const subscriptionByBusinessForUpdate = `-- name: SubscriptionByBusinessForUpdate :one
-SELECT business_id, status, trial_ends_at, expired_at, created_at, updated_at
-FROM subscriptions
-WHERE business_id = $1
-FOR UPDATE
-`
-
-func (q *Queries) SubscriptionByBusinessForUpdate(ctx context.Context, businessID uuid.UUID) (Subscription, error) {
-	row := q.db.QueryRow(ctx, subscriptionByBusinessForUpdate, businessID)
-	var i Subscription
-	err := row.Scan(
-		&i.BusinessID,
-		&i.Status,
-		&i.TrialEndsAt,
-		&i.ExpiredAt,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
-const subscriptionsOf = `-- name: SubscriptionsOf :many
-SELECT business_id, status, trial_ends_at, expired_at, created_at, updated_at
-FROM subscriptions
-WHERE business_id = ANY($1::uuid[])
-`
-
-func (q *Queries) SubscriptionsOf(ctx context.Context, businessIds []uuid.UUID) ([]Subscription, error) {
-	rows, err := q.db.Query(ctx, subscriptionsOf, businessIds)
+// Plans (ADR-0023).
+func (q *Queries) ListPlans(ctx context.Context, onlyActive bool) ([]Plan, error) {
+	rows, err := q.db.Query(ctx, listPlans, onlyActive)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []Subscription{}
+	items := []Plan{}
 	for rows.Next() {
-		var i Subscription
+		var i Plan
 		if err := rows.Scan(
-			&i.BusinessID,
-			&i.Status,
-			&i.TrialEndsAt,
-			&i.ExpiredAt,
+			&i.Key,
+			&i.Name,
+			&i.MaxProfessionals,
+			&i.MonthlyPriceMinor,
+			&i.AnnualPriceMinor,
+			&i.Currency,
+			&i.SortOrder,
+			&i.Active,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -150,9 +121,228 @@ func (q *Queries) SubscriptionsOf(ctx context.Context, businessIds []uuid.UUID) 
 	return items, nil
 }
 
+const lockOwnerTrial = `-- name: LockOwnerTrial :exec
+
+SELECT pg_advisory_xact_lock(hashtextextended('subscriptions.trial:' || $1::uuid::text, 0))
+`
+
+// One demo per account (ADR-0023).
+// Serializes the creations of one account's businesses (transaction-scoped advisory lock).
+func (q *Queries) LockOwnerTrial(ctx context.Context, ownerID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockOwnerTrial, ownerID)
+	return err
+}
+
+const ownerHadTrial = `-- name: OwnerHadTrial :one
+SELECT EXISTS (SELECT 1 FROM subscriptions WHERE trial_owner_id = $1)
+`
+
+func (q *Queries) OwnerHadTrial(ctx context.Context, trialOwnerID *uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, ownerHadTrial, trialOwnerID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const planByKey = `-- name: PlanByKey :one
+SELECT key, name, max_professionals, monthly_price_minor, annual_price_minor, currency, sort_order, active,
+    created_at, updated_at
+FROM plans
+WHERE key = $1
+`
+
+func (q *Queries) PlanByKey(ctx context.Context, key string) (Plan, error) {
+	row := q.db.QueryRow(ctx, planByKey, key)
+	var i Plan
+	err := row.Scan(
+		&i.Key,
+		&i.Name,
+		&i.MaxProfessionals,
+		&i.MonthlyPriceMinor,
+		&i.AnnualPriceMinor,
+		&i.Currency,
+		&i.SortOrder,
+		&i.Active,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const planByKeyForUpdate = `-- name: PlanByKeyForUpdate :one
+SELECT key, name, max_professionals, monthly_price_minor, annual_price_minor, currency, sort_order, active,
+    created_at, updated_at
+FROM plans
+WHERE key = $1
+FOR UPDATE
+`
+
+func (q *Queries) PlanByKeyForUpdate(ctx context.Context, key string) (Plan, error) {
+	row := q.db.QueryRow(ctx, planByKeyForUpdate, key)
+	var i Plan
+	err := row.Scan(
+		&i.Key,
+		&i.Name,
+		&i.MaxProfessionals,
+		&i.MonthlyPriceMinor,
+		&i.AnnualPriceMinor,
+		&i.Currency,
+		&i.SortOrder,
+		&i.Active,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const subscriptionByBusiness = `-- name: SubscriptionByBusiness :one
+SELECT business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, created_at, updated_at
+FROM subscriptions
+WHERE business_id = $1
+`
+
+type SubscriptionByBusinessRow struct {
+	BusinessID   uuid.UUID
+	Status       string
+	TrialEndsAt  *time.Time
+	ExpiredAt    *time.Time
+	PlanKey      *string
+	TrialOwnerID *uuid.UUID
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+}
+
+func (q *Queries) SubscriptionByBusiness(ctx context.Context, businessID uuid.UUID) (SubscriptionByBusinessRow, error) {
+	row := q.db.QueryRow(ctx, subscriptionByBusiness, businessID)
+	var i SubscriptionByBusinessRow
+	err := row.Scan(
+		&i.BusinessID,
+		&i.Status,
+		&i.TrialEndsAt,
+		&i.ExpiredAt,
+		&i.PlanKey,
+		&i.TrialOwnerID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const subscriptionByBusinessForUpdate = `-- name: SubscriptionByBusinessForUpdate :one
+SELECT business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, created_at, updated_at
+FROM subscriptions
+WHERE business_id = $1
+FOR UPDATE
+`
+
+type SubscriptionByBusinessForUpdateRow struct {
+	BusinessID   uuid.UUID
+	Status       string
+	TrialEndsAt  *time.Time
+	ExpiredAt    *time.Time
+	PlanKey      *string
+	TrialOwnerID *uuid.UUID
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+}
+
+func (q *Queries) SubscriptionByBusinessForUpdate(ctx context.Context, businessID uuid.UUID) (SubscriptionByBusinessForUpdateRow, error) {
+	row := q.db.QueryRow(ctx, subscriptionByBusinessForUpdate, businessID)
+	var i SubscriptionByBusinessForUpdateRow
+	err := row.Scan(
+		&i.BusinessID,
+		&i.Status,
+		&i.TrialEndsAt,
+		&i.ExpiredAt,
+		&i.PlanKey,
+		&i.TrialOwnerID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const subscriptionsOf = `-- name: SubscriptionsOf :many
+SELECT business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, created_at, updated_at
+FROM subscriptions
+WHERE business_id = ANY($1::uuid[])
+`
+
+type SubscriptionsOfRow struct {
+	BusinessID   uuid.UUID
+	Status       string
+	TrialEndsAt  *time.Time
+	ExpiredAt    *time.Time
+	PlanKey      *string
+	TrialOwnerID *uuid.UUID
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+}
+
+func (q *Queries) SubscriptionsOf(ctx context.Context, businessIds []uuid.UUID) ([]SubscriptionsOfRow, error) {
+	rows, err := q.db.Query(ctx, subscriptionsOf, businessIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SubscriptionsOfRow{}
+	for rows.Next() {
+		var i SubscriptionsOfRow
+		if err := rows.Scan(
+			&i.BusinessID,
+			&i.Status,
+			&i.TrialEndsAt,
+			&i.ExpiredAt,
+			&i.PlanKey,
+			&i.TrialOwnerID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const updatePlan = `-- name: UpdatePlan :exec
+UPDATE plans
+SET name = $2, max_professionals = $3, monthly_price_minor = $4, annual_price_minor = $5, sort_order = $6,
+    active = $7, updated_at = $8
+WHERE key = $1
+`
+
+type UpdatePlanParams struct {
+	Key               string
+	Name              string
+	MaxProfessionals  *int32
+	MonthlyPriceMinor int64
+	AnnualPriceMinor  int64
+	SortOrder         int32
+	Active            bool
+	UpdatedAt         time.Time
+}
+
+func (q *Queries) UpdatePlan(ctx context.Context, arg UpdatePlanParams) error {
+	_, err := q.db.Exec(ctx, updatePlan,
+		arg.Key,
+		arg.Name,
+		arg.MaxProfessionals,
+		arg.MonthlyPriceMinor,
+		arg.AnnualPriceMinor,
+		arg.SortOrder,
+		arg.Active,
+		arg.UpdatedAt,
+	)
+	return err
+}
+
 const updateSubscription = `-- name: UpdateSubscription :exec
 UPDATE subscriptions
-SET status = $2, trial_ends_at = $3, expired_at = $4, updated_at = $5
+SET status = $2, trial_ends_at = $3, expired_at = $4, plan_key = $5, updated_at = $6
 WHERE business_id = $1
 `
 
@@ -161,6 +351,7 @@ type UpdateSubscriptionParams struct {
 	Status      string
 	TrialEndsAt *time.Time
 	ExpiredAt   *time.Time
+	PlanKey     *string
 	UpdatedAt   time.Time
 }
 
@@ -170,6 +361,7 @@ func (q *Queries) UpdateSubscription(ctx context.Context, arg UpdateSubscription
 		arg.Status,
 		arg.TrialEndsAt,
 		arg.ExpiredAt,
+		arg.PlanKey,
 		arg.UpdatedAt,
 	)
 	return err

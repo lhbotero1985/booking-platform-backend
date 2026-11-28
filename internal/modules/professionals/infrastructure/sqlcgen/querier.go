@@ -15,6 +15,8 @@ type Querier interface {
 	// Public view (T5.7): ACTIVE profiles of several businesses.
 	ActiveProfessionalsIn(ctx context.Context, businessIds []uuid.UUID) ([]Professional, error)
 	BreaksOf(ctx context.Context, arg BreaksOfParams) ([]BreaksOfRow, error)
+	// The plans bound the ACTIVE profiles of a business (ADR-0023).
+	CountActiveProfessionals(ctx context.Context, businessID uuid.UUID) (int32, error)
 	DeleteAbsence(ctx context.Context, arg DeleteAbsenceParams) error
 	DeleteBreaks(ctx context.Context, arg DeleteBreaksParams) error
 	DeletePortfolioImage(ctx context.Context, arg DeletePortfolioImageParams) error
