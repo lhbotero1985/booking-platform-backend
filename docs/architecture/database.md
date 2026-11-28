@@ -129,6 +129,16 @@ idempotency_keys(user_id, key text, request_hash bytea, response_status int, res
 Índices clave: `appointments(business_id, start_at)`, `appointments(professional_id, start_at)`,
 `appointments(client_id, start_at desc)`.
 
+Planes (00032, ADR-0023):
+```sql
+plans(key text pk, name 2–60 (único sin mayúsculas), max_professionals int null (1–10000; nulo =
+      ilimitados), monthly_price_minor, annual_price_minor, currency, sort_order 0–1000, active,
+      created_at, updated_at)  -- solo, pro, premium
+subscriptions.plan_key text null → plans(key)
+subscriptions.trial_owner_id uuid null  -- índice único parcial: una demo por cuenta
+subscriptions.status  -- + 'PENDING_PAYMENT'
+```
+
 Tipos de negocio (00031, ADR-0022):
 ```sql
 business_types(key text pk ^[a-z0-9]+(-[a-z0-9]+)*$ 2–40, name 2–60 (único sin mayúsculas),

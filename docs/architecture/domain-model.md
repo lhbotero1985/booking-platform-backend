@@ -84,6 +84,17 @@ Gestionado solo por `PLATFORM_ADMIN`; se siembra con un seed de los países del 
   `types` (1 a 3 claves de tipos activos, sin repetir, el principal primero; obligatorio al crear,
   vacío en negocios anteriores). Un tipo inactivo no se elige y no se muestra ni filtra.
 
+## 4b. Subscriptions (ADR-0018, ADR-0023)
+- **`Subscription`** (una por negocio): estado `TRIALING` (demo de 7 días), `PENDING_PAYMENT`
+  (negocio creado después de la demo de la cuenta; no visible), `ACTIVE`, `PAST_DUE`, `EXPIRED`,
+  `CANCELED`; `planKey` (nulo sin plan) y `trialOwnerId` (la cuenta que usó su única demo con ese
+  negocio). Visible y reservable solo en `TRIALING` vigente, `ACTIVE` o `PAST_DUE`.
+- **`Plan`** (dato de referencia que administra el PLATFORM_ADMIN, no se borra): `key` estable,
+  `name`, `maxProfessionals` (nulo = ilimitados), precio mensual y anual en unidades menores,
+  `currency`, `sortOrder`, `active`.
+- Invariantes: una demo por cuenta; los profesionales `ACTIVE` del negocio no superan el límite de
+  su plan (5 sin plan); no se cambia a un plan en el que no caben.
+
 ## 5. Professionals
 
 - **Professional (A)**: `id`, `businessId`, `userId?`, `displayName`, `bio`, `status`

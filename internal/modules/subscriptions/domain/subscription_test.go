@@ -11,7 +11,7 @@ import (
 var t0 = time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
 
 func TestTrialLifecycle(t *testing.T) {
-	s := NewTrial(uuid.Must(uuid.NewV7()), t0)
+	s := NewTrial(uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), t0)
 	if s.Status != StatusTrialing || !s.TrialEndsAt.Equal(t0.Add(7*24*time.Hour)) {
 		t.Fatalf("new trial = %+v", s)
 	}
@@ -62,7 +62,7 @@ func TestTrialLifecycle(t *testing.T) {
 }
 
 func TestParseStatus(t *testing.T) {
-	for _, s := range []string{"TRIALING", "ACTIVE", "PAST_DUE", "EXPIRED", "CANCELED"} {
+	for _, s := range []string{"TRIALING", "PENDING_PAYMENT", "ACTIVE", "PAST_DUE", "EXPIRED", "CANCELED"} {
 		if _, err := ParseStatus(s); err != nil {
 			t.Error(err)
 		}

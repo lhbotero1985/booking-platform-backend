@@ -181,6 +181,8 @@ linters:
           allow:
             - github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions
             - github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/contract
+            # Planes (ADR-0023): un cambio de plan cuenta los profesionales activos.
+            - github.com/lhbotero1985/booking-platform-backend/internal/modules/professionals/contract
           deny:
             - pkg: github.com/lhbotero1985/booking-platform-backend/internal/modules
               desc: los módulos se comunican solo vía su paquete contract
@@ -214,6 +216,8 @@ linters:
             - github.com/lhbotero1985/booking-platform-backend/internal/modules/professionals
             - github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/contract
             - github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/contract
+            # Planes (ADR-0023): el plan limita los profesionales activos.
+            - github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/contract
           deny:
             - pkg: github.com/lhbotero1985/booking-platform-backend/internal/modules
               desc: los módulos se comunican solo vía su paquete contract

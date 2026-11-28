@@ -24,8 +24,8 @@ import (
 
 // TestSelfServiceOnboardingOnPostgres (ADR-0018): business ACTIVE + OWNER + 7-day demo commit
 // together; at most OWNED_BUSINESS_LIMIT (2) owned businesses per account even under concurrent
-// requests (P-11), each with its demo; the Idempotency-Key gives one business; demos expire with
-// the real SQL of the hourly job.
+// requests (P-11), and one demo per account (ADR-0023: the other one is PENDING_PAYMENT); the
+// Idempotency-Key gives one business; demos expire with the real SQL of the hourly job.
 func TestSelfServiceOnboardingOnPostgres(t *testing.T) {
 	ctx := t.Context()
 	pool := migratedPool(t)
@@ -57,7 +57,7 @@ func TestSelfServiceOnboardingOnPostgres(t *testing.T) {
 		switch {
 		case err == nil:
 			ok++
-			if b == nil {
+			if count(t, pool, `SELECT count(*) FROM subscriptions WHERE business_id = $1 AND status = 'TRIALING'`, created[i].ID()) == 1 {
 				b = created[i]
 			}
 		case errors.Is(err, identitycontract.ErrOwnedBusinessLimit):
@@ -70,8 +70,14 @@ func TestSelfServiceOnboardingOnPostgres(t *testing.T) {
 		t.Fatalf("concurrent self-service: %d created, %d refused; want 2 and 1", ok, already)
 	}
 	if n := count(t, pool, `SELECT count(*) FROM businesses b JOIN memberships m ON m.business_id = b.id
-		JOIN subscriptions s ON s.business_id = b.id WHERE m.user_id = $1 AND m.role = 'OWNER' AND s.status = 'TRIALING'`, userID); n != 2 {
-		t.Errorf("businesses owned with their demo = %d, want 2", n)
+		JOIN subscriptions s ON s.business_id = b.id WHERE m.user_id = $1 AND m.role = 'OWNER' AND s.status = 'TRIALING'
+		AND s.trial_owner_id = m.user_id`, userID); n != 1 || b == nil {
+		t.Fatalf("businesses owned with the demo = %d, want 1 (one demo per account)", n)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM businesses b JOIN memberships m ON m.business_id = b.id
+		JOIN subscriptions s ON s.business_id = b.id WHERE m.user_id = $1 AND s.status = 'PENDING_PAYMENT'
+		AND s.trial_ends_at IS NULL AND s.trial_owner_id IS NULL`, userID); n != 1 {
+		t.Errorf("businesses pending payment = %d, want 1", n)
 	}
 	if b.Status() != domain.StatusActive {
 		t.Errorf("status = %s, want ACTIVE", b.Status())

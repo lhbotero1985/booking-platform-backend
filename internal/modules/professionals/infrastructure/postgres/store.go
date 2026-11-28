@@ -99,6 +99,11 @@ func toDomain(r sqlcgen.Professional) (domain.Professional, error) {
 	}, nil
 }
 
+func (t *txStore) CountActiveProfessionals(ctx context.Context, businessID uuid.UUID) (int, error) {
+	n, err := t.q.CountActiveProfessionals(ctx, businessID)
+	return int(n), err
+}
+
 func (t *txStore) ActiveProfessionalsIn(ctx context.Context, businessIDs []uuid.UUID) ([]domain.Professional, error) {
 	rows, err := t.q.ActiveProfessionalsIn(ctx, businessIDs)
 	if err != nil {

@@ -56,8 +56,11 @@ tags:
     description: |
       The right to use the service, separate from the business status (ADR-0018). A business is
       visible and bookable only if its status is `ACTIVE` and its subscription is entitled
-      (demo running, or paid). Payments arrive in phase 11B; meanwhile `PLATFORM_ADMIN` may
-      extend demos or activate a subscription as a courtesy.
+      (demo running, or paid). One demo per account (ADR-0023): the first business an account
+      owns gets the 7-day demo, the next ones start `PENDING_PAYMENT` (they can be set up but are
+      not visible until paid). Each business pays its own plan (`GET /plans`), which bounds its
+      ACTIVE professionals. Payments arrive in phase 11B; meanwhile `PLATFORM_ADMIN` may extend
+      demos, set the plan and activate a subscription as a courtesy.
   - name: Professionals
     description: |
       Barbers and stylists of a business (T5.2). Every professional is the account of a member
@@ -3412,14 +3415,199 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /api/v1/plans:
+    get:
+      tags: [Subscriptions]
+      operationId: listPlans
+      summary: Plans offered (public)
+      description: |
+        The active plans in order. Each business pays its own plan, monthly or annual
+        (`annualPrice`, 20% below twelve months); `maxProfessionals` bounds the ACTIVE
+        professionals of the business (null: unlimited). Prices in minor units of `currency`
+        (COP: 2 990 000 = $ 29.900).
+      security: []
+      responses:
+        "200":
+          description: The plans.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Plan"
+
+  /api/v1/admin/plans:
+    get:
+      tags: [Subscriptions]
+      operationId: adminListPlans
+      summary: Every plan, inactive ones too (PLATFORM_ADMIN)
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The plans.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AdminPlan"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/v1/admin/plans/{key}:
+    patch:
+      tags: [Subscriptions]
+      operationId: updatePlan
+      summary: Change a plan (PLATFORM_ADMIN)
+      description: |
+        Rename, change prices or the professionals limit, reorder, deactivate or reactivate. The
+        key and the currency never change and a plan is never deleted. A new price applies to
+        the next charges; a lower limit does not deactivate professionals, it only refuses new
+        ones; an inactive plan is no longer offered but its businesses keep it. 409
+        `ALREADY_EXISTS` for a name another plan has. Audited.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  description: 2–60 characters (`INVALID_NAME`).
+                  type: string
+                maxProfessionals:
+                  description: 1–10000, or null for unlimited (`INVALID_MAX_PROFESSIONALS`).
+                  type: [integer, "null"]
+                  minimum: 1
+                  maximum: 10000
+                monthlyPrice:
+                  description: Minor units, 1–100 000 000 000 (`INVALID_PRICE`).
+                  type: integer
+                  format: int64
+                  minimum: 1
+                annualPrice:
+                  description: Minor units, 1–1 000 000 000 000 (`INVALID_PRICE`).
+                  type: integer
+                  format: int64
+                  minimum: 1
+                sortOrder:
+                  description: 0–1000 (`INVALID_SORT_ORDER`).
+                  type: integer
+                  minimum: 0
+                  maximum: 1000
+                active:
+                  type: boolean
+      responses:
+        "200":
+          description: The plan.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminPlan"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+
+  /api/v1/admin/businesses/{id}/subscription/plan:
+    put:
+      tags: [Subscriptions]
+      operationId: changeSubscriptionPlan
+      summary: Set the plan of a business (PLATFORM_ADMIN)
+      description: |
+        Until payments exist the administrator sets the plan; the status does not change. The
+        plan must be offered (409 `PLAN_INACTIVE`) and the business's ACTIVE professionals must
+        fit in it (409 `PLAN_TOO_SMALL`: deactivate professionals first). Audited.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/ResourceID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [plan]
+              properties:
+                plan:
+                  description: Key of the plan (`INVALID_PLAN`; unknown → 404).
+                  type: string
+      responses:
+        "200":
+          description: The subscription.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Subscription"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+
   /api/v1/admin/businesses/{id}/subscription/extend-trial:
     post:
       tags: [Subscriptions]
       operationId: extendTrial
       summary: Extend or reopen a demo (PLATFORM_ADMIN)
       description: |
-        The demo ends `days` days from now (1–90). Works on running and expired demos (409
-        `NOT_EXTENDABLE` otherwise). Audited.
+        The demo ends `days` days from now (1–90). Works on running and expired demos and on
+        businesses pending payment (409 `NOT_EXTENDABLE` otherwise); a demo given this way does
+        not count as the account's demo. Audited.
       security:
         - bearerAuth: []
         - sessionCookie: []
@@ -3902,7 +4090,9 @@ paths:
         The account must be registered and verified (`ACCOUNT_NOT_ELIGIBLE`). If it is not a
         member yet it becomes a PROFESSIONAL member in the same transaction; an existing member
         (e.g. an OWNER who also serves customers) keeps its role. One profile per account and
-        business (409 `ALREADY_PROFESSIONAL`). Audited.
+        business (409 `ALREADY_PROFESSIONAL`). The new profile is ACTIVE: beyond the plan of the
+        business (`subscription.maxProfessionals` of `GET /business/{id}`) → 409
+        `PLAN_LIMIT_REACHED` (ADR-0023). Audited.
       security:
         - bearerAuth: []
         - sessionCookie: []
@@ -3974,7 +4164,9 @@ paths:
       tags: [Professionals]
       operationId: updateProfessional
       summary: Update a professional (OWNER)
-      description: Only the fields present change. Audited with the changed fields.
+      description: |
+        Only the fields present change. Audited with the changed fields. Reactivating a profile
+        (`status: ACTIVE`) beyond the plan of the business → 409 `PLAN_LIMIT_REACHED` (ADR-0023).
       security:
         - bearerAuth: []
         - sessionCookie: []
@@ -4002,6 +4194,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
         "415":
           $ref: "#/components/responses/UnsupportedMediaType"
 
@@ -5573,14 +5767,14 @@ components:
     Subscription:
       type: object
       additionalProperties: false
-      required: [businessId, status, trialEndsAt, expiredAt, entitled]
+      required: [businessId, status, trialEndsAt, expiredAt, entitled, plan]
       properties:
         businessId:
           type: string
           format: uuid
         status:
           type: string
-          enum: [TRIALING, ACTIVE, PAST_DUE, EXPIRED, CANCELED]
+          enum: [TRIALING, PENDING_PAYMENT, ACTIVE, PAST_DUE, EXPIRED, CANCELED]
         trialEndsAt:
           type: [string, "null"]
           format: date-time
@@ -5590,6 +5784,63 @@ components:
         entitled:
           type: boolean
           description: Whether the business may be visible and take bookings now.
+        plan:
+          description: "Key of the plan (null without one: demo or pending payment)."
+          type: [string, "null"]
+
+    Plan:
+      type: object
+      additionalProperties: false
+      required: [key, name, maxProfessionals, monthlyPrice, annualPrice, currency]
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+        maxProfessionals:
+          description: Bound on the ACTIVE professionals of the business (null = unlimited).
+          type: [integer, "null"]
+        monthlyPrice:
+          description: Minor units of `currency`.
+          type: integer
+          format: int64
+        annualPrice:
+          description: Minor units of `currency` (20% below twelve months at launch).
+          type: integer
+          format: int64
+        currency:
+          type: string
+          pattern: "^[A-Z]{3}$"
+
+    AdminPlan:
+      type: object
+      additionalProperties: false
+      required: [key, name, maxProfessionals, monthlyPrice, annualPrice, currency, sortOrder, active, createdAt, updatedAt]
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+        maxProfessionals:
+          type: [integer, "null"]
+        monthlyPrice:
+          type: integer
+          format: int64
+        annualPrice:
+          type: integer
+          format: int64
+        currency:
+          type: string
+        sortOrder:
+          type: integer
+        active:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
 
     ExtendTrialRequest:
       type: object
@@ -5604,16 +5855,37 @@ components:
     SubscriptionSummary:
       type: object
       additionalProperties: false
-      required: [status, trialEndsAt, entitled]
+      required: [status, trialEndsAt, entitled, plan, maxProfessionals]
       properties:
         status:
+          description: |
+            `PENDING_PAYMENT`: a business created after the account's demo; it can be set up but
+            is not visible until paid (ADR-0023).
           type: string
-          enum: [TRIALING, ACTIVE, PAST_DUE, EXPIRED, CANCELED, ""]
+          enum: [TRIALING, PENDING_PAYMENT, ACTIVE, PAST_DUE, EXPIRED, CANCELED, ""]
         trialEndsAt:
           type: [string, "null"]
           format: date-time
         entitled:
           type: boolean
+        plan:
+          description: "The plan of the business (null without one: demo or pending payment)."
+          oneOf:
+            - type: "null"
+            - type: object
+              additionalProperties: false
+              required: [key, name]
+              properties:
+                key:
+                  type: string
+                name:
+                  type: string
+        maxProfessionals:
+          description: |
+            Bound on the ACTIVE professionals (null = unlimited). Without a plan it is 5 (demo and
+            pending payment). Creating or reactivating a professional beyond it → 409
+            `PLAN_LIMIT_REACHED`.
+          type: [integer, "null"]
 
     ManagedBusiness:
       type: object

@@ -9,10 +9,29 @@ import (
 	"github.com/google/uuid"
 )
 
-// Trials starts the 7-day demo of a new business. Called with a context carrying the caller's
-// transaction (db.ContextWithTx) it is atomic with the business creation.
+// Trials opens the subscription of a new business: the 7-day demo if ownerID never had one (one
+// demo per account, ADR-0023), otherwise PENDING_PAYMENT (not visible until paid); trial tells
+// which. Called with a context carrying the caller's transaction (db.ContextWithTx) it is atomic
+// with the business creation.
 type Trials interface {
-	StartTrial(ctx context.Context, businessID uuid.UUID) error
+	StartSubscription(ctx context.Context, businessID, ownerID uuid.UUID) (trial bool, err error)
+}
+
+// Limit is how many ACTIVE professionals a business may have under its plan.
+type Limit struct {
+	Max       int
+	Unlimited bool
+}
+
+// Allows tells whether a business with active professionals may have one more.
+func (l Limit) Allows(active int) bool { return l.Unlimited || active < l.Max }
+
+// ProfessionalLimits bounds the ACTIVE professionals of a business by its plan (ADR-0023).
+// LockProfessionalLimit locks the business's subscription in the caller's transaction (ctx), so
+// adding or activating professionals and changing the plan are serialized; a business without a
+// subscription is unlimited.
+type ProfessionalLimits interface {
+	LockProfessionalLimit(ctx context.Context, businessID uuid.UUID) (Limit, error)
 }
 
 // Entitlements answers whether a business may be visible and take bookings (demo running or
@@ -26,9 +45,13 @@ type Entitlements interface {
 
 // Summary is what a business's own staff sees of its subscription.
 type Summary struct {
-	Status      string // TRIALING, ACTIVE, PAST_DUE, EXPIRED, CANCELED ("" if none)
+	Status      string // TRIALING, PENDING_PAYMENT, ACTIVE, PAST_DUE, EXPIRED, CANCELED ("" if none)
 	TrialEndsAt *time.Time
 	Entitled    bool
+	PlanKey     string // "" without a plan (demo or pending payment)
+	PlanName    string
+	// MaxProfessionals bounds the ACTIVE professionals (nil: unlimited).
+	MaxProfessionals *int
 }
 
 // Summaries returns a business's subscription summary. The caller authorizes the request.

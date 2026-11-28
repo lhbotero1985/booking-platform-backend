@@ -243,6 +243,16 @@ func (t *tx) ListProfessionals(_ context.Context, businessID uuid.UUID) ([]domai
 	return out, nil
 }
 
+func (t *tx) CountActiveProfessionals(_ context.Context, businessID uuid.UUID) (int, error) {
+	n := 0
+	for _, p := range t.profs {
+		if p.BusinessID == businessID && p.Status == domain.StatusActive {
+			n++
+		}
+	}
+	return n, nil
+}
+
 func (t *tx) ActiveProfessionalsIn(_ context.Context, businessIDs []uuid.UUID) ([]domain.Professional, error) {
 	want := map[uuid.UUID]bool{}
 	for _, id := range businessIDs {

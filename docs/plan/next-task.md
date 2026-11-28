@@ -1,7 +1,18 @@
 # Siguiente tarea
 
 ## Última tarea completada
-Tipos de negocio y filtro de la búsqueda (2026-11-28, ADR-0022), en `qa` (PR #86) y validados en
+Fase 11B, tarea 11B.1 — Planes, una demo por cuenta y límite de profesionales (2026-11-28,
+ADR-0023), en `feature/subscription-plans` con commit y push. Falta autorizar: PR, merge,
+despliegue y E2E en QA. **Cambio para el frontend:** el segundo negocio de una cuenta nace
+`PENDING_PAYMENT` (no visible); `GET /plans` para la página de planes; `subscription.plan` y
+`subscription.maxProfessionals` en `GET /business/{id}`; 409 `PLAN_LIMIT_REACHED` al crear o
+reactivar un profesional.
+
+**Siguiente (requiere autorización):** 11B.2 — elegir plan y período y pagar con la pasarela
+simulada (interfaz `PaymentGateway`, checkout, webhook firmado e idempotente, tarjeta tokenizada
+para el cobro automático, simulación de aprobado/rechazado/pendiente solo fuera de PROD).
+
+Anterior: Tipos de negocio y filtro de la búsqueda (2026-11-28, ADR-0022), en `qa` (PR #86) y validados en
 QA: E2E 275/275. **El frontend debe enviar
 `types` al crear un negocio** (ahora obligatorio), mostrar `types` y usar `GET /business-types`
 para el selector y el filtro `type` de la búsqueda.

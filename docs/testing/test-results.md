@@ -1262,3 +1262,21 @@ PR #9 (`feature/t1.8-ci` → `qa`) y push a `qa` tras el merge (`bbf7626`).
 | Variable dentro de los contenedores (`docker inspect`) | ✅ | Presente en `api` y `worker` (el worker envía el correo) |
 | Correo «Calificar» de punta a punta | ⏳ | Necesita una cita completada en QA (la hora de la cita debe llegar); el botón con `?appointmentId=` está cubierto por `TestRenderReviewRequest` |
 
+
+## 2026-11-28 · Fase 11B · 11B.1 — Planes, una demo por cuenta y límite de profesionales (ADR-0023)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `TestPendingPayment`, `TestPlanRules`, `TestLimits` (dominio) | ✅ | `PENDING_PAYMENT` no visible; el administrador puede darle demo (no cuenta como la de la cuenta); claves, nombres, precios y límites; Pro admite 5 y rechaza el 6.º; Premium ilimitado |
+| `TestOneDemoPerAccount`, `TestPlansCatalog`, `TestChangePlanAndLimits` (casos de uso) | ✅ | Primer negocio con demo, segundo `PENDING_PAYMENT`, otra cuenta con su demo; lista pública sin planes inactivos; edición validada, nombre repetido, sin cambios no audita; 3 activos no caben en Solo (`PlanTooSmallError`), sí en Pro; resumen con plan y límite; plan inactivo rechazado |
+| `TestPlanLimit` (profesionales) | ✅ | Alta más allá del límite rechazada sin persistir; desactivar no consulta el plan; reactivar sí; ilimitado acepta |
+| Alta de negocios (casos de uso) | ✅ | El segundo negocio de la cuenta queda pendiente de pago; auditoría `trial=true/false` |
+| `TestContractPlans` (contrato OpenAPI, HTTP real) | ✅ | `GET /plans`; segundo negocio `PENDING_PAYMENT`; Solo → 409 `PLAN_LIMIT_REACHED`; Pro; bajar a Solo 409 `PLAN_TOO_SMALL`; reactivar 409; 400/404/403/401; administración de planes (ilimitado con `null`, 400, 409 `ALREADY_EXISTS`, 404, 403); plan inactivo fuera de la lista y 409 `PLAN_INACTIVE` |
+| `TestPlansOnPostgres` (`-tags integration`) | ✅ | Planes de la migración 00032; índice único de una demo por cuenta; **12 altas simultáneas con límite 5 → exactamente 5**; cambios de plan guardados y auditados; nombre único sin mayúsculas; `NULL` = ilimitado |
+| `TestSelfServiceOnboardingOnPostgres` (actualizada) | ✅ | 3 altas simultáneas de una cuenta: 2 negocios, **1 con demo y 1 `PENDING_PAYMENT`** |
+| Mutación: sin bloqueo de la suscripción | ✅ detectada | 12 creados en vez de 5; código restaurado |
+| Suite de seguridad | ✅ | Rutas nuevas documentadas y con autorización |
+| `task check` | ✅ | build, vet, golangci-lint (0), pruebas; govulncheck sin vulnerabilidades (reintento por DNS) |
+| `task sqlc:check`, `task shellcheck` | ✅ | SQLC al día; script E2E sin hallazgos |
+| `task test:integration` (completa) | ✅ tras reintento | 46 paquetes OK; `internal/platform/db` falló al arrancar el contenedor (testcontainers: «rootless Docker is not supported on Windows», falla del entorno) y pasó al repetirlo junto con `migrate` (ida y vuelta de las migraciones, incluida la 00032) |
+| E2E en QA | ⏳ | Tras el PR y el despliegue (comprobaciones nuevas de planes y de `PENDING_PAYMENT`) |

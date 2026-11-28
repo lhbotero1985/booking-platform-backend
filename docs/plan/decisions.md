@@ -4,6 +4,7 @@ Decisiones relevantes no arquitectónicas (las arquitectónicas tienen ADR en `d
 
 | Fecha | Decisión | Motivo | Estado |
 |---|---|---|---|
+| 2026-11-28 | Planes (fase 11B): se cobra **por negocio**; Booka Solo 1 profesional activo (29.900 COP/mes), Booka Pro 5 (59.900), Booka Premium ilimitados (89.900); anual con 20 % de descuento; **una demo por cuenta** (el segundo negocio se paga desde el inicio); bajar de plan se bloquea si sobran profesionales activos; renovación con cobro automático; pasarela (Wompi o Mercado Pago) simulada mientras se negocia | Decisiones del usuario | ADR-0023; 11B.1 en `feature/subscription-plans` |
 | 2026-11-28 | Texto del correo de invitación a calificar aprobado tal como está | Decisión del usuario | P45 resuelta |
 | 2026-11-28 | Tipos de negocio: lista administrable por la plataforma (10 iniciales); de 1 a 3 por negocio, el principal primero; obligatorios al crear (los negocios existentes quedan sin tipo hasta que el dueño los elija); filtro `type` en la búsqueda | Decisiones del usuario | ADR-0022; aplicado en `feature/business-types` |
 | 2026-11-28 | Reseñas: solo el cliente de una cita COMPLETED, una por cita, hasta 30 días después; estrellas para el negocio y para el profesional aparte y comentario opcional; el dueño responde en público y no oculta; solo el administrador oculta; correo de invitación al completar la cita | Decisiones del usuario | ADR-0021; aplicado en `feature/reviews` |

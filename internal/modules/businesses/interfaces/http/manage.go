@@ -10,6 +10,7 @@ import (
 
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/application"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/contract"
+	subscriptions "github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/httpx"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/media"
 )
@@ -66,11 +67,28 @@ type subscriptionSummaryDTO struct {
 	Status      string     `json:"status"`
 	TrialEndsAt *time.Time `json:"trialEndsAt"`
 	Entitled    bool       `json:"entitled"`
+	// Plan is null without one (demo or pending payment, ADR-0023).
+	Plan *planRefDTO `json:"plan"`
+	// MaxProfessionals bounds the ACTIVE professionals (null: unlimited).
+	MaxProfessionals *int `json:"maxProfessionals"`
+}
+
+type planRefDTO struct {
+	Key  string `json:"key"`
+	Name string `json:"name"`
 }
 
 type managedDTO struct {
 	Business     businessDTO            `json:"business"`
 	Subscription subscriptionSummaryDTO `json:"subscription"`
+}
+
+func toSummaryDTO(s subscriptions.Summary) subscriptionSummaryDTO {
+	d := subscriptionSummaryDTO{Status: s.Status, TrialEndsAt: s.TrialEndsAt, Entitled: s.Entitled, MaxProfessionals: s.MaxProfessionals}
+	if s.PlanKey != "" {
+		d.Plan = &planRefDTO{Key: s.PlanKey, Name: s.PlanName}
+	}
+	return d
 }
 
 func (h *Handler) getManaged(w http.ResponseWriter, r *http.Request) {
@@ -86,10 +104,8 @@ func (h *Handler) getManaged(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, managedDTO{
-		Business: toDTO(m.Business),
-		Subscription: subscriptionSummaryDTO{
-			Status: m.Subscription.Status, TrialEndsAt: m.Subscription.TrialEndsAt, Entitled: m.Subscription.Entitled,
-		},
+		Business:     toDTO(m.Business),
+		Subscription: toSummaryDTO(m.Subscription),
 	})
 }
 

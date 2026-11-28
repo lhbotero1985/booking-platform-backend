@@ -96,6 +96,7 @@ func run() error {
 	// Messages name the business and the professional (T7.3).
 	businessesSvc := app.NewBusinessesService(pool, identitySvc, app.NewGeographyService(pool, identitySvc), subscriptionsSvc)
 	professionalsSvc := app.NewProfessionalsService(pool, identitySvc)
+	app.LinkPlanLimits(subscriptionsSvc, professionalsSvc)
 	schedulingReader := app.NewSchedulingReader(pool, identitySvc, businessesSvc, professionalsSvc)
 	notificationsSvc, err := app.NewNotificationsService(cfg, pool, inserter, schedulingReader, businessesSvc,
 		app.NewEmailRecipients(identitySvc, professionalsSvc), identitySvc, logger)

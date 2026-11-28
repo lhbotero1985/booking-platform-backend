@@ -6,15 +6,17 @@ package sqlcgen
 
 import (
 	"time"
-
-	"github.com/google/uuid"
 )
 
-type Subscription struct {
-	BusinessID  uuid.UUID
-	Status      string
-	TrialEndsAt *time.Time
-	ExpiredAt   *time.Time
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+type Plan struct {
+	Key               string
+	Name              string
+	MaxProfessionals  *int32
+	MonthlyPriceMinor int64
+	AnnualPriceMinor  int64
+	Currency          string
+	SortOrder         int32
+	Active            bool
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
 }

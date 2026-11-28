@@ -174,9 +174,9 @@ type CreateInput struct {
 const maxInsertAttempts = 3
 
 // CreateBusiness is the support path (PLATFORM_ADMIN) to create a business on behalf of an
-// owner: like self-service it is ACTIVE at once with a 7-day demo, so the administrator never
-// has to activate anything (decision of 2026-11-24); the account with OwnerEmail becomes its
-// OWNER. Business, membership, subscription and audit entries commit atomically.
+// owner: like self-service it is ACTIVE at once with the 7-day demo if it is the owner's first
+// business (PENDING_PAYMENT otherwise, ADR-0023), so the administrator never has to activate
+// anything (decision of 2026-11-24); the account with OwnerEmail becomes its OWNER. Business, membership, subscription and audit entries commit atomically.
 func (s *Service) CreateBusiness(ctx context.Context, p identity.Principal, in CreateInput) (*domain.Business, error) {
 	if err := s.authz.RequirePlatformAdmin(ctx, p); err != nil {
 		return nil, err
@@ -189,20 +189,20 @@ func (s *Service) CreateBusiness(ctx context.Context, p identity.Principal, in C
 	if err != nil {
 		return nil, err
 	}
-	return s.create(ctx, p, v, domain.StatusActive, "admin", nil, func(ctx context.Context, businessID uuid.UUID) error {
-		if _, err := s.members.AddMember(ctx, p, businessID, in.OwnerEmail, identity.RoleOwner); err != nil {
-			if errors.Is(err, identity.ErrAccountNotEligible) {
-				return invalid("ownerEmail", CodeAccountNotEligible)
-			}
-			return err
+	return s.create(ctx, p, v, domain.StatusActive, "admin", nil, func(ctx context.Context, businessID uuid.UUID) (uuid.UUID, error) {
+		owner, err := s.members.AddMember(ctx, p, businessID, in.OwnerEmail, identity.RoleOwner)
+		if errors.Is(err, identity.ErrAccountNotEligible) {
+			return uuid.Nil, invalid("ownerEmail", CodeAccountNotEligible)
 		}
-		return nil
+		return owner, err
 	})
 }
 
 // CreateOwnBusiness is the self-service onboarding (ADR-0018): the authenticated account
 // creates a business, which is ACTIVE at once (it can take real bookings during the demo),
-// becomes its OWNER and gets a 7-day demo. Each account may own up to OWNED_BUSINESS_LIMIT
+// becomes its OWNER and gets the 7-day demo if it is the account's first business; the next ones
+// are PENDING_PAYMENT, not visible until paid (one demo per account, ADR-0023). Each account may
+// own up to OWNED_BUSINESS_LIMIT
 // businesses (P-11, identity.ErrOwnedBusinessLimit). With in.IdempotencyKey, repeating the
 // request returns the same business (ErrIdempotencyKeyReused with other data).
 func (s *Service) CreateOwnBusiness(ctx context.Context, p identity.Principal, in BusinessInput) (*domain.Business, error) {
@@ -221,8 +221,8 @@ func (s *Service) CreateOwnBusiness(ctx context.Context, p identity.Principal, i
 	if in.IdempotencyKey != "" {
 		key = &creationKey{userID: p.UserID, key: in.IdempotencyKey, fingerprint: in.fingerprint()}
 	}
-	return s.create(ctx, p, v, domain.StatusActive, "self_service", key, func(ctx context.Context, businessID uuid.UUID) error {
-		return s.owners.ClaimOwnership(ctx, p, businessID)
+	return s.create(ctx, p, v, domain.StatusActive, "self_service", key, func(ctx context.Context, businessID uuid.UUID) (uuid.UUID, error) {
+		return p.UserID, s.owners.ClaimOwnership(ctx, p, businessID)
 	})
 }
 
@@ -302,11 +302,13 @@ func (s *Service) validate(ctx context.Context, in BusinessInput, verr *Validati
 	return v, verr.orNil()
 }
 
-// create inserts the business, attaches its OWNER and starts the demo in one transaction (the
-// other modules join it through ctx), retrying if a concurrent creation takes the slug.
+// create inserts the business, attaches its OWNER and opens its subscription in one transaction
+// (the other modules join it through ctx), retrying if a concurrent creation takes the slug. The
+// subscription is the 7-day demo for the owner's first business and PENDING_PAYMENT for the next
+// ones (one demo per account, ADR-0023).
 // key, optional, is the Idempotency-Key of the request: a replay returns the business it made.
 func (s *Service) create(ctx context.Context, p identity.Principal, v validated, status domain.Status, via string,
-	key *creationKey, attachOwner func(ctx context.Context, businessID uuid.UUID) error) (*domain.Business, error) {
+	key *creationKey, attachOwner func(ctx context.Context, businessID uuid.UUID) (ownerID uuid.UUID, err error)) (*domain.Business, error) {
 	var b *domain.Business
 	var err error
 	for attempt := 1; ; attempt++ {
@@ -338,11 +340,13 @@ func (s *Service) create(ctx context.Context, p identity.Principal, v validated,
 			if err := tx.InsertBusiness(ctx, b); err != nil {
 				return err
 			}
-			// Same transaction (ctx carries it): no business without its OWNER and its demo.
-			if err := attachOwner(ctx, b.ID()); err != nil {
+			// Same transaction (ctx carries it): no business without its OWNER and its subscription.
+			ownerID, err := attachOwner(ctx, b.ID())
+			if err != nil {
 				return err
 			}
-			if err := s.trials.StartTrial(ctx, b.ID()); err != nil {
+			trial, err := s.trials.StartSubscription(ctx, b.ID(), ownerID)
+			if err != nil {
 				return err
 			}
 			if key != nil {
@@ -351,7 +355,7 @@ func (s *Service) create(ctx context.Context, p identity.Principal, v validated,
 				}
 			}
 			return tx.AppendAudit(ctx, s.audit(ctx, p, AuditBusinessCreated, b).
-				Meta("city", v.place.CityID.String()).Meta("via", via))
+				Meta("city", v.place.CityID.String()).Meta("via", via).Meta("trial", strconv.FormatBool(trial)))
 		})
 		if !errors.Is(err, ErrSlugTaken) || attempt == maxInsertAttempts {
 			break

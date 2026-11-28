@@ -19,26 +19,28 @@ const MaxTrialExtension = 90 * 24 * time.Hour
 var (
 	ErrInvalidStatus    = errors.New("subscriptions: invalid status")
 	ErrInvalidExtension = errors.New("subscriptions: invalid trial extension")
-	ErrNotExtendable    = errors.New("subscriptions: only demos (running or expired) can be extended")
+	ErrNotExtendable    = errors.New("subscriptions: only demos (running or expired) and businesses pending payment can be extended")
 )
 
 // Status of a subscription (matches subscriptions_status_valid).
 type Status string
 
 // Statuses. ACTIVE, PAST_DUE and CANCELED are driven by payments (phase 11B); until then an
-// administrator may set ACTIVE as a courtesy.
+// administrator may set ACTIVE as a courtesy. PENDING_PAYMENT is a business created after the
+// account's demo (ADR-0023): it can be set up but is not visible until paid.
 const (
-	StatusTrialing Status = "TRIALING"
-	StatusActive   Status = "ACTIVE"
-	StatusPastDue  Status = "PAST_DUE"
-	StatusExpired  Status = "EXPIRED"
-	StatusCanceled Status = "CANCELED"
+	StatusTrialing       Status = "TRIALING"
+	StatusPendingPayment Status = "PENDING_PAYMENT"
+	StatusActive         Status = "ACTIVE"
+	StatusPastDue        Status = "PAST_DUE"
+	StatusExpired        Status = "EXPIRED"
+	StatusCanceled       Status = "CANCELED"
 )
 
 // ParseStatus validates a stored status.
 func ParseStatus(s string) (Status, error) {
 	switch st := Status(s); st {
-	case StatusTrialing, StatusActive, StatusPastDue, StatusExpired, StatusCanceled:
+	case StatusTrialing, StatusPendingPayment, StatusActive, StatusPastDue, StatusExpired, StatusCanceled:
 		return st, nil
 	default:
 		return "", ErrInvalidStatus
@@ -51,14 +53,24 @@ type Subscription struct {
 	Status      Status
 	TrialEndsAt *time.Time
 	ExpiredAt   *time.Time
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	// PlanKey is the plan of the business ("" while it has none: demo or pending payment).
+	PlanKey string
+	// TrialOwnerID is the account that got its one demo with this business (nil otherwise).
+	TrialOwnerID *uuid.UUID
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
 }
 
-// NewTrial starts the 7-day demo at now.
-func NewTrial(businessID uuid.UUID, now time.Time) Subscription {
+// NewTrial starts the 7-day demo at now: the one demo of the account ownerID.
+func NewTrial(businessID, ownerID uuid.UUID, now time.Time) Subscription {
 	end := now.Add(TrialDuration)
-	return Subscription{BusinessID: businessID, Status: StatusTrialing, TrialEndsAt: &end, CreatedAt: now, UpdatedAt: now}
+	return Subscription{BusinessID: businessID, Status: StatusTrialing, TrialEndsAt: &end, TrialOwnerID: &ownerID, CreatedAt: now, UpdatedAt: now}
+}
+
+// NewPendingPayment is the subscription of a business whose owner already had a demo: it is not
+// visible until paid.
+func NewPendingPayment(businessID uuid.UUID, now time.Time) Subscription {
+	return Subscription{BusinessID: businessID, Status: StatusPendingPayment, CreatedAt: now, UpdatedAt: now}
 }
 
 // Entitled reports whether the business may be visible and take bookings at now. A demo whose
@@ -75,9 +87,9 @@ func (s Subscription) Entitled(now time.Time) bool {
 }
 
 // ExtendTrial moves the end of a running or expired demo to until (> now, ≤ now + 90 days); an
-// expired demo is reopened.
+// expired demo is reopened, and a business pending payment gets a demo (administrator).
 func (s *Subscription) ExtendTrial(until, now time.Time) error {
-	if s.Status != StatusTrialing && s.Status != StatusExpired {
+	if s.Status != StatusTrialing && s.Status != StatusExpired && s.Status != StatusPendingPayment {
 		return ErrNotExtendable
 	}
 	if !until.After(now) || until.After(now.Add(MaxTrialExtension)) {
@@ -94,5 +106,15 @@ func (s *Subscription) ActivateCourtesy(now time.Time) bool {
 		return false
 	}
 	s.Status, s.ExpiredAt, s.UpdatedAt = StatusActive, nil, now
+	return true
+}
+
+// SetPlan changes the plan (the caller checked that the active professionals fit in it).
+// Reports whether it changed.
+func (s *Subscription) SetPlan(key string, now time.Time) bool {
+	if s.PlanKey == key {
+		return false
+	}
+	s.PlanKey, s.UpdatedAt = key, now
 	return true
 }

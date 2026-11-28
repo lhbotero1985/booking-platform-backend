@@ -278,21 +278,27 @@ func TestSelfServiceOnboarding(t *testing.T) {
 	if b.Status() != domain.StatusActive || !b.IsBookable() {
 		t.Errorf("self-service business must be ACTIVE, got %s", b.Status())
 	}
-	if len(e.trials.Started) != 1 || e.trials.Started[0] != b.ID() {
-		t.Errorf("demo: %v", e.trials.Started)
+	if len(e.trials.Started) != 1 || e.trials.Started[0] != b.ID() || e.trials.Owners[0] != owner.UserID || len(e.trials.Pending) != 0 {
+		t.Errorf("demo: %v (owners %v, pending %v)", e.trials.Started, e.trials.Owners, e.trials.Pending)
 	}
 	if len(e.members.Added) != 0 {
 		t.Error("self-service must not use the admin AddMember path")
 	}
-	if a := e.store.Audit[len(e.store.Audit)-1]; a.Metadata["via"] != "self_service" || *a.ActorUserID != owner.UserID {
+	if a := e.store.Audit[len(e.store.Audit)-1]; a.Metadata["via"] != "self_service" || a.Metadata["trial"] != "true" || *a.ActorUserID != owner.UserID {
 		t.Errorf("audit = %+v", a)
 	}
 
-	// P-11: a second business, with its own demo; the third goes beyond the limit (2) and
-	// nothing is persisted.
+	// P-11: a second business, without demo (one per account, ADR-0023: PENDING_PAYMENT); the
+	// third goes beyond the limit (2) and nothing is persisted.
 	second, err := e.svc.CreateOwnBusiness(ctx, owner, validBusiness())
 	if err != nil || second.ID() == b.ID() || second.Slug() == b.Slug() || len(e.trials.Started) != 2 || e.trials.Started[1] != second.ID() {
 		t.Fatalf("second business: %v, demos %v", err, e.trials.Started)
+	}
+	if len(e.trials.Pending) != 1 || e.trials.Pending[0] != second.ID() {
+		t.Errorf("the second business must be pending payment: %v", e.trials.Pending)
+	}
+	if a := e.store.Audit[len(e.store.Audit)-1]; a.Metadata["trial"] != "false" {
+		t.Errorf("audit of the second business = %+v", a.Metadata)
 	}
 	before := e.store.Count()
 	if _, err := e.svc.CreateOwnBusiness(ctx, owner, validBusiness()); !errors.Is(err, identity.ErrOwnedBusinessLimit) {

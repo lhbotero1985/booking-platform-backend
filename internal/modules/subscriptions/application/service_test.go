@@ -39,7 +39,7 @@ func TestTrialStartAndExpiry(t *testing.T) {
 	svc, st, clk := newService()
 	a, b := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
 	for _, id := range []uuid.UUID{a, b} {
-		if err := svc.StartTrial(ctx, id); err != nil {
+		if _, err := svc.StartSubscription(ctx, id, uuid.Must(uuid.NewV7())); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -102,7 +102,7 @@ func TestAdminOperations(t *testing.T) {
 	ctx := context.Background()
 	svc, _, _ := newService()
 	id := uuid.Must(uuid.NewV7())
-	if err := svc.StartTrial(ctx, id); err != nil {
+	if _, err := svc.StartSubscription(ctx, id, uuid.Must(uuid.NewV7())); err != nil {
 		t.Fatal(err)
 	}
 	if s, err := svc.Get(ctx, admin, id); err != nil || s.Status != domain.StatusTrialing {
@@ -132,7 +132,7 @@ func TestSummaryAndEntitledAmong(t *testing.T) {
 	svc, _, clk := newService()
 	running, expired, none := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
 	for _, id := range []uuid.UUID{running, expired} {
-		if err := svc.StartTrial(ctx, id); err != nil {
+		if _, err := svc.StartSubscription(ctx, id, uuid.Must(uuid.NewV7())); err != nil {
 			t.Fatal(err)
 		}
 	}

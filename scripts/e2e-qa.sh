@@ -386,6 +386,14 @@ check "  not under barbería any more" 0 "$(search_type barberia)"
 check "  malformed type -> 400 INVALID_TYPE" "400 INVALID_TYPE" "$(status GET "/api/v1/businesses?cityId=$cali&type=No%20Valido") $(json '.errors[0].message')"
 check "only an administrator manages the types" 403 "$(status POST /api/v1/admin/business-types '{"key":"qa-tipo","name":"QA tipo"}' "$T1")"
 
+# --- plans (phase 11B, ADR-0023): the public list, the demo's limit ------------------------------
+check "plans (public list)" "200 solo:2990000:28704000:1,pro:5990000:57504000:5,premium:8990000:86208000:null" \
+  "$(status GET /api/v1/plans) $(json '[.items[] | "\(.key):\(.monthlyPrice):\(.annualPrice):\(.maxProfessionals)"] | join(",")')"
+check "  the demo has no plan and allows 5 professionals" "TRIALING null 5" \
+  "$(status GET "/api/v1/business/$mine" "" "$T1" >/dev/null; json '"\(.subscription.status) \(.subscription.plan) \(.subscription.maxProfessionals)"')"
+check "only an administrator sets a plan" 403 "$(status PUT "/api/v1/admin/businesses/$mine/subscription/plan" '{"plan":"pro"}' "$T1")"
+check "only an administrator edits the plans" 403 "$(status PATCH /api/v1/admin/plans/pro '{"active":false}' "$T1")"
+
 # --- changes of an appointment (T6.6) ------------------------------------------------------------
 me_appt="/api/v1/me/appointments/$appt"
 st_appt="/api/v1/business/$mine/appointments/$appt"
@@ -552,13 +560,15 @@ check "his appointments are left to reassign" true "$(status GET "/api/v1/busine
 check "owner reactivates the barber" 200 "$(status PATCH "/api/v1/business/$mine/professionals/$pbarber" '{"status":"ACTIVE"}' "$T1")"
 check "nothing to reassign again" 0 "$(status GET "/api/v1/business/$mine/appointments/to-reassign" "" "$T1" >/dev/null; json '.items | length')"
 status POST /api/v1/auth/logout "" "$TS" >/dev/null
-# P-11: a second business with its own demo (Idempotency-Key: the replay returns it); the third
-# goes beyond OWNED_BUSINESS_LIMIT (2).
+# P-11: a second business (Idempotency-Key: the replay returns it), without demo: one per account
+# (ADR-0023), it is PENDING_PAYMENT and not visible; the third goes beyond OWNED_BUSINESS_LIMIT (2).
 second_key="e2e-$(date +%s)-second"
 check "  a second business" 201 "$(status POST /api/v1/businesses "$own" "$T1" "Idempotency-Key: $second_key")"
 second=$(json .id)
 check "  same Idempotency-Key: the same business" "201 $second" "$(status POST /api/v1/businesses "$own" "$T1" "Idempotency-Key: $second_key") $(json .id)"
 check "  both are mine" 2 "$(status GET /api/v1/me/memberships "" "$T1" >/dev/null; json "[.items[] | select(.role==\"OWNER\" and (.businessId==\"$mine\" or .businessId==\"$second\"))] | length")"
+check "  no second demo: PENDING_PAYMENT, not visible" "PENDING_PAYMENT false null" \
+  "$(status GET "/api/v1/business/$second" "" "$T1" >/dev/null; json '"\(.subscription.status) \(.subscription.entitled) \(.subscription.trialEndsAt)"')"
 check "  the third: 409 OWNED_BUSINESS_LIMIT" "409 OWNED_BUSINESS_LIMIT" "$(status POST /api/v1/businesses "$own" "$T1") $(json .code)"
 if [[ -n ${ADMIN_EMAIL:-} && -n ${ADMIN_PASSWORD:-} ]]; then
   check "admin login" 200 "$(login "$ADMIN_EMAIL" "$ADMIN_PASSWORD")"
@@ -574,6 +584,14 @@ if [[ -n ${ADMIN_EMAIL:-} && -n ${ADMIN_PASSWORD:-} ]]; then
   # T7.9: the WhatsApp cap of a business (the platform pays): the default, then its own.
   check "WhatsApp cap of a business (default)" "200 true" "$(status GET "/api/v1/admin/businesses/$mine/whatsapp-limit" "" "$TA") $(json .isDefault)"
   check "  its own cap" "200 800 false" "$(status PUT "/api/v1/admin/businesses/$mine/whatsapp-limit" '{"monthlyLimit":800}' "$TA") $(json '"\(.monthlyLimit) \(.isDefault)"')"
+  # Plans (ADR-0023): the administrator sets the plan until payments exist; Solo (1) does not fit
+  # the business's active professionals (owner and barber).
+  actives=$(status GET "/api/v1/business/$mine/professionals" "" "$T1" >/dev/null; json '[.items[] | select(.status == "ACTIVE")] | length')
+  check "plans for the administrator (inactive ones too)" "200 3" "$(status GET /api/v1/admin/plans "" "$TA") $(json '.items | length')"
+  check "set plan Booka Premium" "200 premium TRIALING" "$(status PUT "/api/v1/admin/businesses/$mine/subscription/plan" '{"plan":"premium"}' "$TA") $(json '"\(.plan) \(.status)"')"
+  check "  the owner sees it, unlimited" "Booka Premium null" "$(status GET "/api/v1/business/$mine" "" "$T1" >/dev/null; json '"\(.subscription.plan.name) \(.subscription.maxProfessionals)"')"
+  check "  Booka Solo does not fit $actives active professionals" "409 PLAN_TOO_SMALL" "$(status PUT "/api/v1/admin/businesses/$mine/subscription/plan" '{"plan":"solo"}' "$TA") $(json .code)"
+  check "  unknown plan -> 404" 404 "$(status PUT "/api/v1/admin/businesses/$mine/subscription/plan" '{"plan":"gold"}' "$TA")"
   status POST /api/v1/auth/logout "" "$TA" >/dev/null
 else
   echo "SKIP  business onboarding (set ADMIN_EMAIL and ADMIN_PASSWORD)"

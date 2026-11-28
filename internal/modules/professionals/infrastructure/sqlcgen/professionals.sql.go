@@ -119,6 +119,18 @@ func (q *Queries) BreaksOf(ctx context.Context, arg BreaksOfParams) ([]BreaksOfR
 	return items, nil
 }
 
+const countActiveProfessionals = `-- name: CountActiveProfessionals :one
+SELECT count(*)::int FROM professionals WHERE business_id = $1 AND status = 'ACTIVE'
+`
+
+// The plans bound the ACTIVE profiles of a business (ADR-0023).
+func (q *Queries) CountActiveProfessionals(ctx context.Context, businessID uuid.UUID) (int32, error) {
+	row := q.db.QueryRow(ctx, countActiveProfessionals, businessID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const deleteAbsence = `-- name: DeleteAbsence :exec
 DELETE FROM professional_absences WHERE business_id = $1 AND professional_id = $2 AND id = $3
 `
