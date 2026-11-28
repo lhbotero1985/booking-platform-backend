@@ -59,6 +59,7 @@ type Tx interface {
 	// LockImages locks the business row and returns its image keys; ErrNotFound if absent.
 	LockImages(ctx context.Context, id uuid.UUID) (domain.Images, error)
 	SetImages(ctx context.Context, id uuid.UUID, img domain.Images, now time.Time) error
+	TypesTx
 }
 
 // maxSlugAttempts bounds the "-2", "-3"… search for a free slug.

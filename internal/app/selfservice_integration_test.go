@@ -37,7 +37,7 @@ func TestSelfServiceOnboardingOnPostgres(t *testing.T) {
 	biz := NewBusinessesService(pool, identity, NewGeographyService(pool, identity), subs)
 	userID, _ := activeUser(t, pool, "ACTIVE")
 	owner := identitycontract.Principal{UserID: userID}
-	in := bizapp.BusinessInput{Name: "Barbería Autoservicio", ContactPhone: "3001234567", CityID: pgtest.SeedCaliID, AddressLine: "Calle 1"}
+	in := bizapp.BusinessInput{Types: []string{"barberia"}, Name: "Barbería Autoservicio", ContactPhone: "3001234567", CityID: pgtest.SeedCaliID, AddressLine: "Calle 1"}
 
 	// Three simultaneous requests of the same account: exactly two businesses are created.
 	var wg sync.WaitGroup

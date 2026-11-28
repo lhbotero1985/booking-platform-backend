@@ -37,7 +37,7 @@ func TestCatalogOnPostgres(t *testing.T) {
 
 	ownerID, _ := activeUser(t, pool, "ACTIVE")
 	owner := identitycontract.Principal{UserID: ownerID}
-	b, err := biz.CreateOwnBusiness(ctx, owner, bizapp.BusinessInput{Name: "Barbería Catálogo", ContactPhone: "3001234567", CityID: pgtest.SeedCaliID, AddressLine: "Calle 1"})
+	b, err := biz.CreateOwnBusiness(ctx, owner, bizapp.BusinessInput{Types: []string{"barberia"}, Name: "Barbería Catálogo", ContactPhone: "3001234567", CityID: pgtest.SeedCaliID, AddressLine: "Calle 1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func TestCatalogOnPostgres(t *testing.T) {
 	// Another business may reuse the names; its category is not usable here.
 	otherOwner, _ := activeUser(t, pool, "ACTIVE")
 	other := identitycontract.Principal{UserID: otherOwner}
-	b2, err := biz.CreateOwnBusiness(ctx, other, bizapp.BusinessInput{Name: "Otra Barbería", ContactPhone: "3001234567", CityID: pgtest.SeedCaliID, AddressLine: "Calle 2"})
+	b2, err := biz.CreateOwnBusiness(ctx, other, bizapp.BusinessInput{Types: []string{"barberia"}, Name: "Otra Barbería", ContactPhone: "3001234567", CityID: pgtest.SeedCaliID, AddressLine: "Calle 2"})
 	if err != nil {
 		t.Fatal(err)
 	}

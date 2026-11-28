@@ -25,7 +25,7 @@ func TestContractAppointmentNotifications(t *testing.T) {
 	owner := e.signIn(t, "dueno@example.com")
 	ana := e.signIn(t, "ana@example.com")
 	idOf := func(s string) string { return regexp.MustCompile(`"id":"([^"]+)"`).FindStringSubmatch(s)[1] }
-	biz := idOf(c.callAuth(t, e.srv, http.MethodPost, "/api/v1/businesses", `{"name":"Barbería Avisos","contactPhone":"3001234567","cityId":"`+geotest.CaliID.String()+`","addressLine":"Calle 1"}`, owner, http.StatusCreated))
+	biz := idOf(c.callAuth(t, e.srv, http.MethodPost, "/api/v1/businesses", `{"types":["barberia"],"name":"Barbería Avisos","contactPhone":"3001234567","cityId":"`+geotest.CaliID.String()+`","addressLine":"Calle 1"}`, owner, http.StatusCreated))
 	base := "/api/v1/business/" + biz
 	juan := idOf(c.callAuth(t, e.srv, http.MethodPost, base+"/professionals", `{"email":"dueno@example.com","displayName":"Juan"}`, owner, http.StatusCreated))
 	svc := idOf(c.callAuth(t, e.srv, http.MethodPost, base+"/services", `{"name":"Corte","durationMinutes":30,"priceMinor":2500000}`, owner, http.StatusCreated))
@@ -67,7 +67,7 @@ func TestContractAppointmentLinks(t *testing.T) {
 	owner := e.signIn(t, "dueno@example.com")
 	ana := e.signIn(t, "ana@example.com")
 	idOf := func(s string) string { return regexp.MustCompile(`"id":"([^"]+)"`).FindStringSubmatch(s)[1] }
-	biz := idOf(c.callAuth(t, e.srv, http.MethodPost, "/api/v1/businesses", `{"name":"Barbería Enlaces","contactPhone":"3001234567","cityId":"`+geotest.CaliID.String()+`","addressLine":"Calle 1"}`, owner, http.StatusCreated))
+	biz := idOf(c.callAuth(t, e.srv, http.MethodPost, "/api/v1/businesses", `{"types":["barberia"],"name":"Barbería Enlaces","contactPhone":"3001234567","cityId":"`+geotest.CaliID.String()+`","addressLine":"Calle 1"}`, owner, http.StatusCreated))
 	base := "/api/v1/business/" + biz
 	juan := idOf(c.callAuth(t, e.srv, http.MethodPost, base+"/professionals", `{"email":"dueno@example.com","displayName":"Juan"}`, owner, http.StatusCreated))
 	svc := idOf(c.callAuth(t, e.srv, http.MethodPost, base+"/services", `{"name":"Corte","durationMinutes":30,"priceMinor":2500000}`, owner, http.StatusCreated))
@@ -167,7 +167,7 @@ func TestContractNotificationPreferences(t *testing.T) {
 	}
 	c.callAuth(t, e.srv, http.MethodGet, me, "", "", http.StatusUnauthorized)
 
-	biz := idOf(c.callAuth(t, e.srv, http.MethodPost, "/api/v1/businesses", `{"name":"Barbería Preferencias","contactPhone":"3001234567","cityId":"`+geotest.CaliID.String()+`","addressLine":"Calle 1"}`, owner, http.StatusCreated))
+	biz := idOf(c.callAuth(t, e.srv, http.MethodPost, "/api/v1/businesses", `{"types":["barberia"],"name":"Barbería Preferencias","contactPhone":"3001234567","cityId":"`+geotest.CaliID.String()+`","addressLine":"Calle 1"}`, owner, http.StatusCreated))
 	base := "/api/v1/business/" + biz
 	pedro := idOf(c.callAuth(t, e.srv, http.MethodPost, base+"/professionals", `{"email":"pedro@example.com","displayName":"Pedro"}`, owner, http.StatusCreated))
 	idOf(c.callAuth(t, e.srv, http.MethodPost, base+"/professionals", `{"email":"laura@example.com","displayName":"Laura"}`, owner, http.StatusCreated))

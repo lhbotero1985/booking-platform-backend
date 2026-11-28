@@ -42,7 +42,7 @@ flowchart LR
 |---|---|---|---|
 | 1 | **Identity & Access** (`identity`) | Usuarios, credenciales, sesiones, recuperación de contraseña, membresías y roles, auditoría | `User`, `Session`, `Membership` |
 | 2 | **Geography** (`geography`) | Países, divisiones administrativas, ciudades, zonas horarias | `Country`, `AdministrativeDivision`, `City` (datos de referencia) |
-| 3 | **Businesses** (`businesses`) | Negocio, ubicación, estado, configuración de reservas y notificaciones | `Business` |
+| 3 | **Businesses** (`businesses`) | Negocio, ubicación, estado, configuración de reservas y notificaciones, tipos de negocio (ADR-0022) | `Business`, `BusinessType` (referencia) |
 | 4 | **Professionals** (`professionals`) | Perfil del profesional, horario semanal, descansos recurrentes, ausencias | `Professional` |
 | 5 | **Catalog** (`catalog`) | Categorías, servicios (individuales/combinados), precios, duraciones, profesionales habilitados | `ServiceCategory`, `Service` |
 | 6 | **Scheduling** (`scheduling`) | Disponibilidad, citas, bloqueos, clientes del negocio, historial, enlaces compartidos, reseñas y calificaciones (ADR-0021) | `Appointment`, `TimeBlock`, `BusinessClient`, `Review` |

@@ -27,3 +27,4 @@ la fase.
 | [0019](0019-email-channel-push-deferred.md) | Correo como canal de citas; push aplazada | Aceptado |
 | [0020](0020-media-storage-images.md) | Imágenes de negocios y profesionales en el disco del servidor | Aceptado |
 | [0021](0021-reviews-ratings.md) | Reseñas y calificaciones de negocios y profesionales | Aceptado |
+| [0022](0022-business-types.md) | Tipos de negocio y filtro de la búsqueda | Aceptado |

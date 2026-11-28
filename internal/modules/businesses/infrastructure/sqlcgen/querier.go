@@ -13,6 +13,7 @@ import (
 type Querier interface {
 	BusinessByID(ctx context.Context, id uuid.UUID) (BusinessByIDRow, error)
 	BusinessBySlug(ctx context.Context, slug string) (BusinessBySlugRow, error)
+	BusinessTypesByKeys(ctx context.Context, keys []string) ([]BusinessType, error)
 	ClaimCreationKey(ctx context.Context, arg ClaimCreationKeyParams) ([]uuid.UUID, error)
 	CountActiveBusinessesInCity(ctx context.Context, cityID uuid.UUID) (int64, error)
 	CountActiveBusinessesInCountry(ctx context.Context, countryCode string) (int64, error)
@@ -21,21 +22,27 @@ type Querier interface {
 	// Businesses module (T4.2). businesses is the tenant root: other tenant tables filter by
 	// business_id; here the row itself is the business.
 	InsertBusiness(ctx context.Context, arg InsertBusinessParams) error
+	InsertBusinessType(ctx context.Context, arg InsertBusinessTypeParams) error
+	ListBusinessTypes(ctx context.Context, onlyActive bool) ([]BusinessType, error)
 	// Administrator list: optional status and city filters, keyset pagination by id (UUIDv7, so
 	// roughly by creation time).
 	ListBusinesses(ctx context.Context, arg ListBusinessesParams) ([]ListBusinessesRow, error)
 	LockBusinessImages(ctx context.Context, id uuid.UUID) (LockBusinessImagesRow, error)
+	LockBusinessType(ctx context.Context, key string) (BusinessType, error)
 	// Public search (T4.6): ACTIVE businesses of a city, optional name filter (the caller escapes
 	// LIKE wildcards), keyset pagination after (lower(name), id). Entitlement (demo or payment) is
 	// filtered by the subscriptions module. sort_name is the keyset (PostgreSQL's lower()).
 	SearchActiveBusinesses(ctx context.Context, arg SearchActiveBusinessesParams) ([]SearchActiveBusinessesRow, error)
 	SetBusinessCover(ctx context.Context, arg SetBusinessCoverParams) error
 	SetBusinessLogo(ctx context.Context, arg SetBusinessLogoParams) error
+	// Types of a business (2026-11-28): the keys, the main one first.
+	SetBusinessTypes(ctx context.Context, arg SetBusinessTypesParams) error
 	SetCreationKeyBusiness(ctx context.Context, arg SetCreationKeyBusinessParams) error
 	SlugTaken(ctx context.Context, slug string) (bool, error)
 	// Everything but id, slug, currency and created_at (slug changes and moves between countries
 	// are separate, audited operations).
 	UpdateBusiness(ctx context.Context, arg UpdateBusinessParams) error
+	UpdateBusinessType(ctx context.Context, arg UpdateBusinessTypeParams) error
 }
 
 var _ Querier = (*Queries)(nil)

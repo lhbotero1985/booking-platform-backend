@@ -49,6 +49,17 @@ Estado: **Propuesta — Fase 0.** ADR-0011.
 `POST /businesses` (cuenta verificada → OWNER de un negocio `ACTIVE` con demo de 7 días; hasta
 `OWNED_BUSINESS_LIMIT` negocios propios por cuenta, 2 durante la demo, luego 409
 `OWNED_BUSINESS_LIMIT` (P-11); `Idempotency-Key` opcional; límite estricto por cliente).
+### Tipos de negocio (2026-11-28, ADR-0022)
+`GET /business-types` (público): los tipos activos en orden, `{items: [{key, name}]}`. Crear un
+negocio (`POST /businesses` y `POST /admin/businesses`) **exige** `types`: de 1 a 3 claves de tipos
+activos, sin repetir, el principal primero (`REQUIRED`, `TOO_MANY_TYPES`, `DUPLICATE_TYPE`,
+`UNKNOWN_TYPE`); `PATCH /business/{id}` los reemplaza (OWNER). `Business` y `PublicBusiness` traen
+`types: [{key, name}]` (solo los activos; vacío en un negocio anterior a esta función hasta que el
+dueño los elija). Búsqueda: `GET /businesses?cityId=…&type=<clave>` (desconocida o inactiva → sin
+resultados; mal formada → 400 `INVALID_TYPE`). Administrador: `GET|POST /admin/business-types` y
+`PATCH /admin/business-types/{key}` (`name`, `sortOrder` 0–1000, `active`; 409 `ALREADY_EXISTS`
+por clave o nombre repetido).
+
 ### Reseñas (2026-11-28, ADR-0021)
 Cliente: `GET|PUT|DELETE /me/appointments/{id}/review` (solo una cita COMPLETED propia, hasta 30
 días después; el primer PUT crea, 201, los siguientes cambian, 200; 409 `NOT_REVIEWABLE` y

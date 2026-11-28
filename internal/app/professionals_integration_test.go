@@ -34,7 +34,7 @@ func TestProfessionalsOnPostgres(t *testing.T) {
 	ownerID, ownerEmail := activeUser(t, pool, "ACTIVE")
 	barberID, barberEmail := activeUser(t, pool, "ACTIVE")
 	owner := identitycontract.Principal{UserID: ownerID}
-	b, err := biz.CreateOwnBusiness(ctx, owner, bizapp.BusinessInput{Name: "Barbería Equipo", ContactPhone: "3001234567", CityID: pgtest.SeedCaliID, AddressLine: "Calle 1"})
+	b, err := biz.CreateOwnBusiness(ctx, owner, bizapp.BusinessInput{Types: []string{"barberia"}, Name: "Barbería Equipo", ContactPhone: "3001234567", CityID: pgtest.SeedCaliID, AddressLine: "Calle 1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ func TestProfessionalsOnPostgres(t *testing.T) {
 	}
 	// The same barber may work in another business too (one profile per business).
 	otherOwner, _ := activeUser(t, pool, "ACTIVE")
-	b2, err := biz.CreateOwnBusiness(ctx, identitycontract.Principal{UserID: otherOwner}, bizapp.BusinessInput{Name: "Otra Barbería", ContactPhone: "3001234567", CityID: pgtest.SeedCaliID, AddressLine: "Calle 2"})
+	b2, err := biz.CreateOwnBusiness(ctx, identitycontract.Principal{UserID: otherOwner}, bizapp.BusinessInput{Types: []string{"barberia"}, Name: "Otra Barbería", ContactPhone: "3001234567", CityID: pgtest.SeedCaliID, AddressLine: "Calle 2"})
 	if err != nil {
 		t.Fatal(err)
 	}

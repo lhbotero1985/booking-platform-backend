@@ -40,7 +40,7 @@ func emailLinks(t *testing.T, h authHarness) (map[notifdomain.Action]string, str
 		}
 		return v.ID
 	}
-	biz := post("/api/v1/businesses", `{"name":"Barbería Enlaces","contactPhone":"3001234567","cityId":"`+geotest.CaliID.String()+`","addressLine":"Calle 1"}`, bearerH(ana))
+	biz := post("/api/v1/businesses", `{"types":["barberia"],"name":"Barbería Enlaces","contactPhone":"3001234567","cityId":"`+geotest.CaliID.String()+`","addressLine":"Calle 1"}`, bearerH(ana))
 	base := "/api/v1/business/" + biz
 	pro := post(base+"/professionals", `{"email":"`+suiteEmail+`","displayName":"Ana"}`, bearerH(ana))
 	svc := post(base+"/services", `{"name":"Corte","durationMinutes":30,"priceMinor":2500000}`, bearerH(ana))

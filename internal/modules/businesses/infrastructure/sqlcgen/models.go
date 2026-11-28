@@ -3,3 +3,16 @@
 //   sqlc v1.31.1
 
 package sqlcgen
+
+import (
+	"time"
+)
+
+type BusinessType struct {
+	Key       string
+	Name      string
+	SortOrder int32
+	Active    bool
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}

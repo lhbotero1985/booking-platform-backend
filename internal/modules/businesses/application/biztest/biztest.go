@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"maps"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -26,6 +27,8 @@ type Store struct {
 	mu         sync.Mutex
 	businesses map[uuid.UUID]domain.Business
 	keys       map[creationKey]keyRow
+	typeKeys   map[uuid.UUID][]string
+	types      map[string]domain.BusinessType
 	Audit      []audit.Entry
 }
 
@@ -41,7 +44,7 @@ type keyRow struct {
 
 // NewStore returns an empty store.
 func NewStore() *Store {
-	return &Store{businesses: map[uuid.UUID]domain.Business{}, keys: map[creationKey]keyRow{}}
+	return &Store{businesses: map[uuid.UUID]domain.Business{}, keys: map[creationKey]keyRow{}, typeKeys: map[uuid.UUID][]string{}, types: SeedTypes()}
 }
 
 // Count returns the number of stored businesses.
@@ -66,11 +69,11 @@ func (s *Store) AuditActions() []string {
 func (s *Store) WithinTx(ctx context.Context, fn func(context.Context, application.Tx) error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	t := &tx{businesses: maps.Clone(s.businesses), keys: maps.Clone(s.keys)}
+	t := &tx{businesses: maps.Clone(s.businesses), keys: maps.Clone(s.keys), typeKeys: maps.Clone(s.typeKeys), types: maps.Clone(s.types)}
 	if err := fn(ctx, t); err != nil {
 		return err
 	}
-	s.businesses, s.keys = t.businesses, t.keys
+	s.businesses, s.keys, s.typeKeys, s.types = t.businesses, t.keys, t.typeKeys, t.types
 	s.Audit = append(s.Audit, t.audit...)
 	return nil
 }
@@ -78,6 +81,8 @@ func (s *Store) WithinTx(ctx context.Context, fn func(context.Context, applicati
 type tx struct {
 	businesses map[uuid.UUID]domain.Business
 	keys       map[creationKey]keyRow
+	typeKeys   map[uuid.UUID][]string
+	types      map[string]domain.BusinessType
 	audit      []audit.Entry
 }
 
@@ -128,6 +133,7 @@ func (t *tx) InsertBusiness(_ context.Context, b *domain.Business) error {
 		}
 	}
 	t.businesses[b.ID()] = *b
+	t.typeKeys[b.ID()] = b.TypeKeys()
 	return nil
 }
 
@@ -141,13 +147,13 @@ func (t *tx) BusinessByID(_ context.Context, id uuid.UUID) (*domain.Business, er
 	if !ok {
 		return nil, application.ErrNotFound
 	}
-	return &b, nil
+	return t.view(b), nil
 }
 
 func (t *tx) BusinessBySlug(_ context.Context, slug domain.Slug) (*domain.Business, error) {
 	for _, b := range t.businesses {
 		if b.Slug() == slug {
-			return &b, nil
+			return t.view(b), nil
 		}
 	}
 	return nil, application.ErrNotFound
@@ -167,7 +173,7 @@ func (t *tx) ListBusinesses(_ context.Context, f application.ListFilter) ([]*dom
 	for _, b := range t.businesses {
 		if (f.Status == "" || b.Status() == f.Status) && (f.CityID == uuid.Nil || b.Location().CityID == f.CityID) &&
 			(f.After == uuid.Nil || less(f.After, b.ID())) {
-			out = append(out, &b)
+			out = append(out, t.view(b))
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return less(out[i].ID(), out[j].ID()) })
@@ -187,10 +193,13 @@ func (t *tx) SearchActive(_ context.Context, f application.SearchFilter) ([]appl
 		if f.NameLike != "" && !strings.Contains(key, strings.ToLower(unescapeLike(strings.Trim(f.NameLike, "%")))) {
 			continue
 		}
+		if f.TypeKey != "" && (!slices.Contains(t.typeKeys[b.ID()], f.TypeKey) || !t.types[f.TypeKey].Active) {
+			continue
+		}
 		if f.AfterName != "" && (key < f.AfterName || (key == f.AfterName && !less(f.AfterID, b.ID()))) {
 			continue
 		}
-		out = append(out, application.SearchHit{Business: &b, SortName: key})
+		out = append(out, application.SearchHit{Business: t.view(b), SortName: key})
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].SortName != out[j].SortName {
@@ -333,5 +342,98 @@ func (t *Trials) StartTrial(_ context.Context, businessID uuid.UUID) error {
 		return t.Err
 	}
 	t.Started = append(t.Started, businessID)
+	return nil
+}
+
+// SeedTypes are the types of migration 00031.
+func SeedTypes() map[string]domain.BusinessType {
+	out := map[string]domain.BusinessType{}
+	for i, kn := range [][2]string{{"barberia", "Barbería"}, {"peluqueria", "Peluquería y salón de belleza"}, {"unas", "Uñas (manos y pies)"},
+		{"spa", "Spa"}, {"estetica", "Estética facial y corporal"}, {"cejas-pestanas", "Cejas y pestañas"}, {"maquillaje", "Maquillaje"},
+		{"masajes", "Masajes"}, {"depilacion", "Depilación"}, {"tatuajes-piercing", "Tatuajes y piercing"}} {
+		out[kn[0]] = domain.BusinessType{Key: kn[0], Name: kn[1], SortOrder: 10 * (i + 1), Active: true}
+	}
+	return out
+}
+
+// view is the business as the queries return it: with its active types, in order.
+func (t *tx) view(b domain.Business) *domain.Business {
+	var refs []domain.TypeRef
+	for _, k := range t.typeKeys[b.ID()] {
+		if bt, ok := t.types[k]; ok && bt.Active {
+			refs = append(refs, domain.TypeRef{Key: k, Name: bt.Name})
+		}
+	}
+	b.SetTypes(refs, b.UpdatedAt())
+	return &b
+}
+
+func (t *tx) SetTypes(_ context.Context, id uuid.UUID, keys []string, now time.Time) error {
+	b, ok := t.businesses[id]
+	if !ok {
+		return nil
+	}
+	t.typeKeys[id] = append([]string(nil), keys...)
+	b.SetImages(b.Images(), now) // updated_at
+	t.businesses[id] = b
+	return nil
+}
+
+func (t *tx) BusinessTypes(_ context.Context, onlyActive bool) ([]domain.BusinessType, error) {
+	var out []domain.BusinessType
+	for _, bt := range t.types {
+		if bt.Active || !onlyActive {
+			out = append(out, bt)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].SortOrder != out[j].SortOrder {
+			return out[i].SortOrder < out[j].SortOrder
+		}
+		return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name)
+	})
+	return out, nil
+}
+
+func (t *tx) BusinessTypesByKeys(_ context.Context, keys []string) ([]domain.BusinessType, error) {
+	var out []domain.BusinessType
+	for _, k := range keys {
+		if bt, ok := t.types[k]; ok {
+			out = append(out, bt)
+		}
+	}
+	return out, nil
+}
+
+func (t *tx) nameTaken(key, name string) bool {
+	for _, bt := range t.types {
+		if bt.Key != key && strings.EqualFold(bt.Name, name) {
+			return true
+		}
+	}
+	return false
+}
+
+func (t *tx) InsertBusinessType(_ context.Context, bt domain.BusinessType) error {
+	if _, ok := t.types[bt.Key]; ok || t.nameTaken(bt.Key, bt.Name) {
+		return application.ErrTypeExists
+	}
+	t.types[bt.Key] = bt
+	return nil
+}
+
+func (t *tx) LockBusinessType(_ context.Context, key string) (domain.BusinessType, error) {
+	bt, ok := t.types[key]
+	if !ok {
+		return domain.BusinessType{}, application.ErrNotFound
+	}
+	return bt, nil
+}
+
+func (t *tx) UpdateBusinessType(_ context.Context, bt domain.BusinessType) error {
+	if t.nameTaken(bt.Key, bt.Name) {
+		return application.ErrTypeExists
+	}
+	t.types[bt.Key] = bt
 	return nil
 }

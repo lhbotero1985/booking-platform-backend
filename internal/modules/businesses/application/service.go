@@ -144,6 +144,8 @@ type BusinessInput struct {
 	CityID                          uuid.UUID
 	AddressLine                     string
 	Latitude, Longitude             *float64
+	// Types are the keys of 1 to 3 active business types, the main one first (2026-11-28).
+	Types []string
 	// IdempotencyKey, optional and only for CreateOwnBusiness (P-11): repeating the request with
 	// it returns the same business.
 	IdempotencyKey string
@@ -158,7 +160,7 @@ func (in BusinessInput) fingerprint() string {
 		return strconv.FormatFloat(*f, 'g', -1, 64)
 	}
 	sum := sha256.Sum256([]byte(strings.Join([]string{in.Name, in.ContactPhone, in.Description,
-		in.CityID.String(), in.AddressLine, coord(in.Latitude), coord(in.Longitude)}, "\x00")))
+		in.CityID.String(), in.AddressLine, coord(in.Latitude), coord(in.Longitude), strings.Join(in.Types, ",")}, "\x00")))
 	return hex.EncodeToString(sum[:])
 }
 
@@ -252,6 +254,7 @@ type validated struct {
 	name, description, address, phone string
 	coords                            *domain.Coordinates
 	place                             geography.Place
+	types                             []domain.TypeRef
 }
 
 // validate parses in, adding field errors to verr (which may already hold some) and returning
@@ -293,6 +296,9 @@ func (s *Service) validate(ctx context.Context, in BusinessInput, verr *Validati
 			verr.add("contactPhone", required(in.ContactPhone, CodeInvalidPhone))
 		}
 	}
+	if v.types, err = s.checkTypes(ctx, in.Types, verr); err != nil {
+		return validated{}, err
+	}
 	return v, verr.orNil()
 }
 
@@ -324,7 +330,7 @@ func (s *Service) create(ctx context.Context, p identity.Principal, v validated,
 					AddressLine: v.address, Coordinates: v.coords,
 				},
 				TimeZone: v.place.TimeZone, Currency: v.place.Currency,
-				Policy: domain.DefaultBookingPolicy(), Reminders: domain.DefaultReminders(), Now: s.clock.Now(),
+				Policy: domain.DefaultBookingPolicy(), Reminders: domain.DefaultReminders(), Types: v.types, Now: s.clock.Now(),
 			})
 			if err != nil {
 				return err

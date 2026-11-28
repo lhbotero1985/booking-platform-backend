@@ -46,7 +46,7 @@ func TestEveryBusinessRouteIsTenantIsolated(t *testing.T) {
 	}
 	ana, bob := h.bearerToken(t, suiteEmail), h.bearerToken(t, "bob@example.com")
 	create := func(tok, name string) string {
-		r := h.call(t, http.MethodPost, "/api/v1/businesses", `{"name":"`+name+`","contactPhone":"3001234567","cityId":"`+geotest.CaliID.String()+`","addressLine":"Calle 1"}`, bearerH(tok))
+		r := h.call(t, http.MethodPost, "/api/v1/businesses", `{"types":["barberia"],"name":"`+name+`","contactPhone":"3001234567","cityId":"`+geotest.CaliID.String()+`","addressLine":"Calle 1"}`, bearerH(tok))
 		var b struct{ ID string }
 		if r.status != http.StatusCreated || json.Unmarshal([]byte(r.body), &b) != nil {
 			t.Fatalf("create %s: %d %s", name, r.status, r.body)

@@ -17,7 +17,12 @@ SELECT id, name, slug::text AS slug, status, contact_phone, description, country
        city_id, address_line, latitude, longitude, time_zone, currency, slot_interval_minutes,
        buffer_minutes, min_lead_minutes, max_advance_days, cancellation_cutoff_hours,
        reschedule_cutoff_hours, require_customer_confirmation, reminders_enabled,
-       reminder_hours_before, max_customer_reschedules, logo_key, cover_key, created_at, updated_at
+       reminder_hours_before, max_customer_reschedules, logo_key, cover_key,
+       ARRAY(SELECT t.key FROM business_types t WHERE t.active AND t.key = ANY(businesses.type_keys)
+             ORDER BY array_position(businesses.type_keys, t.key))::text[] AS type_keys,
+       ARRAY(SELECT t.name FROM business_types t WHERE t.active AND t.key = ANY(businesses.type_keys)
+             ORDER BY array_position(businesses.type_keys, t.key))::text[] AS type_names,
+       created_at, updated_at
 FROM businesses
 WHERE id = $1
 `
@@ -49,6 +54,8 @@ type BusinessByIDRow struct {
 	MaxCustomerReschedules      int16
 	LogoKey                     *string
 	CoverKey                    *string
+	TypeKeys                    []string
+	TypeNames                   []string
 	CreatedAt                   time.Time
 	UpdatedAt                   time.Time
 }
@@ -83,6 +90,8 @@ func (q *Queries) BusinessByID(ctx context.Context, id uuid.UUID) (BusinessByIDR
 		&i.MaxCustomerReschedules,
 		&i.LogoKey,
 		&i.CoverKey,
+		&i.TypeKeys,
+		&i.TypeNames,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -94,7 +103,12 @@ SELECT id, name, slug::text AS slug, status, contact_phone, description, country
        city_id, address_line, latitude, longitude, time_zone, currency, slot_interval_minutes,
        buffer_minutes, min_lead_minutes, max_advance_days, cancellation_cutoff_hours,
        reschedule_cutoff_hours, require_customer_confirmation, reminders_enabled,
-       reminder_hours_before, max_customer_reschedules, logo_key, cover_key, created_at, updated_at
+       reminder_hours_before, max_customer_reschedules, logo_key, cover_key,
+       ARRAY(SELECT t.key FROM business_types t WHERE t.active AND t.key = ANY(businesses.type_keys)
+             ORDER BY array_position(businesses.type_keys, t.key))::text[] AS type_keys,
+       ARRAY(SELECT t.name FROM business_types t WHERE t.active AND t.key = ANY(businesses.type_keys)
+             ORDER BY array_position(businesses.type_keys, t.key))::text[] AS type_names,
+       created_at, updated_at
 FROM businesses
 WHERE slug = $1
 `
@@ -126,6 +140,8 @@ type BusinessBySlugRow struct {
 	MaxCustomerReschedules      int16
 	LogoKey                     *string
 	CoverKey                    *string
+	TypeKeys                    []string
+	TypeNames                   []string
 	CreatedAt                   time.Time
 	UpdatedAt                   time.Time
 }
@@ -160,10 +176,43 @@ func (q *Queries) BusinessBySlug(ctx context.Context, slug string) (BusinessBySl
 		&i.MaxCustomerReschedules,
 		&i.LogoKey,
 		&i.CoverKey,
+		&i.TypeKeys,
+		&i.TypeNames,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const businessTypesByKeys = `-- name: BusinessTypesByKeys :many
+SELECT key, name, sort_order, active, created_at, updated_at FROM business_types WHERE key = ANY($1::text[])
+`
+
+func (q *Queries) BusinessTypesByKeys(ctx context.Context, keys []string) ([]BusinessType, error) {
+	rows, err := q.db.Query(ctx, businessTypesByKeys, keys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []BusinessType{}
+	for rows.Next() {
+		var i BusinessType
+		if err := rows.Scan(
+			&i.Key,
+			&i.Name,
+			&i.SortOrder,
+			&i.Active,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const claimCreationKey = `-- name: ClaimCreationKey :many
@@ -332,12 +381,74 @@ func (q *Queries) InsertBusiness(ctx context.Context, arg InsertBusinessParams) 
 	return err
 }
 
+const insertBusinessType = `-- name: InsertBusinessType :exec
+INSERT INTO business_types (key, name, sort_order, active, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6)
+`
+
+type InsertBusinessTypeParams struct {
+	Key       string
+	Name      string
+	SortOrder int32
+	Active    bool
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+func (q *Queries) InsertBusinessType(ctx context.Context, arg InsertBusinessTypeParams) error {
+	_, err := q.db.Exec(ctx, insertBusinessType,
+		arg.Key,
+		arg.Name,
+		arg.SortOrder,
+		arg.Active,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+	)
+	return err
+}
+
+const listBusinessTypes = `-- name: ListBusinessTypes :many
+SELECT key, name, sort_order, active, created_at, updated_at FROM business_types WHERE (NOT $1::bool OR active) ORDER BY sort_order, lower(name), key
+`
+
+func (q *Queries) ListBusinessTypes(ctx context.Context, onlyActive bool) ([]BusinessType, error) {
+	rows, err := q.db.Query(ctx, listBusinessTypes, onlyActive)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []BusinessType{}
+	for rows.Next() {
+		var i BusinessType
+		if err := rows.Scan(
+			&i.Key,
+			&i.Name,
+			&i.SortOrder,
+			&i.Active,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listBusinesses = `-- name: ListBusinesses :many
 SELECT id, name, slug::text AS slug, status, contact_phone, description, country_code, division_id,
        city_id, address_line, latitude, longitude, time_zone, currency, slot_interval_minutes,
        buffer_minutes, min_lead_minutes, max_advance_days, cancellation_cutoff_hours,
        reschedule_cutoff_hours, require_customer_confirmation, reminders_enabled,
-       reminder_hours_before, max_customer_reschedules, logo_key, cover_key, created_at, updated_at
+       reminder_hours_before, max_customer_reschedules, logo_key, cover_key,
+       ARRAY(SELECT t.key FROM business_types t WHERE t.active AND t.key = ANY(businesses.type_keys)
+             ORDER BY array_position(businesses.type_keys, t.key))::text[] AS type_keys,
+       ARRAY(SELECT t.name FROM business_types t WHERE t.active AND t.key = ANY(businesses.type_keys)
+             ORDER BY array_position(businesses.type_keys, t.key))::text[] AS type_names,
+       created_at, updated_at
 FROM businesses
 WHERE ($1::text IS NULL OR status = $1::text)
   AND ($2::uuid IS NULL OR city_id = $2::uuid)
@@ -380,6 +491,8 @@ type ListBusinessesRow struct {
 	MaxCustomerReschedules      int16
 	LogoKey                     *string
 	CoverKey                    *string
+	TypeKeys                    []string
+	TypeNames                   []string
 	CreatedAt                   time.Time
 	UpdatedAt                   time.Time
 }
@@ -427,6 +540,8 @@ func (q *Queries) ListBusinesses(ctx context.Context, arg ListBusinessesParams) 
 			&i.MaxCustomerReschedules,
 			&i.LogoKey,
 			&i.CoverKey,
+			&i.TypeKeys,
+			&i.TypeNames,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -456,24 +571,50 @@ func (q *Queries) LockBusinessImages(ctx context.Context, id uuid.UUID) (LockBus
 	return i, err
 }
 
+const lockBusinessType = `-- name: LockBusinessType :one
+SELECT key, name, sort_order, active, created_at, updated_at FROM business_types WHERE key = $1 FOR UPDATE
+`
+
+func (q *Queries) LockBusinessType(ctx context.Context, key string) (BusinessType, error) {
+	row := q.db.QueryRow(ctx, lockBusinessType, key)
+	var i BusinessType
+	err := row.Scan(
+		&i.Key,
+		&i.Name,
+		&i.SortOrder,
+		&i.Active,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const searchActiveBusinesses = `-- name: SearchActiveBusinesses :many
 SELECT lower(name) AS sort_name, id, name, slug::text AS slug, status, contact_phone, description, country_code, division_id,
        city_id, address_line, latitude, longitude, time_zone, currency, slot_interval_minutes,
        buffer_minutes, min_lead_minutes, max_advance_days, cancellation_cutoff_hours,
        reschedule_cutoff_hours, require_customer_confirmation, reminders_enabled,
-       reminder_hours_before, max_customer_reschedules, logo_key, cover_key, created_at, updated_at
+       reminder_hours_before, max_customer_reschedules, logo_key, cover_key,
+       ARRAY(SELECT t.key FROM business_types t WHERE t.active AND t.key = ANY(businesses.type_keys)
+             ORDER BY array_position(businesses.type_keys, t.key))::text[] AS type_keys,
+       ARRAY(SELECT t.name FROM business_types t WHERE t.active AND t.key = ANY(businesses.type_keys)
+             ORDER BY array_position(businesses.type_keys, t.key))::text[] AS type_names,
+       created_at, updated_at
 FROM businesses
 WHERE status = 'ACTIVE'
   AND city_id = $1
   AND ($2::text IS NULL OR name ILIKE $2::text ESCAPE '\')
-  AND ($3::text IS NULL OR (lower(name), id) > ($3::text, $4::uuid))
+  AND ($3::text IS NULL OR ($3::text = ANY(businesses.type_keys)
+       AND EXISTS (SELECT 1 FROM business_types t WHERE t.key = $3::text AND t.active)))
+  AND ($4::text IS NULL OR (lower(name), id) > ($4::text, $5::uuid))
 ORDER BY lower(name), id
-LIMIT $5
+LIMIT $6
 `
 
 type SearchActiveBusinessesParams struct {
 	CityID    uuid.UUID
 	NameLike  *string
+	TypeKey   *string
 	AfterName *string
 	AfterID   *uuid.UUID
 	MaxRows   int32
@@ -507,6 +648,8 @@ type SearchActiveBusinessesRow struct {
 	MaxCustomerReschedules      int16
 	LogoKey                     *string
 	CoverKey                    *string
+	TypeKeys                    []string
+	TypeNames                   []string
 	CreatedAt                   time.Time
 	UpdatedAt                   time.Time
 }
@@ -518,6 +661,7 @@ func (q *Queries) SearchActiveBusinesses(ctx context.Context, arg SearchActiveBu
 	rows, err := q.db.Query(ctx, searchActiveBusinesses,
 		arg.CityID,
 		arg.NameLike,
+		arg.TypeKey,
 		arg.AfterName,
 		arg.AfterID,
 		arg.MaxRows,
@@ -557,6 +701,8 @@ func (q *Queries) SearchActiveBusinesses(ctx context.Context, arg SearchActiveBu
 			&i.MaxCustomerReschedules,
 			&i.LogoKey,
 			&i.CoverKey,
+			&i.TypeKeys,
+			&i.TypeNames,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
@@ -597,6 +743,22 @@ type SetBusinessLogoParams struct {
 
 func (q *Queries) SetBusinessLogo(ctx context.Context, arg SetBusinessLogoParams) error {
 	_, err := q.db.Exec(ctx, setBusinessLogo, arg.LogoKey, arg.UpdatedAt, arg.ID)
+	return err
+}
+
+const setBusinessTypes = `-- name: SetBusinessTypes :exec
+UPDATE businesses SET type_keys = $1::text[], updated_at = $2 WHERE id = $3
+`
+
+type SetBusinessTypesParams struct {
+	TypeKeys  []string
+	UpdatedAt time.Time
+	ID        uuid.UUID
+}
+
+// Types of a business (2026-11-28): the keys, the main one first.
+func (q *Queries) SetBusinessTypes(ctx context.Context, arg SetBusinessTypesParams) error {
+	_, err := q.db.Exec(ctx, setBusinessTypes, arg.TypeKeys, arg.UpdatedAt, arg.ID)
 	return err
 }
 
@@ -688,6 +850,30 @@ func (q *Queries) UpdateBusiness(ctx context.Context, arg UpdateBusinessParams) 
 		arg.ReminderHoursBefore,
 		arg.MaxCustomerReschedules,
 		arg.UpdatedAt,
+	)
+	return err
+}
+
+const updateBusinessType = `-- name: UpdateBusinessType :exec
+UPDATE business_types SET name = $1, sort_order = $2, active = $3, updated_at = $4
+WHERE key = $5
+`
+
+type UpdateBusinessTypeParams struct {
+	Name      string
+	SortOrder int32
+	Active    bool
+	UpdatedAt time.Time
+	Key       string
+}
+
+func (q *Queries) UpdateBusinessType(ctx context.Context, arg UpdateBusinessTypeParams) error {
+	_, err := q.db.Exec(ctx, updateBusinessType,
+		arg.Name,
+		arg.SortOrder,
+		arg.Active,
+		arg.UpdatedAt,
+		arg.Key,
 	)
 	return err
 }

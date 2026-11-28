@@ -32,7 +32,7 @@ func TestPublicSearchOnPostgres(t *testing.T) {
 	ids := map[string]string{}
 	for _, n := range names {
 		userID, _ := activeUser(t, pool, "ACTIVE")
-		b, err := biz.CreateOwnBusiness(ctx, identitycontract.Principal{UserID: userID}, bizapp.BusinessInput{
+		b, err := biz.CreateOwnBusiness(ctx, identitycontract.Principal{UserID: userID}, bizapp.BusinessInput{Types: []string{"barberia"},
 			Name: n, ContactPhone: "3001234567", CityID: pgtest.SeedCaliID, AddressLine: "Calle 1",
 		})
 		if err != nil {

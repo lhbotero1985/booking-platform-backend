@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -77,6 +78,8 @@ type UpdateInput struct {
 	Coordinates                                  *CoordinatesPatch
 	Policy                                       *PolicyPatch
 	Reminders                                    *RemindersPatch
+	// Types replaces the business's types: 1 to 3 keys of active types, the main one first.
+	Types *[]string
 }
 
 // UpdateBusiness changes a business (OWNER or PLATFORM_ADMIN; a PROFESSIONAL only reads). Audited with the changed fields; a request that changes nothing is a no-op.
@@ -90,13 +93,35 @@ func (s *Service) UpdateBusiness(ctx context.Context, p identity.Principal, busi
 		if b, err = tx.BusinessByID(ctx, businessID); err != nil {
 			return err
 		}
-		u, err := s.buildUpdate(ctx, b, in)
-		if err != nil {
-			return err
+		var typeErr ValidationError
+		var types []domain.TypeRef
+		if in.Types != nil {
+			if types, err = parseTypes(ctx, tx, *in.Types, &typeErr); err != nil {
+				return err
+			}
 		}
-		changed, err := b.Apply(u, s.clock.Now())
+		u, err := s.buildUpdate(ctx, b, in)
+		var verr *ValidationError
+		switch {
+		case errors.As(err, &verr):
+			verr.Fields = append(verr.Fields, typeErr.Fields...)
+			return verr
+		case err != nil:
+			return err
+		case len(typeErr.Fields) > 0:
+			return &typeErr
+		}
+		now := s.clock.Now()
+		changed, err := b.Apply(u, now)
 		if err != nil {
 			return invalidDomain(err)
+		}
+		if in.Types != nil && !slices.Equal(keysOf(types), b.TypeKeys()) {
+			b.SetTypes(types, now)
+			if err := tx.SetTypes(ctx, b.ID(), b.TypeKeys(), now); err != nil {
+				return err
+			}
+			changed = append(changed, "types")
 		}
 		if len(changed) == 0 {
 			return nil
@@ -222,4 +247,12 @@ func invalidDomain(err error) error {
 		return invalid("cityId", CodeCityOtherCountry)
 	}
 	return err
+}
+
+func keysOf(types []domain.TypeRef) []string {
+	out := make([]string, 0, len(types))
+	for _, t := range types {
+		out = append(out, t.Key)
+	}
+	return out
 }

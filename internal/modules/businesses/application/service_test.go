@@ -52,7 +52,7 @@ func newEnv() env {
 
 func validBusiness() application.BusinessInput {
 	lat, lng := 3.4516, -76.532
-	return application.BusinessInput{
+	return application.BusinessInput{Types: []string{"barberia"},
 		Name: "Barbería El Paisa", ContactPhone: "300 123 4567", Description: "Cortes clásicos",
 		CityID: cali, AddressLine: "Calle 5 # 38-25", Latitude: &lat, Longitude: &lng,
 	}
@@ -134,7 +134,7 @@ func TestCreateBusinessValidation(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv()
 	lat := 3.4
-	_, err := e.svc.CreateBusiness(ctx, admin, application.CreateInput{BusinessInput: application.BusinessInput{
+	_, err := e.svc.CreateBusiness(ctx, admin, application.CreateInput{BusinessInput: application.BusinessInput{Types: []string{"barberia"},
 		Name: "x", ContactPhone: "123", AddressLine: "", Latitude: &lat, Description: "a\x07b",
 	}})
 	want := map[string]string{

@@ -12,7 +12,8 @@ y negocios de servicios con cita.
   roles por negocio (OWNER, PROFESSIONAL) y administrador de la plataforma, auditoría.
 - **Negocios:** alta autoservicio con demo de 7 días (ADR-0018), hasta `OWNED_BUSINESS_LIMIT`
   negocios por cuenta (P-11), ubicación por ciudad, políticas de reserva, **logo y portada**
-  (ADR-0020), búsqueda y página pública.
+  (ADR-0020), **tipos de negocio** (barbería, spa, uñas…; de 1 a 3 por negocio, lista que
+  administra la plataforma, ADR-0022), búsqueda por ciudad, texto y tipo, y página pública.
 - **Profesionales y catálogo:** horarios, descansos, ausencias, servicios con precio y duración,
   **portafolio de hasta 10 imágenes** por profesional (ADR-0020).
 - **Reservas:** motor de disponibilidad, citas sin doble reserva (ADR-0004), estados,
@@ -24,7 +25,7 @@ y negocios de servicios con cita.
 - **Notificaciones:** WhatsApp (Meta Cloud API) y correo, recordatorios, enlaces de confirmar,
   reagendar y cancelar, preferencias y topes de WhatsApp (ADR-0019).
 
-El contrato completo está en `api/openapi.yaml` (120 operaciones).
+El contrato completo está en `api/openapi.yaml` (124 operaciones).
 
 ## Documentación
 

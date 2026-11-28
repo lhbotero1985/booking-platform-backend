@@ -48,7 +48,7 @@ func TestBusinessCreationRejectsServerControlledFields(t *testing.T) {
 	if err := h.svc.SetPlatformAdmin(context.Background(), suiteEmail, true); err != nil {
 		t.Fatal(err)
 	}
-	base := `"name":"Barbería","contactPhone":"3001234567","cityId":"` + geotest.CaliID.String() + `","addressLine":"Calle 1","ownerEmail":"` + suiteEmail + `"`
+	base := `"types":["barberia"],"name":"Barbería","contactPhone":"3001234567","cityId":"` + geotest.CaliID.String() + `","addressLine":"Calle 1","ownerEmail":"` + suiteEmail + `"`
 	for _, extra := range []string{
 		`"status":"ACTIVE"`, `"slug":"admin"`, `"id":"01a20aae-7e5d-73d7-b7d3-a11c5afb9655"`, `"timeZone":"UTC"`,
 		`"currency":"USD"`, `"countryCode":"US"`, `"divisionId":"01a20aae-7e5a-7f3e-953c-9ec690399d8d"`,
@@ -72,7 +72,7 @@ func TestBusinessCreationRejectsServerControlledFields(t *testing.T) {
 
 	// An unverified account cannot become OWNER (no business is created).
 	h.call(t, http.MethodPost, "/api/v1/auth/register", `{"email":"pending@example.com","password":"`+suitePassword+`","fullName":"P","phone":"3001234567"}`, nil)
-	r = h.call(t, http.MethodPost, "/api/v1/admin/businesses", `{"name":"Otra","contactPhone":"3001234567","cityId":"`+geotest.CaliID.String()+`","addressLine":"Calle 1","ownerEmail":"pending@example.com"}`, bearerH(tok))
+	r = h.call(t, http.MethodPost, "/api/v1/admin/businesses", `{"types":["barberia"],"name":"Otra","contactPhone":"3001234567","cityId":"`+geotest.CaliID.String()+`","addressLine":"Calle 1","ownerEmail":"pending@example.com"}`, bearerH(tok))
 	if r.status != http.StatusBadRequest || !strings.Contains(r.body, "ACCOUNT_NOT_ELIGIBLE") || h.biz.Count() != 1 {
 		t.Errorf("unverified owner: %d %s (businesses %d)", r.status, r.body, h.biz.Count())
 	}
@@ -84,7 +84,7 @@ func TestSelfServiceOnboardingRules(t *testing.T) {
 	h := startAuth(t)
 	h.account(t, suiteEmail)
 	tok := h.bearerToken(t, suiteEmail)
-	base := `"name":"Barbería Propia","contactPhone":"3001234567","cityId":"` + geotest.CaliID.String() + `","addressLine":"Calle 1"`
+	base := `"types":["barberia"],"name":"Barbería Propia","contactPhone":"3001234567","cityId":"` + geotest.CaliID.String() + `","addressLine":"Calle 1"`
 	for _, extra := range []string{
 		`"ownerEmail":"otro@example.com"`, `"status":"ACTIVE"`, `"slug":"admin"`, `"subscription":{"status":"ACTIVE"}`,
 		`"trialEndsAt":"2099-01-01T00:00:00Z"`, `"currency":"USD"`,
@@ -132,7 +132,7 @@ func TestBusinessManagementIsTenantScoped(t *testing.T) {
 		t.Fatal(err)
 	}
 	create := func(tok, name string) string {
-		r := h.call(t, http.MethodPost, "/api/v1/businesses", `{"name":"`+name+`","contactPhone":"3001234567","cityId":"`+geotest.CaliID.String()+`","addressLine":"Calle 1"}`, bearerH(tok))
+		r := h.call(t, http.MethodPost, "/api/v1/businesses", `{"types":["barberia"],"name":"`+name+`","contactPhone":"3001234567","cityId":"`+geotest.CaliID.String()+`","addressLine":"Calle 1"}`, bearerH(tok))
 		var b struct{ ID string }
 		if r.status != http.StatusCreated || json.Unmarshal([]byte(r.body), &b) != nil {
 			t.Fatalf("create %s: %d %s", name, r.status, r.body)
@@ -197,7 +197,7 @@ func TestMembersAreTenantScoped(t *testing.T) {
 	}
 	ana, bob, barbero := h.bearerToken(t, suiteEmail), h.bearerToken(t, "bob@example.com"), h.bearerToken(t, "barbero@example.com")
 	create := func(tok, name string) string {
-		r := h.call(t, http.MethodPost, "/api/v1/businesses", `{"name":"`+name+`","contactPhone":"3001234567","cityId":"`+geotest.CaliID.String()+`","addressLine":"Calle 1"}`, bearerH(tok))
+		r := h.call(t, http.MethodPost, "/api/v1/businesses", `{"types":["barberia"],"name":"`+name+`","contactPhone":"3001234567","cityId":"`+geotest.CaliID.String()+`","addressLine":"Calle 1"}`, bearerH(tok))
 		var b struct{ ID string }
 		if r.status != http.StatusCreated || json.Unmarshal([]byte(r.body), &b) != nil {
 			t.Fatalf("create: %d %s", r.status, r.body)
@@ -260,7 +260,7 @@ func TestPublicSearchExposesOnlyBookableBusinesses(t *testing.T) {
 	}
 	cali := geotest.CaliID.String()
 	mk := func(tok, name string) string {
-		r := h.call(t, http.MethodPost, "/api/v1/businesses", `{"name":"`+name+`","contactPhone":"3001234567","cityId":"`+cali+`","addressLine":"Calle 1"}`, bearerH(tok))
+		r := h.call(t, http.MethodPost, "/api/v1/businesses", `{"types":["barberia"],"name":"`+name+`","contactPhone":"3001234567","cityId":"`+cali+`","addressLine":"Calle 1"}`, bearerH(tok))
 		var b struct{ ID string }
 		if r.status != http.StatusCreated || json.Unmarshal([]byte(r.body), &b) != nil {
 			t.Fatalf("create: %d %s", r.status, r.body)
@@ -308,7 +308,7 @@ func TestPublicSearchExposesOnlyBookableBusinesses(t *testing.T) {
 	}
 	for k := range page.Items[0] {
 		switch k {
-		case "id", "name", "slug", "description", "contactPhone", "location", "timeZone", "currency", "bookingPolicy", "logoUrl", "coverUrl", "rating":
+		case "id", "name", "slug", "description", "contactPhone", "location", "timeZone", "currency", "bookingPolicy", "logoUrl", "coverUrl", "types", "rating":
 		default:
 			t.Errorf("internal field %q exposed publicly", k)
 		}

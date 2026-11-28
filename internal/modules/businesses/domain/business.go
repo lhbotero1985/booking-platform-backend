@@ -123,6 +123,7 @@ type Business struct {
 	policy       BookingPolicy
 	reminders    Reminders
 	images       Images
+	types        []TypeRef // active types, the main one first
 	createdAt    time.Time
 	updatedAt    time.Time
 }
@@ -144,6 +145,7 @@ type NewBusinessParams struct {
 	Policy       BookingPolicy
 	Reminders    Reminders
 	Images       Images // stored images (none for a new business)
+	Types        []TypeRef
 	Now          time.Time
 }
 
@@ -152,7 +154,8 @@ func NewBusiness(p NewBusinessParams) (*Business, error) {
 	b := &Business{
 		id: p.ID, name: p.Name, slug: p.Slug, status: p.Status, contactPhone: p.ContactPhone,
 		description: p.Description, location: p.Location, timeZone: p.TimeZone, currency: p.Currency,
-		policy: p.Policy, reminders: p.Reminders, images: p.Images, createdAt: p.Now, updatedAt: p.Now,
+		policy: p.Policy, reminders: p.Reminders, images: p.Images, types: append([]TypeRef(nil), p.Types...),
+		createdAt: p.Now, updatedAt: p.Now,
 	}
 	if err := b.validate(); err != nil {
 		return nil, err
