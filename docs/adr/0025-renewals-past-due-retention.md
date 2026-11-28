@@ -45,7 +45,7 @@ fecha se muestra en la zona horaria del negocio. Usan "especialistas" (P42).
 
 ### Retención y borrado definitivo
 - Plazo: 30 días desde que venció; para un negocio **pendiente de pago que nunca se pagó**, 30 días
-  desde que se creó.
+  desde que se creó (confirmado por el usuario, P48).
 - El aviso sale a los 23 días; si sale tarde (negocios que ya llevaban más tiempo vencidos al
   desplegar), el borrado se corre para que siempre haya **al menos 7 días** entre el aviso y el
   borrado. Si el negocio paga o el administrador lo reactiva, no se borra y el aviso se olvida.

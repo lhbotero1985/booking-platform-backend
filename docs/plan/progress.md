@@ -1233,3 +1233,6 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   vencida en QA, ningún aviso de borrado). E2E en QA: **289/289**.
 - **Pendiente:** cierre de la fase 11B (P46, P47 pasarela real, P48 borrado de negocios nunca
   pagados) y frontend de planes y pagos.
+- **Decisiones del usuario (2026-11-28):** P48 correcto (se borran los negocios nunca pagados);
+  P46: en la demo un negocio por cuenta y 5 especialistas (como está implementado); P47: la
+  pasarela real se define al pasar a productivo.
