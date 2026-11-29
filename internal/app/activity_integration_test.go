@@ -10,6 +10,8 @@ import (
 	"github.com/google/uuid"
 
 	identitycontract "github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/contract"
+	notifapp "github.com/lhbotero1985/booking-platform-backend/internal/modules/notifications/application"
+	notifpg "github.com/lhbotero1985/booking-platform-backend/internal/modules/notifications/infrastructure/postgres"
 	schedapp "github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/application"
 	scheddomain "github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/domain"
 	schedpg "github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/infrastructure/postgres"
@@ -112,5 +114,41 @@ func TestActivityOnPostgres(t *testing.T) {
 	review(noShow, 1, 1, true)
 	if a, err = sched.PlatformActivity(ctx, admin, period.Query{From: "2030-03-05", To: "2030-03-05"}); err != nil || a.Totals.NewReviews != 1 {
 		t.Fatalf("hidden review counted: %+v %v", a.Totals, err)
+	}
+
+	// The messages of the appointments, by local day, channel and status.
+	event := uuid.Must(uuid.NewV7())
+	if _, err := w.pool.Exec(ctx, `INSERT INTO appointment_events (id, business_id, appointment_id, type, status, professional_id, start_at, occurred_at)
+		SELECT $1, business_id, id, 'CREATED', status, professional_id, start_at, created_at FROM appointments WHERE id = $2`, event, late); err != nil {
+		t.Fatal(err)
+	}
+	message := func(channel, role, status string, created time.Time) {
+		t.Helper()
+		var skip any
+		if status == "SKIPPED" {
+			skip = "NO_PHONE"
+		}
+		if _, err := w.pool.Exec(ctx, `INSERT INTO notification_messages (id, business_id, appointment_id, event_id, kind, channel,
+			recipient_role, recipient, professional_id, start_at, status, skip_reason, send_at, created_at, updated_at)
+			SELECT $1, business_id, id, $2, 'APPOINTMENT_CREATED', $3, $4, '+573001234567', professional_id, start_at, $5, $6, $7, $7, $7
+			FROM appointments WHERE id = $8`, uuid.Must(uuid.NewV7()), event, channel, role, status, skip, created, late); err != nil {
+			t.Fatal(err)
+		}
+	}
+	march5 := time.Date(2030, 3, 5, 15, 0, 0, 0, time.UTC)
+	message("WHATSAPP", "CUSTOMER", "DELIVERED", march5)
+	message("WHATSAPP", "PROFESSIONAL", "FAILED", march5)
+	message("EMAIL", "CUSTOMER", "SKIPPED", time.Date(2030, 3, 6, 4, 0, 0, 0, time.UTC)) // 23:00 of the 5th in Bogotá
+	notif := notifapp.NewService(notifapp.Deps{Store: notifpg.NewStore(w.pool, nil), Authz: w.identity})
+	if _, err := notif.MessagesMetrics(ctx, w.owner, period.Query{From: "2030-03-05", To: "2030-03-05"}); err == nil {
+		t.Fatal("an owner must not read the messages of the platform")
+	}
+	m, err := notif.MessagesMetrics(ctx, admin, period.Query{From: "2030-03-05", To: "2030-03-05"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if wa, em := m.Channels[0], m.Channels[1]; wa.Channel != "WHATSAPP" || wa.Totals.Total != 2 || wa.Totals.Delivered != 1 || wa.Totals.Failed != 1 ||
+		em.Channel != "EMAIL" || em.Totals.Skipped != 1 || em.Series[0].Value.Skipped != 1 {
+		t.Fatalf("messages %+v", m.Channels)
 	}
 }

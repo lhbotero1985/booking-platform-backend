@@ -26,6 +26,7 @@ type Service interface {
 type Handler struct {
 	svc         Service
 	prefs       PreferencesService // T7.9; nil when svc does not implement it
+	metrics     MetricsService     // ADR-0027; nil when svc does not implement it
 	logger      *slog.Logger
 	requireAuth httpx.Middleware
 }
@@ -34,13 +35,17 @@ type Handler struct {
 // svc also implements PreferencesService, the preference endpoints are served too.
 func New(svc Service, logger *slog.Logger, requireAuth httpx.Middleware) *Handler {
 	prefs, _ := svc.(PreferencesService)
-	return &Handler{svc: svc, prefs: prefs, logger: logger, requireAuth: requireAuth}
+	metrics, _ := svc.(MetricsService)
+	return &Handler{svc: svc, prefs: prefs, metrics: metrics, logger: logger, requireAuth: requireAuth}
 }
 
 // Routes registers the endpoints.
 func (h *Handler) Routes(rt *httpx.Router) {
 	rt.Handle("GET /api/v1/business/{businessId}/appointments/{appointmentId}/notifications", h.requireAuth(http.HandlerFunc(h.list)))
 	h.preferenceRoutes(rt)
+	if h.metrics != nil {
+		rt.Handle("GET /api/v1/admin/metrics/notifications", h.requireAuth(http.HandlerFunc(h.messagesMetrics)))
+	}
 }
 
 type messageDTO struct {
@@ -92,7 +97,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
-	if httpx.WriteAuthzProblem(w, r, err) {
+	if httpx.WriteAuthzProblem(w, r, err) || httpx.WritePeriodProblem(w, r, err) {
 		return
 	}
 	if errors.Is(err, scheduling.ErrAppointmentNotFound) {
