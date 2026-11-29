@@ -15,6 +15,7 @@ import (
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/application"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/domain"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/httpx"
+	"github.com/lhbotero1985/booking-platform-backend/internal/platform/period"
 )
 
 // Problem codes.
@@ -34,6 +35,7 @@ type Service interface {
 	AgendaService
 	ChangeService
 	ReviewService
+	PlatformActivity(ctx context.Context, p contract.Principal, q period.Query) (application.Activity, error)
 }
 
 // Handler serves the scheduling endpoints.
@@ -60,6 +62,7 @@ func (h *Handler) Routes(rt *httpx.Router) {
 	h.agendaRoutes(rt)
 	h.changeRoutes(rt)
 	h.reviewRoutes(rt)
+	rt.Handle("GET /api/v1/admin/metrics/activity", h.requireAuth(http.HandlerFunc(h.activity)))
 }
 
 type slotDTO struct {
@@ -205,7 +208,7 @@ func (h *Handler) book(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
-	if httpx.WriteAuthzProblem(w, r, err) {
+	if httpx.WriteAuthzProblem(w, r, err) || httpx.WritePeriodProblem(w, r, err) {
 		return
 	}
 	var verr *application.ValidationError

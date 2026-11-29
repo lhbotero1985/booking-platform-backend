@@ -172,6 +172,12 @@ func (r Range) Periods() []string {
 	return out
 }
 
+// Count is a count of one period (as the queries return it).
+type Count struct {
+	Period string
+	Count  int
+}
+
 // Point is the value of one period of a series.
 type Point[T any] struct {
 	Period string

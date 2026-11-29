@@ -24,6 +24,9 @@ type Querier interface {
 	AnyReviewByID(ctx context.Context, id uuid.UUID) (AppointmentReview, error)
 	AppointmentByID(ctx context.Context, id uuid.UUID) (Appointment, error)
 	AppointmentEvents(ctx context.Context, appointmentID uuid.UUID) ([]AppointmentEvent, error)
+	// The administrator's metrics of the activity (phase 12, ADR-0027): appointments by the day they
+	// take place, customers and reviews, across every business.
+	AppointmentsByPeriod(ctx context.Context, arg AppointmentsByPeriodParams) ([]AppointmentsByPeriodRow, error)
 	// Past appointments of a customer of the business (P-10), optionally only of some
 	// professionals, newest first.
 	BusinessCustomerPastAppointments(ctx context.Context, arg BusinessCustomerPastAppointmentsParams) ([]Appointment, error)
@@ -40,6 +43,7 @@ type Querier interface {
 	CustomerByPhone(ctx context.Context, arg CustomerByPhoneParams) (Customer, error)
 	// Past appointments of a customer account, in every business, newest first.
 	CustomerPastAppointments(ctx context.Context, arg CustomerPastAppointmentsParams) ([]Appointment, error)
+	CustomerTotal(ctx context.Context) (int64, error)
 	// Appointments of a customer account from now on, in every business, by start.
 	CustomerUpcomingAppointments(ctx context.Context, arg CustomerUpcomingAppointmentsParams) ([]Appointment, error)
 	DeleteReview(ctx context.Context, arg DeleteReviewParams) error
@@ -58,6 +62,7 @@ type Querier interface {
 	// Serializes the changes of one appointment (T6.6).
 	LockAppointment(ctx context.Context, id uuid.UUID) (Appointment, error)
 	LockReview(ctx context.Context, arg LockReviewParams) (AppointmentReview, error)
+	NewCustomersByPeriod(ctx context.Context, arg NewCustomersByPeriodParams) ([]NewCustomersByPeriodRow, error)
 	// Visible reviews of the professionals of a business.
 	ProfessionalRatings(ctx context.Context, businessID uuid.UUID) ([]ProfessionalRatingsRow, error)
 	PurgeAppointmentEvents(ctx context.Context, businessID uuid.UUID) error
@@ -69,6 +74,8 @@ type Querier interface {
 	PurgeReviews(ctx context.Context, businessID uuid.UUID) error
 	ReviewByID(ctx context.Context, arg ReviewByIDParams) (AppointmentReview, error)
 	ReviewOfAppointment(ctx context.Context, arg ReviewOfAppointmentParams) (AppointmentReview, error)
+	// Visible reviews (not hidden by the administrator).
+	ReviewsByPeriod(ctx context.Context, arg ReviewsByPeriodParams) ([]ReviewsByPeriodRow, error)
 	// Reviews of some appointments of a customer (its "my appointments").
 	ReviewsOfAppointments(ctx context.Context, arg ReviewsOfAppointmentsParams) ([]AppointmentReview, error)
 	// ADR-0004: a booking waits at most 3 s for the professional's lock (503 retryable instead of
@@ -79,6 +86,8 @@ type Querier interface {
 	SetReviewReply(ctx context.Context, arg SetReviewReplyParams) error
 	// P-12: the appointments of a business that start in [from_at, to_at), every status.
 	StatsAppointments(ctx context.Context, arg StatsAppointmentsParams) ([]StatsAppointmentsRow, error)
+	// The businesses with the most appointments (not canceled) in the range.
+	TopBusinessesByAppointments(ctx context.Context, arg TopBusinessesByAppointmentsParams) ([]TopBusinessesByAppointmentsRow, error)
 	// Writes a change; the version guard makes a lost update impossible (0 rows = changed meanwhile).
 	UpdateAppointment(ctx context.Context, arg UpdateAppointmentParams) (int64, error)
 	UpdateCustomer(ctx context.Context, arg UpdateCustomerParams) error

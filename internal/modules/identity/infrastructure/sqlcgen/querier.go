@@ -44,6 +44,7 @@ type Querier interface {
 	// Serializes per-user decisions (one self-service demo per account) inside a transaction.
 	LockUser(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	MarkUserEmailVerified(ctx context.Context, arg MarkUserEmailVerifiedParams) error
+	NewUsersByPeriod(ctx context.Context, arg NewUsersByPeriodParams) ([]NewUsersByPeriodRow, error)
 	// Deletion of a business whose retention ended (ADR-0025): this module's rows, inside the
 	// caller's transaction.
 	PurgeMemberships(ctx context.Context, businessID uuid.UUID) error
@@ -63,6 +64,10 @@ type Querier interface {
 	// Adds an ACTIVE membership, or reactivates a REVOKED one with the new role. 0 rows = the user
 	// is already an active member.
 	UpsertMembership(ctx context.Context, arg UpsertMembershipParams) (int64, error)
+	// The administrator's metrics of accounts (phase 12, ADR-0027).
+	// Owners and professionals: accounts with an active membership of that role; without business:
+	// the rest but the platform administrators (the customers of the app).
+	UserCounts(ctx context.Context) (UserCountsRow, error)
 }
 
 var _ Querier = (*Queries)(nil)

@@ -21,6 +21,7 @@ import (
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/audit"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/clock"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/media"
+	"github.com/lhbotero1985/booking-platform-backend/internal/platform/period"
 )
 
 // Audited actions.
@@ -86,6 +87,8 @@ type Store interface {
 
 // Tx is the persistence available inside a transaction (always scoped by business).
 type Tx interface {
+	// ProfessionalCounts counts every business's professionals (the administrator's metrics).
+	ProfessionalCounts(ctx context.Context, r period.Range) (profcontract.ProfessionalCounts, error)
 	// Portfolio (2026-11-27). PortfolioImageByID returns ErrNotFound when absent.
 	InsertPortfolioImage(ctx context.Context, img domain.PortfolioImage) error
 	ListPortfolio(ctx context.Context, businessID, professionalID uuid.UUID) ([]domain.PortfolioImage, error)
@@ -150,6 +153,17 @@ func (s *Service) checkPlanLimit(ctx context.Context, tx Tx, businessID uuid.UUI
 		return &PlanLimitError{Max: limit.Max}
 	}
 	return nil
+}
+
+// CountProfessionals implements the professionals contract Counter (called by the
+// administrator's metrics, which authorize the caller).
+func (s *Service) CountProfessionals(ctx context.Context, r period.Range) (profcontract.ProfessionalCounts, error) {
+	var out profcontract.ProfessionalCounts
+	err := s.store.WithinTx(ctx, func(ctx context.Context, tx Tx) (err error) {
+		out, err = tx.ProfessionalCounts(ctx, r)
+		return err
+	})
+	return out, err
 }
 
 // ActiveProfessionals implements the professionals contract ActiveCounter.

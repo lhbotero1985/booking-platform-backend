@@ -32,10 +32,13 @@ type Querier interface {
 	ListPortfolio(ctx context.Context, arg ListPortfolioParams) ([]ProfessionalPortfolioImage, error)
 	ListProfessionals(ctx context.Context, businessID uuid.UUID) ([]Professional, error)
 	LockProfessional(ctx context.Context, arg LockProfessionalParams) (Professional, error)
+	NewProfessionalsByPeriod(ctx context.Context, arg NewProfessionalsByPeriodParams) ([]NewProfessionalsByPeriodRow, error)
 	PortfolioImageByID(ctx context.Context, arg PortfolioImageByIDParams) (ProfessionalPortfolioImage, error)
 	// The portfolios of several professionals (public catalog).
 	PortfoliosOf(ctx context.Context, professionalIds []uuid.UUID) ([]ProfessionalPortfolioImage, error)
 	ProfessionalByID(ctx context.Context, arg ProfessionalByIDParams) (Professional, error)
+	// The administrator's metrics of professionals (phase 12, ADR-0027).
+	ProfessionalCounts(ctx context.Context) (ProfessionalCountsRow, error)
 	UpdateAbsence(ctx context.Context, arg UpdateAbsenceParams) error
 	UpdatePortfolioImage(ctx context.Context, arg UpdatePortfolioImageParams) error
 	UpdateProfessional(ctx context.Context, arg UpdateProfessionalParams) error

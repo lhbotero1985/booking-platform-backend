@@ -81,7 +81,7 @@ func newGeoServer(t *testing.T) geoEnv {
 	cat := catapp.NewService(catalogtest.NewStore(), e.identity, biz, profs, clk)
 	LinkPublicCatalog(biz, cat, profs, biz)
 	sched := schedapp.NewService(schedapp.Deps{Store: schedtest.NewStore(), Authz: e.identity, Businesses: biz, Catalog: cat, Professionals: profs, Bookable: profs, Customers: e.identity, Clock: clk,
-		Schedules: profs, Currencies: biz, Memberships: e.identity, Admins: e.identity})
+		Schedules: profs, Currencies: biz, Memberships: e.identity, Admins: e.identity, Users: e.identity, ProfessionalCounts: profs})
 	LinkAgendaGuard(profs, sched)
 	LinkPlanLimits(subs, profs)
 	LinkSubscriptionMetrics(subs, biz)

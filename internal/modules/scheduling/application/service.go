@@ -32,6 +32,7 @@ type Store interface {
 
 // Tx is the persistence available inside a transaction.
 type Tx interface {
+	ActivityTx
 	// ActiveAppointments returns the agenda occupation of active appointments overlapping
 	// [from, to).
 	ActiveAppointments(ctx context.Context, businessID, professionalID uuid.UUID, from, to time.Time) ([]domain.Booked, error)
@@ -61,8 +62,12 @@ type Deps struct {
 	Schedules   professionals.Schedules
 	Currencies  businesses.Currencies
 	Memberships identity.Memberships
-	// Admins hides reviews (platform administrators); nil refuses every hiding.
+	// Admins hides reviews and reads the platform's activity (platform administrators); nil
+	// refuses both.
 	Admins PlatformAdmins
+	// The platform's activity (ADR-0027): accounts and professionals (nil: not counted).
+	Users              identity.UserCounter
+	ProfessionalCounts professionals.Counter
 }
 
 // Service implements the scheduling use cases.
