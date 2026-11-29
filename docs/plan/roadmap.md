@@ -16,7 +16,7 @@ Orden obligatorio. **No se avanza de fase sin aprobación explícita del usuario
 | 9 | App del cliente | Expo | ⏳ |
 | 10 | App del profesional | Expo | ⏳ |
 | 11 | Portal administrador | Next.js | ⏳ |
-| 11B | Suscripciones y pagos | Proveedor de pagos, planes, cobro recurrente, webhooks, reactivación, retención 30 días, facturación (ADR-0018). 11B.1 planes, una demo por cuenta y límite de profesionales (ADR-0023) · 11B.2 pasarela simulada, cobro y webhooks · 11B.3 renovación, `PAST_DUE`, avisos y retención | 🚧 11B.1 ✅ (E2E 280/280) · 11B.2 ✅ (E2E 289/289) · 11B.3 ✅ (E2E 289/289) · cierre de fase pendiente (P46–P48) |
+| 11B | Suscripciones y pagos | Proveedor de pagos, planes, cobro recurrente, webhooks, reactivación, retención 30 días, facturación (ADR-0018). 11B.1 planes, una demo por cuenta y límite de profesionales (ADR-0023) · 11B.2 pasarela simulada, cobro y webhooks · 11B.3 renovación, `PAST_DUE`, avisos y retención | ✅ Cerrada 2026-11-28 (aprobación del usuario). 11B.1 ✅ (E2E 280/280) · 11B.2 ✅ (E2E 289/289) · 11B.3 ✅ (E2E 289/289) · 11B.4 y 11B.5 ✅ (E2E 297/297). Queda para productivo: pasarela real y DIAN (P47) |
 | 12 | Pruebas integrales y piloto | E2E, carga, seguridad, piloto | ⏳ |
 | 13 | DigitalOcean PROD | Infra productiva independiente | ⏳ |
 

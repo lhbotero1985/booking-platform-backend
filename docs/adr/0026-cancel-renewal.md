@@ -43,5 +43,5 @@ de …; tu plan sigue activo hasta el …»), útil como constancia para el cons
 - Riesgo aceptado: si el dueño cancela mientras un cobro de renovación ya está en curso (segundos,
   dentro de la reserva de una hora), ese cobro puede aprobarse; el período nuevo conserva la
   cancelación y termina sin otro cobro. Los reembolsos quedan para la pasarela real (P47).
-- No hay reembolso del tiempo no usado al cancelar: el plan se usa hasta el fin del período.
-  Confirmar con la revisión legal (L-2).
+- No hay reembolso del tiempo no usado al cancelar: el plan se usa hasta el fin del período
+  (confirmado por el usuario, P49, 2026-11-28).
