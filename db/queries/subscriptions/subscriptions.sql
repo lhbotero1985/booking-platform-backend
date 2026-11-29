@@ -19,7 +19,10 @@ FROM subscriptions
 WHERE business_id = $1
 FOR UPDATE;
 
--- name: UpdateSubscription :exec
+-- name: UpdateSubscription :one
+-- Returns the status before the update (the history of the metrics, ADR-0027); no row if the
+-- subscription does not exist.
+WITH prev AS (SELECT p.business_id, p.status FROM subscriptions p WHERE p.business_id = @business_id FOR UPDATE)
 UPDATE subscriptions
 SET status = @status, trial_ends_at = @trial_ends_at, expired_at = @expired_at, plan_key = @plan_key,
     billing_period = @billing_period, period_start = @period_start, period_end = @period_end,
@@ -28,7 +31,9 @@ SET status = @status, trial_ends_at = @trial_ends_at, expired_at = @expired_at, 
     next_charge_at = @next_charge_at, trial_notice_at = @trial_notice_at, deletion_notice_at = @deletion_notice_at,
     cancel_at_period_end = @cancel_at_period_end,
     updated_at = @updated_at
-WHERE business_id = @business_id;
+FROM prev
+WHERE subscriptions.business_id = prev.business_id
+RETURNING prev.status AS previous_status;
 
 -- name: ExpireDueTrials :many
 -- Batch for the hourly job; SKIP LOCKED lets two workers run without blocking each other.

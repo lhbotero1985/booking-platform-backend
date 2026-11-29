@@ -17,6 +17,7 @@ import (
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/application"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/domain"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/httpx"
+	"github.com/lhbotero1985/booking-platform-backend/internal/platform/period"
 )
 
 // Problem codes.
@@ -40,6 +41,9 @@ type Service interface {
 	ActivePlans(ctx context.Context) ([]domain.Plan, error)
 	AllPlans(ctx context.Context, p contract.Principal) ([]domain.Plan, error)
 	UpdatePlan(ctx context.Context, p contract.Principal, key string, in application.PlanPatch) (domain.Plan, error)
+	SubscriptionsMetrics(ctx context.Context, p contract.Principal) (application.SubscriptionsSnapshot, error)
+	RevenueMetrics(ctx context.Context, p contract.Principal, q period.Query) (application.Revenue, error)
+	GrowthMetrics(ctx context.Context, p contract.Principal, q period.Query) (application.Growth, error)
 }
 
 // Handler serves the subscriptions endpoints.
@@ -65,6 +69,9 @@ func (h *Handler) Routes(rt *httpx.Router) {
 	rt.HandleFunc("GET /api/v1/plans", h.listPlans)
 	rt.Handle("GET /api/v1/admin/plans", auth(h.adminPlans))
 	rt.Handle("PATCH /api/v1/admin/plans/{key}", auth(h.updatePlan))
+	rt.Handle("GET /api/v1/admin/metrics/subscriptions", auth(h.subscriptionsMetrics))
+	rt.Handle("GET /api/v1/admin/metrics/revenue", auth(h.revenueMetrics))
+	rt.Handle("GET /api/v1/admin/metrics/growth", auth(h.growthMetrics))
 }
 
 // SubscriptionDTO is the representation of a subscription; Entitled tells whether the business
@@ -248,7 +255,7 @@ func (h *Handler) byID(w http.ResponseWriter, r *http.Request, f func(context.Co
 }
 
 func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
-	if httpx.WriteAuthzProblem(w, r, err) {
+	if httpx.WriteAuthzProblem(w, r, err) || httpx.WritePeriodProblem(w, r, err) {
 		return
 	}
 	var verr *application.ValidationError

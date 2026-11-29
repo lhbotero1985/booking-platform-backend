@@ -851,7 +851,8 @@ func (q *Queries) UpdatePlan(ctx context.Context, arg UpdatePlanParams) error {
 	return err
 }
 
-const updateSubscription = `-- name: UpdateSubscription :exec
+const updateSubscription = `-- name: UpdateSubscription :one
+WITH prev AS (SELECT p.business_id, p.status FROM subscriptions p WHERE p.business_id = $18 FOR UPDATE)
 UPDATE subscriptions
 SET status = $1, trial_ends_at = $2, expired_at = $3, plan_key = $4,
     billing_period = $5, period_start = $6, period_end = $7,
@@ -860,7 +861,9 @@ SET status = $1, trial_ends_at = $2, expired_at = $3, plan_key = $4,
     next_charge_at = $13, trial_notice_at = $14, deletion_notice_at = $15,
     cancel_at_period_end = $16,
     updated_at = $17
-WHERE business_id = $18
+FROM prev
+WHERE subscriptions.business_id = prev.business_id
+RETURNING prev.status AS previous_status
 `
 
 type UpdateSubscriptionParams struct {
@@ -884,8 +887,10 @@ type UpdateSubscriptionParams struct {
 	BusinessID         uuid.UUID
 }
 
-func (q *Queries) UpdateSubscription(ctx context.Context, arg UpdateSubscriptionParams) error {
-	_, err := q.db.Exec(ctx, updateSubscription,
+// Returns the status before the update (the history of the metrics, ADR-0027); no row if the
+// subscription does not exist.
+func (q *Queries) UpdateSubscription(ctx context.Context, arg UpdateSubscriptionParams) (string, error) {
+	row := q.db.QueryRow(ctx, updateSubscription,
 		arg.Status,
 		arg.TrialEndsAt,
 		arg.ExpiredAt,
@@ -905,5 +910,7 @@ func (q *Queries) UpdateSubscription(ctx context.Context, arg UpdateSubscription
 		arg.UpdatedAt,
 		arg.BusinessID,
 	)
-	return err
+	var previous_status string
+	err := row.Scan(&previous_status)
+	return previous_status, err
 }
