@@ -4,6 +4,7 @@ Decisiones relevantes no arquitectónicas (las arquitectónicas tienen ADR en `d
 
 | Fecha | Decisión | Motivo | Estado |
 |---|---|---|---|
+| 2026-11-28 | **Fase 11B cerrada.** Al cancelar la renovación no hay reembolso: el dueño usa el producto hasta la fecha límite de pago (P49) | Usuario | ADR-0026; roadmap |
 | 2026-11-28 | Cancelar la renovación (P-15): el plan sigue hasta el fin del período y luego `EXPIRED` con la retención de 30 días; en `PAST_DUE` vence ya; quitar la tarjeta cancela; reanudar solo durante el período y con tarjeta; un pago con tarjeta reanuda; correo de confirmación; sin reembolso del tiempo no usado | Pedido del usuario (propuesta P-15); detalles de Claude | ADR-0026; migración 00036; en `qa` (PR #92) |
 | 2026-11-28 | Negocios pagados sin límite ("si paga puede tener los negocios que quiera"): se elimina `OWNED_BUSINESS_LIMIT`; una demo por cuenta y no se crea otro negocio mientras uno esté `PENDING_PAYMENT` (409 `UNPAID_BUSINESS_PENDING`, solo autoservicio); precios anuales exactos | Usuario (el bloqueo del pendiente, propuesta de Claude para no acumular negocios sin pagar) | ADR-0023 (actualización); migración 00035; en `qa` (PR #92) |
 | 2026-11-28 | Demo: un solo negocio por cuenta y 5 especialistas (P46); la pasarela real y la facturación DIAN se definen al pasar a productivo (P47); se borran los negocios pendientes de pago nunca pagados (P48) | Decisiones del usuario | ADR-0023, ADR-0024, ADR-0025 |

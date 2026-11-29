@@ -1271,3 +1271,10 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   previos explicados en `test-results.md`).
 - **Pendiente:** cierre de la fase 11B; P47 (pasarela real, en productivo) y P49 (reembolso al
   cancelar); frontend de 11B.4 y 11B.5.
+
+## 2026-11-28 · Fase 11B cerrada
+
+- **Aprobación del usuario:** fase 11B cerrada (11B.1–11B.5 en `qa`, último E2E 297/297).
+- **P49 resuelta:** sin reembolso al cancelar; se usa el producto hasta el fin del período pagado.
+- **Queda para productivo:** pasarela real (Wompi o Mercado Pago) y facturación DIAN (P47).
+- **Siguiente:** la fase que el usuario autorice (roadmap: 12 — pruebas integrales y piloto).
