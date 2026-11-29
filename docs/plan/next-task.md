@@ -19,8 +19,8 @@ profesional: en `qa` (PR #94, `4668c14`) y validadas en QA, E2E 302/302. **Para 
 tablero del portal administrador (`/admin/metrics/*`) y «Cambiar foto» del profesional
 (`photoUrl` en el catálogo).
 
-**Después:** Tarea M3, indicadores de adquisición y configuración (ADR-0028), en
-`feature/admin-metrics-m3`. Faltan la autorización del PR, el merge, el despliegue y el E2E en QA.
+**Después:** Tarea M3, indicadores de adquisición y configuración (ADR-0028): en `qa` (PR #96,
+`a6183ef`) y validada en QA, E2E 303/303.
 **Para el frontend:**
 - Selector «¿cómo nos conociste?» (`acquisitionChannel`) al crear un negocio.
 - Pantalla del gasto de adquisición en el portal del administrador.

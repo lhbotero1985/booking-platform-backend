@@ -1365,3 +1365,17 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   - Los negocios anteriores a 00039 cuentan como `UNKNOWN` en el CAC.
   - El sello de configuración puede llegar hasta una hora tarde.
   - La configuración y la primera reserva se pierden con la purga del negocio.
+
+## 2026-11-29 · Tarea M3 en QA
+
+- PR #96 mezclado en `qa` (`a6183ef`, CI 6/6). Despliegue `release-qa` exitoso; `readyz` 200 y
+  migración 00039 aplicada.
+- El job `businesses.stamp_setups` corrió al arrancar el worker y terminó bien. Selló 0
+  negocios: ninguno de los 469 de QA tiene coordenadas, porque el E2E crea los negocios sin
+  ubicación. El 0 es correcto según la definición.
+- E2E en QA: **303/303 PASS**, 0 fallos (antes 302).
+  - El bloque de administrador se saltó porque no se pasaron `ADMIN_EMAIL` ni `ADMIN_PASSWORD`.
+    Por eso aún no corrieron en QA las 10 comprobaciones de M3 como administrador ni las de M1.
+  - Sí corrieron el 403 de setup, CAC y gasto para un usuario normal, y el alta con
+    `acquisitionChannel` (2 negocios `INSTAGRAM` registrados).
+- La rama `feature/admin-metrics-m3` se conserva: borrarla requiere autorización.

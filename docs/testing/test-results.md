@@ -1414,3 +1414,13 @@ PR #9 (`feature/t1.8-ci` → `qa`) y push a `qa` tras el merge (`bbf7626`).
 | `task sqlc:check` | ✅ | — |
 | `task vuln` | ✅ | No vulnerabilities found |
 | `bash -n scripts/e2e-qa.sh` | ✅ | Sintaxis; el E2E en QA, pendiente de despliegue |
+
+## 2026-11-29 · Tarea M3 en QA (PR #96)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| CI del PR #96 (6 jobs) | ✅ | Build y pruebas con `-race`, integración, lint, govulncheck, Trivy, gitleaks |
+| `release-qa` (`a6183ef`) | ✅ | Imagen, Trivy, SBOM, despliegue a QA y limpieza de imágenes |
+| `GET /readyz` en QA | ✅ 200 | Migración 00039 aplicada (`goose_db_version` = 39) |
+| Job `businesses.stamp_setups` en QA | ✅ completed | 0 sellados: 0 de 469 negocios con coordenadas |
+| E2E en QA (`scripts/e2e-qa.sh` de `origin/qa`) | ✅ 303/303 | 0 fallos. Bloque de administrador saltado (sin `ADMIN_EMAIL`) |
