@@ -1395,3 +1395,13 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
     suscripción en `TRIALING`, pero desde 11B.2 el E2E paga Booka Pro antes y queda `ACTIVE`.
 - La corrección del script está en `feature/m3-qa-docs`. Falta repetir el E2E desde `origin/qa`
   cuando se mezcle.
+
+## 2026-11-29 · E2E completo en QA (con administrador)
+
+- PR #97 mezclado en `qa` (`927d411`, CI 6/6, con shellcheck): la documentación de M3 y la
+  corrección del E2E. Despliegue `release-qa` exitoso y `readyz` 200.
+- E2E desde `origin/qa` con la cuenta `PLATFORM_ADMIN`: **334/334 PASS, 0 fallos**. Es la primera
+  corrida completa con el bloque de administrador, que incluye las métricas M1 y M3.
+- Se borraron las ramas `feature/admin-metrics-m3` y `feature/m3-qa-docs` (autorización del
+  usuario).
+- Pendiente del usuario: cambiar la contraseña de la cuenta de QA, que se compartió en el chat.

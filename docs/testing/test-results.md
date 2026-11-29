@@ -1430,3 +1430,11 @@ PR #9 (`feature/t1.8-ci` → `qa`) y push a `qa` tras el merge (`bbf7626`).
 | Comando / prueba | Resultado | Observaciones |
 |---|---|---|
 | E2E en QA (`origin/qa`, `a6183ef`) con cuenta `PLATFORM_ADMIN` | ❌ 323 PASS / 11 FAIL | Métricas M1 y M3 como administrador: 20/20 PASS.<br>10 fallos en cadena de los enlaces del correo: el script tomaba el correo más reciente y un aviso de la suscripción llegó después.<br>1 expectativa desactualizada (`TRIALING`, la suscripción ya está `ACTIVE`).<br>Script corregido en `feature/m3-qa-docs`; repetir tras el merge. |
+
+## 2026-11-29 · E2E completo en QA (PR #97)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| CI del PR #97 (6 jobs) | ✅ | Incluye shellcheck del script corregido |
+| `release-qa` (`927d411`) | ✅ | `readyz` 200 |
+| E2E en QA (`origin/qa`, `927d411`) con `ADMIN_EMAIL` | ✅ 334/334 | 0 fallos:<br>• Bloque de administrador completo.<br>• Métricas M1 y M3 como administrador.<br>• Enlaces del correo: 3/3.<br>• `set plan Booka Premium` `ACTIVE`. |
