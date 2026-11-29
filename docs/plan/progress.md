@@ -1278,3 +1278,6 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - **P49 resuelta:** sin reembolso al cancelar; se usa el producto hasta el fin del período pagado.
 - **Queda para productivo:** pasarela real (Wompi o Mercado Pago) y facturación DIAN (P47).
 - **Siguiente:** la fase que el usuario autorice (roadmap: 12 — pruebas integrales y piloto).
+- **Corrección (2026-11-28):** el CI del PR #93 encontró una carrera de datos real en
+  `SlugFromName` (transformador de acentos compartido entre goroutines); corregida en el mismo PR,
+  con prueba concurrente.

@@ -136,14 +136,19 @@ func ParseSlug(s string) (Slug, error) {
 	return Slug(s), nil
 }
 
-var stripMarks = transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC)
+// stripMarks removes the accents. A transform.Chain keeps state between calls, so it is not safe
+// for concurrent use: each call builds its own (two businesses created at once raced on a shared
+// one, found by the race detector).
+func stripMarks() transform.Transformer {
+	return transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC)
+}
 
 // SlugFromName derives a slug candidate from a name: accents removed ("Peluquería Ñandú" →
 // "peluqueria-nandu"), lower case, runs of other characters become one hyphen, cut to the
 // maximum length. Short or reserved results get a "negocio-" prefix so the candidate is always
 // valid; uniqueness is the caller's job (WithSuffix).
 func SlugFromName(name string) Slug {
-	plain, _, err := transform.String(stripMarks, name)
+	plain, _, err := transform.String(stripMarks(), name)
 	if err != nil {
 		plain = name
 	}

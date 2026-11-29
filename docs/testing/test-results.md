@@ -1352,3 +1352,12 @@ PR #9 (`feature/t1.8-ci` → `qa`) y push a `qa` tras el merge (`bbf7626`).
 | Despliegue en QA (PR #92) | ✅ | `release-qa` ✅; migraciones 00035 y 00036 aplicadas (versión 36); `owner_id` relleno en las 413 suscripciones; `/readyz` 200 |
 | E2E en QA | ✅ **297 PASS, 0 fallos** | Tercer negocio con uno sin pagar → 409 `UNPAID_BUSINESS_PENDING`; cancelar (barbero 403, dueño 204, `ACTIVE true`), reanudar, quitar la tarjeta (`ACTIVE true null`), reanudar sin tarjeta 409 `PAYMENT_METHOD_REQUIRED`. **Intentos previos:** 1.º con el script de la copia local (otra rama, sin el script nuevo): 1 fallo esperado (`OWNED_BUSINESS_LIMIT` ya no existe); 2.º inmediatamente después: 14 fallos en el correo con enlaces de la reserva y el cambio de contraseña (429), por dos corridas seguidas contra los límites de peticiones; 3.º tras 10 minutos: 0 fallos. Bloque de administrador omitido (sin credenciales) |
 
+## 2026-11-28 · Corrección · Carrera de datos en `SlugFromName`
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| CI del PR #93 (solo documentación), integración con `-race` | ❌ | `TestSelfServiceOnboardingOnPostgres`: **DATA RACE** en `golang.org/x/text/transform.(*chain).Transform` desde `businesses/domain.SlugFromName`: la cadena de transformación era una variable global compartida y no es segura entre goroutines. Defecto real de producción (dos negocios creados a la vez), anterior a 11B; lo hizo visible la prueba concurrente de 11B.4 con nombres distintos |
+| Corrección | — | `stripMarks()` crea la cadena en cada llamada |
+| `TestSlugFromNameConcurrent` (nueva) | ✅ local sin `-race` | 200 llamadas simultáneas con resultados correctos; con `-race` corre en CI (en este Windows no hay gcc) |
+| `go test ./internal/modules/businesses/...`, golangci-lint | ✅ | 0 hallazgos |
+
