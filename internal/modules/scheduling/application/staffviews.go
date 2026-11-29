@@ -159,13 +159,13 @@ func (s *Service) CustomerAppointments(ctx context.Context, p identity.Principal
 	if err != nil {
 		return CustomerHistory{}, err
 	}
-	names := map[uuid.UUID]string{}
+	names, photos := map[uuid.UUID]string{}, map[uuid.UUID]string{}
 	var filter []uuid.UUID // nil = every professional (OWNER)
 	if role != identity.RoleOwner {
 		filter = []uuid.UUID{}
 	}
 	for _, r := range roster {
-		names[r.ID] = r.DisplayName
+		names[r.ID], photos[r.ID] = r.DisplayName, r.PhotoKey
 		if role != identity.RoleOwner && r.UserID == p.UserID {
 			filter = append(filter, r.ID)
 		}
@@ -197,7 +197,8 @@ func (s *Service) CustomerAppointments(ctx context.Context, p identity.Principal
 	}
 	for _, a := range rows {
 		page.Items = append(page.Items, AgendaItem{Appointment: a, ProfessionalName: names[a.ProfessionalID],
-			NeedsReassignment: a.Status.Occupies() && a.End.After(now) && contains(stranded, a.ProfessionalID)})
+			ProfessionalPhotoKey: photos[a.ProfessionalID],
+			NeedsReassignment:    a.Status.Occupies() && a.End.After(now) && contains(stranded, a.ProfessionalID)})
 	}
 	return page, nil
 }

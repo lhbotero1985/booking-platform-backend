@@ -1416,3 +1416,25 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   - E, piloto.
 - Decisión del usuario: se ejecuta **antes de salir a productivo**. Quedan abiertas P50 (cómo se
   hace el piloto) y P51 (qué tareas del bloque B).
+
+## 2026-11-29 · Tarea P-17: foto del profesional en las citas
+
+- Propuesta P-17 del frontend (G-34), aprobada por el usuario con tres decisiones:
+  - Se hace antes de la fase 12.
+  - `null` si el profesional ya no es reservable.
+  - Se actualiza el estado de la P-17 en el documento del frontend.
+- Implementación sin migración ni consultas nuevas:
+  - `RosterEntry` (contrato de professionals) trae `PhotoKey`, solo para perfiles reservables. La
+    membresía se consulta solo si algún perfil tiene foto.
+  - Scheduling lo pasa a `AgendaItem` y `MyAppointment`.
+  - El HTTP arma la URL con `media.URL`, igual que el catálogo.
+- OpenAPI: `professionalPhotoUrl` en `AgendaItem` y `professional.photoUrl` en `MyAppointment`.
+  `oasdiff breaking` contra `origin/qa`: 0 errores y 0 advertencias (5 avisos de campos nuevos).
+- Pruebas:
+  - `TestRosterPhoto` (unitaria).
+  - `TestContractImages`: «Mis citas», su detalle, la agenda del dueño y la del barbero y las citas
+    de un cliente, con foto, sin foto y con una foto nueva.
+  - `TestImagesOnPostgres` (integración).
+  - 4 comprobaciones nuevas en el E2E de QA.
+- En `feature/professional-photo-appointments`; falta la autorización del PR, el merge, el
+  despliegue y el E2E en QA.

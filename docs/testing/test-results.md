@@ -1438,3 +1438,15 @@ PR #9 (`feature/t1.8-ci` → `qa`) y push a `qa` tras el merge (`bbf7626`).
 | CI del PR #97 (6 jobs) | ✅ | Incluye shellcheck del script corregido |
 | `release-qa` (`927d411`) | ✅ | `readyz` 200 |
 | E2E en QA (`origin/qa`, `927d411`) con `ADMIN_EMAIL` | ✅ 334/334 | 0 fallos:<br>• Bloque de administrador completo.<br>• Métricas M1 y M3 como administrador.<br>• Enlaces del correo: 3/3.<br>• `set plan Booka Premium` `ACTIVE`. |
+
+## 2026-11-29 · Tarea P-17: foto del profesional en las citas (rama)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `task check` | ✅ | build, vet, lint (0 issues), pruebas unitarias y govulncheck (sin vulnerabilidades) |
+| `go test ./internal/modules/professionals/application -run TestRosterPhoto` | ✅ | Foto solo de perfiles reservables: sin foto, inactivo o ya no miembro → `""` |
+| `TestContractImages` (contrato OpenAPI) | ✅ | «Mis citas», su detalle, la agenda del dueño y la del barbero: con foto (igual al catálogo), `null` tras quitarla y la URL nueva tras otra foto. Las citas de un cliente, con la primera foto |
+| `TestImagesOnPostgres` (integración) | ✅ | `Roster` con PostgreSQL real: trae la foto y `""` tras quitarla |
+| `task test:integration` (suite completa) | ✅ | exit 0, sin fallos |
+| `oasdiff breaking` contra `origin/qa` (`tufin/oasdiff:v1.11.7`) | ✅ | 0 errores, 0 advertencias; 5 avisos `response-required-property-added` |
+| E2E en QA | ⏳ | 4 comprobaciones nuevas (P-17); se corre tras el despliegue |
