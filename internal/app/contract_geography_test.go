@@ -85,6 +85,7 @@ func newGeoServer(t *testing.T) geoEnv {
 	LinkAgendaGuard(profs, sched)
 	LinkPlanLimits(subs, profs)
 	LinkSubscriptionMetrics(subs, biz)
+	biz.SetCityNames(geo)
 	if e.media, err = media.NewLocal(t.TempDir()); err != nil {
 		t.Fatal(err)
 	}

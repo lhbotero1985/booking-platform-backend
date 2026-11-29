@@ -40,8 +40,10 @@ func TestSubscriptionMetricsOnPostgres(t *testing.T) {
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
 	subs := NewSubscriptionsService(pool, identity)
-	biz := NewBusinessesService(pool, identity, NewGeographyService(pool, identity), subs)
+	geo := NewGeographyService(pool, identity)
+	biz := NewBusinessesService(pool, identity, geo, subs)
 	LinkSubscriptionMetrics(subs, biz)
+	biz.SetCityNames(geo)
 	gw := fake.New("secreto", "https://api.test")
 	subs.SetPayments(gw, "https://app.test/pagos/resultado")
 	files, err := media.NewLocal(t.TempDir())
@@ -167,5 +169,20 @@ func TestSubscriptionMetricsOnPostgres(t *testing.T) {
 	}
 	if after := revenue(); after != before {
 		t.Fatalf("revenue after the deletion %+v, before %+v", after, before)
+	}
+
+	// The businesses that remain, by status, type and place (with the names of geography).
+	m, err := biz.BusinessesMetrics(ctx, admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	types := map[string]int{}
+	for _, ty := range m.ByType {
+		types[ty.Key] = ty.Businesses
+	}
+	if m.Total != 1 || m.ByStatus["ACTIVE"]+m.ByStatus["PENDING_REVIEW"] != 1 || types["barberia"] != 1 || types["spa"] != 0 ||
+		len(m.ByCity) != 1 || m.ByCity[0].CityID != pgtest.SeedCaliID || m.ByCity[0].City != "Cali" || m.ByCity[0].Division == "" ||
+		len(m.ByCountry) != 1 || m.ByCountry[0].Code != "CO" || m.ByCountry[0].Name != "Colombia" {
+		t.Fatalf("businesses %+v", m)
 	}
 }

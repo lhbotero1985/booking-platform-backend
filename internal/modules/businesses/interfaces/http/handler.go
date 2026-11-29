@@ -46,6 +46,7 @@ type Service interface {
 	SetImage(ctx context.Context, p contract.Principal, businessID uuid.UUID, kind application.ImageKind, up media.Upload) (*domain.Business, error)
 	RemoveImage(ctx context.Context, p contract.Principal, businessID uuid.UUID, kind application.ImageKind) (*domain.Business, error)
 	GetPublic(ctx context.Context, slug string) (*domain.Business, error)
+	BusinessesMetrics(ctx context.Context, p contract.Principal) (application.BusinessesMetrics, error)
 	TypesService
 }
 
@@ -71,6 +72,7 @@ func (h *Handler) Routes(rt *httpx.Router) {
 	rt.Handle("POST /api/v1/businesses", httpx.RateLimit(h.createLimiter)(auth(h.createOwn)))
 	rt.Handle("POST /api/v1/admin/businesses", auth(h.create))
 	rt.Handle("GET /api/v1/admin/businesses", auth(h.list))
+	rt.Handle("GET /api/v1/admin/metrics/businesses", auth(h.metrics))
 	rt.Handle("GET /api/v1/admin/businesses/{id}", auth(h.get))
 	rt.Handle("POST /api/v1/admin/businesses/{id}/activate", auth(h.activate))
 	rt.Handle("POST /api/v1/admin/businesses/{id}/suspend", auth(h.suspend))

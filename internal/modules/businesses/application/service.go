@@ -111,7 +111,8 @@ type Service struct {
 	offerings    catalog.Offerings // optional (T5.7), see SetOfferings
 	places       geography.Places
 	clock        clock.Clock
-	media        media.Store // logo and cover, see SetMedia
+	media        media.Store         // logo and cover, see SetMedia
+	cityNames    geography.CityNames // the metrics, see SetCityNames
 }
 
 // Deps are the collaborators of the service.

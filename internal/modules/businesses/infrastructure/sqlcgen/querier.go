@@ -14,6 +14,11 @@ type Querier interface {
 	BusinessByID(ctx context.Context, id uuid.UUID) (BusinessByIDRow, error)
 	BusinessBySlug(ctx context.Context, slug string) (BusinessBySlugRow, error)
 	BusinessTypesByKeys(ctx context.Context, keys []string) ([]BusinessType, error)
+	BusinessesByCity(ctx context.Context) ([]BusinessesByCityRow, error)
+	// The administrator's metrics of businesses (phase 12, ADR-0027): what exists now.
+	BusinessesByStatus(ctx context.Context) ([]BusinessesByStatusRow, error)
+	// Every type (active or not) with its businesses; a business counts in each of its types.
+	BusinessesByType(ctx context.Context) ([]BusinessesByTypeRow, error)
 	ClaimCreationKey(ctx context.Context, arg ClaimCreationKeyParams) ([]uuid.UUID, error)
 	CountActiveBusinessesInCity(ctx context.Context, cityID uuid.UUID) (int64, error)
 	CountActiveBusinessesInCountry(ctx context.Context, countryCode string) (int64, error)
