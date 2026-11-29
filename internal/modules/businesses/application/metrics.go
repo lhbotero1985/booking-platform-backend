@@ -1,6 +1,6 @@
 package application
 
-// The administrator's metrics of businesses (phase 12, task 12.1, ADR-0027): how many exist now,
+// The administrator's metrics of businesses (task M1, ADR-0027): how many exist now,
 // by moderation status, type, country and city. The subscriptions (demo, paid, expired…) are in
 // the subscriptions module's metrics.
 

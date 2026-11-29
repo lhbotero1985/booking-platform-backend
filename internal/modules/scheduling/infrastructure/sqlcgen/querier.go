@@ -24,7 +24,7 @@ type Querier interface {
 	AnyReviewByID(ctx context.Context, id uuid.UUID) (AppointmentReview, error)
 	AppointmentByID(ctx context.Context, id uuid.UUID) (Appointment, error)
 	AppointmentEvents(ctx context.Context, appointmentID uuid.UUID) ([]AppointmentEvent, error)
-	// The administrator's metrics of the activity (phase 12, ADR-0027): appointments by the day they
+	// The administrator's metrics of the activity (ADR-0027): appointments by the day they
 	// take place, customers and reviews, across every business.
 	AppointmentsByPeriod(ctx context.Context, arg AppointmentsByPeriodParams) ([]AppointmentsByPeriodRow, error)
 	// Past appointments of a customer of the business (P-10), optionally only of some

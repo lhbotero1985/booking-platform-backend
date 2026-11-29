@@ -16,6 +16,9 @@ y negocios de servicios con cita.
   cambiar de plan; **renovación automática**, pago atrasado con 3 reintentos, avisos por correo y
   borrado de los datos a los 30 días de vencida (ADR-0025); el dueño puede **cancelar la
   renovación** o quitar la tarjeta (ADR-0026).
+- **Métricas del administrador:** suscripciones, ingresos y crecimiento por día, mes o año con la
+  zona horaria a elegir, negocios por estado, tipo y lugar, actividad y mensajes (ADR-0027); la
+  historia de pagos y estados sobrevive a la purga.
 - **Negocios:** alta autoservicio con demo de 7 días (ADR-0018; una por cuenta, ADR-0023), hasta
   negocios pagados sin límite (uno pendiente de pago a la vez, ADR-0023), ubicación por ciudad, políticas de reserva, **logo y portada**
   (ADR-0020), **tipos de negocio** (barbería, spa, uñas…; de 1 a 3 por negocio, lista que

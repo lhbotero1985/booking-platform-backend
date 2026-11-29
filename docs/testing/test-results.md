@@ -1361,3 +1361,21 @@ PR #9 (`feature/t1.8-ci` → `qa`) y push a `qa` tras el merge (`bbf7626`).
 | `TestSlugFromNameConcurrent` (nueva) | ✅ local sin `-race` | 200 llamadas simultáneas con resultados correctos; con `-race` corre en CI (en este Windows no hay gcc) |
 | `go test ./internal/modules/businesses/...`, golangci-lint | ✅ | 0 hallazgos |
 
+
+## 2026-11-28 · Tarea M1 — Métricas del administrador (ADR-0027)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `TestParse`, `TestParseErrors`, `TestSeries` (`platform/period`) | ✅ | Zona por defecto Bogotá. Inicio y fin del rango en UTC. 23:30 local cuenta en su día. Meses y años. Errores de fecha, agrupación, zona y `Local`. Rango invertido o demasiado largo → `ErrInvalidRange` |
+| `TestSnapshot` (dominio de suscripciones) | ✅ | Por estado. Al día y cortesía. Demos en 7 días. Cancelaciones. Retención y borrados próximos (fecha efectiva con el aviso). Por plan. MRR, ARR, ARPA, MRR en riesgo, esperado a 30 días y saldo por moneda |
+| `TestMetricsRequireAdmin`, `TestSubscriptionsMetricsNames`, `TestRevenueMetrics`, `TestGrowthMetrics`, `TestPurgeIsRecorded` | ✅ | Solo `PLATFORM_ADMIN`, y el rango se valida después de autorizar. Nombres de los negocios a borrar. Ingresos por moneda, tipo y plan, con fallidos y tasa de renovación. Crecimiento, bajas, conversión y porcentajes `null` sin base. La purga queda en la historia |
+| `TestBusinessesMetrics`, `TestPlatformActivity`, `TestMessagesMetrics` | ✅ | Negocios por estado, tipo, ciudad y país. Actividad con citas, canceladas, clientes, top y contadores de cuentas y profesionales. Mensajes por canal y estado |
+| `TestContractMetrics` (contrato OpenAPI) | ✅ | Las 6 respuestas cumplen el esquema. 400 `INVALID_RANGE` y campos `from`, `groupBy`, `tz`. 403 para el dueño, 401 anónimo. Mutación de un campo del DTO → detectada |
+| `TestSubscriptionMetricsOnPostgres` (`-tags integration`) | ✅ | SQL real con 3 negocios: demo pagada, pendiente rechazado y luego aprobado, y demo vencida y purgada. La historia del borrado tiene 3 filas. Ingresos = suma aprobada en `payments`. Crecimiento exacto. Al purgar un negocio pagado, el ingreso no cambia. Negocios por lugar con nombres de geografía |
+| `TestActivityOnPostgres` (`-tags integration`) | ✅ | Citas por día local (23:30 cuenta en el día 4). Estados. Reseñas visibles con promedio (la oculta no cuenta). Top. Dueño y profesional. Nuevos de hoy. Mensajes por canal y estado; una cita a las 23:00 local cuenta en su día |
+| Mutación: el pago decidido sin pasar al registro | ✅ detectada | Ingreso 0 en vez de 8 980 000; código restaurado |
+| Mutación: `UpdateSubscription` sin registrar el cambio | ✅ detectada | 0 pagantes en vez de 2; código restaurado |
+| `task check` | ✅ | Build, vet, golangci-lint (0), pruebas y govulncheck sin vulnerabilidades |
+| `task sqlc:check`, `task shellcheck` | ✅ | SQLC al día; scripts sin hallazgos (incluye el E2E con 9 comprobaciones nuevas de métricas) |
+| `task test:integration` (completa) | ✅ | 50 paquetes OK |
+| E2E en QA | ⏳ | Tras el PR y el despliegue |

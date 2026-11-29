@@ -64,7 +64,7 @@ type Querier interface {
 	// Adds an ACTIVE membership, or reactivates a REVOKED one with the new role. 0 rows = the user
 	// is already an active member.
 	UpsertMembership(ctx context.Context, arg UpsertMembershipParams) (int64, error)
-	// The administrator's metrics of accounts (phase 12, ADR-0027).
+	// The administrator's metrics of accounts (ADR-0027).
 	// Owners and professionals: accounts with an active membership of that role; without business:
 	// the rest but the platform administrators (the customers of the app).
 	UserCounts(ctx context.Context) (UserCountsRow, error)

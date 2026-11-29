@@ -1,4 +1,4 @@
--- The administrator's metrics of accounts (phase 12, ADR-0027).
+-- The administrator's metrics of accounts (ADR-0027).
 
 -- name: UserCounts :one
 -- Owners and professionals: accounts with an active membership of that role; without business:

@@ -1281,3 +1281,23 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - **Corrección (2026-11-28):** el CI del PR #93 encontró una carrera de datos real en
   `SlugFromName` (transformador de acentos compartido entre goroutines); corregida en el mismo PR,
   con prueba concurrente.
+
+## 2026-11-28 · Tarea M1 — Métricas del administrador (ADR-0027)
+
+- **Estado:** ✅ en `feature/admin-metrics` (sale de `qa`; commit y push). PR, despliegue y E2E en
+  QA pendientes de autorización. No inicia la fase 12.
+- **Pedido del usuario:** cantidad de negocios, negocios al día, ingresos por día, mes o año
+  seleccionable y todas las métricas sugeridas (A1–A10, B1–B9, C1–C6).
+- **Hecho:**
+  - Migración 00037 con `billing_ledger` y `subscription_status_changes`. No tienen llave
+    foránea ni datos personales, y las escribe el store en la misma transacción.
+  - `internal/platform/period`, que maneja los rangos, la agrupación y la zona horaria.
+  - Seis endpoints `GET /api/v1/admin/metrics/…`: `subscriptions`, `revenue`, `growth`,
+    `businesses`, `activity` y `notifications`.
+  - Contratos nuevos: `geography.CityNames`, `identity.UserCounter` y
+    `professionals.Counter`.
+  - OpenAPI (143 operaciones) y E2E (9 comprobaciones nuevas).
+- **Para el frontend (portal administrador):**
+  - Tablero con selector de rango y agrupación.
+  - Montos en unidades menores, por moneda.
+  - `null` en los porcentajes cuando no hay base.

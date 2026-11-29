@@ -1,6 +1,6 @@
 package application
 
-// The administrator's metrics of the messages of the appointments (phase 12, task 12.1,
+// The administrator's metrics of the messages of the appointments (task M1,
 // ADR-0027): WhatsApp, email and push by period and status (WhatsApp is the one with a cost).
 
 import (

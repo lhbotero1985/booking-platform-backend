@@ -30,7 +30,7 @@ type Querier interface {
 	// Locks every token of a message: its buttons answer once, in order.
 	LockMessageTokens(ctx context.Context, messageID uuid.UUID) ([][]byte, error)
 	MessageByID(ctx context.Context, id uuid.UUID) (NotificationMessage, error)
-	// The administrator's metrics of the messages of the appointments (phase 12, ADR-0027), by the
+	// The administrator's metrics of the messages of the appointments (ADR-0027), by the
 	// day they were planned, channel and status.
 	MessagesByPeriod(ctx context.Context, arg MessagesByPeriodParams) ([]MessagesByPeriodRow, error)
 	ProfessionalEmailEnabled(ctx context.Context, arg ProfessionalEmailEnabledParams) (bool, error)

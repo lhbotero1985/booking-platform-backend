@@ -135,6 +135,15 @@ subscriptions.owner_id uuid              -- cuenta que creó el negocio; índice
 subscriptions.cancel_at_period_end boolean NOT NULL DEFAULT false
 ```
 
+Historia de las métricas (00037, ADR-0027), sin llave foránea a `businesses` (sobrevive a la purga)
+y sin datos personales:
+```sql
+billing_ledger (payment_id PK, business_id, kind, plan_key, billing_period, price_minor,
+                credit_applied_minor, amount_minor, currency, status APPROVED|DECLINED|ERROR, decided_at)
+subscription_status_changes (id PK, business_id, from_status NULL = creación,
+                             to_status … | PURGED, occurred_at)
+```
+
 Renovación y retención (00034, ADR-0025):
 ```sql
 subscriptions.renewal_failures (0–10), next_charge_at, trial_notice_at, deletion_notice_at

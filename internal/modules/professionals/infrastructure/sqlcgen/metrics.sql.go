@@ -66,7 +66,7 @@ type ProfessionalCountsRow struct {
 	Active int64
 }
 
-// The administrator's metrics of professionals (phase 12, ADR-0027).
+// The administrator's metrics of professionals (ADR-0027).
 func (q *Queries) ProfessionalCounts(ctx context.Context) (ProfessionalCountsRow, error) {
 	row := q.db.QueryRow(ctx, professionalCounts)
 	var i ProfessionalCountsRow

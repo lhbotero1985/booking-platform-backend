@@ -34,7 +34,7 @@ type AppointmentsByPeriodRow struct {
 	Appointments int64
 }
 
-// The administrator's metrics of the activity (phase 12, ADR-0027): appointments by the day they
+// The administrator's metrics of the activity (ADR-0027): appointments by the day they
 // take place, customers and reviews, across every business.
 func (q *Queries) AppointmentsByPeriod(ctx context.Context, arg AppointmentsByPeriodParams) ([]AppointmentsByPeriodRow, error) {
 	rows, err := q.db.Query(ctx, appointmentsByPeriod,

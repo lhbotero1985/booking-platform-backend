@@ -61,6 +61,15 @@ tags:
       not visible until paid). Each business pays its own plan (`GET /plans`), which bounds its
       ACTIVE professionals. Payments arrive in phase 11B; meanwhile `PLATFORM_ADMIN` may extend
       demos, set the plan and activate a subscription as a courtesy.
+  - name: Metrics
+    description: |
+      The platform administrator's metrics (ADR-0027), `PLATFORM_ADMIN` only. Snapshots
+      (`subscriptions`, `businesses`) are the current picture; series (`revenue`, `growth`,
+      `activity`, `notifications`) take `from`–`to` (local dates, inclusive), `groupBy` (`day`,
+      `month`, `year`) and `tz` (IANA, default `America/Bogota`) and list every period of the
+      range, empty ones included. Money is in minor units and never added across currencies.
+      Revenue and growth read a history that survives the deletion of businesses (migration
+      00037); activity and messages count what exists.
   - name: Professionals
     description: |
       Barbers and stylists of a business (T5.2). Every professional is the account of a member
@@ -3849,6 +3858,206 @@ paths:
         "415":
           $ref: "#/components/responses/UnsupportedMediaType"
 
+  /api/v1/admin/metrics/subscriptions:
+    get:
+      tags: [Metrics]
+      operationId: adminSubscriptionsMetrics
+      summary: Subscriptions now (PLATFORM_ADMIN)
+      description: |
+        How many subscriptions there are by status; `upToDate` the ACTIVE ones with a paid period
+        ("al día"), `courtesy` the ACTIVE ones without one; demos ending within 7 days; renewals
+        canceled at the end of the period; businesses waiting for the deletion and the ones deleted
+        within 7 days; the live subscriptions (ACTIVE or PAST_DUE) by plan and billing period; and, by
+        currency, the recurring revenue: MRR of the ACTIVE paid subscriptions at the current price of
+        their plan (annual as a twelfth), ARR, ARPA, the MRR at risk (PAST_DUE), the renewals expected
+        within 30 days and the balance in favor of the businesses.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The metrics.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubscriptionsMetrics"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/v1/admin/metrics/revenue:
+    get:
+      tags: [Metrics]
+      operationId: adminRevenueMetrics
+      summary: Revenue by day, month or year (PLATFORM_ADMIN)
+      description: |
+        By currency: what the approved payments charged (the balance applied is not revenue), by kind
+        (new subscription, change of plan, renewal), the failed payments and the share of failed
+        renewal charges, as totals, as a series and by plan and billing period. Payments count on the
+        day they were decided. 400 `INVALID_RANGE` when `to` is before `from` or the range is too long.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/MetricsFrom"
+        - $ref: "#/components/parameters/MetricsTo"
+        - $ref: "#/components/parameters/MetricsGroupBy"
+        - $ref: "#/components/parameters/MetricsTimeZone"
+      responses:
+        "200":
+          description: The metrics.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RevenueMetrics"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/v1/admin/metrics/growth:
+    get:
+      tags: [Metrics]
+      operationId: adminGrowthMetrics
+      summary: New businesses, conversions and churn (PLATFORM_ADMIN)
+      description: |
+        From the history of the subscriptions: businesses created (with a demo or pending payment),
+        businesses that paid for the first time, demos of the period that ever paid, paid
+        subscriptions that expired (churn), demos that expired, renewals that failed, reactivations and
+        deletions. `churnPercent` is churned over `payingAtStart` (ACTIVE or PAST_DUE when the range
+        starts); `trialConversionPercent` the demos converted over the demos started (null without a
+        base).
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/MetricsFrom"
+        - $ref: "#/components/parameters/MetricsTo"
+        - $ref: "#/components/parameters/MetricsGroupBy"
+        - $ref: "#/components/parameters/MetricsTimeZone"
+      responses:
+        "200":
+          description: The metrics.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GrowthMetrics"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/v1/admin/metrics/businesses:
+    get:
+      tags: [Metrics]
+      operationId: adminBusinessesMetrics
+      summary: Businesses now by status, type and place (PLATFORM_ADMIN)
+      description: |
+        Every business by moderation status (`PENDING_REVIEW`, `ACTIVE`, `SUSPENDED`; the subscriptions
+        are in `adminSubscriptionsMetrics`), by type (a business counts in each of its up to 3 types),
+        by country and by city (the most businesses first, with the ACTIVE ones).
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The metrics.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BusinessesMetrics"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/v1/admin/metrics/activity:
+    get:
+      tags: [Metrics]
+      operationId: adminActivityMetrics
+      summary: Activity of the platform (PLATFORM_ADMIN)
+      description: |
+        Appointments of every business by the local day they take place (`appointments` excludes the
+        canceled ones), customers, accounts and professionals created, visible reviews with their
+        average ratings, the 10 businesses with the most appointments, and the current totals of
+        customers, accounts (owners, professionals, without business) and professionals. Counts only:
+        the money of the appointments belongs to each business (`getBusinessStats`).
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/MetricsFrom"
+        - $ref: "#/components/parameters/MetricsTo"
+        - $ref: "#/components/parameters/MetricsGroupBy"
+        - $ref: "#/components/parameters/MetricsTimeZone"
+      responses:
+        "200":
+          description: The metrics.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ActivityMetrics"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/v1/admin/metrics/notifications:
+    get:
+      tags: [Metrics]
+      operationId: adminNotificationsMetrics
+      summary: Messages of the appointments by channel (PLATFORM_ADMIN)
+      description: |
+        WhatsApp, email and push messages of the appointments by the day they were planned and status:
+        `sent` were handed to the provider (SENT, DELIVERED or READ), `delivered` confirmed (DELIVERED or
+        READ), plus read, failed, skipped and pending. The three channels always appear.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/MetricsFrom"
+        - $ref: "#/components/parameters/MetricsTo"
+        - $ref: "#/components/parameters/MetricsGroupBy"
+        - $ref: "#/components/parameters/MetricsTimeZone"
+      responses:
+        "200":
+          description: The metrics.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationsMetrics"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
   /api/v1/admin/plans:
     get:
       tags: [Subscriptions]
@@ -5399,6 +5608,32 @@ paths:
 
 components:
   parameters:
+    MetricsFrom:
+      name: from
+      in: query
+      required: true
+      description: First day (YYYY-MM-DD), inclusive, in the calendar of `tz`.
+      schema: { type: string, format: date }
+    MetricsTo:
+      name: to
+      in: query
+      required: true
+      description: Last day (YYYY-MM-DD), inclusive. At most 366 days with `groupBy=day`, 5 years with `month` or `year`.
+      schema: { type: string, format: date }
+    MetricsGroupBy:
+      name: groupBy
+      in: query
+      required: false
+      schema:
+        type: string
+        enum: [day, month, year]
+        default: day
+    MetricsTimeZone:
+      name: tz
+      in: query
+      required: false
+      description: IANA time zone of the periods (`INVALID_TIME_ZONE` otherwise).
+      schema: { type: string, default: America/Bogota, maxLength: 64 }
     LinkToken:
       name: token
       in: query
@@ -5429,6 +5664,481 @@ components:
         pattern: "^[A-Za-z0-9._-]{1,64}$"
 
   schemas:
+    SubscriptionsMetrics:
+      type: object
+      additionalProperties: false
+      required: [asOf, total, byStatus, upToDate, courtesy, trialsEndingSoon, cancelingAtPeriodEnd, inRetention, purgeSoon, byPlan, recurring]
+      properties:
+        asOf:
+          type: string
+          format: date-time
+        total:
+          type: integer
+        byStatus:
+          description: Every status, with 0 when none.
+          type: object
+          additionalProperties: false
+          required: [TRIALING, PENDING_PAYMENT, ACTIVE, PAST_DUE, EXPIRED, CANCELED]
+          properties:
+            TRIALING: { type: integer }
+            PENDING_PAYMENT: { type: integer }
+            ACTIVE: { type: integer }
+            PAST_DUE: { type: integer }
+            EXPIRED: { type: integer }
+            CANCELED: { type: integer }
+        upToDate:
+          type: integer
+        courtesy:
+          type: integer
+        trialsEndingSoon:
+          type: integer
+        cancelingAtPeriodEnd:
+          type: integer
+        inRetention:
+          type: integer
+        purgeSoon:
+          type: array
+          items:
+            $ref: "#/components/schemas/PurgeSoon"
+        byPlan:
+          type: array
+          items:
+            $ref: "#/components/schemas/PlanSubscriptions"
+        recurring:
+          type: array
+          items:
+            $ref: "#/components/schemas/RecurringRevenue"
+    PurgeSoon:
+      description: A business whose data will be deleted within 7 days (the earliest date).
+      type: object
+      additionalProperties: false
+      required: [businessId, name, status, purgeAt]
+      properties:
+        businessId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        status:
+          type: string
+          enum: [EXPIRED, PENDING_PAYMENT]
+        purgeAt:
+          type: string
+          format: date-time
+    PlanSubscriptions:
+      description: Live subscriptions (ACTIVE or PAST_DUE) of one plan.
+      type: object
+      additionalProperties: false
+      required: [plan, name, monthly, annual, courtesy]
+      properties:
+        plan:
+          type: string
+        name:
+          type: string
+        monthly:
+          type: integer
+        annual:
+          type: integer
+        courtesy:
+          type: integer
+    RecurringRevenue:
+      description: Recurring revenue of one currency, in minor units.
+      type: object
+      additionalProperties: false
+      required: [currency, payingBusinesses, mrrMinor, arrMinor, arpaMinor, pastDueMrrMinor, expectedNext30DaysMinor, outstandingCreditMinor]
+      properties:
+        currency:
+          type: string
+        payingBusinesses:
+          type: integer
+        mrrMinor:
+          type: integer
+        arrMinor:
+          type: integer
+        arpaMinor:
+          type: integer
+        pastDueMrrMinor:
+          type: integer
+        expectedNext30DaysMinor:
+          type: integer
+        outstandingCreditMinor:
+          type: integer
+    RevenueFigures:
+      type: object
+      additionalProperties: false
+      required: [revenueMinor, payments, subscribeMinor, changeMinor, renewalMinor, failedPayments, failedAmountMinor, renewalAttempts, renewalFailures, renewalFailurePercent]
+      properties:
+        revenueMinor:
+          type: integer
+        payments:
+          type: integer
+        subscribeMinor:
+          type: integer
+        changeMinor:
+          type: integer
+        renewalMinor:
+          type: integer
+        failedPayments:
+          type: integer
+        failedAmountMinor:
+          type: integer
+        renewalAttempts:
+          type: integer
+        renewalFailures:
+          type: integer
+        renewalFailurePercent:
+          type: [integer, "null"]
+    RevenuePeriod:
+      type: object
+      additionalProperties: false
+      required: [period, figures]
+      properties:
+        period:
+          type: string
+          description: '"2026-11-27", "2026-11" or "2026".'
+        figures:
+          $ref: "#/components/schemas/RevenueFigures"
+    PlanRevenue:
+      type: object
+      additionalProperties: false
+      required: [plan, name, billingPeriod, payments, revenueMinor]
+      properties:
+        plan:
+          type: string
+        name:
+          type: string
+        billingPeriod:
+          type: string
+          enum: [MONTHLY, ANNUAL]
+        payments:
+          type: integer
+        revenueMinor:
+          type: integer
+    CurrencyRevenue:
+      type: object
+      additionalProperties: false
+      required: [currency, totals, series, byPlan]
+      properties:
+        currency:
+          type: string
+        totals:
+          $ref: "#/components/schemas/RevenueFigures"
+        series:
+          type: array
+          items:
+            $ref: "#/components/schemas/RevenuePeriod"
+        byPlan:
+          type: array
+          items:
+            $ref: "#/components/schemas/PlanRevenue"
+    RevenueMetrics:
+      description: One entry per currency of the plans or of the payments.
+      type: object
+      additionalProperties: false
+      required: [from, to, groupBy, timeZone, currencies]
+      properties:
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        groupBy:
+          type: string
+          enum: [day, month, year]
+        timeZone:
+          type: string
+        currencies:
+          type: array
+          items:
+            $ref: "#/components/schemas/CurrencyRevenue"
+    GrowthFigures:
+      type: object
+      additionalProperties: false
+      required: [newBusinesses, newTrials, newUnpaid, firstPayments, trialsConverted, churned, trialsExpired, enteredPastDue, reactivated, purged]
+      properties:
+        newBusinesses:
+          type: integer
+        newTrials:
+          type: integer
+        newUnpaid:
+          type: integer
+        firstPayments:
+          type: integer
+        trialsConverted:
+          type: integer
+        churned:
+          type: integer
+        trialsExpired:
+          type: integer
+        enteredPastDue:
+          type: integer
+        reactivated:
+          type: integer
+        purged:
+          type: integer
+    GrowthPeriod:
+      type: object
+      additionalProperties: false
+      required: [period, figures]
+      properties:
+        period:
+          type: string
+        figures:
+          $ref: "#/components/schemas/GrowthFigures"
+    GrowthMetrics:
+      type: object
+      additionalProperties: false
+      required: [from, to, groupBy, timeZone, totals, series, payingAtStart, churnPercent, trialConversionPercent]
+      properties:
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        groupBy:
+          type: string
+          enum: [day, month, year]
+        timeZone:
+          type: string
+        totals:
+          $ref: "#/components/schemas/GrowthFigures"
+        series:
+          type: array
+          items:
+            $ref: "#/components/schemas/GrowthPeriod"
+        payingAtStart:
+          type: integer
+        churnPercent:
+          type: [integer, "null"]
+        trialConversionPercent:
+          type: [integer, "null"]
+    BusinessesMetrics:
+      type: object
+      additionalProperties: false
+      required: [total, byStatus, byType, byCountry, byCity]
+      properties:
+        total:
+          type: integer
+        byStatus:
+          type: object
+          additionalProperties: false
+          required: [PENDING_REVIEW, ACTIVE, SUSPENDED]
+          properties:
+            PENDING_REVIEW: { type: integer }
+            ACTIVE: { type: integer }
+            SUSPENDED: { type: integer }
+        byType:
+          type: array
+          items:
+            $ref: "#/components/schemas/TypeBusinesses"
+        byCountry:
+          type: array
+          items:
+            $ref: "#/components/schemas/CountryBusinesses"
+        byCity:
+          type: array
+          items:
+            $ref: "#/components/schemas/CityBusinesses"
+    TypeBusinesses:
+      type: object
+      additionalProperties: false
+      required: [key, name, active, businesses]
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+        active:
+          type: boolean
+        businesses:
+          type: integer
+    CountryBusinesses:
+      type: object
+      additionalProperties: false
+      required: [countryCode, name, businesses, active]
+      properties:
+        countryCode:
+          type: string
+        name:
+          type: string
+        businesses:
+          type: integer
+        active:
+          type: integer
+    CityBusinesses:
+      type: object
+      additionalProperties: false
+      required: [cityId, city, division, countryCode, businesses, active]
+      properties:
+        cityId:
+          type: string
+          format: uuid
+        city:
+          type: string
+        division:
+          type: string
+        countryCode:
+          type: string
+        businesses:
+          type: integer
+        active:
+          type: integer
+    ActivityFigures:
+      type: object
+      additionalProperties: false
+      required: [appointments, completed, cancelled, noShow, newCustomers, newReviews, newUsers, newProfessionals]
+      properties:
+        appointments:
+          type: integer
+        completed:
+          type: integer
+        cancelled:
+          type: integer
+        noShow:
+          type: integer
+        newCustomers:
+          type: integer
+        newReviews:
+          type: integer
+        newUsers:
+          type: integer
+        newProfessionals:
+          type: integer
+    ActivityPeriod:
+      type: object
+      additionalProperties: false
+      required: [period, figures]
+      properties:
+        period:
+          type: string
+        figures:
+          $ref: "#/components/schemas/ActivityFigures"
+    TopBusiness:
+      type: object
+      additionalProperties: false
+      required: [businessId, name, appointments, completed]
+      properties:
+        businessId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        appointments:
+          type: integer
+        completed:
+          type: integer
+    ActivityMetrics:
+      type: object
+      additionalProperties: false
+      required: [from, to, groupBy, timeZone, totals, series, customers, users, professionals, averageBusinessRating, averageProfessionalRating, topBusinesses]
+      properties:
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        groupBy:
+          type: string
+          enum: [day, month, year]
+        timeZone:
+          type: string
+        totals:
+          $ref: "#/components/schemas/ActivityFigures"
+        series:
+          type: array
+          items:
+            $ref: "#/components/schemas/ActivityPeriod"
+        customers:
+          type: integer
+        users:
+          type: object
+          additionalProperties: false
+          required: [total, owners, professionals, withoutBusiness]
+          properties:
+            total: { type: integer }
+            owners: { type: integer }
+            professionals: { type: integer }
+            withoutBusiness: { type: integer }
+        professionals:
+          type: object
+          additionalProperties: false
+          required: [total, active]
+          properties:
+            total: { type: integer }
+            active: { type: integer }
+        averageBusinessRating:
+          type: [number, "null"]
+        averageProfessionalRating:
+          type: [number, "null"]
+        topBusinesses:
+          type: array
+          items:
+            $ref: "#/components/schemas/TopBusiness"
+    MessageFigures:
+      type: object
+      additionalProperties: false
+      required: [total, sent, delivered, read, failed, skipped, pending]
+      properties:
+        total:
+          type: integer
+        sent:
+          type: integer
+        delivered:
+          type: integer
+        read:
+          type: integer
+        failed:
+          type: integer
+        skipped:
+          type: integer
+        pending:
+          type: integer
+    MessagePeriod:
+      type: object
+      additionalProperties: false
+      required: [period, figures]
+      properties:
+        period:
+          type: string
+        figures:
+          $ref: "#/components/schemas/MessageFigures"
+    ChannelMessages:
+      type: object
+      additionalProperties: false
+      required: [channel, totals, series]
+      properties:
+        channel:
+          type: string
+          enum: [WHATSAPP, EMAIL, PUSH]
+        totals:
+          $ref: "#/components/schemas/MessageFigures"
+        series:
+          type: array
+          items:
+            $ref: "#/components/schemas/MessagePeriod"
+    NotificationsMetrics:
+      type: object
+      additionalProperties: false
+      required: [from, to, groupBy, timeZone, channels]
+      properties:
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        groupBy:
+          type: string
+          enum: [day, month, year]
+        timeZone:
+          type: string
+        channels:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChannelMessages"
     HealthResponse:
       type: object
       additionalProperties: false

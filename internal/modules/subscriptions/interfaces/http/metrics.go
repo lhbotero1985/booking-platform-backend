@@ -1,6 +1,6 @@
 package httpapi
 
-// The administrator's metrics of subscriptions, revenue and growth (phase 12, ADR-0027).
+// The administrator's metrics of subscriptions, revenue and growth (ADR-0027).
 
 import (
 	"net/http"

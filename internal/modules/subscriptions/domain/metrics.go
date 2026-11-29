@@ -1,6 +1,6 @@
 package domain
 
-// The current picture of the subscriptions for the administrator's metrics (phase 12, ADR-0027).
+// The current picture of the subscriptions for the administrator's metrics (ADR-0027).
 
 import (
 	"sort"

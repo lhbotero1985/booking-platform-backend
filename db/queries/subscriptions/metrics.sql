@@ -1,4 +1,4 @@
--- The administrator's metrics (phase 12, ADR-0027): the history that survives the purge
+-- The administrator's metrics (ADR-0027): the history that survives the purge
 -- (billing_ledger, subscription_status_changes) and the aggregates over it. Periods are labeled
 -- in the calendar of the query (unit and format of period.Range).
 

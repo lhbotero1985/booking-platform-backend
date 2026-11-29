@@ -1,4 +1,4 @@
--- History of the administrator's metrics (phase 12, task 12.1, ADR-0027, decision of the user
+-- History of the administrator's metrics (task M1, ADR-0027, decision of the user
 -- 2026-11-28): the purge of a business (ADR-0025) deletes its payments and its subscription, so
 -- the revenue and the growth of past periods would shrink by themselves. These tables keep the
 -- figures: no foreign key to businesses (they survive the purge) and no personal data (no names,

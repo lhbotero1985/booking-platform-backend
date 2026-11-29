@@ -1,6 +1,6 @@
 package httpapi
 
-// The administrator's metrics of the messages (phase 12, ADR-0027).
+// The administrator's metrics of the messages (ADR-0027).
 
 import (
 	"context"

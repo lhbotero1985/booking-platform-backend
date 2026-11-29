@@ -1,6 +1,6 @@
 package application
 
-// The administrator's metrics of subscriptions and revenue (phase 12, task 12.1, ADR-0027,
+// The administrator's metrics of subscriptions and revenue (task M1, ADR-0027,
 // decisions of the user 2026-11-28). Revenue and growth read the history that survives the purge
 // (billing_ledger and subscription_status_changes, migration 00037); the snapshot reads the
 // current subscriptions. Money is never added across currencies.

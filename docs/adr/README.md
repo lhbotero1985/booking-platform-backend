@@ -32,3 +32,4 @@ la fase.
 | [0024](0024-payments-simulated-gateway.md) | Pago de planes con pasarela simulada, prorrateo y tarjeta para la renovación | Aceptado |
 | [0025](0025-renewals-past-due-retention.md) | Renovación automática, pago atrasado, avisos y retención de 30 días | Aceptado |
 | [0026](0026-cancel-renewal.md) | Cancelar la renovación automática y quitar la tarjeta | Aceptado |
+| [0027](0027-admin-metrics.md) | Métricas del administrador de la plataforma | Aceptado |

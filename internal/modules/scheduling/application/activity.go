@@ -1,6 +1,6 @@
 package application
 
-// The administrator's metrics of the activity of the platform (phase 12, task 12.1, ADR-0027):
+// The administrator's metrics of the activity of the platform (task M1, ADR-0027):
 // appointments by the day they take place, the businesses with the most appointments, customers,
 // reviews, and (through their contracts) accounts and professionals. Counts only: the money of
 // the appointments belongs to each business (its statistics, P-12).

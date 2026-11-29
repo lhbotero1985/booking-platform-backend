@@ -1,6 +1,6 @@
 package httpapi
 
-// The administrator's metrics of the activity of the platform (phase 12, ADR-0027).
+// The administrator's metrics of the activity of the platform (ADR-0027).
 
 import (
 	"net/http"

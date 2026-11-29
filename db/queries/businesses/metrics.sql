@@ -1,4 +1,4 @@
--- The administrator's metrics of businesses (phase 12, ADR-0027): what exists now.
+-- The administrator's metrics of businesses (ADR-0027): what exists now.
 
 -- name: BusinessesByStatus :many
 SELECT status, count(*)::bigint AS businesses FROM businesses GROUP BY status;

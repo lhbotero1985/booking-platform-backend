@@ -1,4 +1,4 @@
--- The administrator's metrics of professionals (phase 12, ADR-0027).
+-- The administrator's metrics of professionals (ADR-0027).
 
 -- name: ProfessionalCounts :one
 SELECT count(*)::bigint AS total, count(*) FILTER (WHERE status = 'ACTIVE')::bigint AS active FROM professionals;

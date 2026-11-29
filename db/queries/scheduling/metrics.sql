@@ -1,4 +1,4 @@
--- The administrator's metrics of the activity (phase 12, ADR-0027): appointments by the day they
+-- The administrator's metrics of the activity (ADR-0027): appointments by the day they
 -- take place, customers and reviews, across every business.
 
 -- name: AppointmentsByPeriod :many

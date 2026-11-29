@@ -37,7 +37,7 @@ type Querier interface {
 	// The portfolios of several professionals (public catalog).
 	PortfoliosOf(ctx context.Context, professionalIds []uuid.UUID) ([]ProfessionalPortfolioImage, error)
 	ProfessionalByID(ctx context.Context, arg ProfessionalByIDParams) (Professional, error)
-	// The administrator's metrics of professionals (phase 12, ADR-0027).
+	// The administrator's metrics of professionals (ADR-0027).
 	ProfessionalCounts(ctx context.Context) (ProfessionalCountsRow, error)
 	UpdateAbsence(ctx context.Context, arg UpdateAbsenceParams) error
 	UpdatePortfolioImage(ctx context.Context, arg UpdatePortfolioImageParams) error

@@ -1,4 +1,4 @@
--- The administrator's metrics of the messages of the appointments (phase 12, ADR-0027), by the
+-- The administrator's metrics of the messages of the appointments (ADR-0027), by the
 -- day they were planned, channel and status.
 
 -- name: MessagesByPeriod :many

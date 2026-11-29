@@ -61,7 +61,7 @@ type BusinessesByStatusRow struct {
 	Businesses int64
 }
 
-// The administrator's metrics of businesses (phase 12, ADR-0027): what exists now.
+// The administrator's metrics of businesses (ADR-0027): what exists now.
 func (q *Queries) BusinessesByStatus(ctx context.Context) ([]BusinessesByStatusRow, error) {
 	rows, err := q.db.Query(ctx, businessesByStatus)
 	if err != nil {
