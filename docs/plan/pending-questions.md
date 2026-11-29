@@ -71,3 +71,13 @@ la Fase 0, se adopta la propuesta.
 | P48 | Retención (ADR-0025): ¿borrar también, a los 30 días de creados, los negocios **pendientes de pago que nunca se pagaron**? Se implementó así (con aviso 7 días antes) | Pendiente de confirmar por el usuario. |
 | P44 | Imágenes en PROD (ADR-0020): seguir en el disco del servidor con respaldo del volumen `media`, o pasar a DigitalOcean Spaces (unos USD 5 al mes, lo crea el usuario) | Pendiente. En QA quedan en el disco (decisión del usuario, 2026-11-27); el volumen no entra en el respaldo diario. Decidir antes de PROD. |
 | P43 | Portales web en QA (ADR-F003 del frontend): Caddy enruta `app`/`admin` QA a sus contenedores y `/api/*` del mismo origen al backend; `CORS_ALLOWED_ORIGINS` y `PUBLIC_APP_URL` con las URL de los portales QA | Se propondrá con detalle en la Fase F2 del frontend (cambio en `deploy/`, requiere autorización). El Droplet QA ya tiene 2 GB (`s-1vcpu-2gb-70gb-intel`). |
+
+## Nuevas (2026-11-28, Booka Clínica — `clinical-records-plan.md`)
+
+| # | Pregunta | Propuesta por defecto |
+|---|---|---|
+| P50 | Historias clínicas de un negocio que deja de pagar: deben conservarse 15 años (Res. 839 de 2017) y hoy se borra todo a los 30 días (ADR-0018, ADR-0025) | (a) pasan a solo lectura y se conservan (el consultorio consulta y exporta; tarifa baja de custodia), recomendada; (b) entrega obligatoria exportada y luego borrado, con validación legal. Modifica ADR-0018/0025 |
+| P51 | Cobro de Booka Clínica: ¿por profesional de salud habilitado (ReTHUS) o tarifa fija por negocio? Precio | Por profesional habilitado; precio por definir |
+| P52 | Especialidad del primer piloto clínico (estética médica, medicina general, odontología, psicología…) | Por definir con el usuario |
+| P53 | Asesoría legal en derecho sanitario y datos (fase C0): concepto sobre RDA/IHCE para consultorios pequeños, contrato de transmisión, firma electrónica | Contratarla antes de C1 (tiene costo, decide el usuario) |
+| P54 | Alojamiento de datos de salud: ¿DigitalOcean (EE. UU., transferencia internacional, Ley 1581) o proveedor con centro de datos en Colombia? ¿Construir o integrar con un software de historia clínica existente? | Decidir en C0 con el concepto legal |

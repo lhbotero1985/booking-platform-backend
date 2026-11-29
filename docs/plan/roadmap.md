@@ -19,6 +19,7 @@ Orden obligatorio. **No se avanza de fase sin aprobación explícita del usuario
 | 11B | Suscripciones y pagos | Proveedor de pagos, planes, cobro recurrente, webhooks, reactivación, retención 30 días, facturación (ADR-0018). 11B.1 planes, una demo por cuenta y límite de profesionales (ADR-0023) · 11B.2 pasarela simulada, cobro y webhooks · 11B.3 renovación, `PAST_DUE`, avisos y retención | 🚧 11B.1 ✅ (E2E 280/280) · 11B.2 ✅ (E2E 289/289) · 11B.3 en curso (aprobada 2026-11-24) |
 | 12 | Pruebas integrales y piloto | E2E, carga, seguridad, piloto | ⏳ |
 | 13 | DigitalOcean PROD | Infra productiva independiente | ⏳ |
+| C0–C8 | Booka Clínica (producto aparte) | Historia clínica, ficha estética, fórmula, órdenes, adjuntos, RDA/IHCE (`clinical-records-plan.md`) | 📝 Propuesta, no aprobada (2026-11-28) |
 
 ## Fase 0 — Arquitectura (tareas)
 
