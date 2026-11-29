@@ -1317,3 +1317,13 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - **Para el frontend:**
   - Botón «Cambiar foto» en el perfil del profesional (en su app y en el portal del dueño).
   - Mostrar la foto recortada en círculo; sin foto, las iniciales.
+
+## 2026-11-28 · Tareas M1 y M2 en QA
+
+- PR #94 mezclado en `qa` (`4668c14`, CI 6/6 con `-race` y gitleaks). Despliegue `release-qa`
+  exitoso; `readyz` 200, con las migraciones 00037 y 00038 aplicadas.
+- E2E en QA: **302/302 PASS**, 0 fallos (antes 297; se suman 1 de métricas y 4 de la foto).
+  - El bloque de administrador se saltó porque no se pasaron `ADMIN_EMAIL` ni `ADMIN_PASSWORD`.
+    Por eso las comprobaciones de métricas como administrador aún no corrieron en QA.
+  - Sin token, `/admin/metrics/*` responde 401.
+- La rama `feature/admin-metrics` se conserva: borrarla requiere autorización.
