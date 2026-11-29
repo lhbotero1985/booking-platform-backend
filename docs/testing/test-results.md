@@ -1414,3 +1414,19 @@ PR #9 (`feature/t1.8-ci` → `qa`) y push a `qa` tras el merge (`bbf7626`).
 | `task sqlc:check` | ✅ | — |
 | `task vuln` | ✅ | No vulnerabilities found |
 | `bash -n scripts/e2e-qa.sh` | ✅ | Sintaxis; el E2E en QA, pendiente de despliegue |
+
+## 2026-11-29 · Tarea M3 en QA (PR #96)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| CI del PR #96 (6 jobs) | ✅ | Build y pruebas con `-race`, integración, lint, govulncheck, Trivy, gitleaks |
+| `release-qa` (`a6183ef`) | ✅ | Imagen, Trivy, SBOM, despliegue a QA y limpieza de imágenes |
+| `GET /readyz` en QA | ✅ 200 | Migración 00039 aplicada (`goose_db_version` = 39) |
+| Job `businesses.stamp_setups` en QA | ✅ completed | 0 sellados: 0 de 469 negocios con coordenadas |
+| E2E en QA (`scripts/e2e-qa.sh` de `origin/qa`) | ✅ 303/303 | 0 fallos. Bloque de administrador saltado (sin `ADMIN_EMAIL`) |
+
+## 2026-11-29 · E2E en QA con `ADMIN_EMAIL` (bloque de administrador)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| E2E en QA (`origin/qa`, `a6183ef`) con cuenta `PLATFORM_ADMIN` | ❌ 323 PASS / 11 FAIL | Métricas M1 y M3 como administrador: 20/20 PASS.<br>10 fallos en cadena de los enlaces del correo: el script tomaba el correo más reciente y un aviso de la suscripción llegó después.<br>1 expectativa desactualizada (`TRIALING`, la suscripción ya está `ACTIVE`).<br>Script corregido en `feature/m3-qa-docs`; repetir tras el merge. |
