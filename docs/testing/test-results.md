@@ -1333,7 +1333,7 @@ PR #9 (`feature/t1.8-ci` → `qa`) y push a `qa` tras el merge (`bbf7626`).
 | `task check` | ✅ | build, vet, golangci-lint (0), pruebas, govulncheck sin vulnerabilidades |
 | `task sqlc:check` | ✅ | SQLC al día |
 | `task test:integration` (completa) | ✅ | 49 paquetes OK |
-| E2E en QA | ⏳ | Tras el PR y el despliegue (la comprobación del tercer negocio pasa a 409 `UNPAID_BUSINESS_PENDING`) |
+| E2E en QA | ✅ (con 11B.5) | Ver la tabla de 11B.5 |
 
 ## 2026-11-28 · Fase 11B · 11B.5 — Cancelar la renovación (P-15, ADR-0026)
 
@@ -1348,5 +1348,7 @@ PR #9 (`feature/t1.8-ci` → `qa`) y push a `qa` tras el merge (`bbf7626`).
 | `task check` | ✅ | build, vet, golangci-lint (0), pruebas, govulncheck sin vulnerabilidades |
 | `task sqlc:check`, `task shellcheck` | ✅ | SQLC al día; scripts sin hallazgos |
 | `task test:integration` (completa) | ✅ | 49 paquetes OK |
-| E2E en QA | ⏳ | Tras el PR y el despliegue (bloque nuevo de 8 comprobaciones de cancelación) |
+| CI del PR #92 (11B.4 + 11B.5) | ✅ 6/6 | Incluye `-race`, integración PostgreSQL, Trivy y gitleaks |
+| Despliegue en QA (PR #92) | ✅ | `release-qa` ✅; migraciones 00035 y 00036 aplicadas (versión 36); `owner_id` relleno en las 413 suscripciones; `/readyz` 200 |
+| E2E en QA | ✅ **297 PASS, 0 fallos** | Tercer negocio con uno sin pagar → 409 `UNPAID_BUSINESS_PENDING`; cancelar (barbero 403, dueño 204, `ACTIVE true`), reanudar, quitar la tarjeta (`ACTIVE true null`), reanudar sin tarjeta 409 `PAYMENT_METHOD_REQUIRED`. **Intentos previos:** 1.º con el script de la copia local (otra rama, sin el script nuevo): 1 fallo esperado (`OWNED_BUSINESS_LIMIT` ya no existe); 2.º inmediatamente después: 14 fallos en el correo con enlaces de la reserva y el cambio de contraseña (429), por dos corridas seguidas contra los límites de peticiones; 3.º tras 10 minutos: 0 fallos. Bloque de administrador omitido (sin credenciales) |
 

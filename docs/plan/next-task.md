@@ -6,11 +6,10 @@ ADR-0025), en `qa` (PR #91) y validada en QA: E2E 289/289. **Para el frontend:**
 pago») con el botón de pagar, y `EXPIRED` con la fecha de borrado.
 
 **Después:** 11B.4 — negocios pagados sin límite (uno pendiente de pago a la vez, 409
-`UNPAID_BUSINESS_PENDING`) en `feature/unpaid-business-limit`; falta autorizar PR, merge,
-despliegue y E2E en QA.
+`UNPAID_BUSINESS_PENDING`): en `qa` (PR #92), E2E 297/297.
 
 **Después:** 11B.5 — cancelar la renovación automática (P-15, ADR-0026) en `feature/cancel-renewal`
-(incluye 11B.4); falta autorizar PR, merge, despliegue y E2E en QA.
+(incluye 11B.4): en `qa` (PR #92) y validada en QA, E2E 297/297.
 
 **Siguiente:** P46 y P48 resueltas; P47 (pasarela real y DIAN) aplazada a productivo. Cerrar la fase 11B o continuar con la fase que el
 usuario autorice.

@@ -1262,3 +1262,12 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - **Para el frontend:** botón «Cancelar la renovación» con confirmación y «Tu plan termina el
   {periodEnd}; no se renovará» cuando `cancelAtPeriodEnd`; «Reanudar» mientras dure el período;
   «Quitar tarjeta».
+
+## 2026-11-28 · Fase 11B · 11B.4 y 11B.5 en QA
+
+- PR #92 mezclado en `qa` (`6661560`, CI 6/6); ramas `feature/cancel-renewal`,
+  `feature/unpaid-business-limit` y `feature/docs-11b3-qa` borradas en el remoto; `release-qa` ✅;
+  migraciones 00035 y 00036 aplicadas; `/readyz` 200. E2E en QA: **297/297** (tras dos intentos
+  previos explicados en `test-results.md`).
+- **Pendiente:** cierre de la fase 11B; P47 (pasarela real, en productivo) y P49 (reembolso al
+  cancelar); frontend de 11B.4 y 11B.5.
