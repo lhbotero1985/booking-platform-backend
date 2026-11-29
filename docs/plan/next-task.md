@@ -20,7 +20,8 @@ tablero del portal administrador (`/admin/metrics/*`) y «Cambiar foto» del pro
 (`photoUrl` en el catálogo).
 
 **Después:** Tarea M3, indicadores de adquisición y configuración (ADR-0028): en `qa` (PR #96,
-`a6183ef`) y validada en QA, E2E 303/303.
+`a6183ef`) y validada en QA. E2E 334/334 con el bloque de administrador (PR #97 corrigió el
+script).
 **Para el frontend:**
 - Selector «¿cómo nos conociste?» (`acquisitionChannel`) al crear un negocio.
 - Pantalla del gasto de adquisición en el portal del administrador.
