@@ -1379,3 +1379,19 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   - Sí corrieron el 403 de setup, CAC y gasto para un usuario normal, y el alta con
     `acquisitionChannel` (2 negocios `INSTAGRAM` registrados).
 - La rama `feature/admin-metrics-m3` se conserva: borrarla requiere autorización.
+
+## 2026-11-29 · E2E en QA con el bloque de administrador
+
+- Con autorización del usuario, su cuenta de QA recibió `PLATFORM_ADMIN` (`api admin
+  grant-platform-admin`, auditado). Desde M1 era la primera corrida del bloque de administrador.
+- Resultado: 323 PASS, **11 FAIL**. Ninguno viene del backend ni de M3. Las 20 comprobaciones de
+  métricas pasan, incluidas las 10 de M3 como administrador: gasto, CAC, `INVALID_GROUP_BY`,
+  semana con MRR y configuración.
+  - **10 fallos en cadena por los enlaces del correo de la cita.** El script tomaba el correo más
+    reciente del cliente. Ese correo era a veces el aviso «Cancelaste la renovación» (11B.5), que
+    llega después: fue una carrera de tiempos, porque en la corrida anterior pasó. Ahora el script
+    busca, entre los correos nuevos, el que trae los enlaces.
+  - **1 fallo por una expectativa desactualizada del bloque de administrador.** Esperaba la
+    suscripción en `TRIALING`, pero desde 11B.2 el E2E paga Booka Pro antes y queda `ACTIVE`.
+- La corrección del script está en `feature/m3-qa-docs`. Falta repetir el E2E desde `origin/qa`
+  cuando se mezcle.

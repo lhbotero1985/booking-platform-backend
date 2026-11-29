@@ -499,17 +499,6 @@ if [[ -n ${WHATSAPP_TEST_PHONE:-} ]]; then
 fi
 # --- links of the appointment emails (T7.7): two taps; the code is the credential -------------
 mail_total() { curl -s "$M/api/v1/search?query=to:$1" | jq -r '.messages_count // 0'; }
-mail_newest_text() { # email count-before -> text of the newest email once a new one arrived
-  local id
-  for _ in $(seq 1 30); do
-    if (($(mail_total "$1") > $2)); then
-      id=$(curl -s "$M/api/v1/search?query=to:$1" | jq -r '.messages[0].ID')
-      curl -s "$M/api/v1/message/$id" | jq -r '.Text'
-      return
-    fi
-    sleep 1
-  done
-}
 form() { # PATH TOKEN -> status of a form post (body in $tmp/b); honours Retry-After
   local code wait
   for _ in 1 2 3 4 5 6; do
@@ -520,19 +509,32 @@ form() { # PATH TOKEN -> status of a form post (body in $tmp/b); honours Retry-A
   done
   echo "$code"
 }
+mail_text_with() { # email count-before pattern -> text of the newest email since count-before
+  # that contains pattern (another email, e.g. a notice of the subscription, may arrive after it)
+  local n id text
+  for _ in $(seq 1 30); do
+    n=$(($(mail_total "$1") - $2))
+    if ((n > 0)); then
+      for id in $(curl -s "$M/api/v1/search?query=to:$1&limit=$n" | jq -r '.messages[].ID'); do
+        text=$(curl -s "$M/api/v1/message/$id" | jq -r '.Text')
+        if [[ $text == *"$3"* ]]; then
+          printf '%s' "$text"
+          return
+        fi
+      done
+    fi
+    sleep 1
+  done
+}
 link_of() { grep -o "https://[^ ]*$1?token=[A-Za-z0-9_%.-]*" <<<"$2" | head -1; }
 tok() { echo "${1##*token=}"; }
 before=$(mail_total "$EMAIL")
 lk_start=$(status GET "$av&date=$tue" >/dev/null; json '.slots[0].startAt')
 check "customer books (email links)" 201 "$(book "$lk_start" "e2e-$(date +%s)-links" "$T1")"
 lk_appt=$(json .id)
-# The newest email may still be the previous step's (its cancellation can arrive late): wait for
-# the one with the links.
-for _ in $(seq 1 30); do
-  lk_text=$(mail_newest_text "$EMAIL" "$before")
-  [[ $lk_text == *"/citas/confirmar?token="* ]] && break
-  sleep 1
-done
+# Other emails (the previous step's cancellation, a notice of the subscription) may arrive after
+# it: look for the one with the links among the new ones.
+lk_text=$(mail_text_with "$EMAIL" "$before" "/citas/confirmar?token=")
 lk_confirm=$(link_of /citas/confirmar "$lk_text")
 lk_resched=$(link_of /citas/reagendar "$lk_text")
 lk_cancel=$(link_of /citas/cancelar "$lk_text")
@@ -614,11 +616,11 @@ if [[ -n ${ADMIN_EMAIL:-} && -n ${ADMIN_PASSWORD:-} ]]; then
   # T7.9: the WhatsApp cap of a business (the platform pays): the default, then its own.
   check "WhatsApp cap of a business (default)" "200 true" "$(status GET "/api/v1/admin/businesses/$mine/whatsapp-limit" "" "$TA") $(json .isDefault)"
   check "  its own cap" "200 800 false" "$(status PUT "/api/v1/admin/businesses/$mine/whatsapp-limit" '{"monthlyLimit":800}' "$TA") $(json '"\(.monthlyLimit) \(.isDefault)"')"
-  # Plans (ADR-0023): the administrator sets the plan until payments exist; Solo (1) does not fit
-  # the business's active professionals (owner and barber).
+  # Plans (ADR-0023): the administrator changes the plan (the business already paid Booka Pro in
+  # 11B.2, so it stays ACTIVE); Solo (1) does not fit the business's active professionals.
   actives=$(status GET "/api/v1/business/$mine/professionals" "" "$T1" >/dev/null; json '[.items[] | select(.status == "ACTIVE")] | length')
   check "plans for the administrator (inactive ones too)" "200 3" "$(status GET /api/v1/admin/plans "" "$TA") $(json '.items | length')"
-  check "set plan Booka Premium" "200 premium TRIALING" "$(status PUT "/api/v1/admin/businesses/$mine/subscription/plan" '{"plan":"premium"}' "$TA") $(json '"\(.plan) \(.status)"')"
+  check "set plan Booka Premium" "200 premium ACTIVE" "$(status PUT "/api/v1/admin/businesses/$mine/subscription/plan" '{"plan":"premium"}' "$TA") $(json '"\(.plan) \(.status)"')"
   check "  the owner sees it, unlimited" "Booka Premium null" "$(status GET "/api/v1/business/$mine" "" "$T1" >/dev/null; json '"\(.subscription.plan.name) \(.subscription.maxProfessionals)"')"
   check "  Booka Solo does not fit $actives active professionals" "409 PLAN_TOO_SMALL" "$(status PUT "/api/v1/admin/businesses/$mine/subscription/plan" '{"plan":"solo"}' "$TA") $(json .code)"
   check "  unknown plan -> 404" 404 "$(status PUT "/api/v1/admin/businesses/$mine/subscription/plan" '{"plan":"gold"}' "$TA")"
