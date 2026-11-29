@@ -550,9 +550,27 @@ func (s *Service) Roster(ctx context.Context, businessID uuid.UUID) ([]profcontr
 	if err != nil {
 		return nil, err
 	}
+	// Photos only of bookable professionals (P-17), as the catalog shows them; membership is
+	// looked up only when some professional has a photo.
+	var users []uuid.UUID
+	for _, p := range profs {
+		if p.PhotoKey != "" {
+			users = append(users, p.UserID)
+		}
+	}
+	var active map[uuid.UUID]bool
+	if len(users) > 0 {
+		if active, err = s.identity.ActiveMembersAmong(ctx, businessID, users); err != nil {
+			return nil, err
+		}
+	}
 	out := make([]profcontract.RosterEntry, 0, len(profs))
 	for _, p := range profs {
-		out = append(out, profcontract.RosterEntry{ID: p.ID, UserID: p.UserID, DisplayName: p.DisplayName})
+		e := profcontract.RosterEntry{ID: p.ID, UserID: p.UserID, DisplayName: p.DisplayName}
+		if p.PhotoKey != "" && p.Bookable(active[p.UserID]) {
+			e.PhotoKey = p.PhotoKey
+		}
+		out = append(out, e)
 	}
 	return out, nil
 }

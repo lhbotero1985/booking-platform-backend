@@ -27,6 +27,12 @@ script).
 - Pantalla del gasto de adquisición en el portal del administrador.
 - Tableros de configuración, primera reserva, CAC y MRR histórico.
 
+**Después:** Tarea P-17, foto del profesional en las citas (propuesta del frontend, aprobada
+2026-11-29), en `feature/professional-photo-appointments`. Faltan la autorización del PR, el
+merge, el despliegue y el E2E en QA. **Para el frontend:** usar `professional.photoUrl` en «Mis
+citas» y `professionalPhotoUrl` en la agenda, y quitar las consultas al catálogo y a la lista del
+equipo.
+
 **Siguiente:** fase 12, pruebas integrales y piloto. El plan está en `roadmap.md` y se ejecuta
 antes de salir a productivo (decisión del usuario, 2026-11-29). **No iniciar sin aprobación
 explícita.** Al aprobarse, se empieza por A1 (MFA de administradores) presentando su plan antes de

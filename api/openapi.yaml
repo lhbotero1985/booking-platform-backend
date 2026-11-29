@@ -8333,8 +8333,9 @@ components:
     AgendaItem:
       type: object
       additionalProperties: false
-      required: [id, professionalId, professionalName, serviceId, serviceName, durationMinutes, priceMinor,
-                 currency, startAt, endAt, startLocal, status, customer, needsReassignment, createdAt]
+      required: [id, professionalId, professionalName, professionalPhotoUrl, serviceId, serviceName,
+                 durationMinutes, priceMinor, currency, startAt, endAt, startLocal, status, customer,
+                 needsReassignment, createdAt]
       properties:
         id:
           type: string
@@ -8344,6 +8345,12 @@ components:
           format: uuid
         professionalName:
           type: string
+        professionalPhotoUrl:
+          description: |
+            Profile photo of the professional (M2, P-17), the same URL the catalog gives; it changes
+            when the photo is replaced. Null without one or when the professional is no longer
+            bookable (inactive, or no longer an active member).
+          type: [string, "null"]
         serviceId:
           type: string
           format: uuid
@@ -8425,13 +8432,19 @@ components:
         professional:
           type: object
           additionalProperties: false
-          required: [id, name]
+          required: [id, name, photoUrl]
           properties:
             id:
               type: string
               format: uuid
             name:
               type: string
+            photoUrl:
+              description: |
+                Profile photo of the professional (M2, P-17), the same URL the catalog gives; it
+                changes when the photo is replaced. Null without one or when the professional is no
+                longer bookable (inactive, or no longer an active member).
+              type: [string, "null"]
         serviceName:
           type: string
         durationMinutes:

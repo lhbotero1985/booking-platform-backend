@@ -53,6 +53,10 @@ type RosterEntry struct {
 	ID          uuid.UUID
 	UserID      uuid.UUID
 	DisplayName string
+	// PhotoKey is its profile photo in the media store (P-17); "" without one or when the
+	// professional is no longer bookable (inactive, or no longer an active member), like the
+	// catalog.
+	PhotoKey string
 }
 
 // MinuteRange is [Start, End) in minutes since local midnight.

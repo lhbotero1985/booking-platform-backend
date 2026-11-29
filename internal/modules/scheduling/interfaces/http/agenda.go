@@ -14,6 +14,7 @@ import (
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/application"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/domain"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/httpx"
+	"github.com/lhbotero1985/booking-platform-backend/internal/platform/media"
 )
 
 // AgendaService is the subset of the application used by the agenda endpoints.
@@ -36,21 +37,23 @@ type agendaCustomerDTO struct {
 }
 
 type agendaItemDTO struct {
-	ID                uuid.UUID         `json:"id"`
-	ProfessionalID    uuid.UUID         `json:"professionalId"`
-	ProfessionalName  string            `json:"professionalName"`
-	ServiceID         uuid.UUID         `json:"serviceId"`
-	ServiceName       string            `json:"serviceName"`
-	DurationMinutes   int               `json:"durationMinutes"`
-	PriceMinor        int64             `json:"priceMinor"`
-	Currency          string            `json:"currency"`
-	StartAt           time.Time         `json:"startAt"`
-	EndAt             time.Time         `json:"endAt"`
-	StartLocal        string            `json:"startLocal"`
-	Status            string            `json:"status"`
-	Customer          agendaCustomerDTO `json:"customer"`
-	NeedsReassignment bool              `json:"needsReassignment"`
-	CreatedAt         time.Time         `json:"createdAt"`
+	ID               uuid.UUID `json:"id"`
+	ProfessionalID   uuid.UUID `json:"professionalId"`
+	ProfessionalName string    `json:"professionalName"`
+	// P-17: the professional's profile photo, the catalog's URL; null without one.
+	ProfessionalPhotoURL *string           `json:"professionalPhotoUrl"`
+	ServiceID            uuid.UUID         `json:"serviceId"`
+	ServiceName          string            `json:"serviceName"`
+	DurationMinutes      int               `json:"durationMinutes"`
+	PriceMinor           int64             `json:"priceMinor"`
+	Currency             string            `json:"currency"`
+	StartAt              time.Time         `json:"startAt"`
+	EndAt                time.Time         `json:"endAt"`
+	StartLocal           string            `json:"startLocal"`
+	Status               string            `json:"status"`
+	Customer             agendaCustomerDTO `json:"customer"`
+	NeedsReassignment    bool              `json:"needsReassignment"`
+	CreatedAt            time.Time         `json:"createdAt"`
 }
 
 type agendaDTO struct {
@@ -67,6 +70,23 @@ type refDTO struct {
 	Name string    `json:"name"`
 }
 
+// professionalRefDTO is the professional of a customer's appointment, with its photo (P-17).
+type professionalRefDTO struct {
+	ID       uuid.UUID `json:"id"`
+	Name     string    `json:"name"`
+	PhotoURL *string   `json:"photoUrl"`
+}
+
+// photoURL is the public address of a photo in the media store (nil without one), the same the
+// catalog gives.
+func photoURL(key string) *string {
+	if key == "" {
+		return nil
+	}
+	u := media.URL(key)
+	return &u
+}
+
 type businessRefDTO struct {
 	ID   uuid.UUID `json:"id"`
 	Name string    `json:"name"`
@@ -74,17 +94,17 @@ type businessRefDTO struct {
 }
 
 type myAppointmentDTO struct {
-	ID              uuid.UUID      `json:"id"`
-	Business        businessRefDTO `json:"business"`
-	Professional    refDTO         `json:"professional"`
-	ServiceName     string         `json:"serviceName"`
-	DurationMinutes int            `json:"durationMinutes"`
-	PriceMinor      int64          `json:"priceMinor"`
-	Currency        string         `json:"currency"`
-	StartAt         time.Time      `json:"startAt"`
-	EndAt           time.Time      `json:"endAt"`
-	StartLocal      string         `json:"startLocal"`
-	Status          string         `json:"status"`
+	ID              uuid.UUID          `json:"id"`
+	Business        businessRefDTO     `json:"business"`
+	Professional    professionalRefDTO `json:"professional"`
+	ServiceName     string             `json:"serviceName"`
+	DurationMinutes int                `json:"durationMinutes"`
+	PriceMinor      int64              `json:"priceMinor"`
+	Currency        string             `json:"currency"`
+	StartAt         time.Time          `json:"startAt"`
+	EndAt           time.Time          `json:"endAt"`
+	StartLocal      string             `json:"startLocal"`
+	Status          string             `json:"status"`
 	// T7.8: times the customer moved it.
 	CustomerReschedules int       `json:"customerReschedules"`
 	CreatedAt           time.Time `json:"createdAt"`
@@ -195,7 +215,8 @@ func toAgendaItemDTO(a application.AgendaItem, loc *time.Location) agendaItemDTO
 		c.ID = &id
 	}
 	return agendaItemDTO{
-		ID: a.ID, ProfessionalID: a.ProfessionalID, ProfessionalName: a.ProfessionalName, ServiceID: a.Service.ServiceID,
+		ID: a.ID, ProfessionalID: a.ProfessionalID, ProfessionalName: a.ProfessionalName,
+		ProfessionalPhotoURL: photoURL(a.ProfessionalPhotoKey), ServiceID: a.Service.ServiceID,
 		ServiceName: a.Service.Name, DurationMinutes: a.Service.DurationMinutes, PriceMinor: a.Service.PriceMinor,
 		Currency: a.Service.Currency, StartAt: a.Start, EndAt: a.End, StartLocal: a.Start.In(loc).Format(time.RFC3339),
 		Status: string(a.Status), Customer: c, NeedsReassignment: a.NeedsReassignment, CreatedAt: a.CreatedAt,
@@ -286,7 +307,8 @@ func toMyAppointmentDTO(a application.MyAppointment) myAppointmentDTO {
 	}
 	out := myAppointmentDTO{
 		ID: a.ID, Business: businessRefDTO{ID: a.BusinessID, Name: a.Business.Name, Slug: a.Business.Slug},
-		Professional: refDTO{ID: a.ProfessionalID, Name: a.ProfessionalName}, ServiceName: a.Service.Name,
+		Professional: professionalRefDTO{ID: a.ProfessionalID, Name: a.ProfessionalName,
+			PhotoURL: photoURL(a.ProfessionalPhotoKey)}, ServiceName: a.Service.Name,
 		DurationMinutes: a.Service.DurationMinutes, PriceMinor: a.Service.PriceMinor, Currency: a.Service.Currency,
 		StartAt: a.Start, EndAt: a.End, StartLocal: local, Status: string(a.Status), CustomerReschedules: a.CustomerReschedules,
 		CreatedAt: a.CreatedAt, ReviewableUntil: optional(a.ReviewableUntil),

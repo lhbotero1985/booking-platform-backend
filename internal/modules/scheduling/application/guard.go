@@ -14,6 +14,7 @@ import (
 
 	businesses "github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/contract"
 	identity "github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/contract"
+	professionals "github.com/lhbotero1985/booking-platform-backend/internal/modules/professionals/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/domain"
 )
@@ -109,7 +110,7 @@ func (s *Service) ToReassign(ctx context.Context, p identity.Principal, business
 	if err != nil {
 		return AgendaPage{}, err
 	}
-	stranded, names, err := s.stranded(ctx, businessID)
+	stranded, profiles, err := s.stranded(ctx, businessID)
 	if err != nil {
 		return AgendaPage{}, err
 	}
@@ -130,15 +131,16 @@ func (s *Service) ToReassign(ctx context.Context, p identity.Principal, business
 	}
 	for _, a := range rows {
 		if a.Status.Occupies() && a.End.After(now) {
-			page.Items = append(page.Items, AgendaItem{Appointment: a, ProfessionalName: names[a.ProfessionalID], NeedsReassignment: true})
+			page.Items = append(page.Items, AgendaItem{Appointment: a, ProfessionalName: profiles[a.ProfessionalID].DisplayName,
+				ProfessionalPhotoKey: profiles[a.ProfessionalID].PhotoKey, NeedsReassignment: true})
 		}
 	}
 	return page, nil
 }
 
 // stranded returns the professional profiles of the business that are not bookable, and every
-// profile's name.
-func (s *Service) stranded(ctx context.Context, businessID uuid.UUID) ([]uuid.UUID, map[uuid.UUID]string, error) {
+// profile by id (its name and photo).
+func (s *Service) stranded(ctx context.Context, businessID uuid.UUID) ([]uuid.UUID, map[uuid.UUID]professionals.RosterEntry, error) {
 	roster, err := s.d.Professionals.Roster(ctx, businessID)
 	if err != nil {
 		return nil, nil, err
@@ -151,13 +153,13 @@ func (s *Service) stranded(ctx context.Context, businessID uuid.UUID) ([]uuid.UU
 	for _, p := range bookable[businessID] {
 		ok[p.ID] = true
 	}
-	names := map[uuid.UUID]string{}
+	profiles := map[uuid.UUID]professionals.RosterEntry{}
 	stranded := []uuid.UUID{}
 	for _, r := range roster {
-		names[r.ID] = r.DisplayName
+		profiles[r.ID] = r
 		if !ok[r.ID] {
 			stranded = append(stranded, r.ID)
 		}
 	}
-	return stranded, names, nil
+	return stranded, profiles, nil
 }

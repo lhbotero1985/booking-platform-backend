@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/professionals/application"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/authz"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/media"
@@ -60,4 +62,55 @@ func TestPhoto(t *testing.T) {
 	if n := strings.Count(strings.Join(actions, ","), application.AuditPhotoUpdated); n != 2 {
 		t.Errorf("photo audits = %d (%v)", n, actions)
 	}
+}
+
+// TestRosterPhoto (P-17): the roster the appointments use carries the photo of a bookable
+// professional only, as the catalog shows it; without a photo, inactive or no longer a member it
+// is "".
+func TestRosterPhoto(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	e.svc.SetMedia(mustLocal(t))
+	juan, _ := e.svc.Create(ctx, e.owner, e.biz, application.CreateInput{Email: "barbero@example.com", DisplayName: "Juan"})
+	ana, _ := e.svc.Create(ctx, e.owner, e.biz, application.CreateInput{Email: "ana@example.com", DisplayName: "Ana"})
+	otro, _ := e.svc.Create(ctx, e.owner, e.biz, application.CreateInput{Email: "otro@example.com", DisplayName: "Otro"})
+	photos := map[uuid.UUID]string{}
+	for _, id := range []uuid.UUID{juan.ID, otro.ID} {
+		v, err := e.svc.SetPhoto(ctx, e.owner, e.biz, id, photo(t, 20, ""))
+		if err != nil {
+			t.Fatal(err)
+		}
+		photos[id] = v.PhotoKey
+	}
+	roster := func() map[uuid.UUID]string {
+		t.Helper()
+		list, err := e.svc.Roster(ctx, e.biz)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[uuid.UUID]string{}
+		for _, r := range list {
+			out[r.ID] = r.PhotoKey
+		}
+		return out
+	}
+	if got := roster(); got[juan.ID] != photos[juan.ID] || got[otro.ID] != photos[otro.ID] || got[ana.ID] != "" {
+		t.Errorf("roster photos = %v, want %v", got, photos)
+	}
+	if _, err := e.svc.Update(ctx, e.owner, e.biz, juan.ID, application.UpdateInput{Status: ptr("INACTIVE")}); err != nil {
+		t.Fatal(err)
+	}
+	e.identity.Remove(e.biz, e.users["otro@example.com"])
+	if got := roster(); got[juan.ID] != "" || got[otro.ID] != "" || len(got) != 3 {
+		t.Errorf("not bookable: %v", got)
+	}
+}
+
+func mustLocal(t *testing.T) media.Store {
+	t.Helper()
+	s, err := media.NewLocal(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
 }

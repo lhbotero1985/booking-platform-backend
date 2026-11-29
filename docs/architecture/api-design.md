@@ -286,6 +286,15 @@ membresías del principal en cada request.
 Devuelven el profesional; `photoUrl` (null sin foto) también va en la lista de profesionales y en
 el catálogo público.
 
+En las citas (P-17) va la misma URL del catálogo:
+- `MyAppointment.professional.photoUrl` en `GET /me/appointments` y su detalle.
+- `AgendaItem.professionalPhotoUrl` en la agenda, las citas por reasignar y las citas de un
+  cliente.
+
+Vale `null` si no hay foto o si el profesional ya no es reservable (inactivo o ya no es miembro
+activo), igual que en el catálogo. La URL cambia al reemplazar la foto, porque cada foto tiene una
+clave nueva.
+
 ### Métricas del administrador (ADR-0027)
 `GET /admin/metrics/subscriptions` y `/admin/metrics/businesses` (foto actual);
 `/admin/metrics/revenue`, `/growth`, `/activity` y `/notifications` con

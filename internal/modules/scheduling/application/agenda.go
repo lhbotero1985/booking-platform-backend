@@ -92,10 +92,13 @@ type AgendaQuery struct {
 	Limit          int
 }
 
-// AgendaItem is an appointment with the professional's name.
+// AgendaItem is an appointment with the professional's name and photo.
 type AgendaItem struct {
 	domain.Appointment
 	ProfessionalName string
+	// ProfessionalPhotoKey is its photo in the media store (P-17), "" without one or when it is
+	// no longer bookable.
+	ProfessionalPhotoKey string
 	// NeedsReassignment: active and not finished, but its professional is no longer bookable
 	// (T6.7): the OWNER should move it to another professional.
 	NeedsReassignment bool
@@ -151,10 +154,10 @@ func (s *Service) Agenda(ctx context.Context, p identity.Principal, businessID u
 	if err != nil {
 		return AgendaPage{}, err
 	}
-	names := map[uuid.UUID]string{}
+	names, photos := map[uuid.UUID]string{}, map[uuid.UUID]string{}
 	var own []uuid.UUID
 	for _, r := range roster {
-		names[r.ID] = r.DisplayName
+		names[r.ID], photos[r.ID] = r.DisplayName, r.PhotoKey
 		if r.UserID == p.UserID {
 			own = append(own, r.ID)
 		}
@@ -203,7 +206,8 @@ func (s *Service) Agenda(ctx context.Context, p identity.Principal, businessID u
 	now := s.d.Clock.Now()
 	for _, a := range rows {
 		page.Items = append(page.Items, AgendaItem{Appointment: a, ProfessionalName: names[a.ProfessionalID],
-			NeedsReassignment: a.Status.Occupies() && a.End.After(now) && contains(stranded, a.ProfessionalID)})
+			ProfessionalPhotoKey: photos[a.ProfessionalID],
+			NeedsReassignment:    a.Status.Occupies() && a.End.After(now) && contains(stranded, a.ProfessionalID)})
 	}
 	return page, nil
 }
@@ -222,6 +226,9 @@ type MyAppointment struct {
 	domain.Appointment
 	Business         businesses.BusinessSummary
 	ProfessionalName string
+	// ProfessionalPhotoKey is its photo in the media store (P-17), "" without one or when it is
+	// no longer bookable.
+	ProfessionalPhotoKey string
 	// Review is the customer's review of it (nil without one); ReviewableUntil the last moment
 	// it may write or change it (zero when the appointment cannot be reviewed: not COMPLETED).
 	Review          *domain.Review
@@ -300,14 +307,14 @@ func (s *Service) describe(ctx context.Context, userID uuid.UUID, rows []domain.
 	if err != nil {
 		return nil, err
 	}
-	names := map[uuid.UUID]string{}
+	names, photos := map[uuid.UUID]string{}, map[uuid.UUID]string{}
 	for _, id := range ids {
 		roster, err := s.d.Professionals.Roster(ctx, id)
 		if err != nil {
 			return nil, err
 		}
 		for _, r := range roster {
-			names[r.ID] = r.DisplayName
+			names[r.ID], photos[r.ID] = r.DisplayName, r.PhotoKey
 		}
 	}
 	reviews, err := s.reviewsOf(ctx, userID, rows)
@@ -316,7 +323,8 @@ func (s *Service) describe(ctx context.Context, userID uuid.UUID, rows []domain.
 	}
 	out := make([]MyAppointment, 0, len(rows))
 	for _, a := range rows {
-		m := MyAppointment{Appointment: a, Business: summaries[a.BusinessID], ProfessionalName: names[a.ProfessionalID]}
+		m := MyAppointment{Appointment: a, Business: summaries[a.BusinessID], ProfessionalName: names[a.ProfessionalID],
+			ProfessionalPhotoKey: photos[a.ProfessionalID]}
 		if r, ok := reviews[a.ID]; ok {
 			m.Review = &r
 		}

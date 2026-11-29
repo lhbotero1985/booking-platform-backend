@@ -363,7 +363,13 @@ photo="/api/v1/business/$mine/professionals/$pbarber/photo"
 check "barber sets his profile photo" "200 true" "$(upload PUT "$photo" "$TS" "$tmp/pic.png") $(json '.photoUrl | startswith("http")')"
 check "  ... but not the owner's" 403 "$(upload PUT "/api/v1/business/$mine/professionals/$powner/photo" "$TS" "$tmp/pic.png")"
 check "  customers see it in the catalog" true "$(status GET "/api/v1/businesses/$myslug/catalog" >/dev/null; json ".professionals[] | select(.id == \"$pbarber\") | .photoUrl != null")"
+# P-17: the appointments with the barber carry the catalog's photo URL.
+cat_photo=$(json ".professionals[] | select(.id == \"$pbarber\") | .photoUrl")
+check "  in my appointment (P-17)" "$cat_photo" "$(status GET "/api/v1/me/appointments/$appt" "" "$T1" >/dev/null; json .professional.photoUrl)"
+check "  in the agenda (P-17)" "$cat_photo" "$(status GET "$ag&professionalId=$pbarber" "" "$T1" >/dev/null; json .items[0].professionalPhotoUrl)"
 check "  owner removes it" "200 null" "$(status DELETE "$photo" "" "$T1") $(json .photoUrl)"
+check "  my appointment without it (P-17)" null "$(status GET "/api/v1/me/appointments/$appt" "" "$T1" >/dev/null; json .professional.photoUrl)"
+check "  the agenda without it (P-17)" null "$(status GET "$ag&professionalId=$pbarber" "" "$T1" >/dev/null; json .items[0].professionalPhotoUrl)"
 check "owner removes the logo" 204 "$(status DELETE "/api/v1/business/$mine/logo" "" "$T1")"
 
 # --- reviews (2026-11-28): a pending appointment cannot be reviewed; ratings in the public views --
