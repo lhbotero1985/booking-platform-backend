@@ -7,6 +7,7 @@ package sqlcgen
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -121,4 +122,172 @@ func (q *Queries) BusinessesByType(ctx context.Context) ([]BusinessesByTypeRow, 
 		return nil, err
 	}
 	return items, nil
+}
+
+const markSetupCompleted = `-- name: MarkSetupCompleted :execrows
+UPDATE businesses SET setup_completed_at = $1::timestamptz
+WHERE id = ANY($2::uuid[]) AND setup_completed_at IS NULL
+`
+
+type MarkSetupCompletedParams struct {
+	At  time.Time
+	Ids []uuid.UUID
+}
+
+// Only the date of the setup: it is not a change of the business (updated_at stays).
+func (q *Queries) MarkSetupCompleted(ctx context.Context, arg MarkSetupCompletedParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markSetupCompleted, arg.At, arg.Ids)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const pendingSetups = `-- name: PendingSetups :many
+
+SELECT id FROM businesses
+WHERE setup_completed_at IS NULL AND latitude IS NOT NULL AND id > $1::uuid
+ORDER BY id
+LIMIT $2
+`
+
+type PendingSetupsParams struct {
+	After   uuid.UUID
+	MaxRows int32
+}
+
+// The setup of the businesses (task M3, ADR-0028).
+func (q *Queries) PendingSetups(ctx context.Context, arg PendingSetupsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, pendingSetups, arg.After, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const setupCohortsByPeriod = `-- name: SetupCohortsByPeriod :many
+SELECT to_char(date_trunc($1::text, created_at AT TIME ZONE $2::text), $3::text)::text AS period,
+    count(*)::bigint AS registered, count(*) FILTER (WHERE setup_completed_at IS NOT NULL)::bigint AS completed
+FROM businesses
+WHERE created_at >= $4::timestamptz AND created_at < $5::timestamptz
+GROUP BY 1
+`
+
+type SetupCohortsByPeriodParams struct {
+	Unit    string
+	Tz      string
+	Format  string
+	StartAt time.Time
+	EndAt   time.Time
+}
+
+type SetupCohortsByPeriodRow struct {
+	Period     string
+	Registered int64
+	Completed  int64
+}
+
+// The businesses registered in each period and how many of them have completed their setup.
+func (q *Queries) SetupCohortsByPeriod(ctx context.Context, arg SetupCohortsByPeriodParams) ([]SetupCohortsByPeriodRow, error) {
+	rows, err := q.db.Query(ctx, setupCohortsByPeriod,
+		arg.Unit,
+		arg.Tz,
+		arg.Format,
+		arg.StartAt,
+		arg.EndAt,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SetupCohortsByPeriodRow{}
+	for rows.Next() {
+		var i SetupCohortsByPeriodRow
+		if err := rows.Scan(&i.Period, &i.Registered, &i.Completed); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const setupCompletedByPeriod = `-- name: SetupCompletedByPeriod :many
+SELECT to_char(date_trunc($1::text, setup_completed_at AT TIME ZONE $2::text), $3::text)::text AS period,
+    count(*)::bigint AS completed,
+    coalesce(sum(extract(epoch FROM setup_completed_at - created_at)), 0)::bigint AS seconds
+FROM businesses
+WHERE setup_completed_at >= $4::timestamptz AND setup_completed_at < $5::timestamptz
+GROUP BY 1
+`
+
+type SetupCompletedByPeriodParams struct {
+	Unit    string
+	Tz      string
+	Format  string
+	StartAt time.Time
+	EndAt   time.Time
+}
+
+type SetupCompletedByPeriodRow struct {
+	Period    string
+	Completed int64
+	Seconds   int64
+}
+
+func (q *Queries) SetupCompletedByPeriod(ctx context.Context, arg SetupCompletedByPeriodParams) ([]SetupCompletedByPeriodRow, error) {
+	rows, err := q.db.Query(ctx, setupCompletedByPeriod,
+		arg.Unit,
+		arg.Tz,
+		arg.Format,
+		arg.StartAt,
+		arg.EndAt,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SetupCompletedByPeriodRow{}
+	for rows.Next() {
+		var i SetupCompletedByPeriodRow
+		if err := rows.Scan(&i.Period, &i.Completed, &i.Seconds); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const setupCounts = `-- name: SetupCounts :one
+SELECT count(*)::bigint AS total, count(*) FILTER (WHERE setup_completed_at IS NOT NULL)::bigint AS completed
+FROM businesses
+`
+
+type SetupCountsRow struct {
+	Total     int64
+	Completed int64
+}
+
+func (q *Queries) SetupCounts(ctx context.Context) (SetupCountsRow, error) {
+	row := q.db.QueryRow(ctx, setupCounts)
+	var i SetupCountsRow
+	err := row.Scan(&i.Total, &i.Completed)
+	return i, err
 }

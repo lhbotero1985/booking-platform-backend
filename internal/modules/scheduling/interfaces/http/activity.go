@@ -21,11 +21,16 @@ type activityFiguresDTO struct {
 	NewReviews       int `json:"newReviews"`
 	NewUsers         int `json:"newUsers"`
 	NewProfessionals int `json:"newProfessionals"`
+	// Task M3.
+	Booked                    int      `json:"booked"`
+	FirstBookings             int      `json:"firstBookings"`
+	AverageDaysToFirstBooking *float64 `json:"averageDaysToFirstBooking"`
 }
 
 func toActivityFiguresDTO(f application.ActivityFigures) activityFiguresDTO {
 	return activityFiguresDTO{Appointments: f.Appointments, Completed: f.Completed, Canceled: f.Canceled, NoShow: f.NoShow,
-		NewCustomers: f.NewCustomers, NewReviews: f.NewReviews, NewUsers: f.NewUsers, NewProfessionals: f.NewProfessionals}
+		NewCustomers: f.NewCustomers, NewReviews: f.NewReviews, NewUsers: f.NewUsers, NewProfessionals: f.NewProfessionals,
+		Booked: f.Booked, FirstBookings: f.FirstBookings, AverageDaysToFirstBooking: f.AverageDaysToFirstBooking}
 }
 
 type activityPeriodDTO struct {
@@ -65,6 +70,7 @@ type activityDTO struct {
 	AverageBusinessRating     *float64              `json:"averageBusinessRating"`
 	AverageProfessionalRating *float64              `json:"averageProfessionalRating"`
 	TopBusinesses             []topBusinessDTO      `json:"topBusinesses"`
+	BusinessesWithBookings    int                   `json:"businessesWithBookings"`
 }
 
 // activity serves GET /api/v1/admin/metrics/activity?from=&to=&groupBy=&tz= (PLATFORM_ADMIN).
@@ -81,7 +87,7 @@ func (h *Handler) activity(w http.ResponseWriter, r *http.Request) {
 		Users:                 usersDTO{Total: a.Users.Total, Owners: a.Users.Owners, Professionals: a.Users.Professionals, WithoutBusiness: a.Users.WithoutBusiness},
 		Professionals:         professionalsCountDTO{Total: a.Professionals, Active: a.ActivePros},
 		AverageBusinessRating: a.AverageBusinessRating, AverageProfessionalRating: a.AverageProfessionalRating,
-		TopBusinesses: []topBusinessDTO{},
+		TopBusinesses: []topBusinessDTO{}, BusinessesWithBookings: a.BusinessesWithBookings,
 	}
 	for _, pt := range a.Series {
 		out.Series = append(out.Series, activityPeriodDTO{Period: pt.Period, Figures: toActivityFiguresDTO(pt.Value)})

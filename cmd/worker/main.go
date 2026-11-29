@@ -18,6 +18,7 @@ import (
 	"github.com/riverqueue/river"
 
 	"github.com/lhbotero1985/booking-platform-backend/internal/app"
+	businessesworker "github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/infrastructure/worker"
 	identityworker "github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/infrastructure/worker"
 	notificationsworker "github.com/lhbotero1985/booking-platform-backend/internal/modules/notifications/infrastructure/worker"
 	subscriptionsworker "github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/infrastructure/worker"
@@ -94,6 +95,11 @@ func run() error {
 	businessesSvc := app.NewBusinessesService(pool, identitySvc, app.NewGeographyService(pool, identitySvc), subscriptionsSvc)
 	professionalsSvc := app.NewProfessionalsService(pool, identitySvc)
 	app.LinkPlanLimits(subscriptionsSvc, professionalsSvc)
+	// The hourly stamp of the completed setups asks the catalog (task M3).
+	app.LinkPublicCatalog(businessesSvc, app.NewCatalogService(pool, identitySvc, businessesSvc, professionalsSvc), professionalsSvc, businessesSvc)
+	if err := businessesworker.Register(workers, businessesSvc, logger); err != nil {
+		return err
+	}
 	// Renewals, notices and retention (ADR-0025).
 	notices, err := app.LinkBilling(cfg, pool, subscriptionsSvc, identitySvc, businessesSvc)
 	if err != nil {
@@ -113,7 +119,8 @@ func run() error {
 	if err := notificationsworker.Register(workers, notificationsSvc); err != nil {
 		return err
 	}
-	client, err := jobs.NewWorkerClient(pool, logger, workers, river.Config{PeriodicJobs: subscriptionsworker.PeriodicJobs()})
+	periodic := append(subscriptionsworker.PeriodicJobs(), businessesworker.PeriodicJobs()...)
+	client, err := jobs.NewWorkerClient(pool, logger, workers, river.Config{PeriodicJobs: periodic})
 	if err != nil {
 		return err
 	}

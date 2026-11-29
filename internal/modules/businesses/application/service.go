@@ -59,6 +59,7 @@ const (
 	CodeCityInactive       = "CITY_INACTIVE"
 	CodeAccountNotEligible = "ACCOUNT_NOT_ELIGIBLE"
 	CodeInvalidStatus      = "INVALID_STATUS"
+	CodeInvalidChannel     = "INVALID_CHANNEL"
 )
 
 // FieldError is a validation failure on one input field.
@@ -109,6 +110,8 @@ type Service struct {
 	summaries    subscriptions.Summaries
 	entitlements subscriptions.Entitlements
 	offerings    catalog.Offerings // optional (T5.7), see SetOfferings
+	readiness    catalog.Readiness // optional (task M3), see SetReadiness
+	acquisitions subscriptions.Acquisitions
 	places       geography.Places
 	clock        clock.Clock
 	media        media.Store         // logo and cover, see SetMedia
@@ -124,6 +127,8 @@ type Deps struct {
 	Trials       subscriptions.Trials
 	Summaries    subscriptions.Summaries
 	Entitlements subscriptions.Entitlements
+	// Acquisitions records the channel of each new business (task M3; nil: not recorded).
+	Acquisitions subscriptions.Acquisitions
 	Places       geography.Places
 	Clock        clock.Clock
 }
@@ -135,7 +140,7 @@ func NewService(d Deps) *Service {
 	}
 	return &Service{
 		store: d.Store, authz: d.Authz, members: d.Members, owners: d.Owners, trials: d.Trials,
-		summaries: d.Summaries, entitlements: d.Entitlements, places: d.Places, clock: d.Clock,
+		summaries: d.Summaries, entitlements: d.Entitlements, places: d.Places, clock: d.Clock, acquisitions: d.Acquisitions,
 	}
 }
 
@@ -150,6 +155,9 @@ type BusinessInput struct {
 	// IdempotencyKey, optional and only for CreateOwnBusiness (P-11): repeating the request with
 	// it returns the same business.
 	IdempotencyKey string
+	// AcquisitionChannel, optional: how the owner heard about the platform (one of
+	// subscriptions.AcquisitionChannels; task M3, the CAC per channel).
+	AcquisitionChannel string
 }
 
 // fingerprint identifies the data of a creation request, to tell a replay from a key reuse.
@@ -161,7 +169,8 @@ func (in BusinessInput) fingerprint() string {
 		return strconv.FormatFloat(*f, 'g', -1, 64)
 	}
 	sum := sha256.Sum256([]byte(strings.Join([]string{in.Name, in.ContactPhone, in.Description,
-		in.CityID.String(), in.AddressLine, coord(in.Latitude), coord(in.Longitude), strings.Join(in.Types, ",")}, "\x00")))
+		in.CityID.String(), in.AddressLine, coord(in.Latitude), coord(in.Longitude), strings.Join(in.Types, ","),
+		in.AcquisitionChannel}, "\x00")))
 	return hex.EncodeToString(sum[:])
 }
 
@@ -259,6 +268,7 @@ type validated struct {
 	coords                            *domain.Coordinates
 	place                             geography.Place
 	types                             []domain.TypeRef
+	channel                           string
 }
 
 // validate parses in, adding field errors to verr (which may already hold some) and returning
@@ -303,6 +313,10 @@ func (s *Service) validate(ctx context.Context, in BusinessInput, verr *Validati
 	if v.types, err = s.checkTypes(ctx, in.Types, verr); err != nil {
 		return validated{}, err
 	}
+	if in.AcquisitionChannel != "" && !subscriptions.ValidChannel(in.AcquisitionChannel) {
+		verr.add("acquisitionChannel", CodeInvalidChannel)
+	}
+	v.channel = in.AcquisitionChannel
 	return v, verr.orNil()
 }
 
@@ -352,6 +366,11 @@ func (s *Service) create(ctx context.Context, p identity.Principal, v validated,
 			trial, err := s.trials.StartSubscription(ctx, b.ID(), ownerID)
 			if err != nil {
 				return err
+			}
+			if s.acquisitions != nil {
+				if err := s.acquisitions.RecordAcquisition(ctx, b.ID(), v.channel); err != nil {
+					return err
+				}
 			}
 			if key != nil {
 				if err := tx.SetCreationKeyBusiness(ctx, key.userID, key.key, b.ID()); err != nil {

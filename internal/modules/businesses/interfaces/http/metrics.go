@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/application"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/httpx"
 )
@@ -63,6 +64,56 @@ func (h *Handler) metrics(w http.ResponseWriter, r *http.Request) {
 	for _, c := range m.ByCity {
 		out.ByCity = append(out.ByCity, cityCountDTO{CityID: c.CityID, City: c.City, Division: c.Division, CountryCode: c.CityCount.CountryCode,
 			Businesses: c.Businesses, Active: c.Active})
+	}
+	httpx.WriteJSON(w, http.StatusOK, out)
+}
+
+type setupFiguresDTO struct {
+	Completed             int      `json:"completed"`
+	AverageDaysToComplete *float64 `json:"averageDaysToComplete"`
+	Registered            int      `json:"registered"`
+	RegisteredCompleted   int      `json:"registeredCompleted"`
+	CompletedPercent      *int     `json:"completedPercent"`
+}
+
+func toSetupFiguresDTO(f application.SetupFigures) setupFiguresDTO {
+	return setupFiguresDTO{
+		Completed: f.Completed, AverageDaysToComplete: f.AverageDaysToComplete, Registered: f.Registered,
+		RegisteredCompleted: f.RegisteredCompleted, CompletedPercent: f.CompletedPercent(),
+	}
+}
+
+type setupPeriodDTO struct {
+	Period  string          `json:"period"`
+	Figures setupFiguresDTO `json:"figures"`
+}
+
+type setupMetricsDTO struct {
+	From      string           `json:"from"`
+	To        string           `json:"to"`
+	GroupBy   string           `json:"groupBy"`
+	TimeZone  string           `json:"timeZone"`
+	Total     int              `json:"total"`
+	Completed int              `json:"completed"`
+	Pending   int              `json:"pending"`
+	Totals    setupFiguresDTO  `json:"totals"`
+	Series    []setupPeriodDTO `json:"series"`
+}
+
+// setupMetrics serves GET /api/v1/admin/metrics/setup (PLATFORM_ADMIN, task M3).
+func (h *Handler) setupMetrics(w http.ResponseWriter, r *http.Request) {
+	p, _ := contract.PrincipalFrom(r.Context())
+	m, err := h.svc.SetupMetrics(r.Context(), p, httpx.PeriodQuery(r))
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	out := setupMetricsDTO{
+		From: m.Range.From(), To: m.Range.To(), GroupBy: string(m.Range.Grouping), TimeZone: m.Range.TimeZone(),
+		Total: m.Total, Completed: m.Completed, Pending: m.Pending, Totals: toSetupFiguresDTO(m.Totals), Series: []setupPeriodDTO{},
+	}
+	for _, pt := range m.Series {
+		out.Series = append(out.Series, setupPeriodDTO{Period: pt.Period, Figures: toSetupFiguresDTO(pt.Value)})
 	}
 	httpx.WriteJSON(w, http.StatusOK, out)
 }

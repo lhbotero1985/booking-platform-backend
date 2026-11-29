@@ -102,6 +102,14 @@ Gestionado solo por `PLATFORM_ADMIN`; se siembra con un seed de los países del 
 - **Métricas del administrador** (ADR-0027): «al día» = `ACTIVE` con período pagado; MRR de las
   `ACTIVE` pagadas al precio actual del plan (anual / 12), `PAST_DUE` aparte (en riesgo); baja =
   `ACTIVE`/`PAST_DUE` → `EXPIRED`/`CANCELED`; conversión = demos del período que pagaron alguna vez.
+- **Indicadores de adquisición y configuración** (ADR-0028):
+  - **Configuración completa:** el negocio tiene coordenadas y un servicio `ACTIVE` que presta un
+    profesional reservable con horario. Se sella una vez.
+  - **Primera reserva real:** la primera cita no cancelada, la cree el cliente o el negocio. Cuenta
+    en la fecha en que se reservó.
+  - **CAC:** gasto del mes / negocios con su primer pago, por moneda y por el canal con que llegó
+    el negocio.
+  - **MRR histórico:** `ACTIVE` con un pago aprobado, al precio del último pago.
 - **Cancelar la renovación** (ADR-0026): `ACTIVE` + `cancelAtPeriodEnd` → al terminar el período
   `EXPIRED` sin cobro; en `PAST_DUE` cancelar vence ya. Quitar la tarjeta cancela; un pago con
   tarjeta reanuda.

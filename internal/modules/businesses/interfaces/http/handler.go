@@ -19,6 +19,7 @@ import (
 	subscriptions "github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/httpx"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/media"
+	"github.com/lhbotero1985/booking-platform-backend/internal/platform/period"
 )
 
 // Problem codes of this module.
@@ -47,6 +48,7 @@ type Service interface {
 	RemoveImage(ctx context.Context, p contract.Principal, businessID uuid.UUID, kind application.ImageKind) (*domain.Business, error)
 	GetPublic(ctx context.Context, slug string) (*domain.Business, error)
 	BusinessesMetrics(ctx context.Context, p contract.Principal) (application.BusinessesMetrics, error)
+	SetupMetrics(ctx context.Context, p contract.Principal, q period.Query) (application.SetupMetrics, error)
 	TypesService
 }
 
@@ -73,6 +75,7 @@ func (h *Handler) Routes(rt *httpx.Router) {
 	rt.Handle("POST /api/v1/admin/businesses", auth(h.create))
 	rt.Handle("GET /api/v1/admin/businesses", auth(h.list))
 	rt.Handle("GET /api/v1/admin/metrics/businesses", auth(h.metrics))
+	rt.Handle("GET /api/v1/admin/metrics/setup", auth(h.setupMetrics))
 	rt.Handle("GET /api/v1/admin/businesses/{id}", auth(h.get))
 	rt.Handle("POST /api/v1/admin/businesses/{id}/activate", auth(h.activate))
 	rt.Handle("POST /api/v1/admin/businesses/{id}/suspend", auth(h.suspend))
@@ -179,12 +182,14 @@ type businessFields struct {
 	AddressLine  string          `json:"addressLine"`
 	Coordinates  *coordinatesDTO `json:"coordinates"`
 	Types        []string        `json:"types"`
+	// AcquisitionChannel: "how did you hear about us?" (optional, task M3).
+	AcquisitionChannel string `json:"acquisitionChannel"`
 }
 
 func (f businessFields) input() application.BusinessInput {
 	in := application.BusinessInput{
 		Name: f.Name, ContactPhone: f.ContactPhone, Description: f.Description, CityID: f.CityID, AddressLine: f.AddressLine,
-		Types: f.Types,
+		Types: f.Types, AcquisitionChannel: f.AcquisitionChannel,
 	}
 	if f.Coordinates != nil {
 		in.Latitude, in.Longitude = &f.Coordinates.Latitude, &f.Coordinates.Longitude
@@ -297,7 +302,7 @@ func (h *Handler) byID(w http.ResponseWriter, r *http.Request, f func(context.Co
 }
 
 func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
-	if httpx.WriteAuthzProblem(w, r, err) {
+	if httpx.WriteAuthzProblem(w, r, err) || httpx.WritePeriodProblem(w, r, err) {
 		return
 	}
 	if p, ok := media.Problem(err); ok {

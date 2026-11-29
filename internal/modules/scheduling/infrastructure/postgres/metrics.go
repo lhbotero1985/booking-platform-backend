@@ -46,6 +46,27 @@ func (t *txStore) ActivityRows(ctx context.Context, r period.Range, top int) (ap
 		out.Reviews = append(out.Reviews, application.ReviewCount{Period: x.Period, Reviews: int(x.Reviews),
 			BusinessRatingSum: int(x.BusinessRatingSum), ProfessionalRatingSum: int(x.ProfessionalRatingSum)})
 	}
+	booked, err := t.q.BookedByPeriod(ctx, sqlcgen.BookedByPeriodParams{
+		Unit: r.SQLUnit(), Tz: r.TimeZone(), Format: r.SQLFormat(), StartAt: r.Start(), EndAt: r.End(),
+	})
+	if err != nil {
+		return out, err
+	}
+	for _, x := range booked {
+		out.Booked = append(out.Booked, period.Count{Period: x.Period, Count: int(x.Appointments)})
+	}
+	firsts, err := t.q.FirstBookingsInRange(ctx, sqlcgen.FirstBookingsInRangeParams{StartAt: r.Start(), EndAt: r.End()})
+	if err != nil {
+		return out, err
+	}
+	for _, x := range firsts {
+		out.FirstBookings = append(out.FirstBookings, application.FirstBooking{BusinessID: x.BusinessID, At: x.FirstAt})
+	}
+	with, err := t.q.BusinessesWithBookings(ctx)
+	if err != nil {
+		return out, err
+	}
+	out.BusinessesWithBookings = int(with)
 	tops, err := t.q.TopBusinessesByAppointments(ctx, sqlcgen.TopBusinessesByAppointmentsParams{
 		StartAt: r.Start(), EndAt: r.End(), MaxRows: int32(top), //nolint:gosec // small constant
 	})

@@ -307,7 +307,7 @@ func (s *Service) BusinessSummaries(ctx context.Context, ids []uuid.UUID) (map[u
 			}
 			sum := bizcontract.BusinessSummary{
 				ID: b.ID(), Name: b.Name(), Slug: string(b.Slug()), TimeZone: b.TimeZone(),
-				AddressLine: b.Location().AddressLine, ContactPhone: b.ContactPhone(),
+				AddressLine: b.Location().AddressLine, ContactPhone: b.ContactPhone(), CreatedAt: b.CreatedAt(),
 			}
 			if c := b.Location().Coordinates; c != nil {
 				lat, lng := c.Lat, c.Lng

@@ -1,5 +1,6 @@
 // Package period reads the ranges of the platform metrics (ADR-0027): from–to local dates in a
-// time zone, grouped by day, month or year. It holds no business rules.
+// time zone, grouped by day, week (Monday to Sunday, task M3), month or year. It holds no
+// business rules.
 package period
 
 import (
@@ -14,6 +15,7 @@ type Grouping string
 // Groupings.
 const (
 	Day   Grouping = "day"
+	Week  Grouping = "week" // Monday to Sunday; labeled with the date of its Monday
 	Month Grouping = "month"
 	Year  Grouping = "year"
 )
@@ -21,8 +23,8 @@ const (
 // DefaultTimeZone is used when the query names none (the platform's main market).
 const DefaultTimeZone = "America/Bogota"
 
-// Range limits (inclusive days from–to): one year by day, five years by month or year (the same
-// as the statistics of a business).
+// Range limits (inclusive days from–to): one year by day, five years by week, month or year (the
+// same as the statistics of a business).
 const (
 	MaxDaysByDay   = 366
 	MaxDaysByMonth = 5*365 + 2
@@ -55,7 +57,7 @@ func (e *InvalidError) Error() string {
 // Query is a range as received (strings of the query string).
 type Query struct {
 	From, To string // YYYY-MM-DD, inclusive
-	GroupBy  string // day (default), month or year
+	GroupBy  string // day (default), week, month or year
 	TimeZone string // IANA; empty is DefaultTimeZone
 }
 
@@ -82,7 +84,7 @@ func Parse(q Query) (Range, error) {
 	switch g := Grouping(q.GroupBy); g {
 	case "":
 		r.Grouping = Day
-	case Day, Month, Year:
+	case Day, Week, Month, Year:
 		r.Grouping = g
 	default:
 		bad = append(bad, FieldError{"groupBy", CodeInvalidGroupBy})
@@ -135,14 +137,15 @@ func midnight(civil time.Time, loc *time.Location) time.Time {
 // SQLUnit is the date_trunc unit of the grouping.
 func (r Range) SQLUnit() string { return string(r.Grouping) }
 
-// SQLFormat is the to_char pattern of the labels ("2026-11-27", "2026-11" or "2026").
+// SQLFormat is the to_char pattern of the labels ("2026-11-27", "2026-11" or "2026"; a week is
+// the date of its Monday, which date_trunc('week') returns).
 func (r Range) SQLFormat() string {
 	switch r.Grouping {
 	case Month:
 		return "YYYY-MM"
 	case Year:
 		return "YYYY"
-	case Day:
+	case Day, Week:
 	}
 	return "YYYY-MM-DD"
 }
@@ -153,9 +156,51 @@ func (r Range) label(civil time.Time) string {
 		return civil.Format("2006-01")
 	case Year:
 		return civil.Format("2006")
+	case Week:
+		back := (int(civil.Weekday()) + 6) % 7 // days since Monday
+		return civil.AddDate(0, 0, -back).Format(dateLayout)
 	case Day:
 	}
 	return civil.Format(dateLayout)
+}
+
+// Require refuses (as an invalid groupBy) a grouping the series does not offer: the spend of
+// the acquisition is monthly, so its metrics group by month or year only.
+func (r Range) Require(allowed ...Grouping) error {
+	for _, g := range allowed {
+		if r.Grouping == g {
+			return nil
+		}
+	}
+	return &InvalidError{Fields: []FieldError{{"groupBy", CodeInvalidGroupBy}}}
+}
+
+// PeriodEnd is the instant after the period labeled p (exclusive), never after End: the value
+// of a stock (the MRR) at the end of each period.
+func (r Range) PeriodEnd(p string) time.Time {
+	var start time.Time
+	var err error
+	switch r.Grouping {
+	case Month:
+		start, err = time.Parse("2006-01", p)
+		start = start.AddDate(0, 1, 0)
+	case Year:
+		start, err = time.Parse("2006", p)
+		start = start.AddDate(1, 0, 0)
+	case Week:
+		start, err = time.Parse(dateLayout, p)
+		start = start.AddDate(0, 0, 7)
+	case Day:
+		start, err = time.Parse(dateLayout, p)
+		start = start.AddDate(0, 0, 1)
+	}
+	if err != nil {
+		return r.End()
+	}
+	if end := midnight(start, r.Location); end.Before(r.End()) {
+		return end
+	}
+	return r.End()
 }
 
 // Label is the period of the instant t in the range's calendar.

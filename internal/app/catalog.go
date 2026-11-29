@@ -17,10 +17,18 @@ func NewCatalogService(pool *pgxpool.Pool, identity application.Identity, curren
 	return application.NewService(postgres.NewStore(pool), identity, currencies, profs, clock.System{})
 }
 
+// ProfessionalsForCatalog is what the public view of the catalog needs from professionals.
+type ProfessionalsForCatalog interface {
+	professionals.Bookable
+	professionals.Scheduled
+}
+
 // LinkPublicCatalog connects the public view (T5.7): the catalog resolves public slugs through
 // businesses and bookable professionals through professionals, and the public search of
-// businesses lists only those with something to book. Call once, before serving.
-func LinkPublicCatalog(biz *bizapp.Service, catalog *application.Service, profs professionals.Bookable, directory businesses.PublicDirectory) {
-	catalog.SetPublicDeps(application.PublicDeps{Directory: directory, Professionals: profs})
+// businesses lists only those with something to book. The businesses also learn which ones
+// completed their setup (task M3). Call once, before serving.
+func LinkPublicCatalog(biz *bizapp.Service, catalog *application.Service, profs ProfessionalsForCatalog, directory businesses.PublicDirectory) {
+	catalog.SetPublicDeps(application.PublicDeps{Directory: directory, Professionals: profs, Scheduled: profs})
 	biz.SetOfferings(catalog)
+	biz.SetReadiness(catalog)
 }

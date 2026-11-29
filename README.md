@@ -21,6 +21,10 @@ y negocios de servicios con cita.
 - **Métricas del administrador:** suscripciones, ingresos y crecimiento por día, mes o año con la
   zona horaria a elegir, negocios por estado, tipo y lugar, actividad y mensajes (ADR-0027); la
   historia de pagos y estados sobrevive a la purga.
+  - También: agrupación por semana, configuración completa, primera reserva real, MRR histórico y
+    CAC por canal (ADR-0028).
+  - El administrador registra el gasto de adquisición y cada negocio nuevo puede decir de qué canal
+    llegó.
 - **Negocios:** alta autoservicio con demo de 7 días (ADR-0018; una por cuenta, ADR-0023), hasta
   negocios pagados sin límite (uno pendiente de pago a la vez, ADR-0023), ubicación por ciudad, políticas de reserva, **logo y portada**
   (ADR-0020), **tipos de negocio** (barbería, spa, uñas…; de 1 a 3 por negocio, lista que

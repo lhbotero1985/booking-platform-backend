@@ -47,7 +47,7 @@ func TestParse(t *testing.T) {
 }
 
 func TestParseErrors(t *testing.T) {
-	_, err := Parse(Query{From: "2026-13-01", To: "x", GroupBy: "week", TimeZone: "Mars/Olympus"})
+	_, err := Parse(Query{From: "2026-13-01", To: "x", GroupBy: "fortnight", TimeZone: "Mars/Olympus"})
 	var inv *InvalidError
 	if !errors.As(err, &inv) || len(inv.Fields) != 4 {
 		t.Fatalf("got %v", err)
@@ -75,5 +75,48 @@ func TestSeries(t *testing.T) {
 	want := []Point[int]{{"2026-11-01", 0}, {"2026-11-02", 7}, {"2026-11-03", 0}}
 	if !slices.Equal(got, want) {
 		t.Fatalf("%v", got)
+	}
+}
+
+func TestWeek(t *testing.T) {
+	// Wednesday 2026-11-04 to Monday 2026-11-16: the weeks of Monday 2, 9 and 16.
+	r, err := Parse(Query{From: "2026-11-04", To: "2026-11-16", GroupBy: "week"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := r.Periods(); !slices.Equal(got, []string{"2026-11-02", "2026-11-09", "2026-11-16"}) {
+		t.Fatalf("weeks %v", got)
+	}
+	if r.SQLUnit() != "week" || r.SQLFormat() != "YYYY-MM-DD" {
+		t.Fatalf("sql %s %s", r.SQLUnit(), r.SQLFormat())
+	}
+	// Sunday 2026-11-15 23:30 in Bogotá belongs to the week of Monday 9.
+	if got := r.Label(time.Date(2026, 11, 16, 4, 30, 0, 0, time.UTC)); got != "2026-11-09" {
+		t.Fatalf("label %s", got)
+	}
+	if _, err := Parse(Query{From: "2022-01-01", To: "2026-12-31", GroupBy: "week"}); err != nil {
+		t.Fatalf("five years by week: %v", err)
+	}
+}
+
+func TestPeriodEndAndRequire(t *testing.T) {
+	r, _ := Parse(Query{From: "2026-01-15", To: "2026-03-10", GroupBy: "month", TimeZone: "UTC"})
+	if got := r.PeriodEnd("2026-01"); !got.Equal(time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)) {
+		t.Fatalf("january %s", got)
+	}
+	// The last period ends with the range.
+	if got := r.PeriodEnd("2026-03"); !got.Equal(r.End()) {
+		t.Fatalf("march %s", got)
+	}
+	w, _ := Parse(Query{From: "2026-11-04", To: "2026-11-30", GroupBy: "week"})
+	if got := w.PeriodEnd("2026-11-09"); !got.Equal(time.Date(2026, 11, 16, 5, 0, 0, 0, time.UTC)) {
+		t.Fatalf("week %s", got)
+	}
+	if err := r.Require(Month, Year); err != nil {
+		t.Fatal(err)
+	}
+	var inv *InvalidError
+	if err := w.Require(Month, Year); !errors.As(err, &inv) || inv.Fields[0].Field != "groupBy" {
+		t.Fatalf("week allowed: %v", err)
 	}
 }

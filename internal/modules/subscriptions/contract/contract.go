@@ -78,3 +78,28 @@ type Summary struct {
 type Summaries interface {
 	SummaryOf(ctx context.Context, businessID uuid.UUID) (Summary, error)
 }
+
+// ChannelUnknown is the acquisition channel of a business that did not name one (task M3,
+// ADR-0028): the businesses module asks how a new business heard about the platform, and the
+// platform administrator records the spend per channel, which gives the CAC per channel.
+const ChannelUnknown = "UNKNOWN"
+
+// AcquisitionChannels are the channels a business may name and the spend is recorded under.
+var AcquisitionChannels = []string{"INSTAGRAM", "FACEBOOK", "TIKTOK", "GOOGLE", "WHATSAPP", "REFERRAL", "EVENT", "OTHER"}
+
+// ValidChannel tells whether c is one of AcquisitionChannels.
+func ValidChannel(c string) bool {
+	for _, x := range AcquisitionChannels {
+		if c == x {
+			return true
+		}
+	}
+	return false
+}
+
+// Acquisitions records the channel of a new business (one of AcquisitionChannels, or "" for
+// ChannelUnknown). Called in the transaction of the creation (ctx), after StartSubscription; the
+// record survives the purge of the business.
+type Acquisitions interface {
+	RecordAcquisition(ctx context.Context, businessID uuid.UUID, channel string) error
+}

@@ -63,13 +63,14 @@ tags:
       demos, set the plan and activate a subscription as a courtesy.
   - name: Metrics
     description: |
-      The platform administrator's metrics (ADR-0027), `PLATFORM_ADMIN` only. Snapshots
+      The platform administrator's metrics (ADR-0027, ADR-0028), `PLATFORM_ADMIN` only. Snapshots
       (`subscriptions`, `businesses`) are the current picture; series (`revenue`, `growth`,
-      `activity`, `notifications`) take `from`–`to` (local dates, inclusive), `groupBy` (`day`,
-      `month`, `year`) and `tz` (IANA, default `America/Bogota`) and list every period of the
-      range, empty ones included. Money is in minor units and never added across currencies.
-      Revenue and growth read a history that survives the deletion of businesses (migration
-      00037); activity and messages count what exists.
+      `acquisition`, `setup`, `activity`, `notifications`) take `from`–`to` (local dates,
+      inclusive), `groupBy` (`day`, `week` — Monday to Sunday, labeled with the date of its
+      Monday —, `month`, `year`) and `tz` (IANA, default `America/Bogota`) and list every period of
+      the range, empty ones included. Money is in minor units and never added across currencies.
+      Revenue, growth and acquisition read a history that survives the deletion of businesses
+      (migrations 00037 and 00039); setup, activity and messages count what exists.
   - name: Professionals
     description: |
       Barbers and stylists of a business (T5.2). Every professional is the account of a member
@@ -3893,12 +3894,15 @@ paths:
     get:
       tags: [Metrics]
       operationId: adminRevenueMetrics
-      summary: Revenue by day, month or year (PLATFORM_ADMIN)
+      summary: Revenue and MRR by day, week, month or year (PLATFORM_ADMIN)
       description: |
         By currency: what the approved payments charged (the balance applied is not revenue), by kind
         (new subscription, change of plan, renewal), the failed payments and the share of failed
         renewal charges, as totals, as a series and by plan and billing period. Payments count on the
         day they were decided. 400 `INVALID_RANGE` when `to` is before `from` or the range is too long.
+        Task M3: `mrrSeries` is the MRR at the end of each period (now for the current one), rebuilt
+        from the history: subscriptions ACTIVE then with an approved payment, at the price of their
+        last payment (annual ones as their twelfth part).
       security:
         - bearerAuth: []
         - sessionCookie: []
@@ -3961,6 +3965,138 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
 
+  /api/v1/admin/metrics/acquisition:
+    get:
+      tags: [Metrics]
+      operationId: adminAcquisitionMetrics
+      summary: Acquisition spend and CAC per channel (PLATFORM_ADMIN)
+      description: |
+        Task M3. By currency: the spend recorded (`PUT /api/v1/admin/acquisition-spend`), the
+        businesses that paid for the first time (in the currency of that payment) and the CAC =
+        spend / first payments (null without first payments), as totals, as a series and per
+        channel. A paying business counts in the channel it named when it was created (`UNKNOWN` if
+        none). `channels` are the businesses registered per channel (any currency). The spend is
+        monthly, so `groupBy` must be `month` or `year` (`INVALID_GROUP_BY` otherwise); the months
+        touched by the range count whole.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/MetricsFrom"
+        - $ref: "#/components/parameters/MetricsTo"
+        - $ref: "#/components/parameters/MetricsGroupBy"
+        - $ref: "#/components/parameters/MetricsTimeZone"
+      responses:
+        "200":
+          description: The metrics.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AcquisitionMetrics"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/v1/admin/acquisition-spend:
+    get:
+      tags: [Metrics]
+      operationId: adminListAcquisitionSpend
+      summary: The acquisition spend of some months (PLATFORM_ADMIN)
+      description: |
+        Task M3. The entries of the months `from`–`to` (YYYY-MM, inclusive, at most 60 months) by
+        month, channel and currency. 400 `INVALID_REQUEST` (`INVALID_MONTH`) or `INVALID_RANGE`.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema: { type: string, pattern: "^[0-9]{4}-[0-9]{2}$" }
+        - name: to
+          in: query
+          required: true
+          schema: { type: string, pattern: "^[0-9]{4}-[0-9]{2}$" }
+      responses:
+        "200":
+          description: The entries.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AcquisitionSpendList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    put:
+      tags: [Metrics]
+      operationId: adminRecordAcquisitionSpend
+      summary: Record the spend of a month, channel and currency (PLATFORM_ADMIN)
+      description: |
+        Task M3. Creates the entry, or replaces the amount and note of the existing one of the same
+        month, channel and currency (idempotent). 400 `INVALID_REQUEST` with `INVALID_MONTH`,
+        `INVALID_CHANNEL`, `INVALID_CURRENCY`, `INVALID_AMOUNT` (missing, negative or too big) or
+        `INVALID_NOTE`. Audited.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AcquisitionSpendRequest"
+      responses:
+        "200":
+          description: The entry.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AcquisitionSpend"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+
+  /api/v1/admin/acquisition-spend/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ResourceID"
+    delete:
+      tags: [Metrics]
+      operationId: adminDeleteAcquisitionSpend
+      summary: Delete an entry of the acquisition spend (PLATFORM_ADMIN)
+      description: Task M3. Audited.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "204":
+          description: Deleted.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /api/v1/admin/metrics/businesses:
     get:
       tags: [Metrics]
@@ -3988,6 +4124,43 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
 
+  /api/v1/admin/metrics/setup:
+    get:
+      tags: [Metrics]
+      operationId: adminSetupMetrics
+      summary: Businesses that completed their setup (PLATFORM_ADMIN)
+      description: |
+        Task M3. A business completes its setup when it has its coordinates and at least one ACTIVE
+        service performed by a bookable professional with working hours; the worker stamps the
+        moment hourly and never removes it. Per period: the setups completed (with the average days
+        since the registration) and, of the businesses registered in it, how many have completed
+        theirs (`completedPercent`). Now: every business, those completed and the rest. Deleted
+        businesses no longer count.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/MetricsFrom"
+        - $ref: "#/components/parameters/MetricsTo"
+        - $ref: "#/components/parameters/MetricsGroupBy"
+        - $ref: "#/components/parameters/MetricsTimeZone"
+      responses:
+        "200":
+          description: The metrics.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SetupMetrics"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
   /api/v1/admin/metrics/activity:
     get:
       tags: [Metrics]
@@ -3999,6 +4172,10 @@ paths:
         average ratings, the 10 businesses with the most appointments, and the current totals of
         customers, accounts (owners, professionals, without business) and professionals. Counts only:
         the money of the appointments belongs to each business (`getBusinessStats`).
+        Task M3: `booked` counts the appointments by the day they were booked (not canceled);
+        `firstBookings` the businesses whose first real booking (the first appointment not canceled,
+        booked by the customer or by the business) was booked in the period, with the average days
+        since their registration; `businessesWithBookings` those that ever got one.
       security:
         - bearerAuth: []
         - sessionCookie: []
@@ -5713,7 +5890,7 @@ components:
       name: to
       in: query
       required: true
-      description: Last day (YYYY-MM-DD), inclusive. At most 366 days with `groupBy=day`, 5 years with `month` or `year`.
+      description: Last day (YYYY-MM-DD), inclusive. At most 366 days with `groupBy=day`, 5 years with `week`, `month` or `year`.
       schema: { type: string, format: date }
     MetricsGroupBy:
       name: groupBy
@@ -5721,7 +5898,7 @@ components:
       required: false
       schema:
         type: string
-        enum: [day, month, year]
+        enum: [day, week, month, year]
         default: day
     MetricsTimeZone:
       name: tz
@@ -5890,7 +6067,7 @@ components:
       properties:
         period:
           type: string
-          description: '"2026-11-27", "2026-11" or "2026".'
+          description: '"2026-11-27" (a day, or the Monday of a week), "2026-11" or "2026".'
         figures:
           $ref: "#/components/schemas/RevenueFigures"
     PlanRevenue:
@@ -5909,11 +6086,26 @@ components:
           type: integer
         revenueMinor:
           type: integer
+    MRRPoint:
+      type: object
+      additionalProperties: false
+      required: [period, mrrMinor, payingBusinesses]
+      properties:
+        period:
+          type: string
+        mrrMinor:
+          type: integer
+        payingBusinesses:
+          type: integer
     CurrencyRevenue:
       type: object
       additionalProperties: false
-      required: [currency, totals, series, byPlan]
+      required: [currency, totals, series, byPlan, mrrSeries]
       properties:
+        mrrSeries:
+          type: array
+          items:
+            $ref: "#/components/schemas/MRRPoint"
         currency:
           type: string
         totals:
@@ -5940,7 +6132,7 @@ components:
           format: date
         groupBy:
           type: string
-          enum: [day, month, year]
+          enum: [day, week, month, year]
         timeZone:
           type: string
         currencies:
@@ -5994,7 +6186,7 @@ components:
           format: date
         groupBy:
           type: string
-          enum: [day, month, year]
+          enum: [day, week, month, year]
         timeZone:
           type: string
         totals:
@@ -6009,6 +6201,199 @@ components:
           type: [integer, "null"]
         trialConversionPercent:
           type: [integer, "null"]
+    AcquisitionChannel:
+      description: How a business heard about the platform (task M3).
+      type: string
+      enum: [INSTAGRAM, FACEBOOK, TIKTOK, GOOGLE, WHATSAPP, REFERRAL, EVENT, OTHER]
+    AcquisitionFigures:
+      type: object
+      additionalProperties: false
+      required: [spendMinor, firstPayments, cacMinor]
+      properties:
+        spendMinor:
+          type: integer
+        firstPayments:
+          type: integer
+        cacMinor:
+          description: spendMinor / firstPayments, rounded; null without first payments.
+          type: [integer, "null"]
+    AcquisitionPeriod:
+      type: object
+      additionalProperties: false
+      required: [period, figures]
+      properties:
+        period:
+          type: string
+        figures:
+          $ref: "#/components/schemas/AcquisitionFigures"
+    ChannelAcquisition:
+      type: object
+      additionalProperties: false
+      required: [channel, spendMinor, firstPayments, cacMinor]
+      properties:
+        channel:
+          description: An AcquisitionChannel or UNKNOWN.
+          type: string
+        spendMinor:
+          type: integer
+        firstPayments:
+          type: integer
+        cacMinor:
+          type: [integer, "null"]
+    CurrencyAcquisition:
+      type: object
+      additionalProperties: false
+      required: [currency, totals, series, byChannel]
+      properties:
+        currency:
+          type: string
+        totals:
+          $ref: "#/components/schemas/AcquisitionFigures"
+        series:
+          type: array
+          items:
+            $ref: "#/components/schemas/AcquisitionPeriod"
+        byChannel:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChannelAcquisition"
+    AcquisitionMetrics:
+      type: object
+      additionalProperties: false
+      required: [from, to, groupBy, timeZone, currencies, channels]
+      properties:
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        groupBy:
+          type: string
+          enum: [month, year]
+        timeZone:
+          type: string
+        currencies:
+          type: array
+          items:
+            $ref: "#/components/schemas/CurrencyAcquisition"
+        channels:
+          description: Businesses registered in the range per channel (UNKNOWN included).
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [channel, newBusinesses]
+            properties:
+              channel:
+                type: string
+              newBusinesses:
+                type: integer
+    AcquisitionSpendRequest:
+      type: object
+      additionalProperties: false
+      required: [month, channel, currency, amountMinor]
+      properties:
+        month:
+          type: string
+          pattern: "^[0-9]{4}-[0-9]{2}$"
+        channel:
+          $ref: "#/components/schemas/AcquisitionChannel"
+        currency:
+          type: string
+          description: ISO 4217.
+        amountMinor:
+          type: integer
+          minimum: 0
+          maximum: 100000000000000
+        note:
+          type: string
+          maxLength: 200
+    AcquisitionSpend:
+      type: object
+      additionalProperties: false
+      required: [id, month, channel, currency, amountMinor, note, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        month:
+          type: string
+        channel:
+          $ref: "#/components/schemas/AcquisitionChannel"
+        currency:
+          type: string
+        amountMinor:
+          type: integer
+        note:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    AcquisitionSpendList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AcquisitionSpend"
+    SetupFigures:
+      type: object
+      additionalProperties: false
+      required: [completed, averageDaysToComplete, registered, registeredCompleted, completedPercent]
+      properties:
+        completed:
+          type: integer
+        averageDaysToComplete:
+          type: [number, "null"]
+        registered:
+          type: integer
+        registeredCompleted:
+          type: integer
+        completedPercent:
+          type: [integer, "null"]
+    SetupPeriod:
+      type: object
+      additionalProperties: false
+      required: [period, figures]
+      properties:
+        period:
+          type: string
+        figures:
+          $ref: "#/components/schemas/SetupFigures"
+    SetupMetrics:
+      type: object
+      additionalProperties: false
+      required: [from, to, groupBy, timeZone, total, completed, pending, totals, series]
+      properties:
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        groupBy:
+          type: string
+          enum: [day, week, month, year]
+        timeZone:
+          type: string
+        total:
+          type: integer
+        completed:
+          type: integer
+        pending:
+          type: integer
+        totals:
+          $ref: "#/components/schemas/SetupFigures"
+        series:
+          type: array
+          items:
+            $ref: "#/components/schemas/SetupPeriod"
     BusinessesMetrics:
       type: object
       additionalProperties: false
@@ -6083,8 +6468,14 @@ components:
     ActivityFigures:
       type: object
       additionalProperties: false
-      required: [appointments, completed, cancelled, noShow, newCustomers, newReviews, newUsers, newProfessionals]
+      required: [appointments, completed, cancelled, noShow, newCustomers, newReviews, newUsers, newProfessionals, booked, firstBookings, averageDaysToFirstBooking]
       properties:
+        booked:
+          type: integer
+        firstBookings:
+          type: integer
+        averageDaysToFirstBooking:
+          type: [number, "null"]
         appointments:
           type: integer
         completed:
@@ -6127,8 +6518,10 @@ components:
     ActivityMetrics:
       type: object
       additionalProperties: false
-      required: [from, to, groupBy, timeZone, totals, series, customers, users, professionals, averageBusinessRating, averageProfessionalRating, topBusinesses]
+      required: [from, to, groupBy, timeZone, totals, series, customers, users, professionals, averageBusinessRating, averageProfessionalRating, topBusinesses, businessesWithBookings]
       properties:
+        businessesWithBookings:
+          type: integer
         from:
           type: string
           format: date
@@ -6137,7 +6530,7 @@ components:
           format: date
         groupBy:
           type: string
-          enum: [day, month, year]
+          enum: [day, week, month, year]
         timeZone:
           type: string
         totals:
@@ -6227,7 +6620,7 @@ components:
           format: date
         groupBy:
           type: string
-          enum: [day, month, year]
+          enum: [day, week, month, year]
         timeZone:
           type: string
         channels:
@@ -6937,6 +7330,11 @@ components:
           maxLength: 200
         coordinates:
           $ref: "#/components/schemas/Coordinates"
+        acquisitionChannel:
+          description: |
+            Optional "how did you hear about us?" (task M3, the CAC per channel;
+            `INVALID_CHANNEL` otherwise).
+          $ref: "#/components/schemas/AcquisitionChannel"
         ownerEmail:
           type: string
           description: Email of an active (verified) account that becomes OWNER.
@@ -6973,6 +7371,11 @@ components:
           maxLength: 200
         coordinates:
           $ref: "#/components/schemas/Coordinates"
+        acquisitionChannel:
+          description: |
+            Optional "how did you hear about us?" (task M3, the CAC per channel;
+            `INVALID_CHANNEL` otherwise).
+          $ref: "#/components/schemas/AcquisitionChannel"
 
     Subscription:
       type: object

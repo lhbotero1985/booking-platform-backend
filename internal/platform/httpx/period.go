@@ -23,7 +23,7 @@ func WritePeriodProblem(w http.ResponseWriter, r *http.Request, err error) bool 
 		WriteProblem(w, r, p)
 	case errors.Is(err, period.ErrInvalidRange):
 		WriteProblem(w, r, NewProblem(http.StatusBadRequest, CodeInvalidRange,
-			"to must not be before from; at most 366 days by day and five years by month or year"))
+			"to must not be before from; at most 366 days by day and five years by week, month or year"))
 	default:
 		return false
 	}

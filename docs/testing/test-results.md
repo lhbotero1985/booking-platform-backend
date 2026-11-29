@@ -1402,3 +1402,15 @@ PR #9 (`feature/t1.8-ci` → `qa`) y push a `qa` tras el merge (`bbf7626`).
 | `GET /readyz` en QA | ✅ 200 | Base de datos y migraciones al día (00037, 00038) |
 | E2E en QA (`scripts/e2e-qa.sh` de `origin/qa`) | ✅ 302/302 | 0 fallos. Foto del profesional: la pone, no puede poner la del dueño, se ve en el catálogo, el dueño la quita. Métricas: 403 para un usuario normal. Bloque de administrador saltado (sin `ADMIN_EMAIL`) |
 | `/api/v1/admin/metrics/subscriptions` y `/revenue` sin token en QA | ✅ 401 | — |
+
+## 2026-11-29 · Tarea M3 (`feature/admin-metrics-m3`)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `task build`, `go vet ./...` | ✅ | — |
+| `golangci-lint run` | ✅ 0 issues | La primera corrida marcó un comentario (revive); se corrigió |
+| `task test` (unitarias) | ✅ | Pruebas nuevas:<br>• Semana y `PeriodEnd` en `period`.<br>• Gasto, CAC por canal y serie del MRR.<br>• Canal al crear un negocio y sello de configuración con su métrica semanal.<br>• `ReadyAmong` del catálogo.<br>• Primera reserva y citas reservadas.<br>• Contrato OpenAPI de los 5 endpoints nuevos. |
+| `task test:integration` | ✅ 50 paquetes ok, 0 fallos | `internal/app` 267 s. Incluye `TestAcquisitionAndSetupOnPostgres`, nueva:<br>• Canal `INSTAGRAM`/`UNKNOWN`.<br>• Sello solo con horario, y una sola vez.<br>• CAC por canal tras un pago real de la pasarela simulada.<br>• MRR 2.990.000.<br>Y `TestActivityOnPostgres` ampliada: primera reserva y semana. |
+| `task sqlc:check` | ✅ | — |
+| `task vuln` | ✅ | No vulnerabilities found |
+| `bash -n scripts/e2e-qa.sh` | ✅ | Sintaxis; el E2E en QA, pendiente de despliegue |

@@ -35,3 +35,22 @@ SELECT to_char(date_trunc(sqlc.arg(unit)::text, created_at AT TIME ZONE sqlc.arg
 FROM appointment_reviews
 WHERE hidden_at IS NULL AND created_at >= sqlc.arg(start_at)::timestamptz AND created_at < sqlc.arg(end_at)::timestamptz
 GROUP BY 1;
+
+-- name: BookedByPeriod :many
+-- Appointments by the day they were booked (task M3), not canceled.
+SELECT to_char(date_trunc(sqlc.arg(unit)::text, created_at AT TIME ZONE sqlc.arg(tz)::text), sqlc.arg(format)::text)::text AS period, count(*)::bigint AS appointments
+FROM appointments
+WHERE status <> 'CANCELLED' AND created_at >= sqlc.arg(start_at)::timestamptz AND created_at < sqlc.arg(end_at)::timestamptz
+GROUP BY 1;
+
+-- name: FirstBookingsInRange :many
+-- The businesses whose first real booking (the first appointment booked that was not canceled,
+-- by the customer or by the business) was booked in the range (task M3).
+WITH firsts AS (
+    SELECT business_id, min(created_at) AS first_at FROM appointments WHERE status <> 'CANCELLED' GROUP BY business_id
+)
+SELECT business_id, first_at::timestamptz AS first_at FROM firsts
+WHERE first_at >= sqlc.arg(start_at)::timestamptz AND first_at < sqlc.arg(end_at)::timestamptz;
+
+-- name: BusinessesWithBookings :one
+SELECT count(DISTINCT business_id)::bigint FROM appointments WHERE status <> 'CANCELLED';

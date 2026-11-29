@@ -136,3 +136,7 @@ func (t *txStore) ActiveProfessionalsIn(ctx context.Context, businessIDs []uuid.
 	}
 	return out, nil
 }
+
+func (t *txStore) ScheduledProfessionalsIn(ctx context.Context, businessIDs []uuid.UUID) ([]uuid.UUID, error) {
+	return t.q.ScheduledProfessionalsIn(ctx, businessIDs)
+}

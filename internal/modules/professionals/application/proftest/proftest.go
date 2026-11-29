@@ -404,3 +404,23 @@ func (t *tx) SetPhoto(_ context.Context, businessID, id uuid.UUID, key string, n
 	t.profs[id] = p
 	return nil
 }
+
+func (t *tx) ScheduledProfessionalsIn(_ context.Context, businessIDs []uuid.UUID) ([]uuid.UUID, error) {
+	want := map[uuid.UUID]bool{}
+	for _, id := range businessIDs {
+		want[id] = true
+	}
+	var out []uuid.UUID
+	for id, w := range t.schedules {
+		if p, ok := t.profs[id]; !ok || !want[p.BusinessID] {
+			continue
+		}
+		for _, d := range w.Days {
+			if len(d.WorkingHours) > 0 {
+				out = append(out, id)
+				break
+			}
+		}
+	}
+	return out, nil
+}

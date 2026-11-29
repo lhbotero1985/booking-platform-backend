@@ -39,6 +39,8 @@ type Querier interface {
 	ProfessionalByID(ctx context.Context, arg ProfessionalByIDParams) (Professional, error)
 	// The administrator's metrics of professionals (ADR-0027).
 	ProfessionalCounts(ctx context.Context) (ProfessionalCountsRow, error)
+	// The professionals of several businesses with working hours (task M3: the setup is complete).
+	ScheduledProfessionalsIn(ctx context.Context, businessIds []uuid.UUID) ([]uuid.UUID, error)
 	// The photo of a professional (M2); NULL removes it.
 	SetProfessionalPhoto(ctx context.Context, arg SetProfessionalPhotoParams) error
 	UpdateAbsence(ctx context.Context, arg UpdateAbsenceParams) error

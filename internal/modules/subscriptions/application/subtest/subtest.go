@@ -30,6 +30,9 @@ type Store struct {
 	// Purges the deletions recorded in the history.
 	Metrics Metrics
 	Purges  []application.StatusChangeRow
+	// Acquisitions are the channels recorded per business; Spend the spend entries (task M3).
+	Acquisitions map[uuid.UUID]string
+	spend        map[string]domain.Spend // by month, channel and currency
 }
 
 // Metrics are the rows the metrics queries return.
@@ -40,6 +43,11 @@ type Metrics struct {
 	Firsts  []application.CountRow
 	Cohorts []application.CohortRow
 	Paying  int
+	// Task M3: registrations and first payments per channel, and the history of the MRR series.
+	Registrations   []application.ChannelCountRow
+	FirstsByChannel []application.ChannelCountRow
+	Paid            []application.PaidRow
+	StatusAt        []application.StatusAtRow
 }
 
 // NewStore returns a store with the initial plans of migration 00032 and no subscriptions.
@@ -55,7 +63,8 @@ func NewStore() *Store {
 		p.Currency, p.Active, p.CreatedAt, p.UpdatedAt = "COP", true, t0, t0
 		plans[p.Key] = p
 	}
-	return &Store{subs: map[uuid.UUID]domain.Subscription{}, plans: plans, payments: map[string]domain.Payment{}, events: map[string]bool{}}
+	return &Store{subs: map[uuid.UUID]domain.Subscription{}, plans: plans, payments: map[string]domain.Payment{}, events: map[string]bool{},
+		Acquisitions: map[uuid.UUID]string{}, spend: map[string]domain.Spend{}}
 }
 
 // Get returns the stored subscription of a business (test helper).
@@ -81,11 +90,13 @@ func (s *Store) AuditActions() []string {
 func (s *Store) WithinTx(ctx context.Context, fn func(context.Context, application.Tx) error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	t := &tx{subs: maps.Clone(s.subs), plans: maps.Clone(s.plans), payments: maps.Clone(s.payments), events: maps.Clone(s.events), metrics: s.Metrics}
+	t := &tx{subs: maps.Clone(s.subs), plans: maps.Clone(s.plans), payments: maps.Clone(s.payments), events: maps.Clone(s.events), metrics: s.Metrics,
+		acquisitions: maps.Clone(s.Acquisitions), spend: maps.Clone(s.spend)}
 	if err := fn(ctx, t); err != nil {
 		return err
 	}
 	s.subs, s.plans, s.payments, s.events = t.subs, t.plans, t.payments, t.events
+	s.Acquisitions, s.spend = t.acquisitions, t.spend
 	s.Notices = append(s.Notices, t.notices...)
 	s.Audit = append(s.Audit, t.audit...)
 	s.Purges = append(s.Purges, t.purges...)
@@ -93,14 +104,16 @@ func (s *Store) WithinTx(ctx context.Context, fn func(context.Context, applicati
 }
 
 type tx struct {
-	subs     map[uuid.UUID]domain.Subscription
-	plans    map[string]domain.Plan
-	payments map[string]domain.Payment
-	events   map[string]bool
-	audit    []audit.Entry
-	notices  []application.Notice
-	metrics  Metrics
-	purges   []application.StatusChangeRow
+	acquisitions map[uuid.UUID]string
+	spend        map[string]domain.Spend
+	subs         map[uuid.UUID]domain.Subscription
+	plans        map[string]domain.Plan
+	payments     map[string]domain.Payment
+	events       map[string]bool
+	audit        []audit.Entry
+	notices      []application.Notice
+	metrics      Metrics
+	purges       []application.StatusChangeRow
 }
 
 func (t *tx) AllSubscriptions(context.Context) ([]domain.Subscription, error) {
@@ -364,4 +377,73 @@ func (t *tx) ExpireDueTrials(_ context.Context, now time.Time, limit int) ([]uui
 func (t *tx) AppendAudit(_ context.Context, e *audit.Entry) error {
 	t.audit = append(t.audit, *e)
 	return nil
+}
+
+// ---------------------------------------------------------------------------------------------
+// Task M3: acquisition and the MRR series
+
+func (t *tx) InsertAcquisition(_ context.Context, businessID uuid.UUID, channel string, _ time.Time) error {
+	if _, ok := t.acquisitions[businessID]; !ok {
+		t.acquisitions[businessID] = channel
+	}
+	return nil
+}
+
+func spendKey(s domain.Spend) string { return s.MonthLabel() + "/" + s.Channel + "/" + s.Currency }
+
+func (t *tx) UpsertSpend(_ context.Context, s domain.Spend) (domain.Spend, error) {
+	if prev, ok := t.spend[spendKey(s)]; ok {
+		s.ID, s.CreatedAt = prev.ID, prev.CreatedAt
+	}
+	t.spend[spendKey(s)] = s
+	return s, nil
+}
+
+func (t *tx) DeleteSpend(_ context.Context, id uuid.UUID) (bool, error) {
+	for k, s := range t.spend {
+		if s.ID == id {
+			delete(t.spend, k)
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (t *tx) SpendBetween(_ context.Context, from, to time.Time) ([]domain.Spend, error) {
+	out := []domain.Spend{}
+	for _, s := range t.spend {
+		if !s.Month.Before(from) && !s.Month.After(to) {
+			out = append(out, s)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return spendKey(out[i]) < spendKey(out[j]) })
+	return out, nil
+}
+
+func (t *tx) NewBusinessesByChannel(context.Context, period.Range) ([]application.ChannelCountRow, error) {
+	return t.metrics.Registrations, nil
+}
+
+func (t *tx) FirstPaymentsByChannel(context.Context, period.Range) ([]application.ChannelCountRow, error) {
+	return t.metrics.FirstsByChannel, nil
+}
+
+func (t *tx) ApprovedLedgerBefore(_ context.Context, end time.Time) ([]application.PaidRow, error) {
+	var out []application.PaidRow
+	for _, p := range t.metrics.Paid {
+		if p.DecidedAt.Before(end) {
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}
+
+func (t *tx) StatusChangesBefore(_ context.Context, end time.Time) ([]application.StatusAtRow, error) {
+	var out []application.StatusAtRow
+	for _, c := range t.metrics.StatusAt {
+		if c.At.Before(end) {
+			out = append(out, c)
+		}
+	}
+	return out, nil
 }

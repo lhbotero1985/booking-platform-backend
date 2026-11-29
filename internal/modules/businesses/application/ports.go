@@ -61,6 +61,7 @@ type Tx interface {
 	SetImages(ctx context.Context, id uuid.UUID, img domain.Images, now time.Time) error
 	TypesTx
 	MetricsTx
+	SetupTx
 }
 
 // maxSlugAttempts bounds the "-2", "-3"… search for a free slug.

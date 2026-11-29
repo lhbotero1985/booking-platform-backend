@@ -61,6 +61,21 @@ func TestPlatformActivity(t *testing.T) {
 	if len(a.TopBusinesses) != 1 || a.TopBusinesses[0].BusinessID != e.biz || a.TopBusinesses[0].Appointments != 1 {
 		t.Fatalf("top %+v", a.TopBusinesses)
 	}
+	// Task M3: both were booked on March 1; Ana's was canceled, so the first real booking is
+	// Bob's, two days after the registration of the business.
+	if a.Totals.Booked != 1 || a.Series[0].Value.Booked != 1 || a.Totals.FirstBookings != 1 || a.Series[0].Value.FirstBookings != 1 ||
+		a.BusinessesWithBookings != 1 || a.Totals.AverageDaysToFirstBooking == nil || *a.Totals.AverageDaysToFirstBooking != 2 {
+		t.Fatalf("bookings %+v", a)
+	}
+	// The first booking was before the range: not a first booking of it, still a business with bookings.
+	later, err := e.svc.PlatformActivity(ctx, admin, period.Query{From: "2030-03-02", To: "2030-03-08", GroupBy: "week"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if later.Totals.FirstBookings != 0 || later.Totals.Booked != 0 || later.BusinessesWithBookings != 1 || later.Totals.AverageDaysToFirstBooking != nil ||
+		len(later.Series) != 2 || later.Series[0].Period != "2030-02-25" || later.Series[1].Value.Appointments != 1 {
+		t.Fatalf("later %+v", later)
+	}
 
 	// Only the store, the administrators, the names of businesses and the counters are read.
 	svc := application.NewService(application.Deps{Store: schedtest.NewStore(), Businesses: fakeBiz{}, Admins: fakeAdmins{},

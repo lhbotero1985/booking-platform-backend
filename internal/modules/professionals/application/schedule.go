@@ -27,6 +27,25 @@ type ScheduleTx interface {
 	LockProfessional(ctx context.Context, businessID, id uuid.UUID) (domain.Professional, error)
 	WeeklySchedule(ctx context.Context, businessID, professionalID uuid.UUID) (domain.WeeklySchedule, error)
 	ReplaceWeeklySchedule(ctx context.Context, businessID, professionalID uuid.UUID, w domain.WeeklySchedule) error
+	// ScheduledProfessionalsIn lists the professionals of the businesses with working hours.
+	ScheduledProfessionalsIn(ctx context.Context, businessIDs []uuid.UUID) ([]uuid.UUID, error)
+}
+
+// ScheduledAmong implements the professionals contract Scheduled (no authorization).
+func (s *Service) ScheduledAmong(ctx context.Context, businessIDs []uuid.UUID) (map[uuid.UUID]bool, error) {
+	out := map[uuid.UUID]bool{}
+	if len(businessIDs) == 0 {
+		return out, nil
+	}
+	var ids []uuid.UUID
+	err := s.store.WithinTx(ctx, func(ctx context.Context, tx Tx) (err error) {
+		ids, err = tx.ScheduledProfessionalsIn(ctx, businessIDs)
+		return err
+	})
+	for _, id := range ids {
+		out[id] = true
+	}
+	return out, err
 }
 
 // GetSchedule returns the weekly schedule of a professional to the staff of its business (or

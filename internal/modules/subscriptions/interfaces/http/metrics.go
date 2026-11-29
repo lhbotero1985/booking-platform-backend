@@ -130,11 +130,18 @@ type planRevenueDTO struct {
 	RevenueMinor  int64  `json:"revenueMinor"`
 }
 
+type mrrPointDTO struct {
+	Period           string `json:"period"`
+	MRRMinor         int64  `json:"mrrMinor"`
+	PayingBusinesses int    `json:"payingBusinesses"`
+}
+
 type currencyRevenueDTO struct {
-	Currency string             `json:"currency"`
-	Totals   revenueFiguresDTO  `json:"totals"`
-	Series   []revenuePeriodDTO `json:"series"`
-	ByPlan   []planRevenueDTO   `json:"byPlan"`
+	Currency  string             `json:"currency"`
+	Totals    revenueFiguresDTO  `json:"totals"`
+	Series    []revenuePeriodDTO `json:"series"`
+	ByPlan    []planRevenueDTO   `json:"byPlan"`
+	MRRSeries []mrrPointDTO      `json:"mrrSeries"`
 }
 
 type revenueDTO struct {
@@ -151,7 +158,10 @@ func (h *Handler) revenueMetrics(w http.ResponseWriter, r *http.Request) {
 	}
 	out := revenueDTO{rangeDTO: toRangeDTO(rev.Range), Currencies: []currencyRevenueDTO{}}
 	for _, c := range rev.Currencies {
-		d := currencyRevenueDTO{Currency: c.Currency, Totals: toRevenueFiguresDTO(c.Totals), Series: []revenuePeriodDTO{}, ByPlan: []planRevenueDTO{}}
+		d := currencyRevenueDTO{Currency: c.Currency, Totals: toRevenueFiguresDTO(c.Totals), Series: []revenuePeriodDTO{}, ByPlan: []planRevenueDTO{}, MRRSeries: []mrrPointDTO{}}
+		for _, pt := range c.MRR {
+			d.MRRSeries = append(d.MRRSeries, mrrPointDTO{Period: pt.Period, MRRMinor: pt.Value.MRR, PayingBusinesses: pt.Value.Paying})
+		}
 		for _, pt := range c.Series {
 			d.Series = append(d.Series, revenuePeriodDTO{Period: pt.Period, Figures: toRevenueFiguresDTO(pt.Value)})
 		}
