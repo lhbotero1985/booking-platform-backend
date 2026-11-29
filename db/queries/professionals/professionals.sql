@@ -10,18 +10,23 @@ SET display_name = $3, bio = $4, status = $5, sort_order = $6, updated_at = $7
 WHERE business_id = $1 AND id = $2;
 
 -- name: ProfessionalByID :one
-SELECT id, business_id, user_id, display_name, bio, status, sort_order, created_at, updated_at
+SELECT id, business_id, user_id, display_name, bio, status, sort_order, created_at, updated_at, photo_key
 FROM professionals
 WHERE business_id = $1 AND id = $2;
 
 -- name: ListProfessionals :many
-SELECT id, business_id, user_id, display_name, bio, status, sort_order, created_at, updated_at
+SELECT id, business_id, user_id, display_name, bio, status, sort_order, created_at, updated_at, photo_key
 FROM professionals
 WHERE business_id = $1
 ORDER BY sort_order, display_name, id;
 
+-- name: SetProfessionalPhoto :exec
+-- The photo of a professional (M2); NULL removes it.
+UPDATE professionals SET photo_key = @photo_key, updated_at = @updated_at
+WHERE business_id = @business_id AND id = @id;
+
 -- name: LockProfessional :one
-SELECT id, business_id, user_id, display_name, bio, status, sort_order, created_at, updated_at
+SELECT id, business_id, user_id, display_name, bio, status, sort_order, created_at, updated_at, photo_key
 FROM professionals
 WHERE business_id = $1 AND id = $2
 FOR UPDATE;
@@ -95,7 +100,7 @@ SELECT count(*)::int FROM professionals WHERE business_id = $1 AND status = 'ACT
 -- Public view (T5.7): ACTIVE profiles of several businesses.
 
 -- name: ActiveProfessionalsIn :many
-SELECT id, business_id, user_id, display_name, bio, status, sort_order, created_at, updated_at
+SELECT id, business_id, user_id, display_name, bio, status, sort_order, created_at, updated_at, photo_key
 FROM professionals
 WHERE business_id = ANY(sqlc.arg(business_ids)::uuid[]) AND status = 'ACTIVE'
 ORDER BY business_id, sort_order, display_name, id;

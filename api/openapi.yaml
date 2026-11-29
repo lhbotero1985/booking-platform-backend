@@ -4895,6 +4895,101 @@ paths:
         "415":
           $ref: "#/components/responses/UnsupportedMediaType"
 
+  /api/v1/business/{businessId}/professionals/{professionalId}/photo:
+    parameters:
+      - name: businessId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: professionalId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      tags: [Professionals]
+      operationId: setProfessionalPhoto
+      summary: Set the profile photo (the professional itself or the OWNER)
+      description: |
+        M2. `multipart/form-data`: the file in `image` (same checks as the portfolio, scaled down
+        to 800 px; show it cropped as a circle). It replaces the previous one (its file is
+        deleted). Customers see it in the catalog (`photoUrl`). A PROFESSIONAL may only set its
+        own (another → 403). Audited.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/ImageUpload"
+      responses:
+        "200":
+          description: The professional with its new `photoUrl`.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Professional"
+        "400":
+          description: |
+            `INVALID_REQUEST` with `errors[].field = image`: `REQUIRED`, `UNSUPPORTED_IMAGE`,
+            `INVALID_IMAGE` or `IMAGE_TOO_BIG` (as the portfolio).
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          description: The image is larger than 5 MiB (`BODY_TOO_LARGE`).
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+    delete:
+      tags: [Professionals]
+      operationId: removeProfessionalPhoto
+      summary: Remove the profile photo (the professional itself or the OWNER)
+      description: M2. Deletes the photo and its file; without one it changes nothing. Audited.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The professional, `photoUrl` null.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Professional"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /api/v1/business/{businessId}/professionals/{professionalId}/portfolio:
     parameters:
       - name: businessId
@@ -7279,8 +7374,11 @@ components:
     Professional:
       type: object
       additionalProperties: false
-      required: [id, userId, displayName, bio, status, sortOrder, memberActive, bookable, createdAt, updatedAt]
+      required: [id, userId, displayName, bio, status, sortOrder, photoUrl, memberActive, bookable, createdAt, updatedAt]
       properties:
+        photoUrl:
+          description: Profile photo (M2), null without one; `PUT …/professionals/{id}/photo`.
+          type: [string, "null"]
         id:
           type: string
           format: uuid
@@ -8519,8 +8617,11 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [id, displayName, bio, serviceIds, portfolio, rating]
+            required: [id, displayName, bio, serviceIds, portfolio, photoUrl, rating]
             properties:
+              photoUrl:
+                description: Profile photo of the professional (M2), null without one.
+                type: [string, "null"]
               rating:
                 description: From the customers' visible reviews.
                 $ref: "#/components/schemas/Rating"

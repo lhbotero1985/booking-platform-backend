@@ -115,4 +115,23 @@ func TestImagesOnPostgres(t *testing.T) {
 	if n := count(t, w.pool, `SELECT count(*) FROM professional_portfolio_images WHERE professional_id = $1`, w.pro); n != 9 {
 		t.Errorf("after delete: %d", n)
 	}
+
+	// Profile photo (M2): stored (the CHECK accepts the key), public, replaced and removed.
+	v, err := w.profs.SetPhoto(ctx, w.barber, w.biz, w.pro, pic(900))
+	if err != nil || v.PhotoKey == "" {
+		t.Fatalf("photo: %+v %v", v, err)
+	}
+	if n := count(t, w.pool, `SELECT count(*) FROM professionals WHERE id = $1 AND photo_key = $2`, w.pro, v.PhotoKey); n != 1 {
+		t.Errorf("photo rows = %d", n)
+	}
+	if pros, err := w.profs.BookableProfessionals(ctx, []uuid.UUID{w.biz}); err != nil || pros[w.biz][0].PhotoKey != v.PhotoKey {
+		t.Errorf("public photo: %+v %v", pros, err)
+	}
+	if _, err := w.pool.Exec(ctx, `UPDATE professionals SET photo_key = 'photos/x.jpg' WHERE id = $1`, w.pro); err == nil {
+		t.Error("an invalid photo key was accepted")
+	}
+	if v, err = w.profs.RemovePhoto(ctx, w.owner, w.biz, w.pro); err != nil || v.PhotoKey != "" ||
+		count(t, w.pool, `SELECT count(*) FROM professionals WHERE id = $1 AND photo_key IS NULL`, w.pro) != 1 {
+		t.Errorf("remove photo: %+v %v", v, err)
+	}
 }

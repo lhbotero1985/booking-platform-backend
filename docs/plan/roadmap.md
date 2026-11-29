@@ -18,6 +18,7 @@ Orden obligatorio. **No se avanza de fase sin aprobación explícita del usuario
 | 11 | Portal administrador | Next.js | ⏳ |
 | 11B | Suscripciones y pagos | Proveedor de pagos, planes, cobro recurrente, webhooks, reactivación, retención 30 días, facturación (ADR-0018). 11B.1 planes, una demo por cuenta y límite de profesionales (ADR-0023) · 11B.2 pasarela simulada, cobro y webhooks · 11B.3 renovación, `PAST_DUE`, avisos y retención | ✅ Cerrada 2026-11-28 (aprobación del usuario). 11B.1 ✅ (E2E 280/280) · 11B.2 ✅ (E2E 289/289) · 11B.3 ✅ (E2E 289/289) · 11B.4 y 11B.5 ✅ (E2E 297/297). Queda para productivo: pasarela real y DIAN (P47) |
 | M1 | Métricas del administrador (tarea aparte, aprobada 2026-11-28) | Suscripciones, ingresos, crecimiento, negocios, actividad y mensajes; historia que sobrevive a la purga (ADR-0027) | 🔄 En `feature/admin-metrics`; falta PR, despliegue y E2E en QA |
+| M2 | Foto de perfil del profesional (tarea aparte, aprobada 2026-11-28) | Subirla y quitarla el profesional o el dueño; `photoUrl` en el catálogo y la lista | 🔄 En `feature/admin-metrics` (junto con M1) |
 | 12 | Pruebas integrales y piloto | E2E, carga, seguridad, piloto | ⏳ |
 | 13 | DigitalOcean PROD | Infra productiva independiente | ⏳ |
 

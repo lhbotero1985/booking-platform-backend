@@ -393,3 +393,14 @@ func (t *tx) ProfessionalCounts(_ context.Context, r period.Range) (professional
 	}
 	return out, nil
 }
+
+// SetPhoto implements application.Tx.
+func (t *tx) SetPhoto(_ context.Context, businessID, id uuid.UUID, key string, now time.Time) error {
+	p, ok := t.profs[id]
+	if !ok || p.BusinessID != businessID {
+		return application.ErrNotFound
+	}
+	p.PhotoKey, p.UpdatedAt = key, now
+	t.profs[id] = p
+	return nil
+}

@@ -25,6 +25,8 @@ type PortfolioService interface {
 	AddPortfolioImage(ctx context.Context, p contract.Principal, businessID, profID uuid.UUID, up media.Upload) (domain.PortfolioImage, error)
 	UpdatePortfolioImage(ctx context.Context, p contract.Principal, businessID, profID, id uuid.UUID, in application.PortfolioPatch) (domain.PortfolioImage, error)
 	DeletePortfolioImage(ctx context.Context, p contract.Principal, businessID, profID, id uuid.UUID) error
+	SetPhoto(ctx context.Context, p contract.Principal, businessID, profID uuid.UUID, up media.Upload) (application.View, error)
+	RemovePhoto(ctx context.Context, p contract.Principal, businessID, profID uuid.UUID) (application.View, error)
 }
 
 type portfolioImageDTO struct {
@@ -63,6 +65,40 @@ func (h *Handler) portfolioRoutes(rt *httpx.Router) {
 	rt.Handle("POST "+base, auth(h.addPortfolioImage))
 	rt.Handle("PATCH "+base+"/{imageId}", auth(h.updatePortfolioImage))
 	rt.Handle("DELETE "+base+"/{imageId}", auth(h.deletePortfolioImage))
+	photo := "/api/v1/business/{businessId}/professionals/{professionalId}/photo"
+	rt.Handle("PUT "+photo, auth(h.setPhoto))
+	rt.Handle("DELETE "+photo, auth(h.removePhoto))
+}
+
+// setPhoto serves PUT …/photo (multipart/form-data: "image"); the profile comes back (M2).
+func (h *Handler) setPhoto(w http.ResponseWriter, r *http.Request) {
+	pids, ok := ids(r, "businessId", "professionalId")
+	if !ok {
+		h.fail(w, r, application.ErrNotFound)
+		return
+	}
+	p, _ := contract.PrincipalFrom(r.Context())
+	v, err := h.svc.SetPhoto(r.Context(), p, pids[0], pids[1], media.FromRequest(r))
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, toDTO(v))
+}
+
+func (h *Handler) removePhoto(w http.ResponseWriter, r *http.Request) {
+	pids, ok := ids(r, "businessId", "professionalId")
+	if !ok {
+		h.fail(w, r, application.ErrNotFound)
+		return
+	}
+	p, _ := contract.PrincipalFrom(r.Context())
+	v, err := h.svc.RemovePhoto(r.Context(), p, pids[0], pids[1])
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, toDTO(v))
 }
 
 func (h *Handler) listPortfolio(w http.ResponseWriter, r *http.Request) {

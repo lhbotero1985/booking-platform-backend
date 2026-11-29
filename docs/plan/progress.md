@@ -1301,3 +1301,19 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   - Tablero con selector de rango y agrupación.
   - Montos en unidades menores, por moneda.
   - `null` en los porcentajes cuando no hay base.
+
+## 2026-11-28 · Tarea M2 — Foto de perfil del profesional
+
+- **Estado:** ✅ en `feature/admin-metrics` (misma rama que M1, decisión del usuario; commit y push).
+  PR, despliegue y E2E en QA pendientes de autorización.
+- **Pedido del usuario:** que cada profesional pueda subir su imagen para que se vea.
+- **Hecho:**
+  - Migración 00038: `professionals.photo_key`, con una restricción `CHECK` sobre la clave.
+  - `PUT` y `DELETE …/professionals/{professionalId}/photo`: los usa el propio profesional o el
+    OWNER. La imagen queda a 800 px, la anterior se borra y el cambio queda auditado.
+  - `photoUrl` en el profesional y en el catálogo público.
+  - La purga borra la carpeta `photos/` junto con el negocio.
+  - OpenAPI (145 operaciones) y E2E (4 comprobaciones nuevas).
+- **Para el frontend:**
+  - Botón «Cambiar foto» en el perfil del profesional (en su app y en el portal del dueño).
+  - Mostrar la foto recortada en círculo; sin foto, las iniciales.

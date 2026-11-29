@@ -135,6 +135,11 @@ subscriptions.owner_id uuid              -- cuenta que creó el negocio; índice
 subscriptions.cancel_at_period_end boolean NOT NULL DEFAULT false
 ```
 
+Foto de perfil del profesional (00038, M2):
+```sql
+professionals.photo_key text  -- photos/{business}/{id}.jpg|png; NULL sin foto
+```
+
 Historia de las métricas (00037, ADR-0027), sin llave foránea a `businesses` (sobrevive a la purga)
 y sin datos personales:
 ```sql

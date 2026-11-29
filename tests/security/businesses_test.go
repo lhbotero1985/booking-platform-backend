@@ -325,7 +325,7 @@ func TestPublicSearchExposesOnlyBookableBusinesses(t *testing.T) {
 	for _, item := range append(pc.Services, pc.Professionals...) {
 		for k := range item {
 			switch k {
-			case "id", "categoryId", "name", "description", "durationMinutes", "priceMinor", "currency", "professionalIds", "displayName", "bio", "serviceIds", "portfolio", "rating":
+			case "id", "categoryId", "name", "description", "durationMinutes", "priceMinor", "currency", "professionalIds", "displayName", "bio", "serviceIds", "portfolio", "photoUrl", "rating":
 			default:
 				t.Errorf("internal field %q exposed in the public catalog", k)
 			}

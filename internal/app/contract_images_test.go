@@ -170,6 +170,40 @@ func TestContractImages(t *testing.T) {
 	}
 	body, h = multipartBody(t, pngOf(t, 10, 10), nil)
 	c.callWith(t, e.srv, http.MethodPost, port, body, barber, h, http.StatusCreated) // room again
+	// Profile photo (M2): Juan sets his own, not the owner's; the owner replaces it; customers
+	// see it in the catalog; the old file is gone; removing leaves photoUrl null.
+	photo := base + "/professionals/" + juan + "/photo"
+	body, h = multipartBody(t, pngOf(t, 1200, 900), nil)
+	mine := c.callWith(t, e.srv, http.MethodPut, photo, body, barber, h, http.StatusOK)
+	photoURL := regexp.MustCompile(`"photoUrl":"([^"]+)"`).FindStringSubmatch(mine)
+	if photoURL == nil || !strings.HasPrefix(photoURL[1], "/media/photos/") {
+		t.Fatalf("photo: %s", mine)
+	}
+	if r, _ := get(e.srv.URL + photoURL[1]); r.StatusCode != http.StatusOK {
+		t.Errorf("photo not served: %d", r.StatusCode)
+	}
+	body, h = multipartBody(t, pngOf(t, 10, 10), nil)
+	c.callWith(t, e.srv, http.MethodPut, base+"/professionals/"+boss+"/photo", body, barber, h, http.StatusForbidden)
+	c.callWith(t, e.srv, http.MethodPut, photo, body, outsider, h, http.StatusNotFound)
+	c.callWith(t, e.srv, http.MethodPut, photo, `{"image":"x"}`, barber, nil, http.StatusUnsupportedMediaType)
+	body, h = multipartBody(t, []byte("no es una imagen"), nil)
+	c.callWith(t, e.srv, http.MethodPut, photo, body, barber, h, http.StatusBadRequest)
+	body, h = multipartBody(t, pngOf(t, 40, 40), nil)
+	again := c.callWith(t, e.srv, http.MethodPut, photo, body, owner, h, http.StatusOK)
+	if strings.Contains(again, photoURL[1]) {
+		t.Errorf("the photo was not replaced: %s", again)
+	}
+	if r, _ := get(e.srv.URL + photoURL[1]); r.StatusCode != http.StatusNotFound {
+		t.Errorf("replaced photo still served: %d", r.StatusCode)
+	}
+	if cat := c.callAuth(t, e.srv, http.MethodGet, "/api/v1/businesses/"+slug+"/catalog", "", "", http.StatusOK); !strings.Contains(cat, `"photoUrl":"/media/photos/`) {
+		t.Errorf("catalog without the photo: %s", cat)
+	}
+	if p := c.callAuth(t, e.srv, http.MethodDelete, photo, "", barber, http.StatusOK); !strings.Contains(p, `"photoUrl":null`) {
+		t.Errorf("remove photo: %s", p)
+	}
+	c.callAuth(t, e.srv, http.MethodDelete, photo, "", barber, http.StatusOK) // already gone
+	c.callAuth(t, e.srv, http.MethodDelete, photo, "", "", http.StatusUnauthorized)
 	if r, _ := get(e.srv.URL + "/media/../../etc/passwd"); r.StatusCode == http.StatusOK {
 		t.Error("path traversal served a file")
 	}

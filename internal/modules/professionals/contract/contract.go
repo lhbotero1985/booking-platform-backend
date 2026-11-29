@@ -26,6 +26,7 @@ type PublicProfessional struct {
 	Bio         string
 	SortOrder   int
 	Portfolio   []PortfolioPhoto // images of its best work, in order (2026-11-27)
+	PhotoKey    string           // its profile photo in the media store, "" without one (M2)
 }
 
 // PortfolioPhoto is a public portfolio image; Key is its key in the media store.

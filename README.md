@@ -16,6 +16,8 @@ y negocios de servicios con cita.
   cambiar de plan; **renovación automática**, pago atrasado con 3 reintentos, avisos por correo y
   borrado de los datos a los 30 días de vencida (ADR-0025); el dueño puede **cancelar la
   renovación** o quitar la tarjeta (ADR-0026).
+- **Foto de perfil del profesional:** la sube el propio profesional o el dueño y se ve en el
+  catálogo público.
 - **Métricas del administrador:** suscripciones, ingresos y crecimiento por día, mes o año con la
   zona horaria a elegir, negocios por estado, tipo y lugar, actividad y mensajes (ADR-0027); la
   historia de pagos y estados sobrevive a la purga.

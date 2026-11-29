@@ -87,6 +87,8 @@ type Store interface {
 
 // Tx is the persistence available inside a transaction (always scoped by business).
 type Tx interface {
+	// SetPhoto stores the key of the professional's photo ("" removes it, M2).
+	SetPhoto(ctx context.Context, businessID, id uuid.UUID, key string, now time.Time) error
 	// ProfessionalCounts counts every business's professionals (the administrator's metrics).
 	ProfessionalCounts(ctx context.Context, r period.Range) (profcontract.ProfessionalCounts, error)
 	// Portfolio (2026-11-27). PortfolioImageByID returns ErrNotFound when absent.
@@ -472,7 +474,7 @@ func (s *Service) BookableProfessionals(ctx context.Context, businessIDs []uuid.
 		}
 		for _, p := range list {
 			if p.Bookable(active[p.UserID]) {
-				out[biz] = append(out[biz], profcontract.PublicProfessional{ID: p.ID, BusinessID: biz, DisplayName: p.DisplayName, Bio: p.Bio, SortOrder: p.SortOrder})
+				out[biz] = append(out[biz], profcontract.PublicProfessional{ID: p.ID, BusinessID: biz, DisplayName: p.DisplayName, Bio: p.Bio, SortOrder: p.SortOrder, PhotoKey: p.PhotoKey})
 			}
 		}
 	}

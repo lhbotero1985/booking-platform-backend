@@ -4,6 +4,7 @@ Decisiones relevantes no arquitectónicas (las arquitectónicas tienen ADR en `d
 
 | Fecha | Decisión | Motivo | Estado |
 |---|---|---|---|
+| 2026-11-28 | Foto de perfil del profesional (tarea M2): la sube el propio profesional o el dueño; se ve en el catálogo público y en la lista del negocio; va en la misma rama que las métricas | Usuario | Migración 00038; `PUT`/`DELETE …/professionals/{id}/photo` |
 | 2026-11-28 | Métricas del administrador (tarea M1): las sugeridas A1–A10, B1–B9 y C1–C6; «negocios al día» = con el pago al día; ingresos por día, mes o año seleccionable; registro de pagos y de cambios de estado que no se borra con la purga | Usuario (aprobó la lista y el registro); diseño de Claude: cada módulo mide lo suyo, zona por defecto `America/Bogota` | ADR-0027; migración 00037 |
 | 2026-11-28 | **Fase 11B cerrada.** Al cancelar la renovación no hay reembolso: el dueño usa el producto hasta la fecha límite de pago (P49) | Usuario | ADR-0026; roadmap |
 | 2026-11-28 | Cancelar la renovación (P-15): el plan sigue hasta el fin del período y luego `EXPIRED` con la retención de 30 días; en `PAST_DUE` vence ya; quitar la tarjeta cancela; reanudar solo durante el período y con tarjeta; un pago con tarjeta reanuda; correo de confirmación; sin reembolso del tiempo no usado | Pedido del usuario (propuesta P-15); detalles de Claude | ADR-0026; migración 00036; en `qa` (PR #92) |

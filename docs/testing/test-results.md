@@ -1379,3 +1379,16 @@ PR #9 (`feature/t1.8-ci` → `qa`) y push a `qa` tras el merge (`bbf7626`).
 | `task sqlc:check`, `task shellcheck` | ✅ | SQLC al día; scripts sin hallazgos (incluye el E2E con 9 comprobaciones nuevas de métricas) |
 | `task test:integration` (completa) | ✅ | 50 paquetes OK |
 | E2E en QA | ⏳ | Tras el PR y el despliegue |
+
+## 2026-11-28 · Tarea M2 — Foto de perfil del profesional
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `TestPhoto` (casos de uso) | ✅ | Sin almacén → `ErrMediaUnavailable`. El profesional pone la suya. Otro profesional → 403 antes de leer la subida. Un archivo que no es imagen no deja archivo. El dueño la reemplaza y se borra el archivo anterior. Quitarla borra el archivo, y quitarla otra vez no falla. Auditoría |
+| `TestContractImages` (contrato, bloque nuevo) | ✅ | `PUT …/photo` devuelve 200 con `photoUrl` `/media/photos/…`, y la imagen se sirve. Sobre la del dueño → 403. Usuario externo → 404. JSON → 415. No es imagen → 400. Al reemplazarla, la anterior ya no se sirve. El catálogo público muestra `photoUrl`. `DELETE` → `photoUrl:null`. Anónimo → 401 |
+| `TestImagesOnPostgres` (`-tags integration`, pasos nuevos) | ✅ | SQL real: la clave se guarda y la restricción `CHECK` rechaza una clave inválida. El catálogo público lleva la clave. Quitarla deja `NULL` |
+| `TestPublicSearchExposesOnlyBookableBusinesses` (seguridad) | ✅ tras el ajuste | Primero falló: `photoUrl` no estaba en la lista de campos públicos del catálogo. Se agregó de forma deliberada (es pública, como `logoUrl`) |
+| `task check` | ✅ | Build, vet, golangci-lint (0), pruebas y govulncheck sin vulnerabilidades |
+| `task sqlc:check`, `task shellcheck` | ✅ | Sin hallazgos (E2E con 4 comprobaciones nuevas de la foto) |
+| `task test:integration` (completa) | ✅ | 49 paquetes OK en la corrida completa. `tests/security` falló por el campo público y pasó al volver a correrlo tras el ajuste |
+| E2E en QA | ⏳ | Tras el PR y el despliegue |

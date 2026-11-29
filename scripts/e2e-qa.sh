@@ -359,6 +359,11 @@ pimg=$(json .id)
 check "  ... but not to the owner's" 403 "$(upload POST "/api/v1/business/$mine/professionals/$powner/portfolio" "$TS" "$tmp/pic.png")"
 check "  customers see it in the catalog" "Degradado" "$(status GET "/api/v1/businesses/$myslug/catalog" >/dev/null; json ".professionals[] | select(.id == \"$pbarber\") | .portfolio[0].caption")"
 check "  barber deletes it" 204 "$(status DELETE "$port/$pimg" "" "$TS")"
+photo="/api/v1/business/$mine/professionals/$pbarber/photo"
+check "barber sets his profile photo" "200 true" "$(upload PUT "$photo" "$TS" "$tmp/pic.png") $(json '.photoUrl | startswith("http")')"
+check "  ... but not the owner's" 403 "$(upload PUT "/api/v1/business/$mine/professionals/$powner/photo" "$TS" "$tmp/pic.png")"
+check "  customers see it in the catalog" true "$(status GET "/api/v1/businesses/$myslug/catalog" >/dev/null; json ".professionals[] | select(.id == \"$pbarber\") | .photoUrl != null")"
+check "  owner removes it" "200 null" "$(status DELETE "$photo" "" "$T1") $(json .photoUrl)"
 check "owner removes the logo" 204 "$(status DELETE "/api/v1/business/$mine/logo" "" "$T1")"
 
 # --- reviews (2026-11-28): a pending appointment cannot be reviewed; ratings in the public views --
