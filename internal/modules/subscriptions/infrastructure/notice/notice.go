@@ -73,6 +73,14 @@ func Build(kind string, b Business, date time.Time) (Message, error) {
 			Body:    n + " ya no es visible para tus clientes ni recibe reservas. Conservamos tus datos 30 días: elige un plan para reactivarlo.",
 			Button:  "Reactivar mi negocio",
 		}, nil
+	case application.NoticeRenewalCanceled:
+		return Message{
+			Subject: "Cancelaste la renovación de " + n,
+			Title:   "Cancelaste la renovación automática",
+			Body: "Tu plan de " + n + " sigue activo hasta el " + d + " y no se te volverá a cobrar. Después tu negocio dejará de ser " +
+				"visible. Si cambias de opinión, puedes reanudar la renovación desde el portal antes de esa fecha.",
+			Button: "Ver mi suscripción",
+		}, nil
 	case application.NoticeDeletionWarning:
 		return Message{
 			Subject: "Los datos de " + n + " se eliminarán el " + d,

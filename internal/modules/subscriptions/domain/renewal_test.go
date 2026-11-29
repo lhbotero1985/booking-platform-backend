@@ -9,7 +9,7 @@ import (
 
 func paidMonthly(t *testing.T) Subscription {
 	t.Helper()
-	s := NewPendingPayment(uuid.Must(uuid.NewV7()), t0)
+	s := NewPendingPayment(uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), t0)
 	q, _ := s.Quote(pro, PeriodMonthly, t0)
 	s.ApplyPayment(pay(q, pro, PeriodMonthly), "tok", "VISA", t0)
 	return s
@@ -88,7 +88,7 @@ func TestRenewalFailures(t *testing.T) {
 }
 
 func TestRetentionDeadline(t *testing.T) {
-	pending := NewPendingPayment(uuid.Must(uuid.NewV7()), t0)
+	pending := NewPendingPayment(uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), t0)
 	if d := pending.RetentionDeadline(); d == nil || !d.Equal(t0.Add(RetentionPeriod)) {
 		t.Errorf("pending business: %v", d)
 	}

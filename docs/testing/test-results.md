@@ -1317,5 +1317,36 @@ PR #9 (`feature/t1.8-ci` → `qa`) y push a `qa` tras el merge (`bbf7626`).
 | `task check` | ✅ | build, vet, golangci-lint (0) tras permitir palabras en español en `misspell`; pruebas; govulncheck sin vulnerabilidades (reintento por DNS) |
 | `task sqlc:check`, `task shellcheck` | ✅ | SQLC al día; scripts sin hallazgos |
 | `task test:integration` (completa) | ✅ tras reintento | 48 paquetes OK; `internal/platform/jobs` falló al arrancar el contenedor (testcontainers: «rootless Docker is not supported on Windows», falla del entorno) y pasó al repetirlo |
-| E2E en QA | ⏳ | Tras el PR y el despliegue (los ciclos de días se prueban con integración; el E2E verifica que nada se rompa) |
+| CI del PR #91 | ✅ 6/6 | Incluye `-race`, integración PostgreSQL, Trivy y gitleaks |
+| Despliegue en QA (PR #91) | ✅ | `release-qa` ✅; migración 00034 aplicada (versión 34); `/readyz` 200; el worker corrió `subscriptions.billing` sin errores (ninguna demo vencida en QA: 0 avisos de borrado) |
+| E2E en QA | ✅ **289 PASS, 0 fallos** | Sin regresiones (los ciclos de días se prueban con integración). Bloque de administrador omitido (sin credenciales) |
+
+## 2026-11-28 · Fase 11B · 11B.4 — Negocios pagados sin límite
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `TestSelfServiceOnboarding` (casos de uso) | ✅ | Segundo negocio `PENDING_PAYMENT`; el tercero → `ErrUnpaidBusinessPending` sin persistir nada; tras pagar el pendiente se crean otros (3 más), siempre uno pendiente a la vez |
+| `TestContractBusinessEndpoints` (contrato OpenAPI) | ✅ | 409 `UNPAID_BUSINESS_PENDING` |
+| `tests/security` | ✅ | Tercer negocio con el segundo sin pagar → 409, nada persistido |
+| `TestSelfServiceOnboardingOnPostgres` (`-tags integration`) | ✅ (3 de 3) | 3 peticiones simultáneas con nombres distintos → la demo, uno pendiente y uno rechazado; `owner_id` guardado; pagar el pendiente permite otro y el siguiente vuelve a rechazarse |
+| Mutación: sin el bloqueo por cuenta en `CheckNewBusiness` | ✅ detectada (3 de 3) | 3 creados en vez de 2. Antes de cambiar la prueba a nombres distintos la mutación **no** se detectaba (el índice único del slug serializaba las peticiones); código restaurado |
+| `task check` | ✅ | build, vet, golangci-lint (0), pruebas, govulncheck sin vulnerabilidades |
+| `task sqlc:check` | ✅ | SQLC al día |
+| `task test:integration` (completa) | ✅ | 49 paquetes OK |
+| E2E en QA | ⏳ | Tras el PR y el despliegue (la comprobación del tercer negocio pasa a 409 `UNPAID_BUSINESS_PENDING`) |
+
+## 2026-11-28 · Fase 11B · 11B.5 — Cancelar la renovación (P-15, ADR-0026)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `TestCancelRenewalRules` (dominio) | ✅ | Cancelar en `ACTIVE` (repetir no cambia), termina justo al fin del período con `expired_at = period_end`; una renovación en curso y un cambio pagado con saldo conservan la cancelación, un pago con tarjeta la quita; reanudar tras el fin → `ErrNotResumable`; cortesía sin período → `ErrNotRenewing`; quitar la tarjeta cancela, sin tarjeta no cambia, reanudar sin tarjeta → `ErrPaymentMethodRequired`; quitar la tarjeta de una suscripción vencida no la toca |
+| `TestCancelRenewal`, `TestResumeRenewal`, `TestRemovePaymentMethodAndPastDue` (casos de uso) | ✅ | Un extraño no puede; un aviso de cancelación con la fecha de fin y su auditoría; sigue visible; al fin del período **0 cobros**, `EXPIRED`, aviso de vencimiento y plazo de retención; reanudar → se cobra como siempre; `PAST_DUE` cancelado vence ya; una demo → `ErrNotRenewing` |
+| `TestNotices` (correos) | ✅ | Aviso `RENEWAL_CANCELED` con la fecha de fin en la zona del negocio |
+| `TestContractCancelRenewal` (contrato OpenAPI) | ✅ | Demo → 409 `NOT_RENEWING` / `NOT_RESUMABLE`; otro usuario 404, anónimo 401; cancelar (dos veces) 204 y `cancelAtPeriodEnd:true`; reanudar; quitar la tarjeta → `paymentMethod:null`; reanudar sin tarjeta 409 `PAYMENT_METHOD_REQUIRED`; pagar otro plan con tarjeta reanuda |
+| `TestCancelRenewalOnPostgres` (`-tags integration`) | ✅ | SQL real: el job no cobra un plan cancelado, `EXPIRED` con `expired_at = period_end`, jobs de aviso en River; la tarjeta queda en NULL |
+| Mutación: el job sin la comprobación de cancelación | ✅ detectada | Unitaria y de integración: 1 cobro en vez de 0; código restaurado |
+| `task check` | ✅ | build, vet, golangci-lint (0), pruebas, govulncheck sin vulnerabilidades |
+| `task sqlc:check`, `task shellcheck` | ✅ | SQLC al día; scripts sin hallazgos |
+| `task test:integration` (completa) | ✅ | 49 paquetes OK |
+| E2E en QA | ⏳ | Tras el PR y el despliegue (bloque nuevo de 8 comprobaciones de cancelación) |
 

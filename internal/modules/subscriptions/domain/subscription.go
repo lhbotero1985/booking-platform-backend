@@ -57,6 +57,9 @@ type Subscription struct {
 	PlanKey string
 	// TrialOwnerID is the account that got its one demo with this business (nil otherwise).
 	TrialOwnerID *uuid.UUID
+	// OwnerID is the account that created the business (self-service or by the administrator);
+	// only written when the subscription is opened.
+	OwnerID *uuid.UUID
 	// The paid period (ADR-0024): "" and nil without one. PeriodAmount is its full price (the base
 	// of the proration of a change); Credit the balance in favor of the business.
 	Period       Period
@@ -74,20 +77,22 @@ type Subscription struct {
 	NextChargeAt     *time.Time
 	TrialNoticeAt    *time.Time
 	DeletionNoticeAt *time.Time
-	CreatedAt        time.Time
-	UpdatedAt        time.Time
+	// CancelAtPeriodEnd: the owner canceled the renewal; the plan ends at PeriodEnd (ADR-0026).
+	CancelAtPeriodEnd bool
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
 }
 
 // NewTrial starts the 7-day demo at now: the one demo of the account ownerID.
 func NewTrial(businessID, ownerID uuid.UUID, now time.Time) Subscription {
 	end := now.Add(TrialDuration)
-	return Subscription{BusinessID: businessID, Status: StatusTrialing, TrialEndsAt: &end, TrialOwnerID: &ownerID, CreatedAt: now, UpdatedAt: now}
+	return Subscription{BusinessID: businessID, Status: StatusTrialing, TrialEndsAt: &end, TrialOwnerID: &ownerID, OwnerID: &ownerID, CreatedAt: now, UpdatedAt: now}
 }
 
 // NewPendingPayment is the subscription of a business whose owner already had a demo: it is not
 // visible until paid.
-func NewPendingPayment(businessID uuid.UUID, now time.Time) Subscription {
-	return Subscription{BusinessID: businessID, Status: StatusPendingPayment, CreatedAt: now, UpdatedAt: now}
+func NewPendingPayment(businessID, ownerID uuid.UUID, now time.Time) Subscription {
+	return Subscription{BusinessID: businessID, Status: StatusPendingPayment, OwnerID: &ownerID, CreatedAt: now, UpdatedAt: now}
 }
 
 // Entitled reports whether the business may be visible and take bookings at now. A demo whose
@@ -113,7 +118,7 @@ func (s *Subscription) ExtendTrial(until, now time.Time) error {
 		return ErrInvalidExtension
 	}
 	s.Status, s.TrialEndsAt, s.ExpiredAt, s.UpdatedAt = StatusTrialing, &until, nil, now
-	s.TrialNoticeAt, s.DeletionNoticeAt = nil, nil
+	s.TrialNoticeAt, s.DeletionNoticeAt, s.CancelAtPeriodEnd = nil, nil, false
 	return nil
 }
 
@@ -124,7 +129,7 @@ func (s *Subscription) ActivateCourtesy(now time.Time) bool {
 		return false
 	}
 	s.Status, s.ExpiredAt, s.UpdatedAt = StatusActive, nil, now
-	s.RenewalFailures, s.NextChargeAt, s.DeletionNoticeAt = 0, nil, nil
+	s.RenewalFailures, s.NextChargeAt, s.DeletionNoticeAt, s.CancelAtPeriodEnd = 0, nil, nil, false
 	return true
 }
 

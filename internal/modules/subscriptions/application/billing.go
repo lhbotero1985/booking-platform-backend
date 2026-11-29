@@ -135,6 +135,16 @@ func (s *Service) renew(ctx context.Context, businessID uuid.UUID) error {
 		if !sub.RenewalDue(now) {
 			return nil
 		}
+		if sub.EndCanceled(now) { // the owner canceled the renewal (ADR-0026): the plan ends, no charge
+			if err := tx.UpdateSubscription(ctx, sub); err != nil {
+				return err
+			}
+			if err := tx.AppendAudit(ctx, audit.New(ctx, now, AuditExpired, audit.Success).Business(businessID).
+				Resource("subscription", businessID.String()).Meta("reason", "renewal_canceled").Meta("source", "job")); err != nil {
+				return err
+			}
+			return tx.EnqueueNotice(ctx, Notice{BusinessID: businessID, Kind: NoticeExpired, Date: *sub.ExpiredAt})
+		}
 		plan, err := tx.PlanByKey(ctx, sub.PlanKey, false)
 		if err != nil {
 			return err

@@ -406,6 +406,16 @@ check "  the payment cannot be decided again" "409 PAYMENT_NOT_PENDING" "$(statu
 check "  the plan is active and the card kept" "ACTIVE pro MONTHLY VISA •••• 4242"   "$(status GET "/api/v1/business/$mine" "" "$T1" >/dev/null; json '"\(.subscription.status) \(.subscription.plan.key) \(.subscription.billingPeriod) \(.subscription.paymentMethod)"')"
 check "  the owner reads the payment" "200 APPROVED" "$(status GET "/api/v1/business/$mine/payments/$payid" "" "$T1") $(json .status)"
 check "  the same plan again -> 409 ALREADY_SUBSCRIBED" "409 ALREADY_SUBSCRIBED"   "$(status POST "/api/v1/business/$mine/subscription/checkout" '{"plan":"pro","period":"MONTHLY"}' "$T1") $(json .code)"
+# Cancel the automatic renewal (P-15, ADR-0026): the plan stays until the end of the period.
+sub_state() { status GET "/api/v1/business/$mine" "" "$T1" >/dev/null; json '"\(.subscription.status) \(.subscription.cancelAtPeriodEnd) \(.subscription.paymentMethod)"'; }
+check "  the barber cannot cancel the renewal" 403 "$(status POST "/api/v1/business/$mine/subscription/cancel" "" "$TS")"
+check "  the owner cancels the renewal" 204 "$(status POST "/api/v1/business/$mine/subscription/cancel" "" "$T1")"
+check "  still active, it will not renew" "ACTIVE true VISA •••• 4242" "$(sub_state)"
+check "  the owner resumes it" 204 "$(status POST "/api/v1/business/$mine/subscription/resume" "" "$T1")"
+check "  it renews again" "ACTIVE false VISA •••• 4242" "$(sub_state)"
+check "  the owner removes the card" 204 "$(status DELETE "/api/v1/business/$mine/subscription/payment-method" "" "$T1")"
+check "  no card, the renewal canceled" "ACTIVE true null" "$(sub_state)"
+check "  resuming needs a card -> 409" "409 PAYMENT_METHOD_REQUIRED" "$(status POST "/api/v1/business/$mine/subscription/resume" "" "$T1") $(json .code)"
 
 # --- changes of an appointment (T6.6) ------------------------------------------------------------
 me_appt="/api/v1/me/appointments/$appt"
@@ -574,7 +584,7 @@ check "owner reactivates the barber" 200 "$(status PATCH "/api/v1/business/$mine
 check "nothing to reassign again" 0 "$(status GET "/api/v1/business/$mine/appointments/to-reassign" "" "$T1" >/dev/null; json '.items | length')"
 status POST /api/v1/auth/logout "" "$TS" >/dev/null
 # P-11: a second business (Idempotency-Key: the replay returns it), without demo: one per account
-# (ADR-0023), it is PENDING_PAYMENT and not visible; the third goes beyond OWNED_BUSINESS_LIMIT (2).
+# (ADR-0023), it is PENDING_PAYMENT and not visible; another one is refused until it is paid.
 second_key="e2e-$(date +%s)-second"
 check "  a second business" 201 "$(status POST /api/v1/businesses "$own" "$T1" "Idempotency-Key: $second_key")"
 second=$(json .id)
@@ -582,7 +592,7 @@ check "  same Idempotency-Key: the same business" "201 $second" "$(status POST /
 check "  both are mine" 2 "$(status GET /api/v1/me/memberships "" "$T1" >/dev/null; json "[.items[] | select(.role==\"OWNER\" and (.businessId==\"$mine\" or .businessId==\"$second\"))] | length")"
 check "  no second demo: PENDING_PAYMENT, not visible" "PENDING_PAYMENT false null" \
   "$(status GET "/api/v1/business/$second" "" "$T1" >/dev/null; json '"\(.subscription.status) \(.subscription.entitled) \(.subscription.trialEndsAt)"')"
-check "  the third: 409 OWNED_BUSINESS_LIMIT" "409 OWNED_BUSINESS_LIMIT" "$(status POST /api/v1/businesses "$own" "$T1") $(json .code)"
+check "  a third while it is unpaid: 409 UNPAID_BUSINESS_PENDING" "409 UNPAID_BUSINESS_PENDING" "$(status POST /api/v1/businesses "$own" "$T1") $(json .code)"
 if [[ -n ${ADMIN_EMAIL:-} && -n ${ADMIN_PASSWORD:-} ]]; then
   check "admin login" 200 "$(login "$ADMIN_EMAIL" "$ADMIN_PASSWORD")"
   TA=$(token)

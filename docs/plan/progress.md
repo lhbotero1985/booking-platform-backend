@@ -1225,3 +1225,40 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   `OwnerEmails` en el contrato de identidad; el worker monta el volumen de imágenes (compose DEV y
   QA). ADR-0025.
 - **Pendiente:** PR, despliegue y E2E en QA. **Preguntas abiertas:** P46, P47, P48.
+
+## 2026-11-28 · Fase 11B · 11B.3 en QA
+
+- PR #91 mezclado en `qa` (`649547f`, CI 6/6), rama borrada; `release-qa` ✅; migración 00034
+  aplicada; `/readyz` 200; primer `subscriptions.billing` completado sin errores (ninguna demo
+  vencida en QA, ningún aviso de borrado). E2E en QA: **289/289**.
+- **Pendiente:** cierre de la fase 11B (P46, P47 pasarela real, P48 borrado de negocios nunca
+  pagados) y frontend de planes y pagos.
+- **Decisiones del usuario (2026-11-28):** P48 correcto (se borran los negocios nunca pagados);
+  P46: en la demo un negocio por cuenta y 5 especialistas (como está implementado); P47: la
+  pasarela real se define al pasar a productivo.
+
+## 2026-11-28 · Fase 11B · 11B.4 — Negocios pagados sin límite (ADR-0023, actualización)
+
+- **Estado:** ✅ en `feature/unpaid-business-limit` (commit y push). PR pendiente de autorización.
+- **Decisión del usuario:** "si paga puede tener los negocios que quiera"; precios anuales exactos.
+- **Hecho:** se elimina `OWNED_BUSINESS_LIMIT` (identidad, configuración, compose QA,
+  `.env.example`); migración 00035 `subscriptions.owner_id` (con relleno desde las membresías);
+  `Trials.CheckNewBusiness` en el contrato de suscripciones (mismo bloqueo por cuenta): 409
+  `UNPAID_BUSINESS_PENDING` mientras la cuenta tenga un negocio `PENDING_PAYMENT` (solo
+  autoservicio). OpenAPI, E2E y pruebas actualizados.
+- **Para el frontend:** el código `OWNED_BUSINESS_LIMIT` desaparece; ante 409
+  `UNPAID_BUSINESS_PENDING` mostrar «Paga tu negocio pendiente para crear otro» con el botón de pago.
+
+## 2026-11-28 · Fase 11B · 11B.5 — Cancelar la renovación automática (P-15, ADR-0026)
+
+- **Estado:** ✅ en `feature/cancel-renewal` (sale de `feature/unpaid-business-limit`; commit y
+  push). PR pendiente de autorización (un solo PR con 11B.4 y la documentación de 11B.3).
+- **Pedido del usuario:** propuesta P-15 del frontend (G-32).
+- **Hecho:** migración 00036 `cancel_at_period_end`; dominio `CancelRenewal`, `ResumeRenewal`,
+  `RemovePaymentMethod`, `EndCanceled`; el job de renovación no cobra un plan cancelado y lo vence
+  al fin del período; 3 endpoints (204); `cancelAtPeriodEnd` en el resumen; correo
+  `RENEWAL_CANCELED`; auditoría; OpenAPI (137 operaciones) y E2E.
+- **Pregunta abierta:** P49 (reembolso del tiempo no usado).
+- **Para el frontend:** botón «Cancelar la renovación» con confirmación y «Tu plan termina el
+  {periodEnd}; no se renovará» cuando `cancelAtPeriodEnd`; «Reanudar» mientras dure el período;
+  «Quitar tarjeta».

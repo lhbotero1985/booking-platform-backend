@@ -46,9 +46,10 @@ Estado: **Propuesta — Fase 0.** ADR-0011.
 `POST /admin/businesses/{id}/activate`, `POST /admin/businesses/{id}/suspend`.
 
 ### Alta autoservicio y suscripciones (ADR-0018, T4.3b)
-`POST /businesses` (cuenta verificada → OWNER de un negocio `ACTIVE` con demo de 7 días; hasta
-`OWNED_BUSINESS_LIMIT` negocios propios por cuenta, 2 durante la demo, luego 409
-`OWNED_BUSINESS_LIMIT` (P-11); `Idempotency-Key` opcional; límite estricto por cliente).
+`POST /businesses` (cuenta verificada → OWNER de un negocio `ACTIVE` con demo de 7 días; una demo
+por cuenta, los siguientes quedan `PENDING_PAYMENT`; negocios pagados sin límite, pero mientras uno
+esté pendiente de pago otro → 409 `UNPAID_BUSINESS_PENDING` (ADR-0023, 2026-11-28; reemplaza a
+`OWNED_BUSINESS_LIMIT`); `Idempotency-Key` opcional; límite estricto por cliente).
 ### Planes (fase 11B, ADR-0023)
 `GET /plans` (público): planes ofrecidos en orden, `{items: [{key, name, maxProfessionals,
 monthlyPrice, annualPrice, currency}]}` (precios en unidades menores; `maxProfessionals` nulo =
@@ -73,6 +74,12 @@ demo; con un período pagado, otro plan o período se aplica ya con prorrateo (`
 Pasarela simulada (solo DEV y QA): `GET|POST /payments/fake-checkout/{reference}`
 (`{outcome: APPROVED|DECLINED|ERROR}`; 409 `PAYMENT_NOT_PENDING`). `GET /business/{id}` suma
 `subscription.billingPeriod`, `periodEnd`, `credit`, `currency` y `paymentMethod`.
+
+### Cancelar la renovación (P-15, ADR-0026)
+`POST /business/{id}/subscription/cancel`, `POST /business/{id}/subscription/resume` y
+`DELETE /business/{id}/subscription/payment-method` (OWNER, 204). `subscription.cancelAtPeriodEnd`
+indica que el plan termina en `periodEnd` sin renovarse; luego pasa a `EXPIRED` (retención de 30
+días). 409 `NOT_RENEWING`, `NOT_RESUMABLE`, `PAYMENT_METHOD_REQUIRED`.
 
 ### Renovación y retención (fase 11B.3, ADR-0025)
 Sin endpoints nuevos: el worker cobra cada período con la tarjeta (`payments` de tipo `RENEWAL`).

@@ -51,30 +51,14 @@ func (s *Service) AddMember(ctx context.Context, actor contract.Principal, busin
 }
 
 // ClaimOwnership implements contract.OwnershipClaimer: the actor becomes OWNER of businessID,
-// which the caller has just created in the same transaction. At most Config.OwnedBusinessLimit
-// owned businesses per account (P-11, ADR-0018); the user row is locked so concurrent requests
-// cannot exceed it.
+// which the caller has just created in the same transaction. Paid businesses have no limit
+// (decision of the user, 2026-11-28); the subscriptions module refuses a new one while another
+// is pending payment.
 func (s *Service) ClaimOwnership(ctx context.Context, actor contract.Principal, businessID uuid.UUID) error {
 	if actor.UserID == uuid.Nil {
 		return ErrUnauthenticated
 	}
 	return s.store.WithinTx(ctx, func(tx Tx) error {
-		if err := tx.LockUser(ctx, actor.UserID); err != nil {
-			return err
-		}
-		ms, err := tx.ActiveMembershipsByUser(ctx, actor.UserID)
-		if err != nil {
-			return err
-		}
-		owned := 0
-		for _, m := range ms {
-			if m.Role == contract.RoleOwner {
-				owned++
-			}
-		}
-		if owned >= s.cfg.OwnedBusinessLimit {
-			return contract.ErrOwnedBusinessLimit
-		}
 		if err := tx.InsertMembership(ctx, uuid.Must(uuid.NewV7()), actor.UserID, businessID, contract.RoleOwner, s.clock.Now()); err != nil {
 			return err
 		}

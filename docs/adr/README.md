@@ -31,3 +31,4 @@ la fase.
 | [0023](0023-subscription-plans.md) | Planes de suscripción, una demo por cuenta y límite de profesionales | Aceptado |
 | [0024](0024-payments-simulated-gateway.md) | Pago de planes con pasarela simulada, prorrateo y tarjeta para la renovación | Aceptado |
 | [0025](0025-renewals-past-due-retention.md) | Renovación automática, pago atrasado, avisos y retención de 30 días | Aceptado |
+| [0026](0026-cancel-renewal.md) | Cancelar la renovación automática y quitar la tarjeta | Aceptado |

@@ -79,6 +79,8 @@ type PlansTx interface {
 	// LockOwnerTrial serializes the creations of one account's businesses.
 	LockOwnerTrial(ctx context.Context, ownerID uuid.UUID) error
 	OwnerHadTrial(ctx context.Context, ownerID uuid.UUID) (bool, error)
+	// OwnerHasPendingPayment: one of the account's businesses is PENDING_PAYMENT.
+	OwnerHasPendingPayment(ctx context.Context, ownerID uuid.UUID) (bool, error)
 	Plans(ctx context.Context, onlyActive bool) ([]domain.Plan, error)
 	// PlanByKey returns ErrPlanNotFound when absent; forUpdate locks the row.
 	PlanByKey(ctx context.Context, key string, forUpdate bool) (domain.Plan, error)

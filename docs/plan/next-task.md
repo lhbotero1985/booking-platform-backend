@@ -2,11 +2,17 @@
 
 ## Última tarea completada
 Fase 11B, tarea 11B.3 — Renovación automática, pago atrasado, avisos y retención (2026-11-28,
-ADR-0025), en `feature/renewals-retention` con commit y push. Falta autorizar: PR, merge,
-despliegue y E2E en QA. **Para el frontend:** mostrar `PAST_DUE` («no pudimos cobrar, actualiza tu
+ADR-0025), en `qa` (PR #91) y validada en QA: E2E 289/289. **Para el frontend:** mostrar `PAST_DUE` («no pudimos cobrar, actualiza tu
 pago») con el botón de pagar, y `EXPIRED` con la fecha de borrado.
 
-**Siguiente:** cerrar la fase 11B (P46, P47 pasarela real, P48) o continuar con la fase que el
+**Después:** 11B.4 — negocios pagados sin límite (uno pendiente de pago a la vez, 409
+`UNPAID_BUSINESS_PENDING`) en `feature/unpaid-business-limit`; falta autorizar PR, merge,
+despliegue y E2E en QA.
+
+**Después:** 11B.5 — cancelar la renovación automática (P-15, ADR-0026) en `feature/cancel-renewal`
+(incluye 11B.4); falta autorizar PR, merge, despliegue y E2E en QA.
+
+**Siguiente:** P46 y P48 resueltas; P47 (pasarela real y DIAN) aplazada a productivo. Cerrar la fase 11B o continuar con la fase que el
 usuario autorice.
 
 Anterior: Fase 11B, tarea 11B.2 — Pago de planes con pasarela simulada (ADR-0024), en `qa` (PR #90) y

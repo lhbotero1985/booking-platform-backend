@@ -205,6 +205,15 @@ func (t *tx) RecordPaymentEvent(_ context.Context, gateway, eventID, _, _ string
 
 func (t *tx) LockOwnerTrial(context.Context, uuid.UUID) error { return nil }
 
+func (t *tx) OwnerHasPendingPayment(_ context.Context, ownerID uuid.UUID) (bool, error) {
+	for _, s := range t.subs {
+		if s.OwnerID != nil && *s.OwnerID == ownerID && s.Status == domain.StatusPendingPayment {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 func (t *tx) OwnerHadTrial(_ context.Context, ownerID uuid.UUID) (bool, error) {
 	for _, s := range t.subs {
 		if s.TrialOwnerID != nil && *s.TrialOwnerID == ownerID {

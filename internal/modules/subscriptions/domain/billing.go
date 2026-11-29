@@ -176,7 +176,9 @@ func (s Subscription) Quote(plan Plan, period Period, now time.Time) (Quote, err
 //   - RENEWAL: the next period follows the one that ended;
 //
 // the credit the payment used is taken from the balance. token and label, when given, are the
-// card for the automatic renewal.
+// card for the automatic renewal. Buying a plan with a card (SUBSCRIBE or CHANGE through the
+// gateway) clears a cancellation of the renewal (the owner goes on, ADR-0026); a renewal, or a
+// change the credit pays, keeps it.
 func (s *Subscription) ApplyPayment(p Payment, token, label string, now time.Time) {
 	credit := s.Credit
 	start := now
@@ -201,6 +203,9 @@ func (s *Subscription) ApplyPayment(p Payment, token, label string, now time.Tim
 	s.PeriodStart, s.PeriodEnd, s.PeriodAmount = &start, &end, price
 	s.Credit, s.ExpiredAt, s.UpdatedAt = credit, nil, now
 	s.RenewalFailures, s.NextChargeAt, s.DeletionNoticeAt = 0, nil, nil
+	if token != "" && p.Kind != KindRenewal {
+		s.CancelAtPeriodEnd = false
+	}
 	if token != "" {
 		s.PaymentToken, s.PaymentMethodLabel = token, label
 	}
