@@ -1450,3 +1450,11 @@ PR #9 (`feature/t1.8-ci` → `qa`) y push a `qa` tras el merge (`bbf7626`).
 | `task test:integration` (suite completa) | ✅ | exit 0, sin fallos |
 | `oasdiff breaking` contra `origin/qa` (`tufin/oasdiff:v1.11.7`) | ✅ | 0 errores, 0 advertencias; 5 avisos `response-required-property-added` |
 | E2E en QA | ⏳ | 4 comprobaciones nuevas (P-17); se corre tras el despliegue |
+
+## 2026-11-29 · Tarea P-17 en QA (PR #100)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| CI del PR #100 (6 jobs) | ✅ | Build y pruebas con `-race`, integración, lint (con shellcheck), govulncheck, Trivy, gitleaks |
+| `release-qa` (`89bf32f`) | ✅ | `readyz` 200 |
+| E2E en QA (`origin/qa`, `89bf32f`) con `ADMIN_EMAIL` | ✅ 338/338 | 0 fallos. P-17: foto en «Mis citas» y en la agenda igual a la del catálogo; `null` tras quitarla |
