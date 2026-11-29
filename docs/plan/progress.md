@@ -1405,3 +1405,14 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - Se borraron las ramas `feature/admin-metrics-m3` y `feature/m3-qa-docs` (autorización del
   usuario).
 - Pendiente del usuario: cambiar la contraseña de la cuenta de QA, que se compartió en el chat.
+
+## 2026-11-29 · Plan de la fase 12 registrado
+
+- A pedido del usuario se desglosó la fase 12 en el roadmap, sin ejecutar nada. Son cinco bloques:
+  - A, seguridad: MFA de administradores y sesiones.
+  - B, endurecimiento.
+  - C, pruebas: carga, OWASP y recorrido completo.
+  - D, operación: monitoreo y backup externo.
+  - E, piloto.
+- Decisión del usuario: se ejecuta **antes de salir a productivo**. Quedan abiertas P50 (cómo se
+  hace el piloto) y P51 (qué tareas del bloque B).

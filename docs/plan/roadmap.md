@@ -20,7 +20,7 @@ Orden obligatorio. **No se avanza de fase sin aprobación explícita del usuario
 | M1 | Métricas del administrador (tarea aparte, aprobada 2026-11-28) | Suscripciones, ingresos, crecimiento, negocios, actividad y mensajes; historia que sobrevive a la purga (ADR-0027) | ✅ En `qa` (PR #94) y validada en QA: E2E 302/302 |
 | M2 | Foto de perfil del profesional (tarea aparte, aprobada 2026-11-28) | Subirla y quitarla el profesional o el dueño; `photoUrl` en el catálogo y la lista | ✅ En `qa` (PR #94) y validada en QA: E2E 302/302 |
 | M3 | Indicadores de adquisición y configuración (tarea aparte, aprobada 2026-11-29) | Semana, configuración completa, primera reserva real, MRR histórico, CAC por canal y gasto de adquisición (ADR-0028) | ✅ En `qa` (PR #96) y validada en QA: E2E 334/334 con el bloque de administrador |
-| 12 | Pruebas integrales y piloto | E2E, carga, seguridad, piloto | ⏳ |
+| 12 | Pruebas integrales y piloto | Seguridad, endurecimiento, carga, operación y piloto (desglose abajo) | 📋 Plan registrado 2026-11-29; se ejecuta antes de pasar a productivo, sin iniciar hasta aprobación |
 | 13 | DigitalOcean PROD | Infra productiva independiente | ⏳ |
 
 ## Fase 0 — Arquitectura (tareas)
@@ -169,6 +169,35 @@ cliente conserva al menos uno); límite de reprogramaciones por negocio.
 | — | Push (Expo, ADR-0010): **aplazada** a la fase de las apps móviles | — |
 
 Las fases 8–13 se desglosarán en tareas al iniciar cada una.
+
+## Fase 12 — Pruebas integrales y piloto (plan, 2026-11-29)
+
+Se propuso el 2026-11-29 y el usuario pidió dejarlo registrado y ejecutarlo **antes de salir a
+productivo**. Antes de empezar se presenta el plan de cada tarea y se espera su aprobación (P50).
+Junta lo que fases anteriores dejaron para la fase 12.
+
+| Bloque | Tarea | Origen | Estado |
+|---|---|---|---|
+| A. Seguridad | A1. MFA (TOTP) obligatorio para `PLATFORM_ADMIN` | P32 (decidido) | ⏳ |
+| A. Seguridad | A2. Listar y cerrar sesiones una por una (`GET /me/sessions`, `DELETE /me/sessions/{id}`) | P33 (decidido) | ⏳ |
+| B. Endurecimiento | B1. Cifrar `payment_token` (token de la tarjeta para la renovación) | Sugerencia 2026-11-28 | ⏳ por aprobar (P51) |
+| B. Endurecimiento | B2. Ataques de contraseña desde muchas IP contra una cuenta: límite suave con aviso por correo, sin bloquear | P28 | ⏳ por aprobar (P51) |
+| B. Endurecimiento | B3. Retención de `audit_log`: 12 meses en línea, consulta solo del administrador y purga programada (revisar la Ley 1581) | P30 | ⏳ por aprobar (P51) |
+| B. Endurecimiento | B4. Purga programada: claves de idempotencia, mensajes y códigos de enlaces vencidos | Cierres de las fases 6 y 7 | ⏳ por aprobar (P51) |
+| B. Endurecimiento | B5. Reevaluar Row-Level Security de PostgreSQL como segunda barrera entre negocios | ADR-0007 | ⏳ por aprobar (P51) |
+| C. Pruebas | C1. Carga con k6 contra QA: reservas concurrentes del mismo horario (cero doble reserva) y tiempos de respuesta | test-strategy | ⏳ |
+| C. Pruebas | C2. Revisión de seguridad tipo OWASP: API, aislamiento entre negocios y permisos por rol, con reporte | — | ⏳ |
+| C. Pruebas | C3. Recorrido completo con el frontend: alta → configuración → reserva → recordatorio → reseña → pago | — | ⏳ |
+| D. Operación | D1. Monitoreo y alertas básicas (API caída, disco, fallos del backup), sin costo | Cierre de la fase 3 | ⏳ |
+| D. Operación | D2. Copia de los backups fuera del servidor: en QA se acepta sin ella; en PROD es obligatoria (≈ US$ 5/mes, requiere autorización) | P38 | ⏳ |
+| E. Piloto | E1. Piloto: en PROD tras la fase 13 (recomendado) o interno en QA con datos de prueba | Regla 10 (sin datos reales fuera de PROD) | ⏳ por decidir (P50) |
+
+- **Orden propuesto:** A → B → C → D, cada bloque en una o dos tareas con su PR. Después la fase 13
+  (PROD) y al final el piloto.
+- **El piloto real depende además de:**
+  - La verificación del negocio en Meta y un número real de WhatsApp (P17).
+  - La pasarela real y la facturación DIAN (P47). Sin ellas, los negocios del piloto usan demo o
+    cortesía.
 
 ## Fuera de fase (pedidos del usuario, ya en QA)
 

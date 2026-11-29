@@ -4,6 +4,7 @@ Decisiones relevantes no arquitectónicas (las arquitectónicas tienen ADR en `d
 
 | Fecha | Decisión | Motivo | Estado |
 |---|---|---|---|
+| 2026-11-29 | Plan de la fase 12 (seguridad, endurecimiento, pruebas, operación y piloto) registrado en el roadmap; se ejecuta **antes de salir a productivo**, sin iniciar hasta aprobación | Decisión del usuario | Opciones pendientes: P50 (piloto) y P51 (bloque B) |
 | 2026-11-29 | Tarea M3:<br>• Configuración completa = coordenadas + un servicio ACTIVE con un profesional reservable con horario.<br>• Primera reserva real = la primera cita no cancelada, la cree el cliente o el negocio.<br>• CAC por canal: canal opcional al crear el negocio y gasto mensual por canal y moneda que lleva el administrador.<br>• MRR histórico.<br>• Agrupación por semana. | Decisiones del usuario | ADR-0028; migración 00039; en `qa` (PR #96) |
 | 2026-11-28 | Foto de perfil del profesional (tarea M2): la sube el propio profesional o el dueño; se ve en el catálogo público y en la lista del negocio; va en la misma rama que las métricas | Usuario | Migración 00038; `PUT`/`DELETE …/professionals/{id}/photo` |
 | 2026-11-28 | Métricas del administrador (tarea M1): las sugeridas A1–A10, B1–B9 y C1–C6; «negocios al día» = con el pago al día; ingresos por día, mes o año seleccionable; registro de pagos y de cambios de estado que no se borra con la purga | Usuario (aprobó la lista y el registro); diseño de Claude: cada módulo mide lo suyo, zona por defecto `America/Bogota` | ADR-0027; migración 00037 |

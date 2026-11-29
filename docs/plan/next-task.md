@@ -27,8 +27,10 @@ script).
 - Pantalla del gasto de adquisición en el portal del administrador.
 - Tableros de configuración, primera reserva, CAC y MRR histórico.
 
-**Siguiente:** la fase que el usuario autorice (roadmap: fase 12 — pruebas integrales y piloto). No
-iniciar sin aprobación explícita.
+**Siguiente:** fase 12, pruebas integrales y piloto. El plan está en `roadmap.md` y se ejecuta
+antes de salir a productivo (decisión del usuario, 2026-11-29). **No iniciar sin aprobación
+explícita.** Al aprobarse, se empieza por A1 (MFA de administradores) presentando su plan antes de
+implementar. Opciones abiertas: P50 (piloto) y P51 (endurecimiento).
 
 Anterior: Fase 11B, tarea 11B.2 — Pago de planes con pasarela simulada (ADR-0024), en `qa` (PR #90) y
 validada en QA: E2E 289/289.
