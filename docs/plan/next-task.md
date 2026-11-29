@@ -15,7 +15,9 @@ pago») con el botón de pagar, y `EXPIRED` con la fecha de borrado.
 (pasarela real y DIAN) aplazada a productivo.
 
 **Después:** Tarea M1 — Métricas del administrador (ADR-0027) y tarea M2 — foto de perfil del
-profesional, ambas en `feature/admin-metrics`; falta autorizar PR, merge, despliegue y E2E en QA.
+profesional: en `qa` (PR #94, `4668c14`) y validadas en QA, E2E 302/302. **Para el frontend:**
+tablero del portal administrador (`/admin/metrics/*`) y «Cambiar foto» del profesional
+(`photoUrl` en el catálogo).
 
 **Siguiente:** la fase que el usuario autorice (roadmap: fase 12 — pruebas integrales y piloto). No
 iniciar sin aprobación explícita.

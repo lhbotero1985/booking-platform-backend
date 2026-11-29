@@ -1392,3 +1392,13 @@ PR #9 (`feature/t1.8-ci` → `qa`) y push a `qa` tras el merge (`bbf7626`).
 | `task sqlc:check`, `task shellcheck` | ✅ | Sin hallazgos (E2E con 4 comprobaciones nuevas de la foto) |
 | `task test:integration` (completa) | ✅ | 49 paquetes OK en la corrida completa. `tests/security` falló por el campo público y pasó al volver a correrlo tras el ajuste |
 | E2E en QA | ⏳ | Tras el PR y el despliegue |
+
+## 2026-11-28 · Tareas M1 y M2 en QA (PR #94)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| CI del PR #94 (6 jobs) | ✅ | Build y pruebas con `-race`, integración, lint (golangci-lint, sqlc, shellcheck), govulncheck, Trivy, gitleaks |
+| `release-qa` (`4668c14`) | ✅ | Imagen, Trivy, SBOM, despliegue a QA y limpieza de imágenes |
+| `GET /readyz` en QA | ✅ 200 | Base de datos y migraciones al día (00037, 00038) |
+| E2E en QA (`scripts/e2e-qa.sh` de `origin/qa`) | ✅ 302/302 | 0 fallos. Foto del profesional: la pone, no puede poner la del dueño, se ve en el catálogo, el dueño la quita. Métricas: 403 para un usuario normal. Bloque de administrador saltado (sin `ADMIN_EMAIL`) |
+| `/api/v1/admin/metrics/subscriptions` y `/revenue` sin token en QA | ✅ 401 | — |
