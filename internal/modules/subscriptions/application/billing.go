@@ -340,6 +340,9 @@ func (s *Service) purge(ctx context.Context, businessID uuid.UUID) error {
 			Resource("business", businessID.String()).Meta("status", string(sub.Status)).Meta("source", "job")); err != nil {
 			return err
 		}
+		if err := tx.RecordPurge(ctx, businessID, sub.Status, now); err != nil {
+			return err
+		}
 		purged = true
 		return s.purger.PurgeBusiness(ctx, businessID)
 	})

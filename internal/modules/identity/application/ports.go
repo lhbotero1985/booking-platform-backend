@@ -10,6 +10,7 @@ import (
 
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/domain"
+	"github.com/lhbotero1985/booking-platform-backend/internal/platform/period"
 )
 
 // Repository errors returned by Store implementations.
@@ -47,6 +48,8 @@ type Store interface {
 // Tx is the set of persistence operations available inside a transaction. Jobs enqueued
 // through it are committed atomically with the data (transactional outbox, ADR-0008).
 type Tx interface {
+	// UserCounts counts the accounts (the administrator's metrics, ADR-0027).
+	UserCounts(ctx context.Context, r period.Range) (contract.UserCounts, error)
 	// CreateUser returns ErrEmailTaken if the email is already registered.
 	CreateUser(ctx context.Context, u *domain.User) error
 	// UserByEmail and UserByID return ErrNotFound when absent.

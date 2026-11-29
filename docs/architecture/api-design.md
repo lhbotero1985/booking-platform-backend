@@ -280,6 +280,20 @@ membresías del principal en cada request.
 ### Administración de plataforma
 `/admin/users`, `/admin/businesses` (activar / suspender), `/admin/audit-log`, `/admin/settings`.
 
+### Foto de perfil del profesional (M2)
+`PUT /business/{id}/professionals/{professionalId}/photo` (`multipart/form-data`, campo `image`;
+800 px) y `DELETE` del mismo recurso: el propio profesional o el OWNER (otro profesional → 403).
+Devuelven el profesional; `photoUrl` (null sin foto) también va en la lista de profesionales y en
+el catálogo público.
+
+### Métricas del administrador (ADR-0027)
+`GET /admin/metrics/subscriptions` y `/admin/metrics/businesses` (foto actual);
+`/admin/metrics/revenue`, `/growth`, `/activity` y `/notifications` con
+`?from=&to=&groupBy=day|month|year&tz=` (IANA, por defecto `America/Bogota`; 366 días por día,
+5 años por mes o año; todos los períodos del rango). Solo `PLATFORM_ADMIN`. 400 `INVALID_RANGE`
+o `INVALID_REQUEST` (`INVALID_DATE`, `INVALID_GROUP_BY`, `INVALID_TIME_ZONE`). Dinero en unidades
+menores, por moneda.
+
 ### Webhooks
 `GET|POST /webhooks/whatsapp`.
 

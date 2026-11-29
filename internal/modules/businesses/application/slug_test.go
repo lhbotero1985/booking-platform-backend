@@ -15,9 +15,10 @@ import (
 
 // slugTx is a Tx whose only behavior is a set of taken slugs.
 type slugTx struct {
-	taken               map[domain.Slug]bool
-	err                 error
-	application.TypesTx // unused by AllocateSlug
+	taken                 map[domain.Slug]bool
+	err                   error
+	application.TypesTx   // unused by AllocateSlug
+	application.MetricsTx // unused by AllocateSlug
 }
 
 func (t slugTx) SlugTaken(_ context.Context, s domain.Slug) (bool, error) { return t.taken[s], t.err }

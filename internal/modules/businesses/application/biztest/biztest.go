@@ -445,3 +445,44 @@ func (t *tx) UpdateBusinessType(_ context.Context, bt domain.BusinessType) error
 	t.types[bt.Key] = bt
 	return nil
 }
+
+// BusinessCounts implements application.MetricsTx.
+func (t *tx) BusinessCounts(context.Context) (application.BusinessCounts, error) {
+	out := application.BusinessCounts{ByStatus: map[domain.Status]int{}}
+	cities := map[uuid.UUID]*application.CityCount{}
+	for _, b := range t.businesses {
+		out.ByStatus[b.Status()]++
+		loc := b.Location()
+		c, ok := cities[loc.CityID]
+		if !ok {
+			c = &application.CityCount{CountryCode: loc.CountryCode, CityID: loc.CityID}
+			cities[loc.CityID] = c
+		}
+		c.Businesses++
+		if b.Status() == domain.StatusActive {
+			c.Active++
+		}
+	}
+	types := make([]domain.BusinessType, 0, len(t.types))
+	for _, ty := range t.types {
+		types = append(types, ty)
+	}
+	sort.Slice(types, func(i, j int) bool { return types[i].SortOrder < types[j].SortOrder })
+	for _, ty := range types {
+		n := 0
+		for id := range t.businesses {
+			if slices.Contains(t.typeKeys[id], ty.Key) {
+				n++
+			}
+		}
+		out.ByType = append(out.ByType, application.TypeCount{Key: ty.Key, Name: ty.Name, Active: ty.Active, Businesses: n})
+	}
+	for _, c := range cities {
+		out.ByCity = append(out.ByCity, *c)
+	}
+	sort.Slice(out.ByCity, func(i, j int) bool {
+		x, y := out.ByCity[i], out.ByCity[j]
+		return x.Businesses > y.Businesses || (x.Businesses == y.Businesses && x.CityID.String() < y.CityID.String())
+	})
+	return out, nil
+}

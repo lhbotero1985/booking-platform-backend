@@ -72,6 +72,7 @@ type professionalDTO struct {
 	Bio          string    `json:"bio"`
 	Status       string    `json:"status"`
 	SortOrder    int       `json:"sortOrder"`
+	PhotoURL     *string   `json:"photoUrl"` // null without a photo (M2)
 	MemberActive bool      `json:"memberActive"`
 	Bookable     bool      `json:"bookable"`
 	CreatedAt    time.Time `json:"createdAt"`
@@ -85,8 +86,18 @@ type listDTO struct {
 func toDTO(v application.View) professionalDTO {
 	return professionalDTO{
 		ID: v.ID, UserID: v.UserID, DisplayName: v.DisplayName, Bio: v.Bio, Status: string(v.Status),
-		SortOrder: v.SortOrder, MemberActive: v.MemberActive, Bookable: v.Bookable, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
+		SortOrder: v.SortOrder, PhotoURL: photoURL(v.PhotoKey), MemberActive: v.MemberActive, Bookable: v.Bookable,
+		CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
 	}
+}
+
+// photoURL is the public address of a photo (nil without one).
+func photoURL(key string) *string {
+	if key == "" {
+		return nil
+	}
+	u := media.URL(key)
+	return &u
 }
 
 type createRequest struct {

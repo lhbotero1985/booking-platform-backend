@@ -14,6 +14,7 @@ import (
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/notifications/domain"
 	scheduling "github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/clock"
+	"github.com/lhbotero1985/booking-platform-backend/internal/platform/period"
 )
 
 // Store keeps messages in memory.
@@ -411,4 +412,26 @@ func (s *Store) CountWhatsAppSent(_ context.Context, businessID uuid.UUID, from,
 		}
 	}
 	return n, nil
+}
+
+// MessagesByPeriod implements application.Tx from the stored messages.
+func (t *tx) MessagesByPeriod(_ context.Context, r period.Range) ([]application.MessageCount, error) {
+	t.s.mu.Lock()
+	defer t.s.mu.Unlock()
+	type k struct {
+		p  string
+		ch domain.Channel
+		st domain.Status
+	}
+	by := map[k]int{}
+	for _, m := range t.s.msgs {
+		if !m.CreatedAt.Before(r.Start()) && m.CreatedAt.Before(r.End()) {
+			by[k{r.Label(m.CreatedAt), m.Channel, m.Status}]++
+		}
+	}
+	out := make([]application.MessageCount, 0, len(by))
+	for key, c := range by {
+		out = append(out, application.MessageCount{Period: key.p, Channel: key.ch, Status: key.st, Count: c})
+	}
+	return out, nil
 }

@@ -101,8 +101,10 @@ type Professional struct {
 	Bio         string
 	Status      Status
 	SortOrder   int
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	// PhotoKey is the key of its profile photo in the media store ("" without one, M2).
+	PhotoKey  string
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 // Bookable reports whether customers may book the professional: the profile is ACTIVE and the

@@ -20,6 +20,7 @@ type Professional struct {
 	SortOrder   int32
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+	PhotoKey    *string
 }
 
 type ProfessionalAbsence struct {

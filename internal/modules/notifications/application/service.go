@@ -42,6 +42,7 @@ type Store interface {
 
 // Tx is the persistence inside a transaction.
 type Tx interface {
+	MetricsTx
 	// InsertMessage reports false when the message already exists (same event, channel and
 	// recipient role).
 	InsertMessage(ctx context.Context, m domain.Message) (bool, error)

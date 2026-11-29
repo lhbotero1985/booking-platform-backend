@@ -14,6 +14,7 @@ import (
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/application"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/domain"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/audit"
+	"github.com/lhbotero1985/booking-platform-backend/internal/platform/period"
 )
 
 // Store is an in-memory application.Store: changes commit only when fn succeeds.
@@ -25,6 +26,20 @@ type Store struct {
 	events   map[string]bool
 	Audit    []audit.Entry
 	Notices  []application.Notice
+	// Metrics are the canned rows of the aggregates (their SQL is tested on PostgreSQL);
+	// Purges the deletions recorded in the history.
+	Metrics Metrics
+	Purges  []application.StatusChangeRow
+}
+
+// Metrics are the rows the metrics queries return.
+type Metrics struct {
+	Ledger  []application.LedgerRow
+	ByPlan  []application.PlanRevenueRow
+	Changes []application.StatusChangeRow
+	Firsts  []application.CountRow
+	Cohorts []application.CohortRow
+	Paying  int
 }
 
 // NewStore returns a store with the initial plans of migration 00032 and no subscriptions.
@@ -66,13 +81,14 @@ func (s *Store) AuditActions() []string {
 func (s *Store) WithinTx(ctx context.Context, fn func(context.Context, application.Tx) error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	t := &tx{subs: maps.Clone(s.subs), plans: maps.Clone(s.plans), payments: maps.Clone(s.payments), events: maps.Clone(s.events)}
+	t := &tx{subs: maps.Clone(s.subs), plans: maps.Clone(s.plans), payments: maps.Clone(s.payments), events: maps.Clone(s.events), metrics: s.Metrics}
 	if err := fn(ctx, t); err != nil {
 		return err
 	}
 	s.subs, s.plans, s.payments, s.events = t.subs, t.plans, t.payments, t.events
 	s.Notices = append(s.Notices, t.notices...)
 	s.Audit = append(s.Audit, t.audit...)
+	s.Purges = append(s.Purges, t.purges...)
 	return nil
 }
 
@@ -83,6 +99,43 @@ type tx struct {
 	events   map[string]bool
 	audit    []audit.Entry
 	notices  []application.Notice
+	metrics  Metrics
+	purges   []application.StatusChangeRow
+}
+
+func (t *tx) AllSubscriptions(context.Context) ([]domain.Subscription, error) {
+	out := make([]domain.Subscription, 0, len(t.subs))
+	for _, s := range t.subs {
+		out = append(out, s)
+	}
+	return out, nil
+}
+
+func (t *tx) LedgerByPeriod(context.Context, period.Range) ([]application.LedgerRow, error) {
+	return t.metrics.Ledger, nil
+}
+
+func (t *tx) RevenueByPlan(context.Context, period.Range) ([]application.PlanRevenueRow, error) {
+	return t.metrics.ByPlan, nil
+}
+
+func (t *tx) StatusChangesByPeriod(context.Context, period.Range) ([]application.StatusChangeRow, error) {
+	return t.metrics.Changes, nil
+}
+
+func (t *tx) FirstPaymentsByPeriod(context.Context, period.Range) ([]application.CountRow, error) {
+	return t.metrics.Firsts, nil
+}
+
+func (t *tx) TrialCohortsByPeriod(context.Context, period.Range) ([]application.CohortRow, error) {
+	return t.metrics.Cohorts, nil
+}
+
+func (t *tx) PayingAt(context.Context, time.Time) (int, error) { return t.metrics.Paying, nil }
+
+func (t *tx) RecordPurge(_ context.Context, businessID uuid.UUID, from domain.Status, _ time.Time) error {
+	t.purges = append(t.purges, application.StatusChangeRow{Period: businessID.String(), From: string(from), To: application.StatusPurged, Changes: 1})
+	return nil
 }
 
 // Purge removes a subscription (what the purge of a business does to it).

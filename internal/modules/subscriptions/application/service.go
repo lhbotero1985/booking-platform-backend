@@ -57,6 +57,7 @@ type Tx interface {
 	PlansTx
 	PaymentsTx
 	BillingTx
+	MetricsTx
 }
 
 // Authorizer is the part of the identity contract these use cases need.
@@ -78,6 +79,8 @@ type Service struct {
 	returnURL string
 	// purger deletes the businesses whose retention ended (nil: only notices); see SetPurger.
 	purger BusinessPurger
+	// names reads the names of businesses for the metrics (nil: no names); see SetBusinessNames.
+	names BusinessNames
 }
 
 // SetProfessionalCounter plugs the professionals module (composition root only, before serving).

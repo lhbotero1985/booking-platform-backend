@@ -99,6 +99,9 @@ Gestionado solo por `PLATFORM_ADMIN`; se siembra con un seed de los países del 
 - Invariantes: una demo por cuenta; los profesionales `ACTIVE` del negocio no superan el límite de
   su plan (5 sin plan); no se cambia a un plan en el que no caben; un pago se decide una sola vez y
   solo con su monto y moneda.
+- **Métricas del administrador** (ADR-0027): «al día» = `ACTIVE` con período pagado; MRR de las
+  `ACTIVE` pagadas al precio actual del plan (anual / 12), `PAST_DUE` aparte (en riesgo); baja =
+  `ACTIVE`/`PAST_DUE` → `EXPIRED`/`CANCELED`; conversión = demos del período que pagaron alguna vez.
 - **Cancelar la renovación** (ADR-0026): `ACTIVE` + `cancelAtPeriodEnd` → al terminar el período
   `EXPIRED` sin cobro; en `PAST_DUE` cancelar vence ya. Quitar la tarjeta cancela; un pago con
   tarjeta reanuda.

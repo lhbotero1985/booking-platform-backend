@@ -39,6 +39,8 @@ type publicProfessionalDTO struct {
 	Bio         string              `json:"bio"`
 	ServiceIDs  []uuid.UUID         `json:"serviceIds"`
 	Portfolio   []portfolioPhotoDTO `json:"portfolio"`
+	// PhotoURL is its profile photo (null without one, M2).
+	PhotoURL *string `json:"photoUrl"`
 	// Rating of the professional from the customers' reviews (2026-11-28).
 	Rating ratingDTO `json:"rating"`
 }
@@ -100,7 +102,7 @@ func toPublicCatalogDTO(c application.PublicCatalog, ratings map[uuid.UUID]sched
 		}
 		rt := ratings[p.ID]
 		out.Professionals = append(out.Professionals, publicProfessionalDTO{ID: p.ID, DisplayName: p.DisplayName, Bio: p.Bio, ServiceIDs: p.ServiceIDs,
-			Portfolio: photos, Rating: ratingDTO{Average: rt.Average, Count: rt.Count}})
+			Portfolio: photos, PhotoURL: photoURL(p.PhotoKey), Rating: ratingDTO{Average: rt.Average, Count: rt.Count}})
 	}
 	return out
 }
@@ -121,4 +123,13 @@ func (h *Handler) publicCatalog(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	httpx.WriteJSON(w, http.StatusOK, toPublicCatalogDTO(c, ratings))
+}
+
+// photoURL is the public address of a photo (nil without one).
+func photoURL(key string) *string {
+	if key == "" {
+		return nil
+	}
+	u := media.URL(key)
+	return &u
 }

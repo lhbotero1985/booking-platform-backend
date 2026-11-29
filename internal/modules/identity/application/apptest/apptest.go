@@ -17,6 +17,7 @@ import (
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/application"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/domain"
+	"github.com/lhbotero1985/booking-platform-backend/internal/platform/period"
 )
 
 // Store is an in-memory application.Store. Transactions are serialized and rolled back on
@@ -608,4 +609,19 @@ func (s *Store) LastAudit() application.AuditEntry {
 		return application.AuditEntry{}
 	}
 	return s.Audit[len(s.Audit)-1]
+}
+
+// UserCounts implements application.Tx: every stored account (no memberships in this fake).
+func (t *storeTx) UserCounts(_ context.Context, r period.Range) (contract.UserCounts, error) {
+	out := contract.UserCounts{Total: len(t.s.users), WithoutBusiness: len(t.s.users)}
+	by := map[string]int{}
+	for _, u := range t.s.users {
+		if !u.CreatedAt().Before(r.Start()) && u.CreatedAt().Before(r.End()) {
+			by[r.Label(u.CreatedAt())]++
+		}
+	}
+	for p, n := range by {
+		out.New = append(out.New, period.Count{Period: p, Count: n})
+	}
+	return out, nil
 }

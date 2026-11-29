@@ -9,6 +9,9 @@ import (
 	"sync"
 	"time"
 
+	professionals "github.com/lhbotero1985/booking-platform-backend/internal/modules/professionals/contract"
+	"github.com/lhbotero1985/booking-platform-backend/internal/platform/period"
+
 	"github.com/google/uuid"
 
 	identity "github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/contract"
@@ -371,4 +374,33 @@ func (i *Identity) ActiveMembersAmong(_ context.Context, businessID uuid.UUID, u
 		}
 	}
 	return out, nil
+}
+
+// ProfessionalCounts implements application.Tx.
+func (t *tx) ProfessionalCounts(_ context.Context, r period.Range) (professionals.ProfessionalCounts, error) {
+	out := professionals.ProfessionalCounts{Total: len(t.profs)}
+	by := map[string]int{}
+	for _, p := range t.profs {
+		if p.Status == domain.StatusActive {
+			out.Active++
+		}
+		if !p.CreatedAt.Before(r.Start()) && p.CreatedAt.Before(r.End()) {
+			by[r.Label(p.CreatedAt)]++
+		}
+	}
+	for p, n := range by {
+		out.New = append(out.New, period.Count{Period: p, Count: n})
+	}
+	return out, nil
+}
+
+// SetPhoto implements application.Tx.
+func (t *tx) SetPhoto(_ context.Context, businessID, id uuid.UUID, key string, now time.Time) error {
+	p, ok := t.profs[id]
+	if !ok || p.BusinessID != businessID {
+		return application.ErrNotFound
+	}
+	p.PhotoKey, p.UpdatedAt = key, now
+	t.profs[id] = p
+	return nil
 }

@@ -359,6 +359,11 @@ pimg=$(json .id)
 check "  ... but not to the owner's" 403 "$(upload POST "/api/v1/business/$mine/professionals/$powner/portfolio" "$TS" "$tmp/pic.png")"
 check "  customers see it in the catalog" "Degradado" "$(status GET "/api/v1/businesses/$myslug/catalog" >/dev/null; json ".professionals[] | select(.id == \"$pbarber\") | .portfolio[0].caption")"
 check "  barber deletes it" 204 "$(status DELETE "$port/$pimg" "" "$TS")"
+photo="/api/v1/business/$mine/professionals/$pbarber/photo"
+check "barber sets his profile photo" "200 true" "$(upload PUT "$photo" "$TS" "$tmp/pic.png") $(json '.photoUrl | startswith("http")')"
+check "  ... but not the owner's" 403 "$(upload PUT "/api/v1/business/$mine/professionals/$powner/photo" "$TS" "$tmp/pic.png")"
+check "  customers see it in the catalog" true "$(status GET "/api/v1/businesses/$myslug/catalog" >/dev/null; json ".professionals[] | select(.id == \"$pbarber\") | .photoUrl != null")"
+check "  owner removes it" "200 null" "$(status DELETE "$photo" "" "$T1") $(json .photoUrl)"
 check "owner removes the logo" 204 "$(status DELETE "/api/v1/business/$mine/logo" "" "$T1")"
 
 # --- reviews (2026-11-28): a pending appointment cannot be reviewed; ratings in the public views --
@@ -393,6 +398,7 @@ check "  the demo has no plan and allows 5 professionals" "TRIALING null 5" \
   "$(status GET "/api/v1/business/$mine" "" "$T1" >/dev/null; json '"\(.subscription.status) \(.subscription.plan) \(.subscription.maxProfessionals)"')"
 check "only an administrator sets a plan" 403 "$(status PUT "/api/v1/admin/businesses/$mine/subscription/plan" '{"plan":"pro"}' "$T1")"
 check "only an administrator edits the plans" 403 "$(status PATCH /api/v1/admin/plans/pro '{"active":false}' "$T1")"
+check "only an administrator reads the metrics" "403 403" "$(status GET /api/v1/admin/metrics/subscriptions "" "$T1") $(status GET "/api/v1/admin/metrics/revenue?from=2026-11-01&to=2026-11-30" "" "$T1")"
 
 # --- payments (11B.2, ADR-0024): the simulated gateway (development and QA only) ---------------
 check "pay Booka Pro monthly" "201 PENDING 5990000 SUBSCRIBE"   "$(status POST "/api/v1/business/$mine/subscription/checkout" '{"plan":"pro","period":"MONTHLY"}' "$T1") $(json '"\(.payment.status) \(.payment.amount) \(.payment.kind)"')"
@@ -615,6 +621,17 @@ if [[ -n ${ADMIN_EMAIL:-} && -n ${ADMIN_PASSWORD:-} ]]; then
   check "  the owner sees it, unlimited" "Booka Premium null" "$(status GET "/api/v1/business/$mine" "" "$T1" >/dev/null; json '"\(.subscription.plan.name) \(.subscription.maxProfessionals)"')"
   check "  Booka Solo does not fit $actives active professionals" "409 PLAN_TOO_SMALL" "$(status PUT "/api/v1/admin/businesses/$mine/subscription/plan" '{"plan":"solo"}' "$TA") $(json .code)"
   check "  unknown plan -> 404" 404 "$(status PUT "/api/v1/admin/businesses/$mine/subscription/plan" '{"plan":"gold"}' "$TA")"
+  # Metrics of the administrator (ADR-0027): today in Bogotá counts this run's businesses.
+  today=$(TZ=America/Bogota date +%F)
+  mq="?from=$today&to=$today"
+  check "metrics: subscriptions now" "200 true true" "$(status GET /api/v1/admin/metrics/subscriptions "" "$TA") $(json '.total >= 3') $(json '.byStatus.PENDING_PAYMENT >= 1')"
+  check "metrics: revenue of today in COP" "200 true America/Bogota" "$(status GET "/api/v1/admin/metrics/revenue$mq" "" "$TA") $(json '[.currencies[].currency] | index("COP") != null') $(json .timeZone)"
+  check "metrics: growth (this run's businesses)" "200 true" "$(status GET "/api/v1/admin/metrics/growth$mq" "" "$TA") $(json '.totals.newBusinesses >= 3')"
+  check "metrics: revenue by month in UTC" "200 month UTC" "$(status GET "/api/v1/admin/metrics/revenue?from=2026-01-01&to=2026-12-31&groupBy=month&tz=UTC" "" "$TA") $(json '"\(.groupBy) \(.timeZone)"')"
+  check "metrics: businesses by place" "200 true" "$(status GET /api/v1/admin/metrics/businesses "" "$TA") $(json '.total >= 3 and (.byCity | length) >= 1')"
+  check "metrics: activity" "200 true 1" "$(status GET "/api/v1/admin/metrics/activity$mq" "" "$TA") $(json '.users.total >= 1') $(json '.series | length')"
+  check "metrics: messages by channel" "200 WHATSAPP,EMAIL,PUSH" "$(status GET "/api/v1/admin/metrics/notifications$mq" "" "$TA") $(json '[.channels[].channel] | join(",")')"
+  check "metrics: to before from -> 400 INVALID_RANGE" "400 INVALID_RANGE" "$(status GET "/api/v1/admin/metrics/growth?from=2026-11-02&to=2026-11-01" "" "$TA") $(json .code)"
   status POST /api/v1/auth/logout "" "$TA" >/dev/null
 else
   echo "SKIP  business onboarding (set ADMIN_EMAIL and ADMIN_PASSWORD)"

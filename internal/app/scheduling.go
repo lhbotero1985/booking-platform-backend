@@ -20,6 +20,7 @@ func NewSchedulingService(pool *pgxpool.Pool, id IdentityForScheduling, biz Busi
 	return application.NewService(application.Deps{
 		Store: postgres.NewStore(pool), Authz: id, Businesses: biz, Catalog: cat, Professionals: profs, Bookable: profs,
 		Customers: id, Clock: clock.System{}, Schedules: profs, Currencies: biz, Memberships: id, Admins: id,
+		Users: id, ProfessionalCounts: profs,
 	})
 }
 
@@ -28,6 +29,7 @@ type IdentityForScheduling interface {
 	identity.Authorizer
 	identity.Customers
 	identity.Memberships
+	identity.UserCounter
 }
 
 // BusinessesForScheduling is what scheduling reads from the businesses module.
@@ -41,6 +43,7 @@ type ProfessionalsForScheduling interface {
 	professionals.Agenda
 	professionals.Bookable
 	professionals.Schedules
+	professionals.Counter
 }
 
 // LinkAgendaGuard lets the professionals module refuse absences and schedules that would break
