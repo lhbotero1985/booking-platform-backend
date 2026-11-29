@@ -62,6 +62,64 @@ func (q *Queries) AppointmentsByPeriod(ctx context.Context, arg AppointmentsByPe
 	return items, nil
 }
 
+const bookedByPeriod = `-- name: BookedByPeriod :many
+SELECT to_char(date_trunc($1::text, created_at AT TIME ZONE $2::text), $3::text)::text AS period, count(*)::bigint AS appointments
+FROM appointments
+WHERE status <> 'CANCELLED' AND created_at >= $4::timestamptz AND created_at < $5::timestamptz
+GROUP BY 1
+`
+
+type BookedByPeriodParams struct {
+	Unit    string
+	Tz      string
+	Format  string
+	StartAt time.Time
+	EndAt   time.Time
+}
+
+type BookedByPeriodRow struct {
+	Period       string
+	Appointments int64
+}
+
+// Appointments by the day they were booked (task M3), not canceled.
+func (q *Queries) BookedByPeriod(ctx context.Context, arg BookedByPeriodParams) ([]BookedByPeriodRow, error) {
+	rows, err := q.db.Query(ctx, bookedByPeriod,
+		arg.Unit,
+		arg.Tz,
+		arg.Format,
+		arg.StartAt,
+		arg.EndAt,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []BookedByPeriodRow{}
+	for rows.Next() {
+		var i BookedByPeriodRow
+		if err := rows.Scan(&i.Period, &i.Appointments); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const businessesWithBookings = `-- name: BusinessesWithBookings :one
+SELECT count(DISTINCT business_id)::bigint FROM appointments WHERE status <> 'CANCELLED'
+`
+
+func (q *Queries) BusinessesWithBookings(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, businessesWithBookings)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const customerTotal = `-- name: CustomerTotal :one
 SELECT count(*)::bigint FROM customers
 `
@@ -71,6 +129,46 @@ func (q *Queries) CustomerTotal(ctx context.Context) (int64, error) {
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const firstBookingsInRange = `-- name: FirstBookingsInRange :many
+WITH firsts AS (
+    SELECT business_id, min(created_at) AS first_at FROM appointments WHERE status <> 'CANCELLED' GROUP BY business_id
+)
+SELECT business_id, first_at::timestamptz AS first_at FROM firsts
+WHERE first_at >= $1::timestamptz AND first_at < $2::timestamptz
+`
+
+type FirstBookingsInRangeParams struct {
+	StartAt time.Time
+	EndAt   time.Time
+}
+
+type FirstBookingsInRangeRow struct {
+	BusinessID uuid.UUID
+	FirstAt    time.Time
+}
+
+// The businesses whose first real booking (the first appointment booked that was not canceled,
+// by the customer or by the business) was booked in the range (task M3).
+func (q *Queries) FirstBookingsInRange(ctx context.Context, arg FirstBookingsInRangeParams) ([]FirstBookingsInRangeRow, error) {
+	rows, err := q.db.Query(ctx, firstBookingsInRange, arg.StartAt, arg.EndAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FirstBookingsInRangeRow{}
+	for rows.Next() {
+		var i FirstBookingsInRangeRow
+		if err := rows.Scan(&i.BusinessID, &i.FirstAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const newCustomersByPeriod = `-- name: NewCustomersByPeriod :many

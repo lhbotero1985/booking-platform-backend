@@ -182,6 +182,8 @@ type CurrencyRevenue struct {
 	Totals   RevenueFigures
 	Series   []period.Point[RevenueFigures]
 	ByPlan   []PlanRevenue
+	// MRR at the end of each period (or now), rebuilt from the history (task M3).
+	MRR []period.Point[MRRPoint]
 }
 
 // Revenue is the result of RevenueMetrics: one entry per currency of the plans or of the payments.
@@ -190,7 +192,8 @@ type Revenue struct {
 	Currencies []CurrencyRevenue
 }
 
-// RevenueMetrics returns the revenue of the range grouped by day, month or year (PLATFORM_ADMIN).
+// RevenueMetrics returns the revenue and the MRR of the range grouped by day, week, month or year
+// (PLATFORM_ADMIN).
 func (s *Service) RevenueMetrics(ctx context.Context, p contract.Principal, q period.Query) (Revenue, error) {
 	if err := s.authz.RequirePlatformAdmin(ctx, p); err != nil {
 		return Revenue{}, err
@@ -202,8 +205,17 @@ func (s *Service) RevenueMetrics(ctx context.Context, p contract.Principal, q pe
 	var rows []LedgerRow
 	var byPlan []PlanRevenueRow
 	var plans []domain.Plan
+	var paid []PaidRow
+	var changes []StatusAtRow
+	now := s.clock.Now()
 	err = s.store.WithinTx(ctx, func(ctx context.Context, tx Tx) (err error) {
 		if rows, err = tx.LedgerByPeriod(ctx, r); err != nil {
+			return err
+		}
+		if paid, err = tx.ApprovedLedgerBefore(ctx, r.End()); err != nil {
+			return err
+		}
+		if changes, err = tx.StatusChangesBefore(ctx, r.End()); err != nil {
 			return err
 		}
 		if byPlan, err = tx.RevenueByPlan(ctx, r); err != nil {
@@ -241,6 +253,10 @@ func (s *Service) RevenueMetrics(ctx context.Context, p contract.Principal, q pe
 		f.add(row)
 		a.series[row.Period] = f
 	}
+	mrr := mrrSeries(r, now, paid, changes)
+	for c := range mrr {
+		of(c)
+	}
 	for _, row := range byPlan {
 		a := of(row.Currency)
 		a.plans = append(a.plans, PlanRevenue{PlanKey: row.PlanKey, PlanName: names[row.PlanKey], Period: row.Period, Payments: row.Payments, Revenue: row.Amount})
@@ -254,7 +270,11 @@ func (s *Service) RevenueMetrics(ctx context.Context, p contract.Principal, q pe
 			}
 			return x.PlanKey < y.PlanKey || (x.PlanKey == y.PlanKey && x.Period > y.Period) // MONTHLY before ANNUAL
 		})
-		out.Currencies = append(out.Currencies, CurrencyRevenue{Currency: c, Totals: a.totals, Series: period.Series(r, a.series), ByPlan: a.plans})
+		m, ok := mrr[c]
+		if !ok {
+			m = period.Series(r, map[string]MRRPoint{})
+		}
+		out.Currencies = append(out.Currencies, CurrencyRevenue{Currency: c, Totals: a.totals, Series: period.Series(r, a.series), ByPlan: a.plans, MRR: m})
 	}
 	sort.Slice(out.Currencies, func(i, j int) bool { return out.Currencies[i].Currency < out.Currencies[j].Currency })
 	return out, nil

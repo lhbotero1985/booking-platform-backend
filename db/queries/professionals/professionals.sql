@@ -135,3 +135,8 @@ WHERE business_id = @business_id AND id = @id;
 
 -- name: DeletePortfolioImage :exec
 DELETE FROM professional_portfolio_images WHERE business_id = @business_id AND id = @id;
+
+-- name: ScheduledProfessionalsIn :many
+-- The professionals of several businesses with working hours (task M3: the setup is complete).
+SELECT DISTINCT professional_id FROM professional_working_hours
+WHERE business_id = ANY(sqlc.arg(business_ids)::uuid[]);

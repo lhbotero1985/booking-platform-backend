@@ -289,10 +289,20 @@ el catálogo público.
 ### Métricas del administrador (ADR-0027)
 `GET /admin/metrics/subscriptions` y `/admin/metrics/businesses` (foto actual);
 `/admin/metrics/revenue`, `/growth`, `/activity` y `/notifications` con
-`?from=&to=&groupBy=day|month|year&tz=` (IANA, por defecto `America/Bogota`; 366 días por día,
-5 años por mes o año; todos los períodos del rango). Solo `PLATFORM_ADMIN`. 400 `INVALID_RANGE`
-o `INVALID_REQUEST` (`INVALID_DATE`, `INVALID_GROUP_BY`, `INVALID_TIME_ZONE`). Dinero en unidades
-menores, por moneda.
+`?from=&to=&groupBy=day|week|month|year&tz=` (IANA, por defecto `America/Bogota`; 366 días por
+día, 5 años por semana, mes o año; la semana va de lunes a domingo y se rotula con su lunes; todos
+los períodos del rango). Solo `PLATFORM_ADMIN`. 400 `INVALID_RANGE` o `INVALID_REQUEST`
+(`INVALID_DATE`, `INVALID_GROUP_BY`, `INVALID_TIME_ZONE`). Dinero en unidades menores, por moneda.
+
+Tarea M3 (ADR-0028):
+- **Configuración completa:** `GET /admin/metrics/setup`.
+- **CAC por canal:** `GET /admin/metrics/acquisition`, solo `groupBy=month|year`.
+- **Gasto de adquisición:** `GET /admin/acquisition-spend?from=YYYY-MM&to=YYYY-MM`, `PUT
+  /admin/acquisition-spend` (crea o reemplaza el gasto de un mes, canal y moneda) y `DELETE
+  /admin/acquisition-spend/{id}`.
+- **Campos nuevos en las respuestas:** `mrrSeries` en `/revenue`; `booked`, `firstBookings`,
+  `averageDaysToFirstBooking` y `businessesWithBookings` en `/activity`.
+- **Alta de negocio:** acepta `acquisitionChannel`, opcional (`INVALID_CHANNEL`).
 
 ### Webhooks
 `GET|POST /webhooks/whatsapp`.

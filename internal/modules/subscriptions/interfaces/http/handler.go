@@ -44,6 +44,10 @@ type Service interface {
 	SubscriptionsMetrics(ctx context.Context, p contract.Principal) (application.SubscriptionsSnapshot, error)
 	RevenueMetrics(ctx context.Context, p contract.Principal, q period.Query) (application.Revenue, error)
 	GrowthMetrics(ctx context.Context, p contract.Principal, q period.Query) (application.Growth, error)
+	AcquisitionMetrics(ctx context.Context, p contract.Principal, q period.Query) (application.Acquisition, error)
+	ListSpend(ctx context.Context, p contract.Principal, from, to string) ([]domain.Spend, error)
+	RecordSpend(ctx context.Context, p contract.Principal, in application.SpendInput) (domain.Spend, error)
+	DeleteSpend(ctx context.Context, p contract.Principal, id uuid.UUID) error
 }
 
 // Handler serves the subscriptions endpoints.
@@ -72,6 +76,10 @@ func (h *Handler) Routes(rt *httpx.Router) {
 	rt.Handle("GET /api/v1/admin/metrics/subscriptions", auth(h.subscriptionsMetrics))
 	rt.Handle("GET /api/v1/admin/metrics/revenue", auth(h.revenueMetrics))
 	rt.Handle("GET /api/v1/admin/metrics/growth", auth(h.growthMetrics))
+	rt.Handle("GET /api/v1/admin/metrics/acquisition", auth(h.acquisitionMetrics))
+	rt.Handle("GET /api/v1/admin/acquisition-spend", auth(h.listSpend))
+	rt.Handle("PUT /api/v1/admin/acquisition-spend", auth(h.recordSpend))
+	rt.Handle("DELETE /api/v1/admin/acquisition-spend/{id}", auth(h.deleteSpend))
 }
 
 // SubscriptionDTO is the representation of a subscription; Entitled tells whether the business
@@ -270,6 +278,9 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.As(err, &small):
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodePlanTooSmall, fmt.Sprintf(
 			"the business has %d active professionals and the plan allows %d; deactivate professionals first", small.Active, small.Max)))
+	case errors.Is(err, application.ErrInvalidSpendRange):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusBadRequest, httpx.CodeInvalidRange,
+			"to must not be before from; at most 60 months"))
 	case errors.Is(err, application.ErrPlanInactive):
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodePlanInactive, "the plan is not offered"))
 	case errors.Is(err, application.ErrPlanNameTaken):

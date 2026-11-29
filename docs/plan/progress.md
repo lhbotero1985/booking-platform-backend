@@ -1327,3 +1327,41 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
     Por eso las comprobaciones de métricas como administrador aún no corrieron en QA.
   - Sin token, `/admin/metrics/*` responde 401.
 - La rama `feature/admin-metrics` se conserva: borrarla requiere autorización.
+
+## 2026-11-29 · Tarea M3 — Indicadores de adquisición y configuración
+
+- **Estado:** ✅ en `feature/admin-metrics-m3` (commit y push). Faltan la autorización del PR, el
+  merge, el despliegue y el E2E en QA.
+- **Pedido del usuario:** revisar 8 indicadores contra lo que ya existía. Ya estaban 4:
+  registrados, conversión de demo, MRR (valor actual) y churn. El resto se aprobó el 2026-11-29:
+  - La definición de «configuración completa» propuesta.
+  - Las citas cuentan vengan del cliente o del negocio.
+  - El CAC va por canal.
+  - Se incluye el MRR histórico.
+- **Hecho (ADR-0028, migración 00039):**
+  - `groupBy=week` en todas las métricas del administrador, de lunes a domingo, rotulada con su
+    lunes.
+  - Configuración completa:
+    - El job horario `businesses.stamp_setups` del worker sella `setup_completed_at`.
+    - La condición la da `catalog.Readiness`, que usa el nuevo `professionals.Scheduled`.
+    - `GET /admin/metrics/setup`.
+    - La migración llena con fecha aproximada los negocios que ya estaban completos.
+  - Primera reserva real y citas reservadas por período en `/admin/metrics/activity`, con los días
+    desde el registro (`BusinessSummary.CreatedAt`).
+  - Canal de adquisición y gasto:
+    - `acquisitionChannel` opcional al crear un negocio, guardado en `business_acquisitions`
+      (`UNKNOWN` sin respuesta).
+    - Gasto por mes, canal y moneda: `GET`/`PUT /admin/acquisition-spend` y `DELETE …/{id}`,
+      auditados.
+    - CAC por moneda y canal: `GET /admin/metrics/acquisition`, por mes o año.
+  - `mrrSeries` en `/admin/metrics/revenue`, reconstruido con la historia.
+  - OpenAPI con 150 operaciones (5 nuevas) y 11 comprobaciones nuevas en el E2E.
+    - El gasto de prueba usa la moneda `XTS` y se borra al final.
+- **Para el frontend:**
+  - Selector «¿cómo nos conociste?» al crear un negocio.
+  - Pantalla del gasto en el portal del administrador.
+  - Tableros de configuración, primera reserva, CAC y MRR histórico.
+- **Riesgos:**
+  - Los negocios anteriores a 00039 cuentan como `UNKNOWN` en el CAC.
+  - El sello de configuración puede llegar hasta una hora tarde.
+  - La configuración y la primera reserva se pierden con la purga del negocio.

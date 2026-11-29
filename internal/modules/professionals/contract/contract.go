@@ -42,6 +42,12 @@ type Bookable interface {
 	BookableProfessionals(ctx context.Context, businessIDs []uuid.UUID) (map[uuid.UUID][]PublicProfessional, error)
 }
 
+// Scheduled tells which professionals of the given businesses have working hours (task M3: the
+// setup of a business is complete). Keyed by professional id; no authorization.
+type Scheduled interface {
+	ScheduledAmong(ctx context.Context, businessIDs []uuid.UUID) (map[uuid.UUID]bool, error)
+}
+
 // RosterEntry is a professional profile as the agenda shows it.
 type RosterEntry struct {
 	ID          uuid.UUID

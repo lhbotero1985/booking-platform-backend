@@ -58,6 +58,7 @@ type Tx interface {
 	PaymentsTx
 	BillingTx
 	MetricsTx
+	AcquisitionTx
 }
 
 // Authorizer is the part of the identity contract these use cases need.

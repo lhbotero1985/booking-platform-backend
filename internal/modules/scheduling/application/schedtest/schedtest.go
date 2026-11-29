@@ -385,6 +385,28 @@ func (t *tx) ActivityRows(_ context.Context, r period.Range, top int) (applicati
 	for k, n := range byStatus {
 		out.Appointments = append(out.Appointments, application.StatusCount{Period: k.p, Status: k.st, Count: n})
 	}
+	booked := map[string]int{}
+	firsts := map[uuid.UUID]time.Time{}
+	for _, a := range t.appts {
+		if a.Status == domain.StatusCancelled {
+			continue
+		}
+		if in(a.CreatedAt) {
+			booked[r.Label(a.CreatedAt)]++
+		}
+		if at, ok := firsts[a.BusinessID]; !ok || a.CreatedAt.Before(at) {
+			firsts[a.BusinessID] = a.CreatedAt
+		}
+	}
+	for p, n := range booked {
+		out.Booked = append(out.Booked, period.Count{Period: p, Count: n})
+	}
+	out.BusinessesWithBookings = len(firsts)
+	for id, at := range firsts {
+		if in(at) {
+			out.FirstBookings = append(out.FirstBookings, application.FirstBooking{BusinessID: id, At: at})
+		}
+	}
 	newCustomers := map[string]int{}
 	for _, c := range t.customers {
 		if in(c.CreatedAt) {

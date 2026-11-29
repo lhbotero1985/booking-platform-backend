@@ -37,7 +37,8 @@ func (f fakeBiz) BusinessSummaries(_ context.Context, ids []uuid.UUID) (map[uuid
 	out := map[uuid.UUID]businesses.BusinessSummary{}
 	for _, id := range ids {
 		if id == f.pol.BusinessID {
-			out[id] = businesses.BusinessSummary{ID: id, Name: "Barbería Centro", Slug: "barberia", TimeZone: f.pol.TimeZone}
+			out[id] = businesses.BusinessSummary{ID: id, Name: "Barbería Centro", Slug: "barberia", TimeZone: f.pol.TimeZone,
+				CreatedAt: time.Date(2030, 2, 27, 17, 0, 0, 0, time.UTC)}
 		}
 	}
 	return out, nil

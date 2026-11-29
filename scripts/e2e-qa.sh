@@ -148,7 +148,7 @@ cali=$(curl -s "${X[@]}" "$B/api/v1/divisions/$valle/cities" | jq -r '.items[] |
 check "business list as normal user" 403 "$(status GET /api/v1/admin/businesses "" "$T1")"
 
 # --- self-service onboarding (ADR-0018): ACTIVE business + 7-day demo, one per account --------
-own="{\"types\":[\"barberia\",\"unas\"],\"name\":\"QA E2E propia $(date +%s)\",\"contactPhone\":\"3001234567\",\"cityId\":\"$cali\",\"addressLine\":\"Calle 1\"}"
+own="{\"types\":[\"barberia\",\"unas\"],\"name\":\"QA E2E propia $(date +%s)\",\"contactPhone\":\"3001234567\",\"cityId\":\"$cali\",\"addressLine\":\"Calle 1\",\"acquisitionChannel\":\"INSTAGRAM\"}"
 check "self-service business" 201 "$(status POST /api/v1/businesses "$own" "$T1")"
 check "  ACTIVE at once (demo)" ACTIVE "$(json .status)"
 mine=$(json .id)
@@ -399,6 +399,7 @@ check "  the demo has no plan and allows 5 professionals" "TRIALING null 5" \
 check "only an administrator sets a plan" 403 "$(status PUT "/api/v1/admin/businesses/$mine/subscription/plan" '{"plan":"pro"}' "$T1")"
 check "only an administrator edits the plans" 403 "$(status PATCH /api/v1/admin/plans/pro '{"active":false}' "$T1")"
 check "only an administrator reads the metrics" "403 403" "$(status GET /api/v1/admin/metrics/subscriptions "" "$T1") $(status GET "/api/v1/admin/metrics/revenue?from=2026-11-01&to=2026-11-30" "" "$T1")"
+check "  and the setup, the CAC and the spend (M3)" "403 403 403" "$(status GET "/api/v1/admin/metrics/setup?from=2026-11-01&to=2026-11-30" "" "$T1") $(status GET "/api/v1/admin/metrics/acquisition?from=2026-11-01&to=2026-11-30&groupBy=month" "" "$T1") $(status PUT /api/v1/admin/acquisition-spend '{"month":"2026-11","channel":"OTHER","currency":"COP","amountMinor":1}' "$T1")"
 
 # --- payments (11B.2, ADR-0024): the simulated gateway (development and QA only) ---------------
 check "pay Booka Pro monthly" "201 PENDING 5990000 SUBSCRIBE"   "$(status POST "/api/v1/business/$mine/subscription/checkout" '{"plan":"pro","period":"MONTHLY"}' "$T1") $(json '"\(.payment.status) \(.payment.amount) \(.payment.kind)"')"
@@ -632,6 +633,18 @@ if [[ -n ${ADMIN_EMAIL:-} && -n ${ADMIN_PASSWORD:-} ]]; then
   check "metrics: activity" "200 true 1" "$(status GET "/api/v1/admin/metrics/activity$mq" "" "$TA") $(json '.users.total >= 1') $(json '.series | length')"
   check "metrics: messages by channel" "200 WHATSAPP,EMAIL,PUSH" "$(status GET "/api/v1/admin/metrics/notifications$mq" "" "$TA") $(json '[.channels[].channel] | join(",")')"
   check "metrics: to before from -> 400 INVALID_RANGE" "400 INVALID_RANGE" "$(status GET "/api/v1/admin/metrics/growth?from=2026-11-02&to=2026-11-01" "" "$TA") $(json .code)"
+  # Task M3 (ADR-0028): weeks, MRR series, first bookings, setup, spend and CAC per channel.
+  check "metrics: revenue by week with its MRR" "200 week true" "$(status GET "/api/v1/admin/metrics/revenue$mq&groupBy=week" "" "$TA") $(json .groupBy) $(json '[.currencies[] | .mrrSeries | length == 1] | all')"
+  check "metrics: activity booked and first bookings" "200 true" "$(status GET "/api/v1/admin/metrics/activity$mq&groupBy=week" "" "$TA") $(json '.totals.booked >= 0 and .totals.firstBookings >= 0 and .businessesWithBookings >= 0')"
+  check "metrics: setup of the businesses" "200 true" "$(status GET "/api/v1/admin/metrics/setup$mq" "" "$TA") $(json '.total == .completed + .pending and .totals.registered >= 1')"
+  month=$(TZ=America/Bogota date +%Y-%m)
+  # XTS is the ISO 4217 code for tests: it never replaces a spend recorded by the administrator.
+  check "acquisition spend: record (QA E2E, then deleted)" "200 OTHER" "$(status PUT /api/v1/admin/acquisition-spend "{\"month\":\"$month\",\"channel\":\"OTHER\",\"currency\":\"XTS\",\"amountMinor\":100,\"note\":\"QA E2E\"}" "$TA") $(json .channel)"
+  spend=$(json .id)
+  check "  invalid channel -> 400 INVALID_CHANNEL" "400 INVALID_CHANNEL" "$(status PUT /api/v1/admin/acquisition-spend "{\"month\":\"$month\",\"channel\":\"RADIO\",\"currency\":\"COP\",\"amountMinor\":1}" "$TA") $(json '.errors[0].message')"
+  check "metrics: CAC by month, channels of this run" "200 true true" "$(status GET "/api/v1/admin/metrics/acquisition$mq&groupBy=month" "" "$TA") $(json '[.currencies[] | select(.currency == "XTS") | .totals.spendMinor == 100 and .totals.cacMinor == null] | length == 1') $(json '[.channels[].channel] | index("INSTAGRAM") != null')"
+  check "  by day -> 400 INVALID_GROUP_BY" "400 INVALID_GROUP_BY" "$(status GET "/api/v1/admin/metrics/acquisition$mq" "" "$TA") $(json '.errors[0].message')"
+  check "  delete the spend of this run" "204 404" "$(status DELETE "/api/v1/admin/acquisition-spend/$spend" "" "$TA") $(status DELETE "/api/v1/admin/acquisition-spend/$spend" "" "$TA")"
   status POST /api/v1/auth/logout "" "$TA" >/dev/null
 else
   echo "SKIP  business onboarding (set ADMIN_EMAIL and ADMIN_PASSWORD)"

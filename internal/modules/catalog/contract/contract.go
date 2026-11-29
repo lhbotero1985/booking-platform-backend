@@ -14,6 +14,12 @@ type Offerings interface {
 	BookableAmong(ctx context.Context, businessIDs []uuid.UUID) (map[uuid.UUID]bool, error)
 }
 
+// Readiness tells which businesses finished their setup (task M3): at least one ACTIVE service
+// performed by a bookable professional who has working hours. No authorization.
+type Readiness interface {
+	ReadyAmong(ctx context.Context, businessIDs []uuid.UUID) (map[uuid.UUID]bool, error)
+}
+
 // ErrNotBookable means the service is not ACTIVE in the business, the professional does not perform
 // it, or the professional is not bookable.
 var ErrNotBookable = errors.New("catalog: service not bookable with that professional")

@@ -135,6 +135,15 @@ subscriptions.owner_id uuid              -- cuenta que creó el negocio; índice
 subscriptions.cancel_at_period_end boolean NOT NULL DEFAULT false
 ```
 
+Adquisición y configuración (00039, ADR-0028). Las dos tablas de adquisición no tienen llave
+foránea y sobreviven a la purga:
+```sql
+businesses.setup_completed_at timestamptz   -- lo sella el job horario; nunca vuelve a NULL
+business_acquisitions (business_id PK, channel … | UNKNOWN, registered_at)
+acquisition_spend (id PK, month date (día 1), channel, currency, amount_minor ≥ 0, note,
+                   UNIQUE (month, channel, currency))
+```
+
 Foto de perfil del profesional (00038, M2):
 ```sql
 professionals.photo_key text  -- photos/{business}/{id}.jpg|png; NULL sin foto

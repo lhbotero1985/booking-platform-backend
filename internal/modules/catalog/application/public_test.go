@@ -101,6 +101,19 @@ func TestPublicCatalog(t *testing.T) {
 	if ok, err := e.svc.BookableAmong(ctx, nil); err != nil || len(ok) != 0 {
 		t.Errorf("no ids: %v %v", ok, err)
 	}
+	// Readiness (task M3): bookable and with working hours; Pedro has hours but is not bookable.
+	if _, err := e.svc.ReadyAmong(ctx, []uuid.UUID{e.biz}); err == nil {
+		t.Error("ReadyAmong without the schedules")
+	}
+	sched := scheduled{pedro: true}
+	e.svc.SetPublicDeps(application.PublicDeps{Directory: pub, Professionals: pub, Scheduled: sched})
+	if ok, err := e.svc.ReadyAmong(ctx, []uuid.UUID{e.biz, other, empty}); err != nil || len(ok) != 0 {
+		t.Errorf("ready without hours = %v %v", ok, err)
+	}
+	sched[juan] = true
+	if ok, err := e.svc.ReadyAmong(ctx, []uuid.UUID{e.biz, other, empty}); err != nil || !ok[e.biz] || len(ok) != 1 {
+		t.Errorf("ready = %v %v", ok, err)
+	}
 	// Without the public dependencies the service fails loudly instead of hiding everything.
 	bare := application.NewService(catalogtest.NewStore(), e.ids, catalogtest.Currencies{}, e.profs, nil)
 	if _, err := bare.BookableAmong(ctx, []uuid.UUID{e.biz}); err == nil {
@@ -109,4 +122,11 @@ func TestPublicCatalog(t *testing.T) {
 	if _, err := bare.PublicCatalog(ctx, "barberia-centro"); err == nil {
 		t.Error("PublicCatalog without public deps")
 	}
+}
+
+// scheduled is a professionals Scheduled double: the professionals with working hours.
+type scheduled map[uuid.UUID]bool
+
+func (s scheduled) ScheduledAmong(context.Context, []uuid.UUID) (map[uuid.UUID]bool, error) {
+	return s, nil
 }

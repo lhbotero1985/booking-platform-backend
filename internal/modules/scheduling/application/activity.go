@@ -8,6 +8,7 @@ package application
 import (
 	"context"
 	"math"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -39,13 +40,24 @@ type TopBusinessRow struct {
 	Appointments, Completed int
 }
 
+// FirstBooking is when a business got its first real booking (task M3).
+type FirstBooking struct {
+	BusinessID uuid.UUID
+	At         time.Time
+}
+
 // ActivityRows are what the store returns for a range.
 type ActivityRows struct {
 	Appointments []StatusCount
-	Customers    int // every customer record of every business
-	NewCustomers []period.Count
-	Reviews      []ReviewCount
-	Top          []TopBusinessRow
+	// Task M3: appointments by the day they were booked (not canceled), the first real booking
+	// of each business that got it in the range and the businesses that ever got one.
+	Booked                 []period.Count
+	FirstBookings          []FirstBooking
+	BusinessesWithBookings int
+	Customers              int // every customer record of every business
+	NewCustomers           []period.Count
+	Reviews                []ReviewCount
+	Top                    []TopBusinessRow
 }
 
 // ActivityTx is the persistence of the activity metrics.
@@ -58,6 +70,21 @@ type ActivityTx interface {
 type ActivityFigures struct {
 	Appointments, Completed, Canceled, NoShow            int
 	NewCustomers, NewReviews, NewUsers, NewProfessionals int
+	// Booked: appointments booked in the period (not canceled); FirstBookings: businesses that
+	// got their first real booking in it, AverageDaysToFirstBooking after their registration.
+	Booked, FirstBookings     int
+	AverageDaysToFirstBooking *float64
+	firstBookingSeconds       int64
+	firstBookingsDated        int
+}
+
+func (f *ActivityFigures) addFirstBooking(seconds int64, dated bool) {
+	f.FirstBookings++
+	if dated {
+		f.firstBookingSeconds += seconds
+		f.firstBookingsDated++
+		f.AverageDaysToFirstBooking = averageDays(f.firstBookingSeconds, f.firstBookingsDated)
+	}
 }
 
 // TopBusiness is a business with the most appointments.
@@ -78,10 +105,12 @@ type Activity struct {
 	AverageBusinessRating     *float64 // of the reviews of the range (nil without any)
 	AverageProfessionalRating *float64
 	TopBusinesses             []TopBusiness
+	// BusinessesWithBookings: businesses that ever got a real booking (task M3).
+	BusinessesWithBookings int
 }
 
-// PlatformActivity returns the activity of every business in the range grouped by day, month or
-// year (PLATFORM_ADMIN).
+// PlatformActivity returns the activity of every business in the range grouped by day, week, month
+// or year (PLATFORM_ADMIN).
 func (s *Service) PlatformActivity(ctx context.Context, p identity.Principal, q period.Query) (Activity, error) {
 	if s.d.Admins == nil {
 		return Activity{}, ErrNotFound
@@ -100,7 +129,7 @@ func (s *Service) PlatformActivity(ctx context.Context, p identity.Principal, q 
 	}); err != nil {
 		return Activity{}, err
 	}
-	out := Activity{Range: r, Customers: rows.Customers, TopBusinesses: []TopBusiness{}}
+	out := Activity{Range: r, Customers: rows.Customers, TopBusinesses: []TopBusiness{}, BusinessesWithBookings: rows.BusinessesWithBookings}
 	series := map[string]ActivityFigures{}
 	update := func(p string, f func(*ActivityFigures)) {
 		v := series[p]
@@ -125,6 +154,25 @@ func (s *Service) PlatformActivity(ctx context.Context, p identity.Principal, q 
 	}
 	for _, c := range rows.NewCustomers {
 		update(c.Period, func(a *ActivityFigures) { a.NewCustomers += c.Count })
+	}
+	for _, c := range rows.Booked {
+		update(c.Period, func(a *ActivityFigures) { a.Booked += c.Count })
+	}
+	if len(rows.FirstBookings) > 0 {
+		ids := make([]uuid.UUID, 0, len(rows.FirstBookings))
+		for _, f := range rows.FirstBookings {
+			ids = append(ids, f.BusinessID)
+		}
+		sums, err := s.d.Businesses.BusinessSummaries(ctx, ids)
+		if err != nil {
+			return Activity{}, err
+		}
+		for _, f := range rows.FirstBookings {
+			sum, dated := sums[f.BusinessID]
+			dated = dated && !sum.CreatedAt.IsZero()
+			seconds := int64(f.At.Sub(sum.CreatedAt).Seconds())
+			update(r.Label(f.At), func(a *ActivityFigures) { a.addFirstBooking(seconds, dated) })
+		}
 	}
 	var reviews, bizSum, proSum int
 	for _, c := range rows.Reviews {
@@ -166,6 +214,15 @@ func (s *Service) PlatformActivity(ctx context.Context, p identity.Principal, q 
 		}
 	}
 	return out, nil
+}
+
+// averageDays is seconds/n in days with one decimal (nil when n is 0).
+func averageDays(seconds int64, n int) *float64 {
+	if n == 0 {
+		return nil
+	}
+	v := math.Round(float64(seconds)/86400/float64(n)*10) / 10
+	return &v
 }
 
 // average is sum/n with one decimal (nil when n is 0).

@@ -613,6 +613,32 @@ func (q *Queries) ProfessionalByID(ctx context.Context, arg ProfessionalByIDPara
 	return i, err
 }
 
+const scheduledProfessionalsIn = `-- name: ScheduledProfessionalsIn :many
+SELECT DISTINCT professional_id FROM professional_working_hours
+WHERE business_id = ANY($1::uuid[])
+`
+
+// The professionals of several businesses with working hours (task M3: the setup is complete).
+func (q *Queries) ScheduledProfessionalsIn(ctx context.Context, businessIds []uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, scheduledProfessionalsIn, businessIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var professional_id uuid.UUID
+		if err := rows.Scan(&professional_id); err != nil {
+			return nil, err
+		}
+		items = append(items, professional_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setProfessionalPhoto = `-- name: SetProfessionalPhoto :exec
 UPDATE professionals SET photo_key = $1, updated_at = $2
 WHERE business_id = $3 AND id = $4

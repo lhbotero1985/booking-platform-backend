@@ -27,6 +27,8 @@ type Querier interface {
 	// The administrator's metrics of the activity (ADR-0027): appointments by the day they
 	// take place, customers and reviews, across every business.
 	AppointmentsByPeriod(ctx context.Context, arg AppointmentsByPeriodParams) ([]AppointmentsByPeriodRow, error)
+	// Appointments by the day they were booked (task M3), not canceled.
+	BookedByPeriod(ctx context.Context, arg BookedByPeriodParams) ([]BookedByPeriodRow, error)
 	// Past appointments of a customer of the business (P-10), optionally only of some
 	// professionals, newest first.
 	BusinessCustomerPastAppointments(ctx context.Context, arg BusinessCustomerPastAppointmentsParams) ([]Appointment, error)
@@ -37,6 +39,7 @@ type Querier interface {
 	BusinessRatings(ctx context.Context, businessIds []uuid.UUID) ([]BusinessRatingsRow, error)
 	// Reviews of a business, newest first, optionally of some professionals and with the hidden ones.
 	BusinessReviews(ctx context.Context, arg BusinessReviewsParams) ([]AppointmentReview, error)
+	BusinessesWithBookings(ctx context.Context) (int64, error)
 	// Waits for a concurrent transaction holding the same key; returns no row if it already exists.
 	ClaimIdempotencyKey(ctx context.Context, arg ClaimIdempotencyKeyParams) ([]uuid.UUID, error)
 	CustomerByID(ctx context.Context, arg CustomerByIDParams) (Customer, error)
@@ -47,6 +50,9 @@ type Querier interface {
 	// Appointments of a customer account from now on, in every business, by start.
 	CustomerUpcomingAppointments(ctx context.Context, arg CustomerUpcomingAppointmentsParams) ([]Appointment, error)
 	DeleteReview(ctx context.Context, arg DeleteReviewParams) error
+	// The businesses whose first real booking (the first appointment booked that was not canceled,
+	// by the customer or by the business) was booked in the range (task M3).
+	FirstBookingsInRange(ctx context.Context, arg FirstBookingsInRangeParams) ([]FirstBookingsInRangeRow, error)
 	// P-12: the first COMPLETED appointment in the business of each customer, when it starts in
 	// [from_at, to_at).
 	FirstCompletedVisits(ctx context.Context, arg FirstCompletedVisitsParams) ([]FirstCompletedVisitsRow, error)

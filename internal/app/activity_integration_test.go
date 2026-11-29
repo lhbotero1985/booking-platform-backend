@@ -110,6 +110,21 @@ func TestActivityOnPostgres(t *testing.T) {
 	if a.Totals.NewUsers != a.Users.Total || a.Totals.NewProfessionals != 1 || a.Totals.NewCustomers != 0 {
 		t.Fatalf("today %+v (users %d)", a.Totals, a.Users.Total)
 	}
+	// Task M3: the five were booked on 1 March 2030 (the engine's clock); without the canceled
+	// one, four are real and the first real booking of the business is that day, about four years
+	// after its registration (today, system clock). Weeks are labeled with their Monday.
+	if a, err = sched.PlatformActivity(ctx, admin, period.Query{From: "2030-03-01", To: "2030-03-10", GroupBy: "week"}); err != nil {
+		t.Fatal(err)
+	}
+	if a.Totals.Booked != 4 || a.Totals.FirstBookings != 1 || a.BusinessesWithBookings != 1 || len(a.Series) != 2 ||
+		a.Series[0].Period != "2030-02-25" || a.Series[0].Value.FirstBookings != 1 || a.Series[1].Value.Appointments != 3 ||
+		a.Totals.AverageDaysToFirstBooking == nil || *a.Totals.AverageDaysToFirstBooking < 365 {
+		t.Fatalf("bookings %+v %+v", a.Totals, a.Series)
+	}
+	if a, err = sched.PlatformActivity(ctx, admin, period.Query{From: "2030-03-02", To: "2030-03-31"}); err != nil ||
+		a.Totals.FirstBookings != 0 || a.Totals.Booked != 0 || a.BusinessesWithBookings != 1 {
+		t.Fatalf("after the first booking %+v %v", a.Totals, err)
+	}
 	// A hidden review is not counted.
 	review(noShow, 1, 1, true)
 	if a, err = sched.PlatformActivity(ctx, admin, period.Query{From: "2030-03-05", To: "2030-03-05"}); err != nil || a.Totals.NewReviews != 1 {

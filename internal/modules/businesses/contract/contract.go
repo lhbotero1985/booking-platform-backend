@@ -4,6 +4,7 @@ package contract
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -67,4 +68,6 @@ type BusinessSummary struct {
 	ContactPhone string   // E.164
 	Latitude     *float64 // nil when the business has no coordinates
 	Longitude    *float64
+	// CreatedAt: its registration (the administrator's metrics, task M3).
+	CreatedAt time.Time
 }
