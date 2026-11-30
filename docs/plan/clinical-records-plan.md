@@ -55,6 +55,10 @@ proyecto de resolución de historia clínica.
 
 ## 5. Diseño técnico propuesto
 
+> **Actualización 2026-11-29 (ADR-0029):** lo clínico vive en un **backend aparte**,
+> `clinical-platform-backend`, y no en un módulo `clinical` de este backend. Los principios de
+> abajo siguen vigentes; la estructura está en `clinical-platform-backend/docs/architecture/overview.md`.
+
 - **Nuevo bounded context `clinical`**, con su `contract`; se vincula a la cita por su ID y el motor
   de reservas no conoce la historia clínica.
 - **Habilitación**: `subscriptions` expone el derecho a la función (p. ej.

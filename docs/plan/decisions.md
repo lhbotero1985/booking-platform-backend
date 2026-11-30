@@ -4,6 +4,7 @@ Decisiones relevantes no arquitectónicas (las arquitectónicas tienen ADR en `d
 
 | Fecha | Decisión | Motivo | Estado |
 |---|---|---|---|
+| 2026-11-29 | Booka Clínica en un **backend aparte** (`clinical-platform-backend`, repositorio privado) y no como módulo de este backend; la información fluye de Booka hacia lo clínico; se creó el esqueleto técnico (C1.0) antes de la fase C0 | Decisión del usuario; exigencias clínicas propias (datos de salud, conservación de 15 años, permisos, alojamiento, IHCE) | ADR-0029 |
 | 2026-11-28 | **Booka Clínica**: la historia clínica (y la ficha estética) será un módulo aparte (`clinical`) y un producto que se cobra totalmente por aparte de los planes Solo/Pro/Premium; plan por fases C0–C8 como propuesta | Decisión del usuario; un médico independiente no debe pagar Premium y los costos clínicos son por profesional | Propuesta (`clinical-records-plan.md`); ejecución sin aprobar |
 | 2026-11-29 | P-17 (foto del profesional en las citas):<br>• Se hace antes de la fase 12.<br>• `null` si el profesional ya no es reservable (inactivo o ya no es miembro activo), como el catálogo.<br>• Se actualiza el estado de la P-17 en el documento del frontend. | Decisiones del usuario | En `qa` (PR #100) |
 | 2026-11-29 | Plan de la fase 12 (seguridad, endurecimiento, pruebas, operación y piloto) registrado en el roadmap; se ejecuta **antes de salir a productivo**, sin iniciar hasta aprobación | Decisión del usuario | Opciones pendientes: P50 (piloto) y P51 (bloque B) |

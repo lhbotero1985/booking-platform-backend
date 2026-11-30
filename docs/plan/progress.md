@@ -1446,3 +1446,15 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   comprobaciones nuevas de la P-17 pasan: la foto en «Mis citas» y en la agenda (igual a la del
   catálogo) y `null` después de quitarla.
 - La rama `feature/professional-photo-appointments` se conserva: borrarla requiere autorización.
+
+## 2026-11-29 · Fuera de fase · Booka Clínica en un backend aparte (ADR-0029)
+
+- **Decisión del usuario:** lo clínico vive en `clinical-platform-backend` (repositorio privado
+  nuevo), no como módulo de este backend. Esqueleto técnico C1.0 creado allí (PR a su `qa`).
+- **Archivos de este repo (solo documentación):** ADR-0029 (nuevo), enmienda del ADR-0016,
+  `docs/adr/README.md`, `CLAUDE.md` (sección Repositorio), `roadmap.md` (fila C0–C13),
+  `decisions.md`, `clinical-records-plan.md` §5.
+- Al traer `origin/qa` a `feature/clinical-plan-docs`, las preguntas de Booka Clínica se
+  renumeraron **P50–P54 → P52–P56** (P50 y P51 ya eran de la fase 12).
+- **Próximos pasos:** C0 (asesoría legal); luego C1.1 (token clínico que emite este backend), con
+  aprobación propia.

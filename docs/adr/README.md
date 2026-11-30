@@ -34,3 +34,4 @@ la fase.
 | [0026](0026-cancel-renewal.md) | Cancelar la renovación automática y quitar la tarjeta | Aceptado |
 | [0027](0027-admin-metrics.md) | Métricas del administrador de la plataforma | Aceptado |
 | [0028](0028-acquisition-setup-metrics.md) | Indicadores de adquisición (CAC por canal), configuración y primera reserva | Aceptado |
+| [0029](0029-clinical-separate-backend.md) | Booka Clínica en un backend aparte (`clinical-platform-backend`) | Aceptado |

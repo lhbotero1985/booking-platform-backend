@@ -23,7 +23,7 @@ Orden obligatorio. **No se avanza de fase sin aprobación explícita del usuario
 | P-17 | Foto del profesional en las citas (propuesta del frontend, aprobada 2026-11-29) | `professional.photoUrl` en «Mis citas» y `professionalPhotoUrl` en la agenda y las citas de un cliente | ✅ En `qa` (PR #100) y validada en QA: E2E 338/338 |
 | 12 | Pruebas integrales y piloto | Seguridad, endurecimiento, carga, operación y piloto (desglose abajo) | 📋 Plan registrado 2026-11-29; se ejecuta antes de pasar a productivo, sin iniciar hasta aprobación |
 | 13 | DigitalOcean PROD | Infra productiva independiente | ⏳ |
-| C0–C8 | Booka Clínica (producto aparte) | Historia clínica, ficha estética, fórmula, órdenes, adjuntos, RDA/IHCE (`clinical-records-plan.md`) | 📝 Propuesta, no aprobada (2026-11-28) |
+| C0–C13 | Booka Clínica (producto aparte, **repositorio `clinical-platform-backend`**, ADR-0029) | Historia clínica, ficha estética, fórmula, órdenes, adjuntos, RIPS, RDA/IHCE (`clinical-records-plan.md`) | 🚧 C1.0 esqueleto técnico ✅ (2026-11-29) · C0 (asesoría legal) pendiente · resto sin aprobar |
 
 ## Fase 0 — Arquitectura (tareas)
 
