@@ -28,6 +28,7 @@ type figuresDTO struct {
 	Canceled           int   `json:"cancelled"` //nolint:misspell // API field (P-12), same spelling as the CANCELLED status
 	NoShow             int   `json:"noShow"`
 	RevenueMinor       int64 `json:"revenueMinor"`
+	DiscountsMinor     int64 `json:"discountsMinor"`
 	AverageTicketMinor int64 `json:"averageTicketMinor"`
 	CustomersServed    int   `json:"customersServed"`
 	NewCustomers       int   `json:"newCustomers"`
@@ -38,7 +39,7 @@ type figuresDTO struct {
 
 func toFiguresDTO(f domain.Figures) figuresDTO {
 	return figuresDTO{Appointments: f.Appointments, Completed: f.Completed, Canceled: f.Canceled, NoShow: f.NoShow,
-		RevenueMinor: f.RevenueMinor, AverageTicketMinor: f.AverageTicketMinor, CustomersServed: f.CustomersServed,
+		RevenueMinor: f.RevenueMinor, DiscountsMinor: f.DiscountsMinor, AverageTicketMinor: f.AverageTicketMinor, CustomersServed: f.CustomersServed,
 		NewCustomers: f.NewCustomers, BookedMinutes: f.BookedMinutes, AvailableMinutes: f.AvailableMinutes,
 		OccupancyPercent: f.OccupancyPercent}
 }

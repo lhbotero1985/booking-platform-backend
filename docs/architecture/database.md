@@ -82,6 +82,16 @@ business_favorites(user_id fk users on delete cascade,
   -- pg_advisory_xact_lock; se borran al anonimizar la cuenta (ADR-0029).
 ```
 
+Descuentos en los servicios (migración 00046, ADR-0032, módulo `catalog`):
+```sql
+service_discounts(id, business_id fk, name, percent smallint 1..90, starts_on date, ends_on date,
+                  weekdays smallint 1..127 (bit n = día n, domingo 0), ended_at, created_at, updated_at)
+service_discount_services(business_id, discount_id fk, service_id fk, period daterange, ended bool,
+  EXCLUDE USING gist (service_id WITH =, period WITH &&) WHERE (NOT ended))
+appointments + list_price_minor bigint, discount_percent smallint
+  -- CHECK list_price_minor >= price_minor; 0% si no hay rebaja
+```
+
 ### Professionals
 ```sql
 professionals(id uuid pk, business_id fk, user_id null, display_name, bio, status, sort_order,

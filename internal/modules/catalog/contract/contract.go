@@ -4,6 +4,7 @@ package contract
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -24,16 +25,35 @@ type Readiness interface {
 // it, or the professional is not bookable.
 var ErrNotBookable = errors.New("catalog: service not bookable with that professional")
 
-// BookableService is what a booking copies from the catalog (snapshot, T6.3).
+// Price is the price of a service for an appointment on a given local day (ADR-0032): its list
+// price, the percentage of the discount that applies (0 without one, then DiscountName is "" and
+// DiscountEndsOn zero) and what the customer pays.
+type Price struct {
+	ListPriceMinor  int64
+	DiscountPercent int
+	PriceMinor      int64
+	DiscountName    string
+	DiscountEndsOn  time.Time // civil date (midnight UTC)
+}
+
+// BookableService is what a booking copies from the catalog (snapshot, T6.3), with the price of
+// the appointment's day (ADR-0032).
 type BookableService struct {
 	Name            string
 	DurationMinutes int
-	PriceMinor      int64
 	Currency        string
+	Price
 }
 
 // Booking tells whether customers can book a service with a professional, and its current
-// name, duration and price (T6.2, T6.3). No authorization (public data).
+// name, duration and price on day, the appointment's local calendar day as midnight UTC (T6.2,
+// T6.3, ADR-0032). No authorization (public data).
 type Booking interface {
-	BookableService(ctx context.Context, businessID, serviceID, professionalID uuid.UUID) (BookableService, error)
+	BookableService(ctx context.Context, businessID, serviceID, professionalID uuid.UUID, day time.Time) (BookableService, error)
+}
+
+// Discounts tells which businesses have a bookable service on discount on their local day
+// (ADR-0032: "Con descuento" on the business card). No authorization (public data).
+type Discounts interface {
+	DiscountedAmong(ctx context.Context, today map[uuid.UUID]time.Time) (map[uuid.UUID]bool, error)
 }

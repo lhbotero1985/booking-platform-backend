@@ -270,6 +270,22 @@ solo negocios `ACTIVE` con demo vigente o pagada; vista reducida sin datos inter
 - Cada favorito trae el `PublicBusiness`, `favoritedAt` y `available` (se puede reservar ahora).
 - El OWNER ve `favoritesCount` en `GET /business/{id}`; nunca quiénes.
 
+### Descuentos en los servicios (ADR-0032)
+| Método | Ruta |
+|---|---|
+| GET · POST | `/business/{id}/discounts` (OWNER) |
+| PATCH | `/business/{id}/discounts/{discountId}` |
+| POST | `/business/{id}/discounts/{discountId}/end` |
+
+- Porcentaje 1–90 sobre uno o varios servicios, del día `startsOn` al `endsOn` (fechas locales,
+  hasta 366 días) y opcionalmente solo ciertos `weekdays`.
+- Cuenta la fecha de la cita; el precio queda fijo al reservar.
+- Un servicio tiene una sola promoción por fecha: 409 `DISCOUNT_OVERLAP`. Una terminada no
+  cambia: 409 `DISCOUNT_ENDED`.
+- Las citas traen `priceMinor` (lo pagado), `listPriceMinor` y `discountPercent`; la
+  disponibilidad, `price` del día; el catálogo público, `discount` de hoy; `PublicBusiness`,
+  `hasDiscount`; las estadísticas, `discountsMinor`.
+
 ### Citas del cliente
 | Método | Ruta |
 |---|---|

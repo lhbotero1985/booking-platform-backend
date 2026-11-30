@@ -34,6 +34,8 @@ var tenantBodies = map[string]string{
 	"POST /api/v1/business/{businessId}/services":                                             `{"name":"Intruso","durationMinutes":30,"priceMinor":100}`,
 	"PUT /api/v1/business/{businessId}/professionals/{professionalId}/services":               `{"serviceIds":[]}`,
 	"PATCH /api/v1/business/{businessId}/services/{serviceId}":                                `{"priceMinor":100}`,
+	"POST /api/v1/business/{businessId}/discounts":                                            `{"name":"Intrusa","percent":90,"startsOn":"2026-12-01","endsOn":"2026-12-02","serviceIds":[]}`,
+	"PATCH /api/v1/business/{businessId}/discounts/{discountId}":                              `{"percent":90}`,
 	"POST /api/v1/business/{businessId}/customers":                                            `{"fullName":"Intruso","phone":"3009990000"}`,
 	"PATCH /api/v1/business/{businessId}/customers/{customerId}":                              `{"fullName":"Hackeado"}`,
 	"POST /api/v1/business/{businessId}/appointments/{appointmentId}/cancel":                  `{"reason":"Intruso"}`,
@@ -92,6 +94,7 @@ func TestEveryBusinessRouteIsTenantIsolated(t *testing.T) {
 	if r := h.call(t, http.MethodPut, "/api/v1/business/"+bobBiz+"/professionals/"+prof.ID+"/services", `{"serviceIds":["`+serviceID+`"]}`, bearerH(bob)); r.status != http.StatusOK {
 		t.Fatalf("bob assigns a service: %d %s", r.status, r.body)
 	}
+	discountID := created("/discounts", `{"name":"Promo de Bob","percent":10,"startsOn":"2026-12-01","endsOn":"2026-12-31","serviceIds":["`+serviceID+`"]}`) // ADR-0032
 	// An appointment in Bob's agenda: Monday 23 November 2026, 09:00 in Cali (T6.6).
 	bookH := bearerH(bob)
 	bookH["Idempotency-Key"] = "bob-aislamiento-1"
@@ -102,7 +105,7 @@ func TestEveryBusinessRouteIsTenantIsolated(t *testing.T) {
 	}
 	catalogURLs := []string{"/api/v1/business/" + bobBiz + "/services", "/api/v1/business/" + bobBiz + "/service-categories",
 		"/api/v1/business/" + bobBiz + "/agenda?view=week&date=2026-11-23", "/api/v1/business/" + bobBiz + "/appointments/" + appt.ID + "/history",
-		"/api/v1/business/" + bobBiz + "/customers",
+		"/api/v1/business/" + bobBiz + "/customers", "/api/v1/business/" + bobBiz + "/discounts",
 		"/api/v1/business/" + bobBiz + "/professionals/" + prof.ID + "/services"}
 	catalogBefore := map[string]string{}
 	for _, u := range catalogURLs {
@@ -135,7 +138,7 @@ func TestEveryBusinessRouteIsTenantIsolated(t *testing.T) {
 				body = "{}"
 			}
 			url := func(biz string) string {
-				return strings.NewReplacer("{businessId}", biz, "{userId}", staffID, "{professionalId}", prof.ID, "{absenceId}", absence.ID, "{categoryId}", categoryID, "{serviceId}", serviceID, "{customerId}", customerID, "{appointmentId}", appt.ID, "{imageId}", missing, "{reviewId}", missing, "{paymentId}", missing).Replace(path)
+				return strings.NewReplacer("{businessId}", biz, "{userId}", staffID, "{professionalId}", prof.ID, "{absenceId}", absence.ID, "{categoryId}", categoryID, "{serviceId}", serviceID, "{customerId}", customerID, "{appointmentId}", appt.ID, "{imageId}", missing, "{reviewId}", missing, "{paymentId}", missing, "{discountId}", discountID).Replace(path)
 			}
 			if strings.Contains(url(bobBiz), "{") {
 				t.Fatalf("%s: unresolved path placeholder in %s", op, url(bobBiz))
@@ -169,7 +172,7 @@ func TestEveryBusinessRouteIsTenantIsolated(t *testing.T) {
 			}
 			url := func(child func(string) string) string {
 				return strings.NewReplacer("{businessId}", anaBiz, "{userId}", child(staffID), "{professionalId}", child(prof.ID),
-					"{absenceId}", child(absence.ID), "{categoryId}", child(categoryID), "{serviceId}", child(serviceID), "{customerId}", child(customerID), "{appointmentId}", child(appt.ID)).Replace(path)
+					"{absenceId}", child(absence.ID), "{categoryId}", child(categoryID), "{serviceId}", child(serviceID), "{customerId}", child(customerID), "{appointmentId}", child(appt.ID), "{discountId}", child(discountID)).Replace(path)
 			}
 			foreign := h.call(t, method, url(func(id string) string { return id }), body, bearerH(ana))
 			none := h.call(t, method, url(func(string) string { return missing }), body, bearerH(ana))

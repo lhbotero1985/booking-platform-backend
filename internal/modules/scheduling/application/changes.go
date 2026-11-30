@@ -238,7 +238,8 @@ func (s *Service) move(ctx context.Context, who actor, id uuid.UUID, start time.
 		if err := a.CanMove(who.role, time.Duration(pol.RescheduleCutoffHours)*time.Hour, pol.MaxCustomerReschedules, now); err != nil {
 			return err
 		}
-		if _, err := s.bookableService(ctx, a.BusinessID, a.Service.ServiceID, target); err != nil {
+		// Only whether the target performs it: the appointment keeps its price (ADR-0032).
+		if _, err := s.bookableService(ctx, a.BusinessID, a.Service.ServiceID, target, domain.LocalDateOf(a.Start, time.UTC)); err != nil {
 			if errors.Is(err, ErrNotFound) && who.role == domain.ActorBusiness {
 				return &ValidationError{Fields: []FieldError{{"professionalId", CodeProfessionalInvalid}}}
 			}

@@ -1563,3 +1563,20 @@ PR #9 (`feature/t1.8-ci` → `qa`) y push a `qa` tras el merge (`bbf7626`).
 | `task test:integration` (`internal/app` y módulos) | ✅ | Salida 0, sin fallos |
 | `oasdiff changelog` contra `origin/qa` | ✅ 0 errores | 0 advertencias; 4 avisos (3 endpoints nuevos y `favoritesCount` requerido en la respuesta) |
 | E2E en QA | ⏳ | 5 comprobaciones nuevas; tras el despliegue |
+
+## 2026-11-30 · Descuentos en los servicios (ADR-0032, rama)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| Dominio `TestDiscountedPrice`, `TestDiscountAppliesOn`, `TestDiscountState`, `TestDiscountValidate` | ✅ | Redondeo al peso hacia abajo, días de la semana, bordes del periodo, estados, validación |
+| `TestDiscounts` (`catalog`) | ✅ | Permisos (profesional 403, otro negocio 404), validación, cruces aun con otros días, precio por fecha, catálogo de hoy, cambiar y terminar, auditoría |
+| `TestBookWithDiscount` (`scheduling`) | ✅ | El precio se pide con el día local (cita de noche en Bogotá); la cita guarda lista, porcentaje y pagado; la reprogramación los conserva |
+| `TestStatsFigures` | ✅ | `discountsMinor` suma solo las COMPLETED |
+| `TestContractDiscounts` (contrato) | ✅ | Rutas, catálogo, disponibilidad, tarjeta, cita, terminar, 409 |
+| `TestDiscountsOnPostgres` (integración) | ✅ | Máscara de días en SQL, `EXCLUDE` con dos promociones simultáneas (solo una entra), columnas y `CHECK` de la cita, `hasDiscount` solo con un servicio activo |
+| `tests/security` | ✅ | Aislamiento de las rutas de descuentos; `hasDiscount`, `discount` y `price` en la lista de campos públicos |
+| `task check` | ✅ | lint 0 issues; govulncheck sin vulnerabilidades (tras reintentar un fallo de DNS) |
+| `task sqlc:check`, `task shellcheck` | ✅ | |
+| Integración completa (`go test -tags integration ./...`) | ✅ | Salida 0, incluida la migración 00046 (subida y bajada) |
+| `oasdiff changelog` contra `feature/business-favorites` | ✅ 0 errores | 0 advertencias; 54 avisos (4 endpoints nuevos, 50 campos requeridos nuevos en respuestas) |
+| E2E en QA | ⏳ | 8 comprobaciones nuevas; tras el despliegue (después de favoritos) |

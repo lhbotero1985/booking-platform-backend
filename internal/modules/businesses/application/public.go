@@ -7,6 +7,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -290,6 +291,9 @@ func decodeCursor(c string) (name string, id uuid.UUID, ok bool) {
 	}
 	return name, id, true
 }
+
+// Now is the service's clock (the handlers compute each business's local day with it).
+func (s *Service) Now() time.Time { return s.clock.Now() }
 
 // SetOfferings plugs the catalog's Offerings into the public search (composition root only,
 // before serving: catalog itself depends on this service). Without it every entitled business

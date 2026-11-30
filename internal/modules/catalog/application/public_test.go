@@ -29,7 +29,7 @@ func TestPublicCatalog(t *testing.T) {
 			{ID: juan, BusinessID: e.biz, DisplayName: "Juan", SortOrder: 1},
 		}},
 	}
-	e.svc.SetPublicDeps(application.PublicDeps{Directory: pub, Professionals: pub})
+	e.svc.SetPublicDeps(application.PublicDeps{Directory: pub, Professionals: pub, Zones: pub})
 
 	cortes, _ := e.svc.CreateCategory(ctx, e.owner, e.biz, application.CategoryInput{Name: "Cortes"})
 	oculta, _ := e.svc.CreateCategory(ctx, e.owner, e.biz, application.CategoryInput{Name: "Oculta"})
@@ -106,7 +106,7 @@ func TestPublicCatalog(t *testing.T) {
 		t.Error("ReadyAmong without the schedules")
 	}
 	sched := scheduled{pedro: true}
-	e.svc.SetPublicDeps(application.PublicDeps{Directory: pub, Professionals: pub, Scheduled: sched})
+	e.svc.SetPublicDeps(application.PublicDeps{Directory: pub, Professionals: pub, Zones: pub, Scheduled: sched})
 	if ok, err := e.svc.ReadyAmong(ctx, []uuid.UUID{e.biz, other, empty}); err != nil || len(ok) != 0 {
 		t.Errorf("ready without hours = %v %v", ok, err)
 	}

@@ -1637,3 +1637,20 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - Pruebas: unitaria, contrato, integración (incluye el límite con concurrencia) y 5 comprobaciones
   nuevas en el E2E. Resultados en `docs/testing/test-results.md`.
 - Falta la autorización del PR, el merge, el despliegue y el E2E en QA.
+
+## 2026-11-30 · Descuentos en los servicios (ADR-0032)
+
+- Plan aprobado por el usuario: porcentaje, días de la semana opcionales, fecha de la cita, sin
+  cupones, `hasDiscount`, sin acumulación.
+- Rama `feature/service-discounts`, creada desde `feature/business-favorites` (el PR de favoritos
+  no está autorizado aún; esta rama se mezcla después).
+- Migración 00046: `service_discounts`, `service_discount_services` con `EXCLUDE`, y
+  `list_price_minor` y `discount_percent` en `appointments`.
+- `catalog`: dominio, aplicación (crear, cambiar, terminar, listar), store, contrato (`Price`,
+  `BookableService` con la fecha local, `Discounts`), catálogo público con el descuento de hoy.
+- `scheduling`: la reserva y la cita manual guardan los tres valores; la disponibilidad trae
+  `price`; las estadísticas, `discountsMinor`.
+- `businesses`: `hasDiscount` en la búsqueda, el detalle y los favoritos.
+- Pruebas: dominio, aplicación de `catalog` y `scheduling`, contrato, integración, seguridad y 8
+  comprobaciones nuevas en el E2E. Resultados en `docs/testing/test-results.md`.
+- Falta la autorización del PR, el merge, el despliegue y el E2E en QA (después de favoritos).

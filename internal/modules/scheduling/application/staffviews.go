@@ -91,12 +91,12 @@ func (s *Service) StaffAvailability(ctx context.Context, p identity.Principal, b
 	}
 	var out Availability
 	err = s.d.Store.WithinTx(ctx, func(ctx context.Context, tx Tx) error {
-		svc, err := s.bookableService(ctx, businessID, in.serviceID, in.professionalID)
+		svc, err := s.bookableService(ctx, businessID, in.serviceID, in.professionalID, in.date)
 		if err != nil {
 			return err
 		}
 		slots, err := s.slotsExcept(ctx, tx, pol, loc, svc.DurationMinutes, in.professionalID, in.date, in.except)
-		out = Availability{Location: loc, Date: in.date, DurationMinutes: svc.DurationMinutes, Slots: slots}
+		out = Availability{Location: loc, Date: in.date, DurationMinutes: svc.DurationMinutes, Slots: slots, Price: svc.Price}
 		return err
 	})
 	return out, err

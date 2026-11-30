@@ -85,6 +85,8 @@ type Availability struct {
 	Date            domain.LocalDate
 	DurationMinutes int
 	Slots           []domain.Slot
+	// Price of the service on that day, with its discount if any (ADR-0032).
+	Price catalog.Price
 }
 
 // PublicAvailability returns the start times customers can book with a professional for a
@@ -105,12 +107,12 @@ func (s *Service) PublicAvailability(ctx context.Context, slug string, serviceID
 	}
 	var out Availability
 	err = s.d.Store.WithinTx(ctx, func(ctx context.Context, tx Tx) error {
-		svc, err := s.bookableService(ctx, pol.BusinessID, serviceID, professionalID)
+		svc, err := s.bookableService(ctx, pol.BusinessID, serviceID, professionalID, date)
 		if err != nil {
 			return err
 		}
 		slots, err := s.slots(ctx, tx, pol, loc, svc.DurationMinutes, professionalID, date)
-		out = Availability{Location: loc, Date: date, DurationMinutes: svc.DurationMinutes, Slots: slots}
+		out = Availability{Location: loc, Date: date, DurationMinutes: svc.DurationMinutes, Slots: slots, Price: svc.Price}
 		return err
 	})
 	return out, err
@@ -124,8 +126,11 @@ func location(pol businesses.BookingPolicy) (*time.Location, error) {
 	return loc, nil
 }
 
-func (s *Service) bookableService(ctx context.Context, businessID, serviceID, professionalID uuid.UUID) (catalog.BookableService, error) {
-	svc, err := s.d.Catalog.BookableService(ctx, businessID, serviceID, professionalID)
+// bookableService asks the catalog for the service and its price on date, the appointment's local
+// day (ADR-0032).
+func (s *Service) bookableService(ctx context.Context, businessID, serviceID, professionalID uuid.UUID, date domain.LocalDate) (catalog.BookableService, error) {
+	day := time.Date(date.Year, date.Month, date.Day, 0, 0, 0, 0, time.UTC)
+	svc, err := s.d.Catalog.BookableService(ctx, businessID, serviceID, professionalID, day)
 	if errors.Is(err, catalog.ErrNotBookable) {
 		return catalog.BookableService{}, ErrNotFound
 	}

@@ -37,3 +37,4 @@ la fase.
 | [0029](0029-account-deactivation-deletion.md) | Desactivar y eliminar la cuenta (los tres actores); inactivar el negocio | Aceptado (conceptual) |
 | [0030](0030-customer-addresses.md) | Direcciones del cliente y búsqueda de negocios cercanos | Aceptado |
 | [0031](0031-business-favorites.md) | Negocios favoritos del cliente | Aceptado |
+| [0032](0032-service-discounts.md) | Descuentos en los servicios | Aceptado |

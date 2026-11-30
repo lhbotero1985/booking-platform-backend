@@ -101,7 +101,7 @@ func newGeoServer(t *testing.T) geoEnv {
 	LinkAccountDeactivation(e.identity, sched, profs, biz)
 	subs.SetPauses(biz)
 	e.modules = []RouteRegistrar{
-		idh, geographyhttp.New(geo, logger, idh.RequireAuth), businesseshttp.New(biz, logger, idh.RequireAuth, nil).WithRatings(sched),
+		idh, geographyhttp.New(geo, logger, idh.RequireAuth), businesseshttp.New(biz, logger, idh.RequireAuth, nil).WithRatings(sched).WithDiscounts(cat),
 		subscriptionshttp.New(subs, logger, idh.RequireAuth),
 		NewPaymentsHandler(cfg, subs, logger, idh.RequireAuth),
 		professionalshttp.New(profs, logger, idh.RequireAuth),

@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/application"
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/domain"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/httpx"
 )
@@ -44,13 +45,22 @@ func (h *Handler) listFavorites(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
+	bs := make([]*domain.Business, len(favs))
+	for i, f := range favs {
+		bs[i] = f.Business
+	}
+	discounted, err := h.discountedAmong(r.Context(), bs)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
 	out := struct {
 		Items []favoriteDTO `json:"items"`
 	}{Items: make([]favoriteDTO, 0, len(favs))}
 	for _, f := range favs {
-		out.Items = append(out.Items, favoriteDTO{
-			Business: toPublicDTO(f.Business, ratings[f.Business.ID()]), FavoritedAt: f.FavoritedAt, Available: f.Available,
-		})
+		card := toPublicDTO(f.Business, ratings[f.Business.ID()])
+		card.HasDiscount = f.Available && discounted[f.Business.ID()]
+		out.Items = append(out.Items, favoriteDTO{Business: card, FavoritedAt: f.FavoritedAt, Available: f.Available})
 	}
 	httpx.WriteJSON(w, http.StatusOK, out)
 }

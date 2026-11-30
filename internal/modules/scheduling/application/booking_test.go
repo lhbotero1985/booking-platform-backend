@@ -204,3 +204,38 @@ func TestBookRejections(t *testing.T) {
 		t.Errorf("retry with the same key: %v", err)
 	}
 }
+
+// TestBookWithDiscount (ADR-0032): the booking asks the catalog for the price of the
+// appointment's local day (an evening in Bogotá is already the next day in UTC) and keeps the
+// list price, the percentage and the price paid; a later reschedule keeps them.
+func TestBookWithDiscount(t *testing.T) {
+	ctx := context.Background()
+	e := newBookingEnv(t)
+	e.ag.agenda.WorkingHours = []professionals.MinuteRange{{Start: 18 * 60, End: 21 * 60}}
+	e.cat.percent = 20
+	av, err := e.svc.PublicAvailability(ctx, "barberia", e.svcID, e.pro, domain.LocalDateOf(e.day(19, 30), e.day(19, 30).Location()))
+	if err != nil || av.Price.PriceMinor != 2_000_000 || av.Price.ListPriceMinor != 2_500_000 || av.Price.DiscountPercent != 20 {
+		t.Fatalf("availability price = %+v, %v", av.Price, err)
+	}
+	a, err := e.svc.Book(ctx, e.ana, e.in(e.day(19, 30), "reserva-promo-01")) // 00:30 UTC on the 6th
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := time.Date(2030, 3, 5, 0, 0, 0, 0, time.UTC); !e.cat.day.Equal(want) {
+		t.Errorf("price asked for %s, want the local day %s", e.cat.day, want)
+	}
+	if a.Service.PriceMinor != 2_000_000 || a.Service.ListPrice() != 2_500_000 || a.Service.DiscountPercent != 20 {
+		t.Errorf("snapshot = %+v", a.Service)
+	}
+	// The promotion ends; moving the appointment keeps the price agreed.
+	e.cat.percent = 0
+	moved, err := e.svc.CustomerReschedule(ctx, e.ana, a.ID, e.day(20, 0))
+	if err != nil || moved.Service.PriceMinor != 2_000_000 || moved.Service.DiscountPercent != 20 {
+		t.Errorf("rescheduled = %+v, %v", moved.Service, err)
+	}
+	// Without a discount the list price is the price.
+	b, err := e.svc.Book(ctx, e.bob, e.in(e.day(18, 0), "reserva-sin-promo"))
+	if err != nil || b.Service.PriceMinor != 2_500_000 || b.Service.ListPrice() != 2_500_000 || b.Service.DiscountPercent != 0 {
+		t.Errorf("without a discount = %+v, %v", b.Service, err)
+	}
+}

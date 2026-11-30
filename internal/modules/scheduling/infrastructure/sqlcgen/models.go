@@ -36,6 +36,8 @@ type Appointment struct {
 	CancelReason        *string
 	CancelledBy         *string
 	CustomerReschedules int16
+	ListPriceMinor      int64
+	DiscountPercent     int16
 }
 
 type AppointmentEvent struct {

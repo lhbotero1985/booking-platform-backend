@@ -48,10 +48,11 @@ func TestStatsFigures(t *testing.T) {
 	juan, ana, corte, barba, laura, pedro := id(), id(), id(), id(), id(), id()
 	s := NewStats(bog, GroupByMonth, from, to)
 	for _, a := range []StatsAppointment{
-		{Start: at(11, 3, 9), ProfessionalID: juan, ServiceID: corte, ServiceName: "Corte", CustomerID: laura, Status: StatusCompleted, PriceMinor: 30_000, DurationMinutes: 30},
+		// 25% off a 40.000 corte (ADR-0032): 10.000 of discounts.
+		{Start: at(11, 3, 9), ProfessionalID: juan, ServiceID: corte, ServiceName: "Corte", CustomerID: laura, Status: StatusCompleted, PriceMinor: 30_000, ListPriceMinor: 40_000, DurationMinutes: 30},
 		{Start: at(11, 10, 9), ProfessionalID: juan, ServiceID: corte, ServiceName: "Corte", CustomerID: laura, Status: StatusCompleted, PriceMinor: 30_000, DurationMinutes: 30},
 		{Start: at(11, 10, 10), ProfessionalID: ana, ServiceID: barba, ServiceName: "Barba", CustomerID: pedro, Status: StatusCompleted, PriceMinor: 15_000, DurationMinutes: 20},
-		{Start: at(11, 11, 9), ProfessionalID: juan, ServiceID: corte, CustomerID: pedro, Status: StatusCancelled, PriceMinor: 30_000, DurationMinutes: 30},
+		{Start: at(11, 11, 9), ProfessionalID: juan, ServiceID: corte, CustomerID: pedro, Status: StatusCancelled, PriceMinor: 30_000, ListPriceMinor: 50_000, DurationMinutes: 30},
 		{Start: at(11, 12, 9), ProfessionalID: ana, ServiceID: corte, CustomerID: laura, Status: StatusNoShow, PriceMinor: 30_000, DurationMinutes: 30},
 		{Start: at(12, 1, 9), ProfessionalID: ana, ServiceID: corte, CustomerID: pedro, Status: StatusConfirmed, PriceMinor: 30_000, DurationMinutes: 30},
 		{Start: at(12, 2, 9), ProfessionalID: juan, ServiceID: barba, CustomerID: laura, Status: StatusPendingConfirmation, PriceMinor: 15_000, DurationMinutes: 20},
@@ -65,7 +66,7 @@ func TestStatsFigures(t *testing.T) {
 
 	total := s.Total.Figures()
 	pct := func(n int) *int { return &n }
-	want := Figures{Appointments: 6, Completed: 3, Canceled: 1, NoShow: 1, RevenueMinor: 75_000, AverageTicketMinor: 25_000,
+	want := Figures{Appointments: 6, Completed: 3, Canceled: 1, NoShow: 1, RevenueMinor: 75_000, DiscountsMinor: 10_000, AverageTicketMinor: 25_000,
 		CustomersServed: 2, NewCustomers: 1, BookedMinutes: 130, AvailableMinutes: 400, OccupancyPercent: pct(33)}
 	if !reflect.DeepEqual(total, want) {
 		t.Errorf("totals\n got %+v\nwant %+v", total, want)

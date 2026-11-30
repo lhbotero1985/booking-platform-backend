@@ -31,6 +31,8 @@ type publicServiceDTO struct {
 	PriceMinor      int64       `json:"priceMinor"`
 	Currency        string      `json:"currency"`
 	ProfessionalIDs []uuid.UUID `json:"professionalIds"`
+	// Discount of the service today in the business (ADR-0032); null without one.
+	Discount *publicDiscountDTO `json:"discount"`
 }
 
 type publicProfessionalDTO struct {
@@ -87,7 +89,7 @@ func toPublicCatalogDTO(c application.PublicCatalog, ratings map[uuid.UUID]sched
 	for _, s := range c.Services {
 		dto := publicServiceDTO{
 			ID: s.ID, Name: s.Name, Description: s.Description, DurationMinutes: s.DurationMinutes,
-			PriceMinor: s.PriceMinor, Currency: s.Currency, ProfessionalIDs: s.ProfessionalIDs,
+			PriceMinor: s.PriceMinor, Currency: s.Currency, ProfessionalIDs: s.ProfessionalIDs, Discount: toPublicDiscount(s.Today),
 		}
 		if s.CategoryID != uuid.Nil {
 			id := s.CategoryID
