@@ -42,8 +42,10 @@ type Store struct {
 	FailAudit error
 	// addresses holds each account's addresses (ADR-0030).
 	addresses map[uuid.UUID][]domain.Address
-	// deletionAt is when each pending deletion was requested (ADR-0029).
-	deletionAt map[uuid.UUID]time.Time
+	// deletionAt is when each pending deletion was requested and deactivatedAt when each account
+	// was deactivated (ADR-0029).
+	deletionAt    map[uuid.UUID]time.Time
+	deactivatedAt map[uuid.UUID]time.Time
 }
 
 type evToken struct {
@@ -55,7 +57,8 @@ type evToken struct {
 // NewStore returns an empty store.
 func NewStore() *Store {
 	return &Store{users: map[uuid.UUID]*domain.User{}, tokens: map[string]*evToken{}, sessions: map[string]*sessRec{}, resets: map[string]*evToken{}, memberships: map[uuid.UUID][]contract.Membership{},
-		addresses: map[uuid.UUID][]domain.Address{}, deletionAt: map[uuid.UUID]time.Time{}}
+		addresses: map[uuid.UUID][]domain.Address{}, deletionAt: map[uuid.UUID]time.Time{},
+		deactivatedAt: map[uuid.UUID]time.Time{}}
 }
 
 // WithinTx implements application.Store.
@@ -157,7 +160,32 @@ func (t *storeTx) DeactivateUser(_ context.Context, id uuid.UUID, now time.Time)
 	if !ok {
 		return application.ErrNotFound
 	}
-	return u.Deactivate(now)
+	if err := u.Deactivate(now); err != nil {
+		return err
+	}
+	t.s.deactivatedAt[id] = now
+	return nil
+}
+
+// ScheduleInactiveDeletions implements application.Tx.
+func (t *storeTx) ScheduleInactiveDeletions(_ context.Context, cutoff, now time.Time, limit int) ([]uuid.UUID, error) {
+	var out []uuid.UUID
+	for id, at := range t.s.deactivatedAt {
+		u := t.s.users[id]
+		if u == nil || u.Status() != domain.UserDeactivated || at.After(cutoff) || len(out) >= limit {
+			continue
+		}
+		if err := u.Reopen(now); err != nil {
+			return nil, err
+		}
+		if err := u.RequestDeletion(now); err != nil {
+			return nil, err
+		}
+		delete(t.s.deactivatedAt, id)
+		t.s.deletionAt[id] = now
+		out = append(out, id)
+	}
+	return out, nil
 }
 
 // ReopenUser implements application.Tx.

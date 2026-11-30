@@ -241,6 +241,31 @@ esos datos.
 - **Alcance de la decisión C:** se anonimizan las fichas vinculadas a la cuenta. Una ficha que el
   negocio creó a mano y nunca se vinculó a la cuenta es dato del negocio: la atiende él.
 
+### T4 · Cuentas desactivadas por 24 meses (2026-11-29)
+- **Mecanismo:** reutiliza la T3, sin columnas nuevas; la migración 00044 solo agrega un índice
+  sobre `deactivated_at`.
+- **El trabajo de cada hora:** antes de anonimizar, pasa las cuentas desactivadas hace 24 meses o
+  más a `PENDING_DELETION`, con la fecha de hoy.
+  - Audita `account.deletion_scheduled` con `reason: inactivity`.
+  - Envía el aviso «Tu cuenta lleva dos años desactivada», con la fecha del borrado.
+- **Decisión F:** la cuenta todavía puede volver durante 30 días; si no vuelve, la anonimización de
+  la T3 la elimina.
+- **Dueños:** no se les escribe de nuevo, porque ya recibieron el aviso cuando la cuenta se
+  desactivó.
+
+### Resumen del contrato (T1–T4)
+- **Endpoints nuevos:**
+  - `POST /business/{id}/inactivate` y `/reactivate`.
+  - `POST /me/deactivate` y `/me/delete`.
+  - `POST /auth/reactivate`.
+- **Códigos nuevos:**
+  - 403 `ACCOUNT_DEACTIVATED` y `ACCOUNT_DELETION_PENDING`.
+  - 409 `BUSINESS_INACTIVE`, `BUSINESS_NOT_ACTIVE`, `BUSINESS_NOT_INACTIVE`, `PAYMENT_REQUIRED` y
+    `ACCOUNT_NOT_ACTIVE`.
+  - Campo `password`: `INVALID_PASSWORD`.
+- **Estados nuevos en las respuestas:** `INACTIVE` (negocio), `DEACTIVATED` y `PENDING_DELETION`
+  (cuenta). `oasdiff`: 0 errores; las advertencias son por esos valores nuevos.
+
 ## Consecuencias
 - **Nuevos estados:** `DEACTIVATED`, `PENDING_DELETION` y `DELETED` en la cuenta, e `INACTIVE` en el
   negocio. Implica una migración y cambios en el inicio de sesión, el directorio, las reservas y las

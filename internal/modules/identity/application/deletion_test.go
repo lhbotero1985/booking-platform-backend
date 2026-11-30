@@ -102,3 +102,50 @@ func TestRequestDeletion(t *testing.T) {
 		t.Errorf("email to an account that came back: %v", err)
 	}
 }
+
+// TestInactiveAccounts (ADR-0029, T4, decision F): an account deactivated for 24 months is warned
+// and starts its 30 days; it may still come back; after them it is anonymized.
+func TestInactiveAccounts(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv()
+	e.verifiedUser(t, "ana@example.com")
+	ana := e.store.User("ana@example.com").ID()
+	pg := &purger{}
+	e.svc.SetDeactivationEffects(&effects{})
+	e.svc.SetAccountPurger(pg)
+	if err := e.svc.DeactivateAccount(ctx, contract.Principal{UserID: ana}, goodPassword); err != nil {
+		t.Fatal(err)
+	}
+	e.clock.Advance(application.InactivityLimit - time.Hour)
+	if err := e.svc.PurgeDueAccounts(ctx); err != nil || e.store.User("ana@example.com").Status() != domain.UserDeactivated {
+		t.Fatalf("before the 24 months: %v %s", err, e.store.User("ana@example.com").Status())
+	}
+	e.clock.Advance(2 * time.Hour)
+	if err := e.svc.PurgeDueAccounts(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if e.store.User("ana@example.com").Status() != domain.UserPendingDeletion || len(pg.accounts) != 0 {
+		t.Fatalf("after the 24 months: %s, purged %v", e.store.User("ana@example.com").Status(), pg.accounts)
+	}
+	if !slices.Contains(e.store.Notices, application.NoticeInactivityDeletion+":"+ana.String()) {
+		t.Errorf("notices = %v", e.store.Notices)
+	}
+	if got := e.store.LastAudit(); got.Action != application.AuditAccountDeletionScheduled {
+		t.Errorf("last audit = %s", got.Action)
+	}
+	before := len(e.mailer.Sent)
+	if err := e.svc.SendAccountNotice(ctx, ana, application.NoticeInactivityDeletion); err != nil {
+		t.Fatal(err)
+	}
+	if sent := e.mailer.Sent[before:]; len(sent) != 1 || !strings.Contains(sent[0].Body, "dos años") || !strings.Contains(sent[0].Body, "Reactivar mi cuenta") {
+		t.Errorf("warning email = %+v", sent)
+	}
+	// A login says the deletion is pending; after the 30 days it is anonymized.
+	if _, err := e.login("ana@example.com", goodPassword, "MOBILE"); !errors.Is(err, application.ErrAccountDeletionPending) {
+		t.Errorf("login: %v", err)
+	}
+	e.clock.Advance(application.DeletionGrace + time.Minute)
+	if err := e.svc.PurgeDueAccounts(ctx); err != nil || len(pg.accounts) != 1 || pg.accounts[0] != ana {
+		t.Errorf("after the 30 days: %v %v", err, pg.accounts)
+	}
+}

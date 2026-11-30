@@ -134,3 +134,42 @@ func (q *Queries) RevokeMembershipsOfUser(ctx context.Context, arg RevokeMembers
 	_, err := q.db.Exec(ctx, revokeMembershipsOfUser, arg.UserID, arg.UpdatedAt)
 	return err
 }
+
+const scheduleDeletionOfInactive = `-- name: ScheduleDeletionOfInactive :many
+UPDATE users SET status = 'PENDING_DELETION', deactivated_at = NULL, deletion_requested_at = $1, updated_at = $1
+WHERE id IN (
+    SELECT u.id FROM users u
+    WHERE u.status = 'DEACTIVATED' AND u.deactivated_at <= $2::timestamptz
+    ORDER BY u.deactivated_at
+    LIMIT $3
+    FOR UPDATE SKIP LOCKED)
+RETURNING id
+`
+
+type ScheduleDeletionOfInactiveParams struct {
+	Now     *time.Time
+	Cutoff  time.Time
+	MaxRows int32
+}
+
+// Accounts deactivated at or before cutoff (24 months, T4): their 30 days before the deletion
+// start now, like a deletion the owner asked for.
+func (q *Queries) ScheduleDeletionOfInactive(ctx context.Context, arg ScheduleDeletionOfInactiveParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, scheduleDeletionOfInactive, arg.Now, arg.Cutoff, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

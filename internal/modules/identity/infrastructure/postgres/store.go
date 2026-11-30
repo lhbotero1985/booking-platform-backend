@@ -313,6 +313,10 @@ func (t *txStore) RequestUserDeletion(ctx context.Context, userID uuid.UUID, now
 	return nil
 }
 
+func (t *txStore) ScheduleInactiveDeletions(ctx context.Context, cutoff, now time.Time, limit int) ([]uuid.UUID, error) {
+	return t.q.ScheduleDeletionOfInactive(ctx, sqlcgen.ScheduleDeletionOfInactiveParams{Now: &now, Cutoff: cutoff, MaxRows: int32(limit)}) //nolint:gosec // bounded by the caller
+}
+
 func (t *txStore) DeletionsDue(ctx context.Context, cutoff time.Time, limit int) ([]uuid.UUID, error) {
 	return t.q.DeletionsDue(ctx, sqlcgen.DeletionsDueParams{Cutoff: cutoff, MaxRows: int32(limit)}) //nolint:gosec // bounded by the caller
 }

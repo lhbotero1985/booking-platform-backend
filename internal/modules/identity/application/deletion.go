@@ -24,6 +24,10 @@ import (
 // DeletionGrace is how long an account whose deletion was requested may come back.
 const DeletionGrace = 30 * 24 * time.Hour
 
+// InactivityLimit is how long an account may stay deactivated before its deletion starts
+// (ADR-0029 T4, decision F: 24 months, then the warning and the 30 days).
+const InactivityLimit = 2 * 365 * 24 * time.Hour
+
 // deletionBatch bounds the accounts one run anonymizes.
 const deletionBatch = 50
 
@@ -33,8 +37,16 @@ const (
 	AuditAccountDeleted           = "account.deleted"
 )
 
-// NoticeDeletionRequested is the email with the date of the deletion.
-const NoticeDeletionRequested = "deletion_requested"
+// Notices of the deletion: the owner asked (the date), or the account was deactivated for 24
+// months (the warning and the date).
+const (
+	NoticeDeletionRequested  = "deletion_requested"
+	NoticeInactivityDeletion = "inactivity_deletion"
+)
+
+// AuditAccountDeletionScheduled is audited when an account deactivated for 24 months starts its
+// 30 days before the deletion (T4).
+const AuditAccountDeletionScheduled = "account.deletion_scheduled"
 
 // reasonAccountDeletionPending is the audit reason of a sign-in to an account being deleted.
 const reasonAccountDeletionPending = "account_deletion_pending"
@@ -66,10 +78,13 @@ func (s *Service) RequestDeletion(ctx context.Context, p contract.Principal, pas
 // PurgeDueAccounts anonymizes the accounts whose deletion is due (hourly job). One failure does
 // not stop the others; the first one is returned.
 func (s *Service) PurgeDueAccounts(ctx context.Context) error {
+	now := s.clock.Now()
+	if err := s.scheduleInactive(ctx, now); err != nil {
+		return err
+	}
 	if s.purger == nil {
 		return nil
 	}
-	now := s.clock.Now()
 	cutoff := now.Add(-DeletionGrace)
 	var due []uuid.UUID
 	err := s.store.WithinTx(ctx, func(tx Tx) (err error) {
@@ -87,6 +102,28 @@ func (s *Service) PurgeDueAccounts(ctx context.Context) error {
 		}
 	}
 	return first
+}
+
+// scheduleInactive starts the deletion of the accounts deactivated for InactivityLimit (T4): each
+// one is warned by email and may still come back within DeletionGrace.
+func (s *Service) scheduleInactive(ctx context.Context, now time.Time) error {
+	return s.store.WithinTx(ctx, func(tx Tx) error {
+		ids, err := tx.ScheduleInactiveDeletions(ctx, now.Add(-InactivityLimit), now, deletionBatch)
+		if err != nil {
+			return err
+		}
+		for _, id := range ids {
+			e := s.newAudit(ctx, AuditAccountDeletionScheduled, OutcomeSuccess).resource("user", id).
+				meta("reason", "inactivity").meta("source", "job")
+			if err := tx.AppendAudit(ctx, *e); err != nil {
+				return err
+			}
+			if err := tx.EnqueueAccountNotice(ctx, id, NoticeInactivityDeletion); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 func (s *Service) purgeAccount(ctx context.Context, userID uuid.UUID, cutoff, now time.Time) error {
@@ -136,6 +173,21 @@ func (s *Service) purgeAccount(ctx context.Context, userID uuid.UUID, cutoff, no
 }
 
 const deletionRequestedSubject = "Tu cuenta de Booka se eliminará"
+
+const inactivityDeletionSubject = "Tu cuenta de Booka lleva dos años desactivada"
+
+func inactivityDeletionEmail(name string, at time.Time) brand.Email {
+	return brand.Email{
+		Title:    "Tu cuenta lleva dos años desactivada",
+		Greeting: greeting(name),
+		Paragraphs: []string{
+			"Desactivaste tu cuenta de Booka hace dos años y no has vuelto. Para no guardar tus datos más tiempo del necesario, la eliminaremos.",
+			"El " + spanishDateTime(at) + " borraremos tus datos personales (nombre, correo, celular, direcciones, foto) de forma definitiva.",
+			"Si quieres conservarla, inicia sesión con tu correo y contraseña antes de esa fecha y elige «Reactivar mi cuenta».",
+		},
+		Reason: "Recibes este aviso porque tienes una cuenta desactivada en Booka.",
+	}
+}
 
 func deletionRequestedEmail(name string, at time.Time) brand.Email {
 	return brand.Email{

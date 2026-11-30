@@ -39,7 +39,7 @@ del script. **Para el frontend:**
 - Búsqueda «Cerca de» con `lat`, `lng` y `radiusKm`, mostrando `distanceMeters`.
 
 **Después:** Bajas (ADR-0029), en un solo PR desde `feature/business-inactivation` (decisión del
-usuario). T1, T2 y T3 listas en local; sigue T4. Después hacen falta la autorización del PR, el
+usuario). T1–T4 listas en local. Después hacen falta la autorización del PR, el
 merge, el despliegue y el E2E en QA.
 
 **Para el frontend, T3:**

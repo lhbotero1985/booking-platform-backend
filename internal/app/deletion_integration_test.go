@@ -13,12 +13,15 @@ import (
 	bizapp "github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/application"
 	bizpg "github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/infrastructure/postgres"
 	idapp "github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/application"
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/application/apptest"
 	identitycontract "github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/contract"
 	idpg "github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/infrastructure/postgres"
 	notifpg "github.com/lhbotero1985/booking-platform-backend/internal/modules/notifications/infrastructure/postgres"
 	profpg "github.com/lhbotero1985/booking-platform-backend/internal/modules/professionals/infrastructure/postgres"
 	schedapp "github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/application"
 	schedpg "github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/infrastructure/postgres"
+	"github.com/lhbotero1985/booking-platform-backend/internal/platform/clock"
+	"github.com/lhbotero1985/booking-platform-backend/internal/platform/jobs"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/media"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/pgtest"
 )
@@ -131,4 +134,43 @@ func TestAccountDeletionOnPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("account.deleted audits after a second run", count(t, w.pool, `SELECT count(*) FROM audit_log WHERE action = 'account.deleted'`), 3)
+}
+
+// TestInactiveAccountsOnPostgres (ADR-0029, T4): the accounts deactivated for 24 months start
+// their 30 days (PENDING_DELETION, warned); the recent ones stay deactivated.
+func TestInactiveAccountsOnPostgres(t *testing.T) {
+	ctx := t.Context()
+	w := newBookingWorld(t)
+	old, _ := activeUser(t, w.pool, "ACTIVE")
+	recent, _ := activeUser(t, w.pool, "ACTIVE")
+	for id, ago := range map[uuid.UUID]string{old: "25 months", recent: "1 month"} {
+		if _, err := w.pool.Exec(ctx, `UPDATE users SET status = 'DEACTIVATED', deactivated_at = now() - $2::interval WHERE id = $1`, id, ago); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The worker's identity service enqueues the warning emails.
+	inserter, err := jobs.NewInsertClient(w.pool, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	identity := idapp.NewService(idapp.Deps{
+		Store: idpg.NewStore(w.pool, inserter), Hasher: &apptest.Hasher{}, Mailer: &apptest.Mailer{}, Clock: clock.System{},
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	})
+	if err := identity.PurgeDueAccounts(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, w.pool, `SELECT count(*) FROM river_job WHERE kind = 'identity.send_account_notice' AND args->>'user_id' = $1`, old.String()); n != 1 {
+		t.Errorf("warning email jobs: %d", n)
+	}
+	if n := count(t, w.pool, `SELECT count(*) FROM users WHERE id = $1 AND status = 'PENDING_DELETION' AND deactivated_at IS NULL
+		AND deletion_requested_at > now() - interval '1 minute'`, old); n != 1 {
+		t.Errorf("the old one: %d", n)
+	}
+	if n := count(t, w.pool, `SELECT count(*) FROM users WHERE id = $1 AND status = 'DEACTIVATED'`, recent); n != 1 {
+		t.Errorf("the recent one: %d", n)
+	}
+	if n := count(t, w.pool, `SELECT count(*) FROM audit_log WHERE action = 'account.deletion_scheduled' AND resource_id = $1`, old.String()); n != 1 {
+		t.Errorf("audit: %d", n)
+	}
 }

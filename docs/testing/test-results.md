@@ -1500,7 +1500,7 @@ PR #9 (`feature/t1.8-ci` → `qa`) y push a `qa` tras el merge (`bbf7626`).
 | `task test:integration` (suite completa) | ✅ | exit 0 |
 | `task sqlc:check` | ✅ | |
 | `oasdiff changelog` contra `origin/qa` | ✅ 0 errores | 10 advertencias, todas por el valor nuevo `INACTIVE` del estado del negocio en respuestas (esperado: el frontend debe mostrarlo); 4 avisos (endpoints nuevos, `INACTIVE` en las métricas) |
-| E2E en QA | ⏳ | 9 comprobaciones nuevas; se corre tras el despliegue |
+| E2E en QA | ⏳ | 8 comprobaciones nuevas; se corre tras el despliegue |
 
 ## 2026-11-29 · Bajas T2: desactivar y reactivar la cuenta (rama)
 
@@ -1521,3 +1521,14 @@ PR #9 (`feature/t1.8-ci` → `qa`) y push a `qa` tras el merge (`bbf7626`).
 | `TestContractAccountDeletion` (contrato OpenAPI) | ✅ | 204, 403, reactivar, 401 sin sesión |
 | `TestAccountDeletionOnPostgres` (integración) | ✅ | Cuenta, direcciones, fichas (+999), citas, reseñas («Cliente de Booka»), mensajes, perfil, horario, membresías, negocio del dueño único borrado, auditoría `account.deleted` ×3, otra cuenta intacta, segunda corrida sin efectos |
 | E2E en QA | ⏳ | 5 comprobaciones nuevas; al final de la tarea (un solo PR) |
+
+## 2026-11-29 · Bajas T4 y cierre local de T1–T4 (rama)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `TestInactiveAccounts` (unitaria) | ✅ | Nada antes de 24 meses; después `PENDING_DELETION`, aviso y auditoría; 403 al iniciar sesión; anonimizada a los 30 días |
+| `TestInactiveAccountsOnPostgres` (integración) | ✅ | La consulta con `FOR UPDATE SKIP LOCKED`, el trabajo del correo encolado, la auditoría; una cuenta reciente no se toca |
+| `task check` (T1–T4) | ✅ | lint 0 issues, sin vulnerabilidades |
+| `task sqlc:check` | ✅ | |
+| `oasdiff changelog` contra `origin/qa` | ✅ 0 errores | 14 advertencias, todas por valores nuevos de estado en respuestas (`INACTIVE` ×10, `DEACTIVATED` ×2, `PENDING_DELETION` ×2); 7 avisos (endpoints nuevos) |
+| E2E en QA | ⏳ | 22 comprobaciones nuevas (T1 8, T2 9, T3 5; T4 sin E2E: necesita 24 meses); tras el despliegue |

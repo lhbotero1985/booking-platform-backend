@@ -79,6 +79,9 @@ type Querier interface {
 	// Used after an authenticated password change: keeps the current session.
 	RevokeOtherUserSessions(ctx context.Context, arg RevokeOtherUserSessionsParams) (int64, error)
 	RevokeSession(ctx context.Context, arg RevokeSessionParams) (int64, error)
+	// Accounts deactivated at or before cutoff (24 months, T4): their 30 days before the deletion
+	// start now, like a deletion the owner asked for.
+	ScheduleDeletionOfInactive(ctx context.Context, arg ScheduleDeletionOfInactiveParams) ([]uuid.UUID, error)
 	SetDefaultAddress(ctx context.Context, arg SetDefaultAddressParams) (int64, error)
 	// Only through the operator command "api admin" (no HTTP endpoint grants this flag).
 	SetUserPlatformAdmin(ctx context.Context, arg SetUserPlatformAdminParams) error

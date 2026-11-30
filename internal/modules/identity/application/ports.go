@@ -75,6 +75,9 @@ type Tx interface {
 	// RequestUserDeletion starts the 30 days of an ACTIVE account before its anonymization
 	// (ErrNotDeactivatable otherwise, ADR-0029 T3).
 	RequestUserDeletion(ctx context.Context, userID uuid.UUID, now time.Time) error
+	// ScheduleInactiveDeletions starts the 30 days before the deletion of up to limit accounts
+	// deactivated at or before cutoff (ADR-0029 T4) and returns them.
+	ScheduleInactiveDeletions(ctx context.Context, cutoff, now time.Time, limit int) ([]uuid.UUID, error)
 	// DeletionsDue lists up to limit accounts whose deletion was requested at or before cutoff.
 	DeletionsDue(ctx context.Context, cutoff time.Time, limit int) ([]uuid.UUID, error)
 	// EnqueueAccountNotice schedules an email about the account itself (kind: Notice*).

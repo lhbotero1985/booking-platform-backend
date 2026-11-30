@@ -35,3 +35,15 @@ DELETE FROM customer_addresses WHERE user_id = $1;
 
 -- name: RevokeMembershipsOfUser :exec
 UPDATE memberships SET status = 'REVOKED', updated_at = $2 WHERE user_id = $1 AND status = 'ACTIVE';
+
+-- name: ScheduleDeletionOfInactive :many
+-- Accounts deactivated at or before cutoff (24 months, T4): their 30 days before the deletion
+-- start now, like a deletion the owner asked for.
+UPDATE users SET status = 'PENDING_DELETION', deactivated_at = NULL, deletion_requested_at = sqlc.arg(now), updated_at = sqlc.arg(now)
+WHERE id IN (
+    SELECT u.id FROM users u
+    WHERE u.status = 'DEACTIVATED' AND u.deactivated_at <= sqlc.arg(cutoff)::timestamptz
+    ORDER BY u.deactivated_at
+    LIMIT sqlc.arg(max_rows)
+    FOR UPDATE SKIP LOCKED)
+RETURNING id;

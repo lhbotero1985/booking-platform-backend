@@ -156,7 +156,7 @@ const (
 // it also tells the OWNERs of the businesses where the account is a PROFESSIONAL: its upcoming
 // appointments are to reassign. An unknown account sends nothing; an unknown kind is an error.
 func (s *Service) SendAccountNotice(ctx context.Context, userID uuid.UUID, kind string) error {
-	if kind != NoticeAccountDeactivated && kind != NoticeDeletionRequested {
+	if kind != NoticeAccountDeactivated && kind != NoticeDeletionRequested && kind != NoticeInactivityDeletion {
 		return fmt.Errorf("account notice: unknown kind %q", kind)
 	}
 	var u *domain.User
@@ -193,11 +193,15 @@ func (s *Service) SendAccountNotice(ctx context.Context, userID uuid.UUID, kind 
 		return err
 	}
 	subject, mail := accountDeactivatedSubject, accountDeactivatedEmail(u.FullName())
-	if kind == NoticeDeletionRequested {
+	if kind == NoticeDeletionRequested || kind == NoticeInactivityDeletion {
 		if u.Status() != domain.UserPendingDeletion {
 			return nil // it came back (or is already anonymized) before the email left
 		}
 		subject, mail = deletionRequestedSubject, deletionRequestedEmail(u.FullName(), u.UpdatedAt().Add(DeletionGrace))
+		if kind == NoticeInactivityDeletion {
+			subject, mail = inactivityDeletionSubject, inactivityDeletionEmail(u.FullName(), u.UpdatedAt().Add(DeletionGrace))
+			owners = nil // they were told when it was deactivated, two years ago
+		}
 	}
 	if err := s.sendBranded(ctx, u.Email().String(), subject, mail); err != nil {
 		return fmt.Errorf("account notice: send: %w", err)

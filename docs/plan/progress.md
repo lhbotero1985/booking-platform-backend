@@ -1539,7 +1539,7 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   - Unitarias de dominio, identity, businesses, scheduling y subscriptions.
   - Contrato `TestContractBusinessPause`.
   - Integración `TestBusinessPauseOnPostgres`.
-  - 9 comprobaciones nuevas en el E2E, al final, después del bloque de administrador.
+  - 8 comprobaciones nuevas en el E2E, al final, después del bloque de administrador.
 - `oasdiff`: 0 errores y 10 advertencias, todas por el valor nuevo `INACTIVE` en el estado.
 - Falta: autorización del PR, merge, despliegue y E2E en QA. Siguen T2, T3 y T4.
 
@@ -1581,3 +1581,20 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
     negocio del dueño único borrado, otra cuenta intacta y segunda corrida sin efectos.
   - 5 comprobaciones nuevas en el E2E.
 - El lint encontró que el script había partido comentarios de `PurgeBusiness`; corregido.
+
+## 2026-11-29 · Bajas T4: cuentas desactivadas por 24 meses (ADR-0029)
+
+- Reutiliza la T3: el trabajo de cada hora pasa las cuentas desactivadas hace 24 meses a
+  `PENDING_DELETION`, envía el aviso y audita `account.deletion_scheduled`. A los 30 días, la
+  anonimización de la T3 las elimina.
+- Migración 00044: índice sobre `deactivated_at`.
+- Pruebas:
+  - Unitaria `TestInactiveAccounts`.
+  - Integración `TestInactiveAccountsOnPostgres`.
+- La integración mostró que el servicio de identidad de las pruebas no tenía cliente de River para
+  encolar el aviso; en el worker sí lo tiene. Se ajustó la prueba.
+- **T1–T4 completas en `feature/business-inactivation`:**
+  - Pruebas: `task check` y la integración completa en verde.
+  - `oasdiff`: 0 errores.
+  - 22 comprobaciones nuevas en el E2E: T1 8, T2 9, T3 5. La T4 no tiene E2E porque necesita 24 meses.
+- Falta la autorización del PR único, el merge, el despliegue y el E2E en QA.
