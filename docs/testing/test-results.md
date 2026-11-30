@@ -1580,3 +1580,12 @@ PR #9 (`feature/t1.8-ci` → `qa`) y push a `qa` tras el merge (`bbf7626`).
 | Integración completa (`go test -tags integration ./...`) | ✅ | Salida 0, incluida la migración 00046 (subida y bajada) |
 | `oasdiff changelog` contra `feature/business-favorites` | ✅ 0 errores | 0 advertencias; 54 avisos (4 endpoints nuevos, 50 campos requeridos nuevos en respuestas) |
 | E2E en QA | ⏳ | 8 comprobaciones nuevas; tras el despliegue (después de favoritos) |
+
+## 2026-11-30 · Favoritos y descuentos en QA (PR #110 y #111)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| CI del PR #110 y del PR #111 | ✅ 6/6 cada uno | |
+| `release-qa` de `11aec9a` y de `63f3fda` | ✅ | Migraciones 00045 y 00046 |
+| E2E en QA (1.ª corrida) | ❌ 382/386 | 4 × 429 en la página de los enlaces de los correos (límite estricto por IP compartido con autenticación); los 13 checks nuevos pasaron |
+| E2E en QA (2.ª corrida, 11 min después) | ✅ 386/386 | 0 fallos |

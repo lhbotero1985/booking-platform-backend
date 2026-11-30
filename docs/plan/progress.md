@@ -1654,3 +1654,17 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - Pruebas: dominio, aplicación de `catalog` y `scheduling`, contrato, integración, seguridad y 8
   comprobaciones nuevas en el E2E. Resultados en `docs/testing/test-results.md`.
 - Falta la autorización del PR, el merge, el despliegue y el E2E en QA (después de favoritos).
+
+## 2026-11-30 · Favoritos y descuentos en QA (PR #110 y #111)
+
+- PR #110 (favoritos) mezclado en `qa` (`11aec9a`, CI 6/6) y desplegado.
+- La rama de descuentos salía del commit de favoritos; tras el squash se actualizó con un merge de
+  `qa` que conserva el árbol probado (el push forzado del rebase no se usó).
+- PR #111 (descuentos) mezclado (`63f3fda`, CI 6/6) y desplegado: `release-qa` exitoso
+  (migraciones 00045 y 00046).
+- E2E desde `origin/qa` con la cuenta `PLATFORM_ADMIN`:
+  - Primera corrida: 382/386. Los 4 fallos fueron 429 en la página de los enlaces de los correos
+    de citas, que comparte el límite estricto por IP de autenticación; no es código de esta tarea.
+  - Segunda corrida, 11 minutos después: **386/386 PASS, 0 fallos** (373 + 5 de favoritos + 8 de
+    descuentos).
+- Ramas `feature/business-favorites` y `feature/service-discounts` borradas (autorizado).
