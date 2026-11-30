@@ -51,7 +51,8 @@ cities(id uuid pk, division_id fk, name, time_zone text not null, active)
 ```
 
 ### Businesses
-Implementado en `00006_businesses.sql` (T4.2): estados `PENDING_REVIEW`/`ACTIVE`/`SUSPENDED`,
+Implementado en `00006_businesses.sql` (T4.2): estados `PENDING_REVIEW`/`ACTIVE`/`SUSPENDED`
+(`INACTIVE`, la pausa del dueño, desde la migración 00041, ADR-0029),
 `latitude`/`longitude` + `location` generada, FK compuestas de ubicación, CHECK de todos los
 rangos de la política, recordatorios (`reminders_enabled`, `reminder_hours_before` 1–72), FK
 `memberships.business_id → businesses` (RESTRICT). Diseño original:

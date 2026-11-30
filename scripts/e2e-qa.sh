@@ -681,6 +681,17 @@ else
   echo "SKIP  business onboarding (set ADMIN_EMAIL and ADMIN_PASSWORD)"
 fi
 
+# --- the owner's pause of the business (ADR-0029, T1): after the admin block, which uses it ------
+pause() { status POST "/api/v1/business/$mine/$1" "{\"password\":\"$2\"}" "$3"; }
+check "pause: wrong password -> 400 INVALID_PASSWORD" "400 INVALID_PASSWORD" "$(pause inactivate "no es la clave" "$T1") $(json '.errors[0].message')"
+check "pause: the barber cannot -> 403" 403 "$(pause inactivate "$PW1" "$TS")"
+check "pause the business (its future appointments canceled)" "200 INACTIVE true" "$(pause inactivate "$PW1" "$T1") $(json .business.status) $(json '.canceledAppointments >= 0')"
+check "  hidden from customers -> 404" 404 "$(status GET "/api/v1/businesses/$myslug")"
+check "  its staff cannot book -> 409 BUSINESS_INACTIVE" "409 BUSINESS_INACTIVE" "$(manual "$T1" "$pbarber" "$slot3" "e2e-$(date +%s)-p1" "$walkin_json") $(json .code)"
+check "  no appointment ahead in its agenda" 0 "$(status GET "/api/v1/business/$mine/agenda?view=month&date=$tue" "" "$T1" >/dev/null; json '[.items[] | select(.status == "PENDING_CONFIRMATION" or .status == "CONFIRMED")] | length')"
+check "reactivate it (plan running)" "200 ACTIVE" "$(pause reactivate "$PW1" "$T1") $(json .status)"
+check "  visible again" 200 "$(status GET "/api/v1/businesses/$myslug")"
+
 # --- change password (current session stays, others revoked) -------------------------------
 login "$EMAIL" "$PW1" >/dev/null
 T2=$(token)

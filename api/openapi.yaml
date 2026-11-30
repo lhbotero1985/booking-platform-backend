@@ -4298,7 +4298,7 @@ paths:
       operationId: adminBusinessesMetrics
       summary: Businesses now by status, type and place (PLATFORM_ADMIN)
       description: |
-        Every business by moderation status (`PENDING_REVIEW`, `ACTIVE`, `SUSPENDED`; the subscriptions
+        Every business by status (`PENDING_REVIEW`, `ACTIVE`, `SUSPENDED`, `INACTIVE` — paused by its owner, ADR-0029; the subscriptions
         are in `adminSubscriptionsMetrics`), by type (a business counts in each of its up to 3 types),
         by country and by city (the most businesses first, with the ACTIVE ones).
       security:
@@ -4899,6 +4899,122 @@ paths:
           $ref: "#/components/responses/NotFound"
         "415":
           $ref: "#/components/responses/UnsupportedMediaType"
+
+  /api/v1/business/{businessId}/inactivate:
+    parameters:
+      - name: businessId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Businesses]
+      operationId: inactivateMyBusiness
+      summary: Pause your business (OWNER, with your password; ADR-0029)
+      description: |
+        The business becomes `INACTIVE`: it leaves the directory and the catalog, takes no
+        bookings (its staff cannot book nor move appointments: 409 `BUSINESS_INACTIVE`) and its
+        future appointments are cancelled by the business, each customer told as usual. The
+        subscription is not renewed and there is no refund: the paid period or the demo keeps
+        running. Reactivate it while it lasts; after that it has to pay first, and unpaid the
+        retention of ADR-0025 deletes it. Only an `ACTIVE` business can be paused (409
+        `BUSINESS_NOT_ACTIVE`); repeating it on an `INACTIVE` one cancels what is left. Field codes
+        `password`: `REQUIRED`, `INVALID_PASSWORD`; repeated wrong passwords are 429 (the backoff
+        of changing the password). Audited.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordConfirmation"
+      responses:
+        "200":
+          description: The paused business and how many appointments were cancelled.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [business, canceledAppointments]
+                properties:
+                  business:
+                    $ref: "#/components/schemas/Business"
+                  canceledAppointments:
+                    type: integer
+                    minimum: 0
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /api/v1/business/{businessId}/reactivate:
+    parameters:
+      - name: businessId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Businesses]
+      operationId: reactivateMyBusiness
+      summary: End the pause of your business (OWNER, with your password; ADR-0029)
+      description: |
+        The business becomes `ACTIVE` again while its paid period or demo lasts (409
+        `PAYMENT_REQUIRED` after that: pay the plan, then reactivate) and its location is active
+        (409 `LOCATION_INACTIVE`). The cancelled appointments do not come back. Only an `INACTIVE`
+        business (409 `BUSINESS_NOT_INACTIVE`; `SUSPENDED` is the administrator's); an `ACTIVE`
+        one changes nothing. Same password rules as pausing it. Audited.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordConfirmation"
+      responses:
+        "200":
+          description: The business, active again.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Business"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/business/{businessId}/members:
     parameters:
@@ -6599,11 +6715,12 @@ components:
         byStatus:
           type: object
           additionalProperties: false
-          required: [PENDING_REVIEW, ACTIVE, SUSPENDED]
+          required: [PENDING_REVIEW, ACTIVE, SUSPENDED, INACTIVE]
           properties:
             PENDING_REVIEW: { type: integer }
             ACTIVE: { type: integer }
             SUSPENDED: { type: integer }
+            INACTIVE: { type: integer }
         byType:
           type: array
           items:
@@ -7307,9 +7424,22 @@ components:
         active:
           type: boolean
 
+    PasswordConfirmation:
+      description: The password of the signed-in account, to confirm a sensitive change.
+      type: object
+      additionalProperties: false
+      required: [password]
+      properties:
+        password:
+          type: string
+          maxLength: 1024
+
     BusinessStatus:
+      description: |
+        `SUSPENDED` is the administrator's moderation; `INACTIVE` the owner's pause (ADR-0029):
+        hidden, not bookable, its staff cannot book nor move appointments, not renewed.
       type: string
-      enum: [PENDING_REVIEW, ACTIVE, SUSPENDED]
+      enum: [PENDING_REVIEW, ACTIVE, SUSPENDED, INACTIVE]
 
     Coordinates:
       type: object

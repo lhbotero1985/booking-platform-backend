@@ -80,6 +80,8 @@ type Service struct {
 	returnURL string
 	// purger deletes the businesses whose retention ended (nil: only notices); see SetPurger.
 	purger BusinessPurger
+	// pauses: the businesses their owner paused are not renewed (ADR-0029); see SetPauses.
+	pauses Pauses
 	// names reads the names of businesses for the metrics (nil: no names); see SetBusinessNames.
 	names BusinessNames
 }

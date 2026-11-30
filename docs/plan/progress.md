@@ -1522,3 +1522,23 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   crecimiento, configuración y CAC, y las 13 comprobaciones de direcciones.
 - Ramas `feature/customer-addresses` y `feature/e2e-bogota-date` borradas (autorización del
   usuario).
+
+## 2026-11-29 · Bajas T1: negocio inactivo (ADR-0029)
+
+- El usuario creía que las bajas ya estaban implementadas. Se verificó en `origin/qa` que solo
+  existían los documentos (PR #102 y #103). Aprobó el plan T1–T4 y la decisión técnica de la
+  reactivación.
+- T1 implementada en `feature/business-inactivation`:
+  - Migración 00041 (estado `INACTIVE`).
+  - Contrato `identity.Passwords` (`ConfirmPassword`, con el freno de intentos).
+  - `businesses`: `InactivateBusiness` / `ReactivateBusiness` y los endpoints.
+  - `scheduling`: `CancelFutureAppointments` y 409 `BUSINESS_INACTIVE` para el personal.
+  - `subscriptions`: la renovación no cobra al negocio pausado y vence el plan.
+  - Cableado en `cmd/api` y `cmd/worker`.
+- Pruebas:
+  - Unitarias de dominio, identity, businesses, scheduling y subscriptions.
+  - Contrato `TestContractBusinessPause`.
+  - Integración `TestBusinessPauseOnPostgres`.
+  - 9 comprobaciones nuevas en el E2E, al final, después del bloque de administrador.
+- `oasdiff`: 0 errores y 10 advertencias, todas por el valor nuevo `INACTIVE` en el estado.
+- Falta: autorización del PR, merge, despliegue y E2E en QA. Siguen T2, T3 y T4.

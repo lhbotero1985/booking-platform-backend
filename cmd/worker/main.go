@@ -105,6 +105,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	subscriptionsSvc.SetPauses(businessesSvc) // a business its owner paused is not renewed (ADR-0029)
 	if err := subscriptionsworker.Register(workers, subscriptionsSvc, notices, logger); err != nil {
 		return err
 	}

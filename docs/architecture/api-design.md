@@ -291,6 +291,15 @@ membresías del principal en cada request.
 ### Enlaces compartidos
 `GET /shared/{token}` — solo lectura, datos mínimos.
 
+### Pausa del negocio (ADR-0029, T1)
+`POST /business/{id}/inactivate` y `POST /business/{id}/reactivate`, con `{"password"}`; solo el
+OWNER.
+- **Al inactivar:** el negocio queda `INACTIVE`, sale del directorio, se cancelan sus citas futuras
+  (con aviso a cada cliente; la respuesta trae `canceledAppointments`), no se renueva el plan y no
+  hay reembolso.
+- **Mientras está pausado:** el personal recibe 409 `BUSINESS_INACTIVE` al agendar o mover citas.
+- **Al reactivar:** solo con plan o demo vigente (409 `PAYMENT_REQUIRED`).
+
 ### Administración de plataforma
 `/admin/users`, `/admin/businesses` (activar / suspender), `/admin/audit-log`, `/admin/settings`.
 

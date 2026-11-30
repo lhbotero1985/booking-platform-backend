@@ -97,6 +97,8 @@ func newGeoServer(t *testing.T) geoEnv {
 	})
 	e.notif, e.outbox = notif, outbox
 	LinkNotifications(sched, notif)
+	LinkPause(biz, e.identity, sched)
+	subs.SetPauses(biz)
 	e.modules = []RouteRegistrar{
 		idh, geographyhttp.New(geo, logger, idh.RequireAuth), businesseshttp.New(biz, logger, idh.RequireAuth, nil).WithRatings(sched),
 		subscriptionshttp.New(subs, logger, idh.RequireAuth),

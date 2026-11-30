@@ -91,6 +91,22 @@ func (s *Subscription) EndCanceled(now time.Time) bool {
 	return true
 }
 
+// EndPaused ends, without a charge, the plan of a business its owner paused (ADR-0029: no
+// renewal while inactive): it expires at the end of its paid period, or now when it was already
+// PAST_DUE. False when the period has not ended.
+func (s *Subscription) EndPaused(now time.Time) bool {
+	switch {
+	case s.Status == StatusActive && s.PeriodEnd != nil && !s.PeriodEnd.After(now):
+		s.expire(*s.PeriodEnd)
+	case s.Status == StatusPastDue:
+		s.expire(now)
+	default:
+		return false
+	}
+	s.UpdatedAt = now
+	return true
+}
+
 func (s *Subscription) expire(at time.Time) {
 	s.Status, s.ExpiredAt, s.NextChargeAt, s.CancelAtPeriodEnd, s.UpdatedAt = StatusExpired, &at, nil, false, at
 }

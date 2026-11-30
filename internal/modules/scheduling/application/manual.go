@@ -94,6 +94,9 @@ func (s *Service) BookManual(ctx context.Context, p identity.Principal, business
 	if err != nil {
 		return domain.Appointment{}, err
 	}
+	if pol.Inactive { // paused by its owner (ADR-0029)
+		return domain.Appointment{}, ErrBusinessInactive
+	}
 	loc, err := location(pol)
 	if err != nil {
 		return domain.Appointment{}, err

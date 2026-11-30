@@ -38,6 +38,12 @@ del script. **Para el frontend:**
 - Pantallas de direcciones con Google Maps (`/me/addresses`).
 - Búsqueda «Cerca de» con `lat`, `lng` y `radiusKm`, mostrando `distanceMeters`.
 
+**Después:** Bajas, T1 · negocio inactivo (ADR-0029), en `feature/business-inactivation`. Faltan
+la autorización del PR, el merge, el despliegue y el E2E en QA. **Para el frontend:**
+- Opción «Pausar negocio» con la contraseña, que muestre cuántas citas se cancelaron.
+- Mostrar el estado `INACTIVE` y la opción «Reactivar» (o pagar si sale `PAYMENT_REQUIRED`).
+- El 409 `BUSINESS_INACTIVE` en la agenda.
+
 **Después:** Bajas, desactivar y eliminar la cuenta e inactivar el negocio. ADR-0029, aceptado en lo
 conceptual el 2026-11-29; sin código. **Siguiente paso:** presentar el plan de tareas para su
 aprobación, antes de la fase 12. P52 resuelta: el pago manda sobre el congelamiento.

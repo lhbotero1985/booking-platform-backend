@@ -49,6 +49,9 @@ type Service interface {
 	GetPublic(ctx context.Context, slug string) (*domain.Business, error)
 	BusinessesMetrics(ctx context.Context, p contract.Principal) (application.BusinessesMetrics, error)
 	SetupMetrics(ctx context.Context, p contract.Principal, q period.Query) (application.SetupMetrics, error)
+	// The owner's pause (ADR-0029).
+	InactivateBusiness(ctx context.Context, p contract.Principal, businessID uuid.UUID, password string) (application.PauseResult, error)
+	ReactivateBusiness(ctx context.Context, p contract.Principal, businessID uuid.UUID, password string) (*domain.Business, error)
 	TypesService
 }
 
@@ -80,6 +83,7 @@ func (h *Handler) Routes(rt *httpx.Router) {
 	rt.Handle("POST /api/v1/admin/businesses/{id}/activate", auth(h.activate))
 	rt.Handle("POST /api/v1/admin/businesses/{id}/suspend", auth(h.suspend))
 	h.manageRoutes(rt)
+	h.pauseRoutes(rt)
 	h.publicRoutes(rt)
 	h.typeRoutes(rt)
 }
@@ -310,7 +314,16 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		return
 	}
 	var verr *application.ValidationError
+	var throttled *contract.ThrottledError
 	switch {
+	case errors.As(err, &throttled): // too many wrong passwords (ADR-0029)
+		httpx.WriteRateLimited(w, r, throttled.RetryAfter)
+	case errors.Is(err, domain.ErrNotActive):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeBusinessNotActive, "only an active business can be paused"))
+	case errors.Is(err, domain.ErrNotInactive):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeBusinessNotInactive, "only a business its owner paused can be reactivated by the owner"))
+	case errors.Is(err, application.ErrPaymentRequired):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodePaymentRequired, "the plan ended: pay it, then reactivate the business"))
 	case errors.As(err, &verr):
 		p := httpx.NewProblem(http.StatusBadRequest, httpx.CodeInvalidRequest, "one or more fields are invalid")
 		for _, f := range verr.Fields {

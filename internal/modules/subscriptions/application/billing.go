@@ -78,6 +78,15 @@ type BusinessPurger interface {
 	DeleteFiles(ctx context.Context, businessID uuid.UUID) error
 }
 
+// Pauses tells whether the owner paused a business (ADR-0029): its renewal is not charged.
+type Pauses interface {
+	Inactive(ctx context.Context, businessID uuid.UUID) (bool, error)
+}
+
+// SetPauses plugs the businesses' pauses into the renewals (composition root only, before
+// serving); without it every due renewal is charged.
+func (s *Service) SetPauses(p Pauses) { s.pauses = p }
+
 // SetPurger plugs the deletion of businesses (composition root only, before serving); without it
 // the retention only notices.
 func (s *Service) SetPurger(p BusinessPurger) { s.purger = p }
@@ -124,6 +133,13 @@ func (s *Service) batch(ctx context.Context, f func(context.Context, Tx) ([]uuid
 // first one records the payment and leases the charge (no second charge starts meanwhile), the
 // second one applies the gateway's answer.
 func (s *Service) renew(ctx context.Context, businessID uuid.UUID) error {
+	paused := false
+	if s.pauses != nil {
+		var err error
+		if paused, err = s.pauses.Inactive(ctx, businessID); err != nil {
+			return err
+		}
+	}
 	var pay domain.Payment
 	var token string
 	err := s.store.WithinTx(ctx, func(ctx context.Context, tx Tx) error {
@@ -135,12 +151,21 @@ func (s *Service) renew(ctx context.Context, businessID uuid.UUID) error {
 		if !sub.RenewalDue(now) {
 			return nil
 		}
-		if sub.EndCanceled(now) { // the owner canceled the renewal (ADR-0026): the plan ends, no charge
+		// The owner canceled the renewal (ADR-0026) or paused the business (ADR-0029): the plan
+		// ends, no charge.
+		reason := ""
+		switch {
+		case sub.EndCanceled(now):
+			reason = "renewal_canceled"
+		case paused && sub.EndPaused(now):
+			reason = "business_inactive"
+		}
+		if reason != "" {
 			if err := tx.UpdateSubscription(ctx, sub); err != nil {
 				return err
 			}
 			if err := tx.AppendAudit(ctx, audit.New(ctx, now, AuditExpired, audit.Success).Business(businessID).
-				Resource("subscription", businessID.String()).Meta("reason", "renewal_canceled").Meta("source", "job")); err != nil {
+				Resource("subscription", businessID.String()).Meta("reason", reason).Meta("source", "job")); err != nil {
 				return err
 			}
 			return tx.EnqueueNotice(ctx, Notice{BusinessID: businessID, Kind: NoticeExpired, Date: *sub.ExpiredAt})

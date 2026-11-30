@@ -163,6 +163,32 @@ esos datos.
   usa el mismo endpoint.
 - La política de privacidad con estos plazos.
 
+## Implementación
+
+### T1 · Negocio inactivo (2026-11-29)
+- **Endpoints:** `POST /business/{id}/inactivate` y `/reactivate`, solo el OWNER y con su contraseña.
+  - La contraseña la confirma `identity` (contrato `Passwords`), con el mismo freno de intentos que
+    el cambio de contraseña (429).
+  - Códigos: `INVALID_PASSWORD`, `BUSINESS_NOT_ACTIVE`, `BUSINESS_NOT_INACTIVE` y
+    `PAYMENT_REQUIRED` (reactivar sin plan vigente).
+- **Estado:** `INACTIVE` (migración 00041). La búsqueda, el detalle público y las reservas de
+  clientes ya excluían todo lo que no fuera `ACTIVE`.
+- **Citas futuras:** `scheduling.CancelFutureAppointments` las cancela una por una con la
+  cancelación normal del negocio, a nombre del OWNER y con un motivo visible para el cliente; cada
+  cliente recibe su aviso.
+  - Se ejecuta después de guardar el estado. Repetir la inactivación sobre un negocio `INACTIVE`
+    cancela lo que haya quedado (reintento si algo falló).
+  - La respuesta trae `canceledAppointments`.
+- **Personal:** con el negocio pausado no puede agendar ni mover citas (409 `BUSINESS_INACTIVE`).
+  Sí puede cancelar.
+- **Renovación:** el cobro automático no cobra a un negocio pausado. El plan vence al final del
+  periodo pagado (`reason: business_inactive`) y se avisa al dueño. Después aplica el borrado del
+  ADR-0025, que no filtra por estado del negocio.
+- **Registro mínimo de pagos:** ya lo conserva `billing_ledger` (tarea M1), que sobrevive al
+  borrado: fecha, valor, moneda, plan y negocio, sin datos de la tarjeta.
+- **Contrato:** `INACTIVE` es un valor nuevo en el estado del negocio. `oasdiff` lo marca como
+  advertencia (valor nuevo de enum en respuestas): el frontend debe mostrarlo.
+
 ## Consecuencias
 - **Nuevos estados:** `DEACTIVATED`, `PENDING_DELETION` y `DELETED` en la cuenta, e `INACTIVE` en el
   negocio. Implica una migración y cambios en el inicio de sesión, el directorio, las reservas y las

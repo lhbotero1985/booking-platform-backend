@@ -1488,3 +1488,16 @@ PR #9 (`feature/t1.8-ci` → `qa`) y push a `qa` tras el merge (`bbf7626`).
 | CI del PR #105 (6 jobs) | ✅ | Incluye shellcheck del script |
 | `release-qa` (`50151df`) | ✅ | `readyz` 200 |
 | E2E en QA (`origin/qa`, `50151df`) con `ADMIN_EMAIL` | ✅ 351/351 | 0 fallos. Corrido a las 22:30 de Bogotá (03:30 UTC del día siguiente): las métricas «de esta corrida» y las 13 comprobaciones de ADR-0030 pasan |
+
+## 2026-11-29 · Bajas T1: negocio inactivo (ADR-0029, rama)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `task check` | ✅ | build, vet, lint (0 issues), pruebas unitarias, govulncheck (sin vulnerabilidades) |
+| Unitarias nuevas | ✅ | `TestPauseTransitions` (dominio), `TestConfirmPassword` (identity: auditoría y freno de intentos), `TestBusinessPause` (OWNER, contraseña, búsqueda, reactivar con o sin plan, suspensión), `TestCancelFutureAppointments` y `TestPausedBusinessStaff` (scheduling), `TestPausedBusinessNotRenewed` y `TestEndPaused` (subscriptions) |
+| `TestContractBusinessPause` (contrato OpenAPI) | ✅ | 403 profesional, 404 ajeno, 400 contraseña, cita del cliente `CANCELLED`, 404 público, 409 `BUSINESS_INACTIVE`, reactivar |
+| `TestBusinessPauseOnPostgres` (integración) | ✅ | CHECK de la migración 00041, búsqueda, detalle público, auditoría |
+| `task test:integration` (suite completa) | ✅ | exit 0 |
+| `task sqlc:check` | ✅ | |
+| `oasdiff changelog` contra `origin/qa` | ✅ 0 errores | 10 advertencias, todas por el valor nuevo `INACTIVE` del estado del negocio en respuestas (esperado: el frontend debe mostrarlo); 4 avisos (endpoints nuevos, `INACTIVE` en las métricas) |
+| E2E en QA | ⏳ | 9 comprobaciones nuevas; se corre tras el despliegue |

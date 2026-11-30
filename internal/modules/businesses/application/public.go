@@ -412,5 +412,6 @@ func bookingPolicyOf(b *domain.Business) bizcontract.BookingPolicy {
 		BufferMinutes: p.BufferMinutes, MinLeadMinutes: p.MinLeadMinutes, MaxAdvanceDays: p.MaxAdvanceDays,
 		CancellationCutoffHours: p.CancellationCutoffHours, RescheduleCutoffHours: p.RescheduleCutoffHours,
 		MaxCustomerReschedules: p.MaxCustomerReschedules, RemindersEnabled: r.Enabled, ReminderHoursBefore: r.HoursBefore,
+		Inactive: b.Status() == domain.StatusInactive,
 	}
 }

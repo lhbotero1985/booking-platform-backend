@@ -285,6 +285,9 @@ func (s *Service) policyFor(ctx context.Context, who actor, businessID uuid.UUID
 	if errors.Is(err, businesses.ErrBusinessNotFound) {
 		return pol, ErrNotFound
 	}
+	if err == nil && pol.Inactive { // paused by its owner (ADR-0029)
+		return pol, ErrBusinessInactive
+	}
 	pol.MinLeadMinutes = 0
 	return pol, err
 }
