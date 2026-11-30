@@ -56,17 +56,16 @@ usuario): en `qa` (PR #107, `20de93d`), migraciones 00041–00044 aplicadas en Q
 - Mostrar el estado `INACTIVE` y la opción «Reactivar» (o pagar si sale `PAYMENT_REQUIRED`).
 - El 409 `BUSINESS_INACTIVE` en la agenda.
 
-**Después:** Favoritos del cliente (ADR-0031, aprobado 2026-11-30), en `feature/business-favorites`.
-Falta la autorización del PR, el merge, el despliegue y el E2E en QA. **Para el frontend** (P-21):
+**Después:** Favoritos del cliente (ADR-0031, aprobado 2026-11-30): en `qa` (PR #110, `11aec9a`) y
+validada en QA, E2E 386/386. **Para el frontend** (P-21):
 - «Mis favoritos» en la página de inicio de la web y de la app (`GET /me/favorites`), con los no
   disponibles marcados.
 - El corazón en la búsqueda y en la página del negocio (`PUT`/`DELETE /me/favorites/{businessId}`),
   y el aviso de `FAVORITE_LIMIT`.
 - El número `favoritesCount` en el panel del dueño.
 
-**Después:** Descuentos en los servicios (ADR-0032, aprobado 2026-11-30), en
-`feature/service-discounts`, que sale de la rama de favoritos: se mezcla después de ella. Falta la
-autorización del PR, el merge, el despliegue y el E2E en QA. **Para el frontend** (P-22):
+**Después:** Descuentos en los servicios (ADR-0032, aprobado 2026-11-30): en `qa` (PR #111,
+`63f3fda`), migraciones 00045 y 00046 aplicadas en QA, E2E 386/386. **Para el frontend** (P-22):
 - Portal del dueño: «Promociones» (`/business/{id}/discounts`): crear, cambiar, terminar; estados.
 - Catálogo: precio tachado y nombre de la promoción (`discount`); «Con descuento» (`hasDiscount`).
 - Reserva: el precio del día elegido (`price` de la disponibilidad).
