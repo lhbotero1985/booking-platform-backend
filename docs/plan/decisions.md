@@ -4,6 +4,7 @@ Decisiones relevantes no arquitectónicas (las arquitectónicas tienen ADR en `d
 
 | Fecha | Decisión | Motivo | Estado |
 |---|---|---|---|
+| 2026-11-29 | **Nada de Booka Clínica va a QA por ahora**: esta rama (`feature/c1.1-clinical-token`) no se propone a `qa` hasta nuevo aviso | Decisión del usuario | Vigente |
 | 2026-11-29 | Token de Booka Clínica (C1.1): JWT EdDSA de 5 min por negocio, solo para miembros reales (sin rol implícito de `PLATFORM_ADMIN`), JWKS público; sin llave queda apagado en QA/PROD | Plan de C1 aprobado por el usuario; el administrador no lee historias clínicas | ADR-0029, `security.md` §1.x |
 | 2026-11-29 | Booka Clínica en un **backend aparte** (`clinical-platform-backend`, repositorio privado) y no como módulo de este backend; la información fluye de Booka hacia lo clínico; se creó el esqueleto técnico (C1.0) antes de la fase C0 | Decisión del usuario; exigencias clínicas propias (datos de salud, conservación de 15 años, permisos, alojamiento, IHCE) | ADR-0029 |
 | 2026-11-28 | **Booka Clínica**: la historia clínica (y la ficha estética) será un módulo aparte (`clinical`) y un producto que se cobra totalmente por aparte de los planes Solo/Pro/Premium; plan por fases C0–C8 como propuesta | Decisión del usuario; un médico independiente no debe pagar Premium y los costos clínicos son por profesional | Propuesta (`clinical-records-plan.md`); ejecución sin aprobar |

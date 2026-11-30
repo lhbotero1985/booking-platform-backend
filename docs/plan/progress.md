@@ -1476,5 +1476,6 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   con el backend clínico (ver `test-results.md`).
 - **QA:** al desplegar, la función queda **apagada** (404) hasta configurar la llave en el
   servidor; no cambia nada para los usuarios actuales.
-- **Próximos pasos:** autorización del PR a `qa`; C1.2 en el repositorio clínico.
+- **Próximos pasos:** **sin PR a `qa`**: el usuario decidió que nada de Booka Clínica va a QA por
+  ahora (2026-11-29). C1.2 sigue en el repositorio clínico.
 
