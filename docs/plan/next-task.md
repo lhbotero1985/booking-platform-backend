@@ -28,8 +28,7 @@ script).
 - Tableros de configuración, primera reserva, CAC y MRR histórico.
 
 **Después:** Tarea P-17, foto del profesional en las citas (propuesta del frontend, aprobada
-2026-11-29), en `feature/professional-photo-appointments`. Faltan la autorización del PR, el
-merge, el despliegue y el E2E en QA. **Para el frontend:** usar `professional.photoUrl` en «Mis
+2026-11-29): en `qa` (PR #100, `89bf32f`) y validada en QA, E2E 338/338. **Para el frontend:** usar `professional.photoUrl` en «Mis
 citas» y `professionalPhotoUrl` en la agenda, y quitar las consultas al catálogo y a la lista del
 equipo.
 

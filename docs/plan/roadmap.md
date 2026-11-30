@@ -20,7 +20,7 @@ Orden obligatorio. **No se avanza de fase sin aprobación explícita del usuario
 | M1 | Métricas del administrador (tarea aparte, aprobada 2026-11-28) | Suscripciones, ingresos, crecimiento, negocios, actividad y mensajes; historia que sobrevive a la purga (ADR-0027) | ✅ En `qa` (PR #94) y validada en QA: E2E 302/302 |
 | M2 | Foto de perfil del profesional (tarea aparte, aprobada 2026-11-28) | Subirla y quitarla el profesional o el dueño; `photoUrl` en el catálogo y la lista | ✅ En `qa` (PR #94) y validada en QA: E2E 302/302 |
 | M3 | Indicadores de adquisición y configuración (tarea aparte, aprobada 2026-11-29) | Semana, configuración completa, primera reserva real, MRR histórico, CAC por canal y gasto de adquisición (ADR-0028) | ✅ En `qa` (PR #96) y validada en QA: E2E 334/334 con el bloque de administrador |
-| P-17 | Foto del profesional en las citas (propuesta del frontend, aprobada 2026-11-29) | `professional.photoUrl` en «Mis citas» y `professionalPhotoUrl` en la agenda y las citas de un cliente | 🔄 En `feature/professional-photo-appointments`; faltan PR, despliegue y E2E en QA |
+| P-17 | Foto del profesional en las citas (propuesta del frontend, aprobada 2026-11-29) | `professional.photoUrl` en «Mis citas» y `professionalPhotoUrl` en la agenda y las citas de un cliente | ✅ En `qa` (PR #100) y validada en QA: E2E 338/338 |
 | 12 | Pruebas integrales y piloto | Seguridad, endurecimiento, carga, operación y piloto (desglose abajo) | 📋 Plan registrado 2026-11-29; se ejecuta antes de pasar a productivo, sin iniciar hasta aprobación |
 | 13 | DigitalOcean PROD | Infra productiva independiente | ⏳ |
 

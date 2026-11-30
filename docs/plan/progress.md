@@ -1438,3 +1438,11 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   - 4 comprobaciones nuevas en el E2E de QA.
 - En `feature/professional-photo-appointments`; falta la autorización del PR, el merge, el
   despliegue y el E2E en QA.
+
+## 2026-11-29 · Tarea P-17 en QA
+
+- PR #100 mezclado en `qa` (`89bf32f`, CI 6/6). Despliegue `release-qa` exitoso; `readyz` 200.
+- E2E desde `origin/qa` con la cuenta `PLATFORM_ADMIN`: **338/338 PASS, 0 fallos**. Las 4
+  comprobaciones nuevas de la P-17 pasan: la foto en «Mis citas» y en la agenda (igual a la del
+  catálogo) y `null` después de quitarla.
+- La rama `feature/professional-photo-appointments` se conserva: borrarla requiere autorización.
