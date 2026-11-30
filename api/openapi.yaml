@@ -1096,6 +1096,91 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "415": { $ref: "#/components/responses/UnsupportedMediaType" }
 
+  /api/v1/me/favorites:
+    get:
+      tags: [Businesses]
+      operationId: listMyFavorites
+      summary: Favorite businesses of the current account (ADR-0031)
+      description: |
+        Newest first, all of them (up to 100, no pages), each with the business as the directory
+        shows it. A business that cannot be booked now (paused, suspended, or its demo or paid
+        period ended) stays in the list with `available: false`; a deleted one leaves it. Only the
+        account sees its favorites: a business only learns how many accounts marked it
+        (`ManagedBusiness.favoritesCount`, its OWNERs).
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The favorites (empty without any).
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 100
+                    items:
+                      $ref: "#/components/schemas/Favorite"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/me/favorites/{businessId}:
+    parameters:
+      - name: businessId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      tags: [Businesses]
+      operationId: addMyFavorite
+      summary: Mark a business as a favorite (ADR-0031)
+      description: |
+        Idempotent. Only a business customers can see (the rules of
+        `GET /api/v1/businesses/{slug}`); any other is 404. Up to 100 per account (409
+        `FAVORITE_LIMIT`). Not audited.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "204":
+          description: It is a favorite.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    delete:
+      tags: [Businesses]
+      operationId: removeMyFavorite
+      summary: Unmark a favorite business (ADR-0031)
+      description: Idempotent, whatever the business's state. Not audited.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "204":
+          description: It is not a favorite.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /api/v1/me/deactivate:
     post:
       tags: [Auth]
@@ -8026,12 +8111,18 @@ components:
     ManagedBusiness:
       type: object
       additionalProperties: false
-      required: [business, subscription]
+      required: [business, subscription, favoritesCount]
       properties:
         business:
           $ref: "#/components/schemas/Business"
         subscription:
           $ref: "#/components/schemas/SubscriptionSummary"
+        favoritesCount:
+          description: |
+            How many accounts marked the business as a favorite (ADR-0031), for its OWNERs; null
+            for a PROFESSIONAL. Never which accounts.
+          type: [integer, "null"]
+          minimum: 0
 
     UpdateBusinessRequest:
       type: object
@@ -8228,6 +8319,21 @@ components:
         placeId:
           type: [string, "null"]
           maxLength: 255
+
+    Favorite:
+      description: A favorite business of the account (ADR-0031).
+      type: object
+      additionalProperties: false
+      required: [business, favoritedAt, available]
+      properties:
+        business:
+          $ref: "#/components/schemas/PublicBusiness"
+        favoritedAt:
+          type: string
+          format: date-time
+        available:
+          description: Whether it can be booked now; false while paused, suspended or unpaid.
+          type: boolean
 
     PublicBusiness:
       type: object

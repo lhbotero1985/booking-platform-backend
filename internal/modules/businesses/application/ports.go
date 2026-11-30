@@ -62,6 +62,7 @@ type Tx interface {
 	TypesTx
 	MetricsTx
 	SetupTx
+	FavoritesTx
 }
 
 // maxSlugAttempts bounds the "-2", "-3"… search for a free slug.

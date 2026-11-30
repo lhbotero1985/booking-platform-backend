@@ -337,11 +337,15 @@ func toDomain(r sqlcgen.BusinessByIDRow) (*domain.Business, error) {
 	return b, nil
 }
 
-// AnonymizeAccount deletes the business creation keys of a deleted account, in the transaction
+// AnonymizeAccount deletes the favorites (ADR-0031) and business creation keys of a deleted account, in the transaction
 // ctx carries (ADR-0029, T3).
 func (s *Store) AnonymizeAccount(ctx context.Context, userID uuid.UUID) error {
 	return db.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
-		return sqlcgen.New(tx).DeleteCreationKeysOfAccount(ctx, userID)
+		q := sqlcgen.New(tx)
+		if err := q.DeleteFavoritesOfAccount(ctx, userID); err != nil {
+			return err
+		}
+		return q.DeleteCreationKeysOfAccount(ctx, userID)
 	})
 }
 

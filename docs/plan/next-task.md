@@ -39,8 +39,7 @@ del script. **Para el frontend:**
 - Búsqueda «Cerca de» con `lat`, `lng` y `radiusKm`, mostrando `distanceMeters`.
 
 **Después:** Bajas (ADR-0029), en un solo PR desde `feature/business-inactivation` (decisión del
-usuario): en `qa` (PR #107, `20de93d`), migraciones 00041–00044 aplicadas en QA, E2E 373/373. Después hacen falta la autorización del PR, el
-merge, el despliegue y el E2E en QA.
+usuario): en `qa` (PR #107, `20de93d`), migraciones 00041–00044 aplicadas en QA, E2E 373/373.
 
 **Para el frontend, T3:**
 - «Eliminar mi cuenta» con la contraseña, explicando los 30 días.
@@ -57,9 +56,13 @@ merge, el despliegue y el E2E en QA.
 - Mostrar el estado `INACTIVE` y la opción «Reactivar» (o pagar si sale `PAYMENT_REQUIRED`).
 - El 409 `BUSINESS_INACTIVE` en la agenda.
 
-**Después:** Bajas, desactivar y eliminar la cuenta e inactivar el negocio. ADR-0029, aceptado en lo
-conceptual el 2026-11-29; sin código. **Siguiente paso:** presentar el plan de tareas para su
-aprobación, antes de la fase 12. P52 resuelta: el pago manda sobre el congelamiento.
+**Después:** Favoritos del cliente (ADR-0031, aprobado 2026-11-30), en `feature/business-favorites`.
+Falta la autorización del PR, el merge, el despliegue y el E2E en QA. **Para el frontend** (P-21):
+- «Mis favoritos» en la página de inicio de la web y de la app (`GET /me/favorites`), con los no
+  disponibles marcados.
+- El corazón en la búsqueda y en la página del negocio (`PUT`/`DELETE /me/favorites/{businessId}`),
+  y el aviso de `FAVORITE_LIMIT`.
+- El número `favoritesCount` en el panel del dueño.
 
 **Siguiente:** fase 12, pruebas integrales y piloto. El plan está en `roadmap.md` y se ejecuta
 antes de salir a productivo (decisión del usuario, 2026-11-29). **No iniciar sin aprobación

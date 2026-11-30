@@ -1540,3 +1540,26 @@ PR #9 (`feature/t1.8-ci` → `qa`) y push a `qa` tras el merge (`bbf7626`).
 | CI del PR #107 (6 jobs) | ✅ | Incluye `-race`, integración, lint con sqlc y shellcheck, govulncheck, Trivy y gitleaks |
 | `release-qa` (`20de93d`) | ✅ | `readyz` 200; `goose_db_version` = 44; worker sin errores; `identity.purge_deleted_accounts` completed |
 | E2E en QA (`origin/qa`, `20de93d`) con `ADMIN_EMAIL` | ✅ 373/373 | 0 fallos. Las 22 comprobaciones de ADR-0029 pasan (T1 8, T2 9, T3 5) |
+
+## 2026-11-30 · Corrección del reloj de suscripciones (PR #109)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `TestContractSelfServiceAndSubscriptions` sin la corrección | ❌ | `entitled:false`: la demo de 7 días del reloj fijo (2026-11-23) «venció» con la hora real |
+| La misma prueba con la corrección | ✅ | |
+| `task check` | ✅ | lint 0 issues; govulncheck sin vulnerabilidades (tras reintentar un fallo de DNS) |
+| CI del PR #109 y luego del PR #108 | ✅ 6/6 | |
+
+## 2026-11-30 · Favoritos del cliente (ADR-0031, rama)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `TestFavorites` (unitaria) | ✅ | Idempotencia, 404 de un negocio no visible, orden, `available`, conteo solo para el OWNER, límite de 100 |
+| `TestContractFavorites` (contrato) | ✅ | Las tres rutas y `favoritesCount` contra `api/openapi.yaml` |
+| `TestFavoritesOnPostgres` (integración) | ✅ | Tarjeta completa, negocio pausado no disponible, límite con dos marcas simultáneas (solo una entra), borrado con el negocio y con la cuenta anonimizada |
+| `tests/security` | ✅ | El aislamiento entre negocios recorre ahora solo `/business/{businessId}` |
+| `task check` | ✅ | lint 0 issues, sin vulnerabilidades |
+| `task sqlc:check`, `task shellcheck` | ✅ | |
+| `task test:integration` (`internal/app` y módulos) | ✅ | Salida 0, sin fallos |
+| `oasdiff changelog` contra `origin/qa` | ✅ 0 errores | 0 advertencias; 4 avisos (3 endpoints nuevos y `favoritesCount` requerido en la respuesta) |
+| E2E en QA | ⏳ | 5 comprobaciones nuevas; tras el despliegue |

@@ -1613,3 +1613,27 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   - Pedir la eliminación (correo con la fecha, 403 `ACCOUNT_DELETION_PENDING`) y volver dentro de
     los 30 días.
 - La rama `feature/business-inactivation` se conserva: borrarla requiere autorización.
+
+## 2026-11-30 · Corrección del reloj de suscripciones (PR #109)
+
+- El CI del PR #108 falló en `TestContractSelfServiceAndSubscriptions`: el handler HTTP de
+  suscripciones calculaba `entitled` con `time.Now` y no con el reloj del servicio. Con el reloj
+  fijo de la prueba (2026-11-23) la demo de 7 días «venció» el 2026-11-30 a las 12:00 UTC. Sin
+  efecto en producción, donde los dos son el reloj del sistema.
+- Corrección: `Service.Now()` y el handler la usa. La prueba falla sin el cambio y pasa con él.
+- PR #109 mezclado en `qa` (`d5783bd`, CI 6/6); luego el PR #108 (`2cbdf79`). Sin despliegue ni E2E:
+  no cambia el comportamiento en QA.
+
+## 2026-11-30 · Favoritos del cliente (ADR-0031)
+
+- Plan aprobado por el usuario con sus decisiones: solo negocios, hasta 100, los no disponibles
+  siguen en la lista, el dueño ve el número y nunca quiénes, sin auditoría.
+- Migración 00045 `business_favorites`; consultas en `db/queries/businesses/favorites.sql`.
+- `businesses`: `AddFavorite`, `RemoveFavorite`, `ListFavorites`; `ManagedBusiness.FavoritesCount`
+  para el OWNER; el borrado al anonimizar la cuenta.
+- HTTP: `GET /me/favorites`, `PUT`/`DELETE /me/favorites/{businessId}`, 409 `FAVORITE_LIMIT`,
+  `favoritesCount` en `GET /business/{id}`.
+- La prueba de aislamiento entre negocios ahora recorre solo las rutas `/business/{businessId}`.
+- Pruebas: unitaria, contrato, integración (incluye el límite con concurrencia) y 5 comprobaciones
+  nuevas en el E2E. Resultados en `docs/testing/test-results.md`.
+- Falta la autorización del PR, el merge, el despliegue y el E2E en QA.

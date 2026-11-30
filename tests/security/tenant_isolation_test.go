@@ -123,7 +123,8 @@ func TestEveryBusinessRouteIsTenantIsolated(t *testing.T) {
 	const missing = "01a20aae-0000-7000-8000-000000000000"
 	tested := 0
 	for path, item := range model.Model.Paths.PathItems.FromOldest() {
-		if !strings.Contains(path, "{businessId}") {
+		// /me/favorites/{businessId} (ADR-0031) names a public business, not the caller's tenant.
+		if !strings.Contains(path, "/business/{businessId}") {
 			continue
 		}
 		for method := range item.GetOperations().FromOldest() {

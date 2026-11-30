@@ -31,6 +31,8 @@ const (
 	// pays it before creating another (paid businesses have no limit, ADR-0023).
 	CodeUnpaidBusinessPending = "UNPAID_BUSINESS_PENDING"
 	CodeIdempotencyKeyReused  = "IDEMPOTENCY_KEY_REUSED"
+	// CodeFavoriteLimit: the account already has 100 favorite businesses (ADR-0031).
+	CodeFavoriteLimit = "FAVORITE_LIMIT"
 )
 
 // Service is the subset of the application used by these handlers.
@@ -52,6 +54,10 @@ type Service interface {
 	// The owner's pause (ADR-0029).
 	InactivateBusiness(ctx context.Context, p contract.Principal, businessID uuid.UUID, password string) (application.PauseResult, error)
 	ReactivateBusiness(ctx context.Context, p contract.Principal, businessID uuid.UUID, password string) (*domain.Business, error)
+	// The account's favorites (ADR-0031).
+	AddFavorite(ctx context.Context, p contract.Principal, businessID uuid.UUID) error
+	RemoveFavorite(ctx context.Context, p contract.Principal, businessID uuid.UUID) error
+	ListFavorites(ctx context.Context, p contract.Principal) ([]application.Favorite, error)
 	TypesService
 }
 
@@ -84,6 +90,7 @@ func (h *Handler) Routes(rt *httpx.Router) {
 	rt.Handle("POST /api/v1/admin/businesses/{id}/suspend", auth(h.suspend))
 	h.manageRoutes(rt)
 	h.pauseRoutes(rt)
+	h.favoriteRoutes(rt)
 	h.publicRoutes(rt)
 	h.typeRoutes(rt)
 }
@@ -322,6 +329,8 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeBusinessNotActive, "only an active business can be paused"))
 	case errors.Is(err, domain.ErrNotInactive):
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeBusinessNotInactive, "only a business its owner paused can be reactivated by the owner"))
+	case errors.Is(err, application.ErrFavoriteLimit):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeFavoriteLimit, "remove a favorite before adding another one"))
 	case errors.Is(err, application.ErrPaymentRequired):
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodePaymentRequired, "the plan ended: pay it, then reactivate the business"))
 	case errors.As(err, &verr):

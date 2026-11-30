@@ -23,19 +23,33 @@ type Querier interface {
 	CountActiveBusinessesInCity(ctx context.Context, cityID uuid.UUID) (int64, error)
 	CountActiveBusinessesInCountry(ctx context.Context, countryCode string) (int64, error)
 	CountActiveBusinessesInDivision(ctx context.Context, divisionID uuid.UUID) (int64, error)
+	CountFavoritesOf(ctx context.Context, userID uuid.UUID) (int64, error)
+	// How many accounts marked a business (its OWNER sees the number, never who).
+	CountFavoritesOfBusiness(ctx context.Context, businessID uuid.UUID) (int64, error)
 	CreationKeyOf(ctx context.Context, arg CreationKeyOfParams) (CreationKeyOfRow, error)
 	// Anonymization of a deleted account (ADR-0029, T3).
 	DeleteCreationKeysOfAccount(ctx context.Context, userID uuid.UUID) error
+	DeleteFavorite(ctx context.Context, arg DeleteFavoriteParams) error
+	// Anonymization of a deleted account (ADR-0029, T3).
+	DeleteFavoritesOfAccount(ctx context.Context, userID uuid.UUID) error
+	// The account's favorites, newest first, with the business as the public views read it.
+	FavoritesOf(ctx context.Context, arg FavoritesOfParams) ([]FavoritesOfRow, error)
 	// Businesses module (T4.2). businesses is the tenant root: other tenant tables filter by
 	// business_id; here the row itself is the business.
 	InsertBusiness(ctx context.Context, arg InsertBusinessParams) error
 	InsertBusinessType(ctx context.Context, arg InsertBusinessTypeParams) error
+	InsertFavorite(ctx context.Context, arg InsertFavoriteParams) error
+	IsFavorite(ctx context.Context, arg IsFavoriteParams) (bool, error)
 	ListBusinessTypes(ctx context.Context, onlyActive bool) ([]BusinessType, error)
 	// Administrator list: optional status and city filters, keyset pagination by id (UUIDv7, so
 	// roughly by creation time).
 	ListBusinesses(ctx context.Context, arg ListBusinessesParams) ([]ListBusinessesRow, error)
 	LockBusinessImages(ctx context.Context, id uuid.UUID) (LockBusinessImagesRow, error)
 	LockBusinessType(ctx context.Context, key string) (BusinessType, error)
+	// Favorite businesses of an account (ADR-0031).
+	// Serializes the changes of one account's favorites, so the limit holds (transaction-scoped
+	// advisory lock).
+	LockFavoritesOf(ctx context.Context, userID uuid.UUID) error
 	// Only the date of the setup: it is not a change of the business (updated_at stays).
 	MarkSetupCompleted(ctx context.Context, arg MarkSetupCompletedParams) (int64, error)
 	// The setup of the businesses (task M3, ADR-0028).
