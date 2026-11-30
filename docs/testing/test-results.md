@@ -1480,3 +1480,11 @@ PR #9 (`feature/t1.8-ci` → `qa`) y push a `qa` tras el merge (`bbf7626`).
 | CI del PR #104 (6 jobs) | ✅ | Incluye `-race`, integración, lint con sqlc y shellcheck, govulncheck, Trivy y gitleaks |
 | `release-qa` (`cbb5bdc`) | ✅ | `readyz` 200; `goose_db_version` = 40 |
 | E2E en QA (`origin/qa`, `cbb5bdc`) con `ADMIN_EMAIL` | ❌ 348/351 | Las 13 comprobaciones de ADR-0030 pasan. 3 FAIL de métricas «de esta corrida»: el script usaba `TZ=America/Bogota` y alpine no tiene datos de zona horaria (fecha UTC después de las 19:00 de Bogotá). Reproducido en `alpine:3.20`; corregido en `feature/e2e-bogota-date` |
+
+## 2026-11-29 · E2E tras la corrección de la fecha de Bogotá (PR #105)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| CI del PR #105 (6 jobs) | ✅ | Incluye shellcheck del script |
+| `release-qa` (`50151df`) | ✅ | `readyz` 200 |
+| E2E en QA (`origin/qa`, `50151df`) con `ADMIN_EMAIL` | ✅ 351/351 | 0 fallos. Corrido a las 22:30 de Bogotá (03:30 UTC del día siguiente): las métricas «de esta corrida» y las 13 comprobaciones de ADR-0030 pasan |

@@ -1513,3 +1513,12 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   - Corrección en `feature/e2e-bogota-date`: la fecha se calcula con UTC−5 fijo (Colombia no tiene
     horario de verano). Falta su PR y repetir el E2E.
 - La rama `feature/customer-addresses` se conserva: borrarla requiere autorización.
+
+## 2026-11-29 · E2E 351/351 tras corregir la fecha de Bogotá (PR #105)
+
+- PR #105 mezclado en `qa` (`50151df`, CI 6/6); `release-qa` exitoso y `readyz` 200.
+- E2E desde `origin/qa` con la cuenta `PLATFORM_ADMIN`: **351/351 PASS, 0 fallos**. Se corrió a
+  las 22:30 de Bogotá (ya 30 en UTC), que es justo el caso que fallaba. Pasan las métricas de
+  crecimiento, configuración y CAC, y las 13 comprobaciones de direcciones.
+- Ramas `feature/customer-addresses` y `feature/e2e-bogota-date` borradas (autorización del
+  usuario).
