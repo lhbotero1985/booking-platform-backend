@@ -130,3 +130,18 @@ func (p businessPurger) PurgeBusiness(ctx context.Context, businessID uuid.UUID)
 func (p businessPurger) DeleteFiles(ctx context.Context, businessID uuid.UUID) error {
 	return p.files.DeleteBusiness(ctx, businessID)
 }
+
+// LinkSubscriptionMetrics gives the subscriptions metrics the names of the businesses (ADR-0027).
+func LinkSubscriptionMetrics(svc *application.Service, businesses bizcontract.PublicBooking) {
+	svc.SetBusinessNames(func(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]string, error) {
+		sums, err := businesses.BusinessSummaries(ctx, ids)
+		if err != nil {
+			return nil, err
+		}
+		out := make(map[uuid.UUID]string, len(sums))
+		for id, s := range sums {
+			out[id] = s.Name
+		}
+		return out, nil
+	})
+}

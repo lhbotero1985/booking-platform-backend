@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -95,8 +96,24 @@ func toDomain(r sqlcgen.Professional) (domain.Professional, error) {
 	}
 	return domain.Professional{
 		ID: r.ID, BusinessID: r.BusinessID, UserID: r.UserID, DisplayName: r.DisplayName, Bio: r.Bio,
-		Status: st, SortOrder: int(r.SortOrder), CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		Status: st, SortOrder: int(r.SortOrder), CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, PhotoKey: deref(r.PhotoKey),
 	}, nil
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
+// SetPhoto implements application.Tx ("" removes it).
+func (t *txStore) SetPhoto(ctx context.Context, businessID, id uuid.UUID, key string, now time.Time) error {
+	var k *string
+	if key != "" {
+		k = &key
+	}
+	return t.q.SetProfessionalPhoto(ctx, sqlcgen.SetProfessionalPhotoParams{PhotoKey: k, UpdatedAt: now, BusinessID: businessID, ID: id})
 }
 
 func (t *txStore) CountActiveProfessionals(ctx context.Context, businessID uuid.UUID) (int, error) {
@@ -118,4 +135,8 @@ func (t *txStore) ActiveProfessionalsIn(ctx context.Context, businessIDs []uuid.
 		out = append(out, p)
 	}
 	return out, nil
+}
+
+func (t *txStore) ScheduledProfessionalsIn(ctx context.Context, businessIDs []uuid.UUID) ([]uuid.UUID, error) {
+	return t.q.ScheduledProfessionalsIn(ctx, businessIDs)
 }

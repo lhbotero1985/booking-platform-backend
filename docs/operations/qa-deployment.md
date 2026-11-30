@@ -280,8 +280,8 @@ WHATSAPP_ALLOWLIST=+57XXXXXXXXXX[,+57…]   # obligatorio fuera de PROD; máx. 5
 - Imágenes (ADR-0020): volumen Docker `media` montado en `/data/media` de la API (lo crea el primer
   despliegue que traiga el compose nuevo). **No entra en `backup.sh`**: en QA son datos de prueba
   (P44 antes de PROD).
-- Negocios propios por cuenta (P-11): `OWNED_BUSINESS_LIMIT` (por defecto 2 en el compose; no hace
-  falta ponerla en el `.env` salvo para cambiarla).
+- Negocios propios por cuenta: sin límite si se pagan; uno pendiente de pago a la vez (ADR-0023,
+  2026-11-28). `OWNED_BUSINESS_LIMIT` ya no existe: si quedó en el `.env` de QA, se ignora.
 - Botón «Reagendar» de los correos: `APPOINTMENT_RESCHEDULE_URL=https://booka-app-qa.duckdns.org/citas/reagendar`
 - Botón «Calificar» del correo de invitación (ADR-0021, configurado el 2026-11-28):
   `APPOINTMENT_REVIEW_URL=https://booka-app-qa.duckdns.org/citas/calificar` (recibe `?appointmentId=`)

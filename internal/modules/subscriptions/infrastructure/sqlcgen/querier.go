@@ -6,29 +6,56 @@ package sqlcgen
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
 
 type Querier interface {
+	AllSubscriptions(ctx context.Context) ([]AllSubscriptionsRow, error)
+	// The approved payments decided before an instant, per business in order (the MRR series).
+	ApprovedLedgerBefore(ctx context.Context, endAt time.Time) ([]ApprovedLedgerBeforeRow, error)
+	DeleteSpend(ctx context.Context, id uuid.UUID) (int64, error)
 	// Businesses whose data is deleted within the notice lead (expired, or never paid).
 	DeletionNoticesDue(ctx context.Context, arg DeletionNoticesDueParams) ([]uuid.UUID, error)
 	// Renewals, notices and retention (11B.3, ADR-0025): the hourly job's batches.
 	DueRenewals(ctx context.Context, arg DueRenewalsParams) ([]uuid.UUID, error)
 	// Batch for the hourly job; SKIP LOCKED lets two workers run without blocking each other.
 	ExpireDueTrials(ctx context.Context, arg ExpireDueTrialsParams) ([]uuid.UUID, error)
+	// The businesses whose first approved payment fell in the range, per currency of that payment
+	// and channel of the business.
+	FirstPaymentsByChannel(ctx context.Context, arg FirstPaymentsByChannelParams) ([]FirstPaymentsByChannelRow, error)
+	// Businesses whose first approved payment fell in the range (they became paying customers).
+	FirstPaymentsByPeriod(ctx context.Context, arg FirstPaymentsByPeriodParams) ([]FirstPaymentsByPeriodRow, error)
+	// The acquisition of businesses (task M3, ADR-0028): the channel of each business and the spend
+	// per month, channel and currency, which give the CAC. Also the history the MRR series reads.
+	InsertAcquisition(ctx context.Context, arg InsertAcquisitionParams) error
+	// The administrator's metrics (ADR-0027): the history that survives the purge
+	// (billing_ledger, subscription_status_changes) and the aggregates over it. Periods are labeled
+	// in the calendar of the query (unit and format of period.Range).
+	// A decided payment; deciding it again (a retried webhook) inserts nothing.
+	InsertLedgerEntry(ctx context.Context, arg InsertLedgerEntryParams) error
 	// Payments (11B.2, ADR-0024).
 	InsertPayment(ctx context.Context, arg InsertPaymentParams) error
 	// Webhooks are retried: an event already received inserts nothing.
 	InsertPaymentEvent(ctx context.Context, arg InsertPaymentEventParams) (int64, error)
+	InsertStatusChange(ctx context.Context, arg InsertStatusChangeParams) error
 	// Subscriptions module (T4.3b, ADR-0018). One row per business.
 	InsertSubscription(ctx context.Context, arg InsertSubscriptionParams) error
+	LedgerByPeriod(ctx context.Context, arg LedgerByPeriodParams) ([]LedgerByPeriodRow, error)
 	// Plans (ADR-0023).
 	ListPlans(ctx context.Context, onlyActive bool) ([]Plan, error)
 	// One demo per account (ADR-0023).
 	// Serializes the creations of one account's businesses (transaction-scoped advisory lock).
 	LockOwnerTrial(ctx context.Context, ownerID uuid.UUID) error
+	// The businesses registered in the range per channel (UNKNOWN: created before 00039 or without
+	// answering).
+	NewBusinessesByChannel(ctx context.Context, arg NewBusinessesByChannelParams) ([]NewBusinessesByChannelRow, error)
 	OwnerHadTrial(ctx context.Context, trialOwnerID *uuid.UUID) (bool, error)
+	// Whether one of the account's businesses was never paid (it blocks creating another).
+	OwnerHasPendingPayment(ctx context.Context, ownerID *uuid.UUID) (bool, error)
+	// Businesses whose subscription was ACTIVE or PAST_DUE at an instant (the base of the churn rate).
+	PayingAt(ctx context.Context, at time.Time) (int64, error)
 	PaymentByReference(ctx context.Context, reference string) (Payment, error)
 	PaymentByReferenceForUpdate(ctx context.Context, reference string) (Payment, error)
 	PaymentOfBusiness(ctx context.Context, arg PaymentOfBusinessParams) (Payment, error)
@@ -36,13 +63,25 @@ type Querier interface {
 	PlanByKey(ctx context.Context, key string) (Plan, error)
 	PlanByKeyForUpdate(ctx context.Context, key string) (Plan, error)
 	PurgesDue(ctx context.Context, arg PurgesDueParams) ([]uuid.UUID, error)
+	RevenueByPlan(ctx context.Context, arg RevenueByPlanParams) ([]RevenueByPlanRow, error)
+	// The entries of the months from–to (first days, inclusive).
+	SpendBetween(ctx context.Context, arg SpendBetweenParams) ([]SpendBetweenRow, error)
+	// The changes of status before an instant, per business in order (the MRR series).
+	StatusChangesBefore(ctx context.Context, endAt time.Time) ([]StatusChangesBeforeRow, error)
+	StatusChangesByPeriod(ctx context.Context, arg StatusChangesByPeriodParams) ([]StatusChangesByPeriodRow, error)
 	SubscriptionByBusiness(ctx context.Context, businessID uuid.UUID) (SubscriptionByBusinessRow, error)
 	SubscriptionByBusinessForUpdate(ctx context.Context, businessID uuid.UUID) (SubscriptionByBusinessForUpdateRow, error)
 	SubscriptionsOf(ctx context.Context, businessIds []uuid.UUID) ([]SubscriptionsOfRow, error)
+	// The demos started in the range and how many of those businesses ever paid.
+	TrialCohortsByPeriod(ctx context.Context, arg TrialCohortsByPeriodParams) ([]TrialCohortsByPeriodRow, error)
 	TrialsEndingBy(ctx context.Context, arg TrialsEndingByParams) ([]uuid.UUID, error)
 	UpdatePayment(ctx context.Context, arg UpdatePaymentParams) error
 	UpdatePlan(ctx context.Context, arg UpdatePlanParams) error
-	UpdateSubscription(ctx context.Context, arg UpdateSubscriptionParams) error
+	// Returns the status before the update (the history of the metrics, ADR-0027); no row if the
+	// subscription does not exist.
+	UpdateSubscription(ctx context.Context, arg UpdateSubscriptionParams) (string, error)
+	// One entry per month, channel and currency: recording it again replaces the amount and note.
+	UpsertSpend(ctx context.Context, arg UpsertSpendParams) (UpsertSpendRow, error)
 }
 
 var _ Querier = (*Queries)(nil)

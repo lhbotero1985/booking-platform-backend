@@ -155,9 +155,6 @@ type Config struct {
 	AppointmentReviewURL string
 	// PublicAppURL is the base URL of the client app used in email links (/verify-email, …).
 	PublicAppURL string
-	// OwnedBusinessLimit is how many businesses an account may create itself (P-11): 2 during
-	// the demo (user, 2026-11-27); the plans of phase 11B will set it.
-	OwnedBusinessLimit int
 	// MediaDir is the directory of the images of businesses and professionals (server's disk,
 	// decision of the user 2026-11-27).
 	MediaDir string
@@ -227,9 +224,8 @@ func Load(getenv func(string) string) (Config, error) {
 			LoginBackoffThreshold: int(p.intRange("LOGIN_BACKOFF_THRESHOLD", 5, 1, 100)),
 			LoginBackoffMax:       p.duration("LOGIN_BACKOFF_MAX", 15*time.Minute),
 		},
-		PublicAppURL:       p.str("PUBLIC_APP_URL", "http://localhost:3000"),
-		OwnedBusinessLimit: int(p.intRange("OWNED_BUSINESS_LIMIT", 2, 1, 1000)),
-		MediaDir:           p.str("MEDIA_DIR", "./data/media"),
+		PublicAppURL: p.str("PUBLIC_APP_URL", "http://localhost:3000"),
+		MediaDir:     p.str("MEDIA_DIR", "./data/media"),
 		Payments: Payments{
 			WebhookSecret: strings.TrimSpace(p.getenv("PAYMENT_WEBHOOK_SECRET")),
 			ReturnURL:     p.str("PAYMENT_RETURN_URL", ""),

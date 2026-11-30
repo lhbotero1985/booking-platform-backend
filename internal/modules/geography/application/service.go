@@ -71,6 +71,42 @@ func (s *Service) PlaceOfCity(ctx context.Context, cityID uuid.UUID) (contract.P
 	return out, err
 }
 
+// CityNames implements the geography contract: the names of the cities, their divisions and
+// countries (active or not); unknown cities are omitted.
+func (s *Service) CityNames(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]contract.CityName, error) {
+	out := make(map[uuid.UUID]contract.CityName, len(ids))
+	err := s.store.WithinTx(ctx, func(tx Tx) error {
+		divisions := map[uuid.UUID]domain.Division{}
+		countries := map[domain.CountryCode]domain.Country{}
+		for _, id := range ids {
+			c, err := tx.CityByID(ctx, id)
+			if errors.Is(err, ErrNotFound) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			d, ok := divisions[c.DivisionID]
+			if !ok {
+				if d, err = tx.DivisionByID(ctx, c.DivisionID); err != nil {
+					return err
+				}
+				divisions[c.DivisionID] = d
+			}
+			co, ok := countries[d.CountryCode]
+			if !ok {
+				if co, err = tx.CountryByCode(ctx, d.CountryCode); err != nil {
+					return err
+				}
+				countries[d.CountryCode] = co
+			}
+			out[id] = contract.CityName{City: c.Name, Division: d.Name, CountryCode: string(co.Code), Country: co.Name}
+		}
+		return nil
+	})
+	return out, err
+}
+
 // checkNotInUse refuses to deactivate an area that still has active businesses.
 func (s *Service) checkNotInUse(deactivating bool, count func(BusinessUsage) (int, error)) error {
 	if !deactivating || s.usage == nil {

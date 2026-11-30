@@ -170,6 +170,78 @@ func TestContractImages(t *testing.T) {
 	}
 	body, h = multipartBody(t, pngOf(t, 10, 10), nil)
 	c.callWith(t, e.srv, http.MethodPost, port, body, barber, h, http.StatusCreated) // room again
+	// Profile photo (M2): Juan sets his own, not the owner's; the owner replaces it; customers
+	// see it in the catalog; the old file is gone; removing leaves photoUrl null.
+	photo := base + "/professionals/" + juan + "/photo"
+	body, h = multipartBody(t, pngOf(t, 1200, 900), nil)
+	mine := c.callWith(t, e.srv, http.MethodPut, photo, body, barber, h, http.StatusOK)
+	photoURL := regexp.MustCompile(`"photoUrl":"([^"]+)"`).FindStringSubmatch(mine)
+	if photoURL == nil || !strings.HasPrefix(photoURL[1], "/media/photos/") {
+		t.Fatalf("photo: %s", mine)
+	}
+	if r, _ := get(e.srv.URL + photoURL[1]); r.StatusCode != http.StatusOK {
+		t.Errorf("photo not served: %d", r.StatusCode)
+	}
+	body, h = multipartBody(t, pngOf(t, 10, 10), nil)
+	c.callWith(t, e.srv, http.MethodPut, base+"/professionals/"+boss+"/photo", body, barber, h, http.StatusForbidden)
+	c.callWith(t, e.srv, http.MethodPut, photo, body, outsider, h, http.StatusNotFound)
+	c.callWith(t, e.srv, http.MethodPut, photo, `{"image":"x"}`, barber, nil, http.StatusUnsupportedMediaType)
+	body, h = multipartBody(t, []byte("no es una imagen"), nil)
+	c.callWith(t, e.srv, http.MethodPut, photo, body, barber, h, http.StatusBadRequest)
+	body, h = multipartBody(t, pngOf(t, 40, 40), nil)
+	again := c.callWith(t, e.srv, http.MethodPut, photo, body, owner, h, http.StatusOK)
+	if strings.Contains(again, photoURL[1]) {
+		t.Errorf("the photo was not replaced: %s", again)
+	}
+	if r, _ := get(e.srv.URL + photoURL[1]); r.StatusCode != http.StatusNotFound {
+		t.Errorf("replaced photo still served: %d", r.StatusCode)
+	}
+	if cat := c.callAuth(t, e.srv, http.MethodGet, "/api/v1/businesses/"+slug+"/catalog", "", "", http.StatusOK); !strings.Contains(cat, `"photoUrl":"/media/photos/`) {
+		t.Errorf("catalog without the photo: %s", cat)
+	}
+	// P-17: the appointments with Juan carry the catalog's photo URL (the new one after the
+	// replacement), in "my appointments", the agenda and a customer's appointments.
+	current := regexp.MustCompile(`"photoUrl":"([^"]+)"`).FindStringSubmatch(again)[1]
+	if cat := c.callAuth(t, e.srv, http.MethodGet, "/api/v1/businesses/"+slug+"/catalog", "", "", http.StatusOK); !strings.Contains(cat, `"photoUrl":"`+current+`"`) {
+		t.Fatalf("catalog photo differs from %s: %s", current, cat)
+	}
+	c.callAuth(t, e.srv, http.MethodPut, base+"/professionals/"+juan+"/schedule", `{"days":[{"weekday":"TUESDAY","workingHours":[{"start":"09:00","end":"12:00"}]}]}`, owner, http.StatusOK)
+	appt := idOf(c.callWith(t, e.srv, http.MethodPost, "/api/v1/appointments", `{"businessId":"`+biz+`","serviceId":"`+svc+`","professionalId":"`+juan+`","startAt":"2026-11-24T14:00:00Z"}`, outsider, map[string]string{"Idempotency-Key": "ana-photo-0001"}, http.StatusCreated))
+	customer := idOf(c.callAuth(t, e.srv, http.MethodGet, base+"/customers", "", owner, http.StatusOK))
+	views := func(mine, staff string) {
+		t.Helper()
+		for _, got := range []string{
+			c.callAuth(t, e.srv, http.MethodGet, "/api/v1/me/appointments", "", outsider, http.StatusOK),
+			c.callAuth(t, e.srv, http.MethodGet, "/api/v1/me/appointments/"+appt, "", outsider, http.StatusOK),
+		} {
+			if !strings.Contains(got, mine) {
+				t.Errorf("my appointment, want %s: %s", mine, got)
+			}
+		}
+		for _, got := range []string{
+			c.callAuth(t, e.srv, http.MethodGet, base+"/agenda?view=day&date=2026-11-24", "", owner, http.StatusOK),
+			c.callAuth(t, e.srv, http.MethodGet, base+"/agenda?view=day&date=2026-11-24", "", barber, http.StatusOK),
+			c.callAuth(t, e.srv, http.MethodGet, base+"/customers/"+customer+"/appointments", "", owner, http.StatusOK),
+		} {
+			if !strings.Contains(got, staff) {
+				t.Errorf("agenda item, want %s: %s", staff, got)
+			}
+		}
+	}
+	views(`"name":"Juan","photoUrl":"`+current+`"`, `"professionalName":"Juan","professionalPhotoUrl":"`+current+`"`)
+	if p := c.callAuth(t, e.srv, http.MethodDelete, photo, "", barber, http.StatusOK); !strings.Contains(p, `"photoUrl":null`) {
+		t.Errorf("remove photo: %s", p)
+	}
+	views(`"name":"Juan","photoUrl":null`, `"professionalName":"Juan","professionalPhotoUrl":null`)
+	body, h = multipartBody(t, pngOf(t, 30, 30), nil)
+	newer := regexp.MustCompile(`"photoUrl":"([^"]+)"`).FindStringSubmatch(c.callWith(t, e.srv, http.MethodPut, photo, body, barber, h, http.StatusOK))[1]
+	if newer == current {
+		t.Errorf("a new photo kept the URL %s", newer)
+	}
+	views(`"photoUrl":"`+newer+`"`, `"professionalPhotoUrl":"`+newer+`"`)
+	c.callAuth(t, e.srv, http.MethodDelete, photo, "", barber, http.StatusOK)
+	c.callAuth(t, e.srv, http.MethodDelete, photo, "", barber, http.StatusOK) // already gone
+	c.callAuth(t, e.srv, http.MethodDelete, photo, "", "", http.StatusUnauthorized)
 	if r, _ := get(e.srv.URL + "/media/../../etc/passwd"); r.StatusCode == http.StatusOK {
 		t.Error("path traversal served a file")
 	}

@@ -19,6 +19,7 @@ import (
 	identity "github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/contract"
 	subscriptions "github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/audit"
+	"github.com/lhbotero1985/booking-platform-backend/internal/platform/period"
 )
 
 // Store is an in-memory application.Store: a transaction works on a copy committed only when
@@ -29,6 +30,7 @@ type Store struct {
 	keys       map[creationKey]keyRow
 	typeKeys   map[uuid.UUID][]string
 	types      map[string]domain.BusinessType
+	setups     map[uuid.UUID]time.Time // the stamped setups (task M3)
 	Audit      []audit.Entry
 }
 
@@ -44,7 +46,8 @@ type keyRow struct {
 
 // NewStore returns an empty store.
 func NewStore() *Store {
-	return &Store{businesses: map[uuid.UUID]domain.Business{}, keys: map[creationKey]keyRow{}, typeKeys: map[uuid.UUID][]string{}, types: SeedTypes()}
+	return &Store{businesses: map[uuid.UUID]domain.Business{}, keys: map[creationKey]keyRow{}, typeKeys: map[uuid.UUID][]string{}, types: SeedTypes(),
+		setups: map[uuid.UUID]time.Time{}}
 }
 
 // Count returns the number of stored businesses.
@@ -69,11 +72,12 @@ func (s *Store) AuditActions() []string {
 func (s *Store) WithinTx(ctx context.Context, fn func(context.Context, application.Tx) error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	t := &tx{businesses: maps.Clone(s.businesses), keys: maps.Clone(s.keys), typeKeys: maps.Clone(s.typeKeys), types: maps.Clone(s.types)}
+	t := &tx{businesses: maps.Clone(s.businesses), keys: maps.Clone(s.keys), typeKeys: maps.Clone(s.typeKeys), types: maps.Clone(s.types),
+		setups: maps.Clone(s.setups)}
 	if err := fn(ctx, t); err != nil {
 		return err
 	}
-	s.businesses, s.keys, s.typeKeys, s.types = t.businesses, t.keys, t.typeKeys, t.types
+	s.businesses, s.keys, s.typeKeys, s.types, s.setups = t.businesses, t.keys, t.typeKeys, t.types, t.setups
 	s.Audit = append(s.Audit, t.audit...)
 	return nil
 }
@@ -83,6 +87,7 @@ type tx struct {
 	keys       map[creationKey]keyRow
 	typeKeys   map[uuid.UUID][]string
 	types      map[string]domain.BusinessType
+	setups     map[uuid.UUID]time.Time
 	audit      []audit.Entry
 }
 
@@ -303,35 +308,18 @@ func (s Summaries) SummaryOf(context.Context, uuid.UUID) (subscriptions.Summary,
 	return s.Summary, s.Err
 }
 
-// Owners records self-service ownership claims; like the identity module, a claim beyond Limit
-// owned businesses per user (default 2) fails. Err makes every claim fail.
+// Owners records self-service ownership claims; Err makes every claim fail.
 type Owners struct {
-	Err   error
-	Limit int
-	owned map[uuid.UUID]int
+	Err error
 }
 
 // ClaimOwnership implements identity.OwnershipClaimer.
-func (o *Owners) ClaimOwnership(_ context.Context, p identity.Principal, _ uuid.UUID) error {
-	if o.Err != nil {
-		return o.Err
-	}
-	if o.owned == nil {
-		o.owned = map[uuid.UUID]int{}
-	}
-	limit := o.Limit
-	if limit == 0 {
-		limit = 2
-	}
-	if o.owned[p.UserID] >= limit {
-		return identity.ErrOwnedBusinessLimit
-	}
-	o.owned[p.UserID]++
-	return nil
+func (o *Owners) ClaimOwnership(context.Context, identity.Principal, uuid.UUID) error {
+	return o.Err
 }
 
-// Trials records opened subscriptions (one demo per owner, like the real module); Err makes
-// StartSubscription fail.
+// Trials records opened subscriptions (one demo per owner and no new business while one is
+// pending payment, like the real module); Err makes StartSubscription fail.
 type Trials struct {
 	Err     error
 	Started []uuid.UUID // every business, demo or not
@@ -350,6 +338,24 @@ func (t *Trials) StartSubscription(_ context.Context, businessID, ownerID uuid.U
 		t.Pending = append(t.Pending, businessID)
 	}
 	return trial, nil
+}
+
+// CheckNewBusiness implements subscriptions contract Trials.
+func (t *Trials) CheckNewBusiness(_ context.Context, ownerID uuid.UUID) error {
+	if t.Err != nil {
+		return t.Err
+	}
+	for _, id := range t.Pending {
+		if t.Owners[slices.Index(t.Started, id)] == ownerID {
+			return subscriptions.ErrUnpaidBusinessPending
+		}
+	}
+	return nil
+}
+
+// Pay marks the pending business businessID as paid.
+func (t *Trials) Pay(businessID uuid.UUID) {
+	t.Pending = slices.DeleteFunc(t.Pending, func(id uuid.UUID) bool { return id == businessID })
 }
 
 // SeedTypes are the types of migration 00031.
@@ -443,4 +449,133 @@ func (t *tx) UpdateBusinessType(_ context.Context, bt domain.BusinessType) error
 	}
 	t.types[bt.Key] = bt
 	return nil
+}
+
+// BusinessCounts implements application.MetricsTx.
+func (t *tx) BusinessCounts(context.Context) (application.BusinessCounts, error) {
+	out := application.BusinessCounts{ByStatus: map[domain.Status]int{}}
+	cities := map[uuid.UUID]*application.CityCount{}
+	for _, b := range t.businesses {
+		out.ByStatus[b.Status()]++
+		loc := b.Location()
+		c, ok := cities[loc.CityID]
+		if !ok {
+			c = &application.CityCount{CountryCode: loc.CountryCode, CityID: loc.CityID}
+			cities[loc.CityID] = c
+		}
+		c.Businesses++
+		if b.Status() == domain.StatusActive {
+			c.Active++
+		}
+	}
+	types := make([]domain.BusinessType, 0, len(t.types))
+	for _, ty := range t.types {
+		types = append(types, ty)
+	}
+	sort.Slice(types, func(i, j int) bool { return types[i].SortOrder < types[j].SortOrder })
+	for _, ty := range types {
+		n := 0
+		for id := range t.businesses {
+			if slices.Contains(t.typeKeys[id], ty.Key) {
+				n++
+			}
+		}
+		out.ByType = append(out.ByType, application.TypeCount{Key: ty.Key, Name: ty.Name, Active: ty.Active, Businesses: n})
+	}
+	for _, c := range cities {
+		out.ByCity = append(out.ByCity, *c)
+	}
+	sort.Slice(out.ByCity, func(i, j int) bool {
+		x, y := out.ByCity[i], out.ByCity[j]
+		return x.Businesses > y.Businesses || (x.Businesses == y.Businesses && x.CityID.String() < y.CityID.String())
+	})
+	return out, nil
+}
+
+// SetupOf returns when the setup of a business was stamped (task M3).
+func (s *Store) SetupOf(id uuid.UUID) (time.Time, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	at, ok := s.setups[id]
+	return at, ok
+}
+
+// PendingSetups implements application.SetupTx.
+func (t *tx) PendingSetups(_ context.Context, after uuid.UUID, limit int) ([]uuid.UUID, error) {
+	var out []uuid.UUID
+	for id := range t.businesses {
+		b := t.businesses[id]
+		if _, done := t.setups[id]; !done && b.Location().Coordinates != nil && bytes.Compare(id[:], after[:]) > 0 {
+			out = append(out, id)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return bytes.Compare(out[i][:], out[j][:]) < 0 })
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
+}
+
+// MarkSetupCompleted implements application.SetupTx.
+func (t *tx) MarkSetupCompleted(_ context.Context, ids []uuid.UUID, at time.Time) (int, error) {
+	n := 0
+	for _, id := range ids {
+		if _, done := t.setups[id]; !done {
+			t.setups[id] = at
+			n++
+		}
+	}
+	return n, nil
+}
+
+// SetupCounts implements application.SetupTx.
+func (t *tx) SetupCounts(context.Context) (total, completed int, err error) {
+	return len(t.businesses), len(t.setups), nil
+}
+
+// SetupCompletedByPeriod implements application.SetupTx.
+func (t *tx) SetupCompletedByPeriod(_ context.Context, r period.Range) ([]application.SetupPeriodRow, error) {
+	by := map[string]*application.SetupPeriodRow{}
+	for id, at := range t.setups {
+		if at.Before(r.Start()) || !at.Before(r.End()) {
+			continue
+		}
+		l := r.Label(at)
+		if by[l] == nil {
+			by[l] = &application.SetupPeriodRow{Period: l}
+		}
+		by[l].Completed++
+		b := t.businesses[id]
+		by[l].Seconds += int64(at.Sub(b.CreatedAt()).Seconds())
+	}
+	out := []application.SetupPeriodRow{}
+	for _, v := range by {
+		out = append(out, *v)
+	}
+	return out, nil
+}
+
+// SetupCohortsByPeriod implements application.SetupTx.
+func (t *tx) SetupCohortsByPeriod(_ context.Context, r period.Range) ([]application.SetupCohortRow, error) {
+	by := map[string]*application.SetupCohortRow{}
+	for id := range t.businesses {
+		b := t.businesses[id]
+		at := b.CreatedAt()
+		if at.Before(r.Start()) || !at.Before(r.End()) {
+			continue
+		}
+		l := r.Label(at)
+		if by[l] == nil {
+			by[l] = &application.SetupCohortRow{Period: l}
+		}
+		by[l].Registered++
+		if _, done := t.setups[id]; done {
+			by[l].Completed++
+		}
+	}
+	out := []application.SetupCohortRow{}
+	for _, v := range by {
+		out = append(out, *v)
+	}
+	return out, nil
 }

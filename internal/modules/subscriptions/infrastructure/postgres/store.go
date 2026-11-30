@@ -50,9 +50,19 @@ type txStore struct {
 }
 
 func (t *txStore) InsertSubscription(ctx context.Context, s domain.Subscription) error {
-	return t.q.InsertSubscription(ctx, sqlcgen.InsertSubscriptionParams{
+	if err := t.q.InsertSubscription(ctx, sqlcgen.InsertSubscriptionParams{
 		BusinessID: s.BusinessID, Status: string(s.Status), TrialEndsAt: s.TrialEndsAt, ExpiredAt: s.ExpiredAt,
-		PlanKey: opt(s.PlanKey), TrialOwnerID: s.TrialOwnerID, CreatedAt: s.CreatedAt,
+		PlanKey: opt(s.PlanKey), TrialOwnerID: s.TrialOwnerID, OwnerID: s.OwnerID, CreatedAt: s.CreatedAt,
+	}); err != nil {
+		return err
+	}
+	return t.statusChange(ctx, s.BusinessID, "", string(s.Status), s.CreatedAt)
+}
+
+// statusChange appends to the history of the metrics (ADR-0027); from "" is a creation.
+func (t *txStore) statusChange(ctx context.Context, businessID uuid.UUID, from, to string, at time.Time) error {
+	return t.q.InsertStatusChange(ctx, sqlcgen.InsertStatusChangeParams{
+		ID: uuid.Must(uuid.NewV7()), BusinessID: businessID, FromStatus: opt(from), ToStatus: to, OccurredAt: at,
 	})
 }
 
@@ -101,7 +111,7 @@ func toDomain(r sqlcgen.SubscriptionByBusinessRow) (domain.Subscription, error) 
 		TrialOwnerID: r.TrialOwnerID, PeriodStart: r.PeriodStart, PeriodEnd: r.PeriodEnd, Credit: r.CreditMinor,
 		PlanKey: deref(r.PlanKey), PaymentToken: deref(r.PaymentToken), PaymentMethodLabel: deref(r.PaymentMethodLabel),
 		RenewalFailures: int(r.RenewalFailures), NextChargeAt: r.NextChargeAt, TrialNoticeAt: r.TrialNoticeAt,
-		DeletionNoticeAt: r.DeletionNoticeAt, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		DeletionNoticeAt: r.DeletionNoticeAt, CancelAtPeriodEnd: r.CancelAtPeriodEnd, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}
 	if r.BillingPeriod != nil {
 		if sub.Period, err = domain.ParsePeriod(*r.BillingPeriod); err != nil {
@@ -133,13 +143,23 @@ func (t *txStore) UpdateSubscription(ctx context.Context, s domain.Subscription)
 	if s.Period != "" {
 		amount = &s.PeriodAmount
 	}
-	return t.q.UpdateSubscription(ctx, sqlcgen.UpdateSubscriptionParams{
+	prev, err := t.q.UpdateSubscription(ctx, sqlcgen.UpdateSubscriptionParams{
 		BusinessID: s.BusinessID, Status: string(s.Status), TrialEndsAt: s.TrialEndsAt, ExpiredAt: s.ExpiredAt,
 		PlanKey: opt(s.PlanKey), BillingPeriod: opt(string(s.Period)), PeriodStart: s.PeriodStart, PeriodEnd: s.PeriodEnd,
 		PeriodAmountMinor: amount, CreditMinor: s.Credit, PaymentToken: opt(s.PaymentToken),
 		PaymentMethodLabel: opt(s.PaymentMethodLabel), RenewalFailures: int32(s.RenewalFailures), //nolint:gosec // 0..10 (CHECK)
-		NextChargeAt: s.NextChargeAt, TrialNoticeAt: s.TrialNoticeAt, DeletionNoticeAt: s.DeletionNoticeAt, UpdatedAt: s.UpdatedAt,
+		NextChargeAt: s.NextChargeAt, TrialNoticeAt: s.TrialNoticeAt, DeletionNoticeAt: s.DeletionNoticeAt,
+		CancelAtPeriodEnd: s.CancelAtPeriodEnd, UpdatedAt: s.UpdatedAt,
 	})
+	switch {
+	case errors.Is(err, pgx.ErrNoRows): // no such subscription: nothing changed
+		return nil
+	case err != nil:
+		return err
+	case prev == string(s.Status):
+		return nil
+	}
+	return t.statusChange(ctx, s.BusinessID, prev, string(s.Status), s.UpdatedAt)
 }
 
 func (t *txStore) LockOwnerTrial(ctx context.Context, ownerID uuid.UUID) error {
@@ -148,6 +168,10 @@ func (t *txStore) LockOwnerTrial(ctx context.Context, ownerID uuid.UUID) error {
 
 func (t *txStore) OwnerHadTrial(ctx context.Context, ownerID uuid.UUID) (bool, error) {
 	return t.q.OwnerHadTrial(ctx, &ownerID)
+}
+
+func (t *txStore) OwnerHasPendingPayment(ctx context.Context, ownerID uuid.UUID) (bool, error) {
+	return t.q.OwnerHasPendingPayment(ctx, &ownerID)
 }
 
 func (t *txStore) Plans(ctx context.Context, onlyActive bool) ([]domain.Plan, error) {
@@ -208,7 +232,16 @@ func toPlan(r sqlcgen.Plan) domain.Plan {
 }
 
 func (t *txStore) ExpireDueTrials(ctx context.Context, now time.Time, limit int) ([]uuid.UUID, error) {
-	return t.q.ExpireDueTrials(ctx, sqlcgen.ExpireDueTrialsParams{Now: now, MaxRows: int32(limit)}) //nolint:gosec // small constant
+	ids, err := t.q.ExpireDueTrials(ctx, sqlcgen.ExpireDueTrialsParams{Now: now, MaxRows: int32(limit)}) //nolint:gosec // small constant
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range ids {
+		if err := t.statusChange(ctx, id, string(domain.StatusTrialing), string(domain.StatusExpired), now); err != nil {
+			return nil, err
+		}
+	}
+	return ids, nil
 }
 
 func (t *txStore) AppendAudit(ctx context.Context, e *audit.Entry) error {
@@ -216,12 +249,29 @@ func (t *txStore) AppendAudit(ctx context.Context, e *audit.Entry) error {
 }
 
 func (t *txStore) InsertPayment(ctx context.Context, p domain.Payment) error {
-	return t.q.InsertPayment(ctx, sqlcgen.InsertPaymentParams{
+	err := t.q.InsertPayment(ctx, sqlcgen.InsertPaymentParams{
 		ID: p.ID, BusinessID: p.BusinessID, Reference: p.Reference, Kind: string(p.Kind), PlanKey: p.PlanKey,
 		BillingPeriod: string(p.Period), PriceMinor: p.Price, CreditAppliedMinor: p.CreditApplied, AmountMinor: p.Amount,
 		Currency: p.Currency, Status: string(p.Status), Gateway: p.Gateway, GatewayTransaction: opt(p.GatewayTransaction),
 		CheckoutUrl: opt(p.CheckoutURL), PaymentMethodLabel: opt(p.MethodLabel), CreatedBy: p.CreatedBy,
 		CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt, DecidedAt: p.DecidedAt,
+	})
+	if err != nil {
+		return err
+	}
+	return t.ledger(ctx, p)
+}
+
+// ledger records a decided payment in the history of the metrics (ADR-0027): once, without the
+// reference, the card or who paid.
+func (t *txStore) ledger(ctx context.Context, p domain.Payment) error {
+	if p.Status == domain.PaymentPending || p.DecidedAt == nil {
+		return nil
+	}
+	return t.q.InsertLedgerEntry(ctx, sqlcgen.InsertLedgerEntryParams{
+		PaymentID: p.ID, BusinessID: p.BusinessID, Kind: string(p.Kind), PlanKey: p.PlanKey, BillingPeriod: string(p.Period),
+		PriceMinor: p.Price, CreditAppliedMinor: p.CreditApplied, AmountMinor: p.Amount, Currency: p.Currency,
+		Status: string(p.Status), DecidedAt: *p.DecidedAt,
 	})
 }
 
@@ -233,7 +283,10 @@ func (t *txStore) UpdatePayment(ctx context.Context, p domain.Payment) error {
 	if db.IsUniqueViolation(err) {
 		return application.ErrDuplicateTransaction
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	return t.ledger(ctx, p)
 }
 
 func (t *txStore) PaymentByReference(ctx context.Context, reference string, forUpdate bool) (domain.Payment, error) {

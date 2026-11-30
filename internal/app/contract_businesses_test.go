@@ -83,7 +83,8 @@ func TestContractSelfServiceAndSubscriptions(t *testing.T) {
 		t.Errorf("self-service business must be ACTIVE: %s", body)
 	}
 	id := regexp.MustCompile(`"id":"([^"]+)"`).FindStringSubmatch(body)[1]
-	// P-11: a second one with an Idempotency-Key (the replay returns it), the third is refused.
+	// P-11: a second one with an Idempotency-Key (the replay returns it); a third is refused while
+	// the second is pending payment.
 	idIn := func(s string) string { return regexp.MustCompile(`"id":"([^"]+)"`).FindStringSubmatch(s)[1] }
 	key := map[string]string{"Idempotency-Key": "portal-create-0001"}
 	second := c.callWith(t, e.srv, http.MethodPost, "/api/v1/businesses", own, ownerTok, key, http.StatusCreated)
@@ -94,8 +95,8 @@ func TestContractSelfServiceAndSubscriptions(t *testing.T) {
 		t.Errorf("same key, other data: %s", b)
 	}
 	c.callWith(t, e.srv, http.MethodPost, "/api/v1/businesses", own, ownerTok, map[string]string{"Idempotency-Key": "corta"}, http.StatusBadRequest)
-	if b := c.callAuth(t, e.srv, http.MethodPost, "/api/v1/businesses", own, ownerTok, http.StatusConflict); !strings.Contains(b, `"OWNED_BUSINESS_LIMIT"`) {
-		t.Errorf("third business of the same account: %s", b)
+	if b := c.callAuth(t, e.srv, http.MethodPost, "/api/v1/businesses", own, ownerTok, http.StatusConflict); !strings.Contains(b, `"UNPAID_BUSINESS_PENDING"`) {
+		t.Errorf("a third business while the second is pending payment: %s", b)
 	}
 	c.callAuth(t, e.srv, http.MethodPost, "/api/v1/businesses", `{"types":["barberia"],"name":"x","contactPhone":"1","cityId":"`+cali+`","addressLine":""}`, userTok, http.StatusBadRequest)
 	c.callAuth(t, e.srv, http.MethodPost, "/api/v1/businesses", own, "", http.StatusUnauthorized)

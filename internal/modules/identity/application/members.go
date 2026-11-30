@@ -8,6 +8,7 @@ import (
 
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/domain"
+	"github.com/lhbotero1985/booking-platform-backend/internal/platform/period"
 )
 
 // AddMember implements contract.MemberAdder: grants role in businessID to the active account
@@ -51,30 +52,14 @@ func (s *Service) AddMember(ctx context.Context, actor contract.Principal, busin
 }
 
 // ClaimOwnership implements contract.OwnershipClaimer: the actor becomes OWNER of businessID,
-// which the caller has just created in the same transaction. At most Config.OwnedBusinessLimit
-// owned businesses per account (P-11, ADR-0018); the user row is locked so concurrent requests
-// cannot exceed it.
+// which the caller has just created in the same transaction. Paid businesses have no limit
+// (decision of the user, 2026-11-28); the subscriptions module refuses a new one while another
+// is pending payment.
 func (s *Service) ClaimOwnership(ctx context.Context, actor contract.Principal, businessID uuid.UUID) error {
 	if actor.UserID == uuid.Nil {
 		return ErrUnauthenticated
 	}
 	return s.store.WithinTx(ctx, func(tx Tx) error {
-		if err := tx.LockUser(ctx, actor.UserID); err != nil {
-			return err
-		}
-		ms, err := tx.ActiveMembershipsByUser(ctx, actor.UserID)
-		if err != nil {
-			return err
-		}
-		owned := 0
-		for _, m := range ms {
-			if m.Role == contract.RoleOwner {
-				owned++
-			}
-		}
-		if owned >= s.cfg.OwnedBusinessLimit {
-			return contract.ErrOwnedBusinessLimit
-		}
 		if err := tx.InsertMembership(ctx, uuid.Must(uuid.NewV7()), actor.UserID, businessID, contract.RoleOwner, s.clock.Now()); err != nil {
 			return err
 		}
@@ -226,6 +211,17 @@ func (s *Service) ActiveMembersAmong(ctx context.Context, businessID uuid.UUID, 
 		for _, id := range ids {
 			out[id] = true
 		}
+		return err
+	})
+	return out, err
+}
+
+// CountUsers implements contract.UserCounter (called by the administrator's metrics, which
+// authorize the caller).
+func (s *Service) CountUsers(ctx context.Context, r period.Range) (contract.UserCounts, error) {
+	var out contract.UserCounts
+	err := s.store.WithinTx(ctx, func(tx Tx) (err error) {
+		out, err = tx.UserCounts(ctx, r)
 		return err
 	})
 	return out, err

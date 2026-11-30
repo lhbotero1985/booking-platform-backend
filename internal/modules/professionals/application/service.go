@@ -21,6 +21,7 @@ import (
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/audit"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/clock"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/media"
+	"github.com/lhbotero1985/booking-platform-backend/internal/platform/period"
 )
 
 // Audited actions.
@@ -86,6 +87,10 @@ type Store interface {
 
 // Tx is the persistence available inside a transaction (always scoped by business).
 type Tx interface {
+	// SetPhoto stores the key of the professional's photo ("" removes it, M2).
+	SetPhoto(ctx context.Context, businessID, id uuid.UUID, key string, now time.Time) error
+	// ProfessionalCounts counts every business's professionals (the administrator's metrics).
+	ProfessionalCounts(ctx context.Context, r period.Range) (profcontract.ProfessionalCounts, error)
 	// Portfolio (2026-11-27). PortfolioImageByID returns ErrNotFound when absent.
 	InsertPortfolioImage(ctx context.Context, img domain.PortfolioImage) error
 	ListPortfolio(ctx context.Context, businessID, professionalID uuid.UUID) ([]domain.PortfolioImage, error)
@@ -150,6 +155,17 @@ func (s *Service) checkPlanLimit(ctx context.Context, tx Tx, businessID uuid.UUI
 		return &PlanLimitError{Max: limit.Max}
 	}
 	return nil
+}
+
+// CountProfessionals implements the professionals contract Counter (called by the
+// administrator's metrics, which authorize the caller).
+func (s *Service) CountProfessionals(ctx context.Context, r period.Range) (profcontract.ProfessionalCounts, error) {
+	var out profcontract.ProfessionalCounts
+	err := s.store.WithinTx(ctx, func(ctx context.Context, tx Tx) (err error) {
+		out, err = tx.ProfessionalCounts(ctx, r)
+		return err
+	})
+	return out, err
 }
 
 // ActiveProfessionals implements the professionals contract ActiveCounter.
@@ -458,7 +474,7 @@ func (s *Service) BookableProfessionals(ctx context.Context, businessIDs []uuid.
 		}
 		for _, p := range list {
 			if p.Bookable(active[p.UserID]) {
-				out[biz] = append(out[biz], profcontract.PublicProfessional{ID: p.ID, BusinessID: biz, DisplayName: p.DisplayName, Bio: p.Bio, SortOrder: p.SortOrder})
+				out[biz] = append(out[biz], profcontract.PublicProfessional{ID: p.ID, BusinessID: biz, DisplayName: p.DisplayName, Bio: p.Bio, SortOrder: p.SortOrder, PhotoKey: p.PhotoKey})
 			}
 		}
 	}
@@ -534,9 +550,27 @@ func (s *Service) Roster(ctx context.Context, businessID uuid.UUID) ([]profcontr
 	if err != nil {
 		return nil, err
 	}
+	// Photos only of bookable professionals (P-17), as the catalog shows them; membership is
+	// looked up only when some professional has a photo.
+	var users []uuid.UUID
+	for _, p := range profs {
+		if p.PhotoKey != "" {
+			users = append(users, p.UserID)
+		}
+	}
+	var active map[uuid.UUID]bool
+	if len(users) > 0 {
+		if active, err = s.identity.ActiveMembersAmong(ctx, businessID, users); err != nil {
+			return nil, err
+		}
+	}
 	out := make([]profcontract.RosterEntry, 0, len(profs))
 	for _, p := range profs {
-		out = append(out, profcontract.RosterEntry{ID: p.ID, UserID: p.UserID, DisplayName: p.DisplayName})
+		e := profcontract.RosterEntry{ID: p.ID, UserID: p.UserID, DisplayName: p.DisplayName}
+		if p.PhotoKey != "" && p.Bookable(active[p.UserID]) {
+			e.PhotoKey = p.PhotoKey
+		}
+		out = append(out, e)
 	}
 	return out, nil
 }

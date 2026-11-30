@@ -77,6 +77,8 @@ type subscriptionSummaryDTO struct {
 	Credit        int64      `json:"credit"`
 	Currency      *string    `json:"currency"`
 	PaymentMethod *string    `json:"paymentMethod"`
+	// CancelAtPeriodEnd: the renewal is canceled; the plan ends at periodEnd (ADR-0026).
+	CancelAtPeriodEnd bool `json:"cancelAtPeriodEnd"`
 }
 
 type planRefDTO struct {
@@ -93,7 +95,7 @@ func toSummaryDTO(s subscriptions.Summary) subscriptionSummaryDTO {
 	d := subscriptionSummaryDTO{
 		Status: s.Status, TrialEndsAt: s.TrialEndsAt, Entitled: s.Entitled, MaxProfessionals: s.MaxProfessionals,
 		BillingPeriod: nonEmpty(s.BillingPeriod), PeriodEnd: s.PeriodEnd, Credit: s.Credit, Currency: nonEmpty(s.Currency),
-		PaymentMethod: nonEmpty(s.PaymentMethod),
+		PaymentMethod: nonEmpty(s.PaymentMethod), CancelAtPeriodEnd: s.CancelAtPeriodEnd,
 	}
 	if s.PlanKey != "" {
 		d.Plan = &planRefDTO{Key: s.PlanKey, Name: s.PlanName}

@@ -46,9 +46,10 @@ Estado: **Propuesta — Fase 0.** ADR-0011.
 `POST /admin/businesses/{id}/activate`, `POST /admin/businesses/{id}/suspend`.
 
 ### Alta autoservicio y suscripciones (ADR-0018, T4.3b)
-`POST /businesses` (cuenta verificada → OWNER de un negocio `ACTIVE` con demo de 7 días; hasta
-`OWNED_BUSINESS_LIMIT` negocios propios por cuenta, 2 durante la demo, luego 409
-`OWNED_BUSINESS_LIMIT` (P-11); `Idempotency-Key` opcional; límite estricto por cliente).
+`POST /businesses` (cuenta verificada → OWNER de un negocio `ACTIVE` con demo de 7 días; una demo
+por cuenta, los siguientes quedan `PENDING_PAYMENT`; negocios pagados sin límite, pero mientras uno
+esté pendiente de pago otro → 409 `UNPAID_BUSINESS_PENDING` (ADR-0023, 2026-11-28; reemplaza a
+`OWNED_BUSINESS_LIMIT`); `Idempotency-Key` opcional; límite estricto por cliente).
 ### Planes (fase 11B, ADR-0023)
 `GET /plans` (público): planes ofrecidos en orden, `{items: [{key, name, maxProfessionals,
 monthlyPrice, annualPrice, currency}]}` (precios en unidades menores; `maxProfessionals` nulo =
@@ -73,6 +74,12 @@ demo; con un período pagado, otro plan o período se aplica ya con prorrateo (`
 Pasarela simulada (solo DEV y QA): `GET|POST /payments/fake-checkout/{reference}`
 (`{outcome: APPROVED|DECLINED|ERROR}`; 409 `PAYMENT_NOT_PENDING`). `GET /business/{id}` suma
 `subscription.billingPeriod`, `periodEnd`, `credit`, `currency` y `paymentMethod`.
+
+### Cancelar la renovación (P-15, ADR-0026)
+`POST /business/{id}/subscription/cancel`, `POST /business/{id}/subscription/resume` y
+`DELETE /business/{id}/subscription/payment-method` (OWNER, 204). `subscription.cancelAtPeriodEnd`
+indica que el plan termina en `periodEnd` sin renovarse; luego pasa a `EXPIRED` (retención de 30
+días). 409 `NOT_RENEWING`, `NOT_RESUMABLE`, `PAYMENT_METHOD_REQUIRED`.
 
 ### Renovación y retención (fase 11B.3, ADR-0025)
 Sin endpoints nuevos: el worker cobra cada período con la tarjeta (`payments` de tipo `RENEWAL`).
@@ -272,6 +279,39 @@ membresías del principal en cada request.
 
 ### Administración de plataforma
 `/admin/users`, `/admin/businesses` (activar / suspender), `/admin/audit-log`, `/admin/settings`.
+
+### Foto de perfil del profesional (M2)
+`PUT /business/{id}/professionals/{professionalId}/photo` (`multipart/form-data`, campo `image`;
+800 px) y `DELETE` del mismo recurso: el propio profesional o el OWNER (otro profesional → 403).
+Devuelven el profesional; `photoUrl` (null sin foto) también va en la lista de profesionales y en
+el catálogo público.
+
+En las citas (P-17) va la misma URL del catálogo:
+- `MyAppointment.professional.photoUrl` en `GET /me/appointments` y su detalle.
+- `AgendaItem.professionalPhotoUrl` en la agenda, las citas por reasignar y las citas de un
+  cliente.
+
+Vale `null` si no hay foto o si el profesional ya no es reservable (inactivo o ya no es miembro
+activo), igual que en el catálogo. La URL cambia al reemplazar la foto, porque cada foto tiene una
+clave nueva.
+
+### Métricas del administrador (ADR-0027)
+`GET /admin/metrics/subscriptions` y `/admin/metrics/businesses` (foto actual);
+`/admin/metrics/revenue`, `/growth`, `/activity` y `/notifications` con
+`?from=&to=&groupBy=day|week|month|year&tz=` (IANA, por defecto `America/Bogota`; 366 días por
+día, 5 años por semana, mes o año; la semana va de lunes a domingo y se rotula con su lunes; todos
+los períodos del rango). Solo `PLATFORM_ADMIN`. 400 `INVALID_RANGE` o `INVALID_REQUEST`
+(`INVALID_DATE`, `INVALID_GROUP_BY`, `INVALID_TIME_ZONE`). Dinero en unidades menores, por moneda.
+
+Tarea M3 (ADR-0028):
+- **Configuración completa:** `GET /admin/metrics/setup`.
+- **CAC por canal:** `GET /admin/metrics/acquisition`, solo `groupBy=month|year`.
+- **Gasto de adquisición:** `GET /admin/acquisition-spend?from=YYYY-MM&to=YYYY-MM`, `PUT
+  /admin/acquisition-spend` (crea o reemplaza el gasto de un mes, canal y moneda) y `DELETE
+  /admin/acquisition-spend/{id}`.
+- **Campos nuevos en las respuestas:** `mrrSeries` en `/revenue`; `booked`, `firstBookings`,
+  `averageDaysToFirstBooking` y `businessesWithBookings` en `/activity`.
+- **Alta de negocio:** acepta `acquisitionChannel`, opcional (`INVALID_CHANNEL`).
 
 ### Webhooks
 `GET|POST /webhooks/whatsapp`.

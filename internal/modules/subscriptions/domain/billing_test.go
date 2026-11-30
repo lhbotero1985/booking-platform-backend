@@ -64,7 +64,7 @@ func TestSubscribeDuringTheDemo(t *testing.T) {
 }
 
 func TestSubscribeAfterTheDemo(t *testing.T) {
-	s := NewPendingPayment(uuid.Must(uuid.NewV7()), t0)
+	s := NewPendingPayment(uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), t0)
 	q, _ := s.Quote(pro, PeriodAnnual, t0)
 	s.ApplyPayment(pay(q, pro, PeriodAnnual), "", "", t0)
 	if !s.PeriodStart.Equal(t0) || !s.PeriodEnd.Equal(t0.AddDate(1, 0, 0)) || s.PaymentToken != "" {
@@ -74,7 +74,7 @@ func TestSubscribeAfterTheDemo(t *testing.T) {
 
 // A change during a paid period applies at once with proration (decision of the user).
 func TestProratedChange(t *testing.T) {
-	s := NewPendingPayment(uuid.Must(uuid.NewV7()), t0)
+	s := NewPendingPayment(uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), t0)
 	q, _ := s.Quote(solo, PeriodMonthly, t0)
 	s.ApplyPayment(pay(q, solo, PeriodMonthly), "tok_1", "VISA •••• 4242", t0)
 	total := s.PeriodEnd.Sub(*s.PeriodStart)

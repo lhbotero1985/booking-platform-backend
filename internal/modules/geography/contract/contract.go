@@ -30,3 +30,13 @@ type Place struct {
 type Places interface {
 	PlaceOfCity(ctx context.Context, cityID uuid.UUID) (Place, error)
 }
+
+// CityName is how a city is shown (the administrator's metrics, ADR-0027).
+type CityName struct {
+	City, Division, CountryCode, Country string
+}
+
+// CityNames names cities; unknown ones are omitted.
+type CityNames interface {
+	CityNames(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]CityName, error)
+}

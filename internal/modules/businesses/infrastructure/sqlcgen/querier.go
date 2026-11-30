@@ -14,6 +14,11 @@ type Querier interface {
 	BusinessByID(ctx context.Context, id uuid.UUID) (BusinessByIDRow, error)
 	BusinessBySlug(ctx context.Context, slug string) (BusinessBySlugRow, error)
 	BusinessTypesByKeys(ctx context.Context, keys []string) ([]BusinessType, error)
+	BusinessesByCity(ctx context.Context) ([]BusinessesByCityRow, error)
+	// The administrator's metrics of businesses (ADR-0027): what exists now.
+	BusinessesByStatus(ctx context.Context) ([]BusinessesByStatusRow, error)
+	// Every type (active or not) with its businesses; a business counts in each of its types.
+	BusinessesByType(ctx context.Context) ([]BusinessesByTypeRow, error)
 	ClaimCreationKey(ctx context.Context, arg ClaimCreationKeyParams) ([]uuid.UUID, error)
 	CountActiveBusinessesInCity(ctx context.Context, cityID uuid.UUID) (int64, error)
 	CountActiveBusinessesInCountry(ctx context.Context, countryCode string) (int64, error)
@@ -29,6 +34,10 @@ type Querier interface {
 	ListBusinesses(ctx context.Context, arg ListBusinessesParams) ([]ListBusinessesRow, error)
 	LockBusinessImages(ctx context.Context, id uuid.UUID) (LockBusinessImagesRow, error)
 	LockBusinessType(ctx context.Context, key string) (BusinessType, error)
+	// Only the date of the setup: it is not a change of the business (updated_at stays).
+	MarkSetupCompleted(ctx context.Context, arg MarkSetupCompletedParams) (int64, error)
+	// The setup of the businesses (task M3, ADR-0028).
+	PendingSetups(ctx context.Context, arg PendingSetupsParams) ([]uuid.UUID, error)
 	// Deletion of a business whose retention ended (ADR-0025): this module's rows, inside the
 	// caller's transaction.
 	// Its professionals, catalog, subscription, payments and settings go with it (ON DELETE CASCADE).
@@ -42,6 +51,10 @@ type Querier interface {
 	// Types of a business (2026-11-28): the keys, the main one first.
 	SetBusinessTypes(ctx context.Context, arg SetBusinessTypesParams) error
 	SetCreationKeyBusiness(ctx context.Context, arg SetCreationKeyBusinessParams) error
+	// The businesses registered in each period and how many of them have completed their setup.
+	SetupCohortsByPeriod(ctx context.Context, arg SetupCohortsByPeriodParams) ([]SetupCohortsByPeriodRow, error)
+	SetupCompletedByPeriod(ctx context.Context, arg SetupCompletedByPeriodParams) ([]SetupCompletedByPeriodRow, error)
+	SetupCounts(ctx context.Context) (SetupCountsRow, error)
 	SlugTaken(ctx context.Context, slug string) (bool, error)
 	// Everything but id, slug, currency and created_at (slug changes and moves between countries
 	// are separate, audited operations).

@@ -71,8 +71,14 @@ cobros se simularán (11B.2). Decisiones del usuario (2026-11-28):
 - La creación por autoservicio de un segundo negocio ya no trae demo: el frontend debe mostrar
   "pendiente de pago" (`subscription.status = PENDING_PAYMENT`) y, cuando exista 11B.2, llevar al
   pago.
-- `OWNED_BUSINESS_LIMIT` (2 por defecto) sigue limitando los negocios propios por cuenta; con
-  negocios pagos probablemente deba subir (pregunta abierta P46).
+- ~~`OWNED_BUSINESS_LIMIT` (2 por defecto) sigue limitando los negocios propios por cuenta~~.
+  **Actualización 2026-11-28 (decisión del usuario, P46):** "si paga puede tener los negocios que
+  quiera". Se eliminó `OWNED_BUSINESS_LIMIT`: los negocios pagados no tienen límite, pero una
+  cuenta **no crea otro negocio mientras tenga uno `PENDING_PAYMENT`** (409
+  `UNPAID_BUSINESS_PENDING`, "paga el pendiente primero"), así no se acumulan negocios sin pagar.
+  Lo revisa el módulo de suscripciones (`CheckNewBusiness`, migración 00035
+  `subscriptions.owner_id`) con el mismo bloqueo por cuenta del alta; solo aplica al autoservicio
+  (el administrador puede crear negocios para un dueño). Los precios anuales quedan exactos.
 - Pendiente en 11B.2/11B.3: elegir plan y período y pagar (checkout simulado), webhooks firmados e
   idempotentes, cobro automático, `PAST_DUE` con reintentos, avisos y la retención de 30 días
   (incluidos los negocios `PENDING_PAYMENT` que nunca se pagan).

@@ -43,7 +43,7 @@ func (q *Queries) AbsenceByID(ctx context.Context, arg AbsenceByIDParams) (Profe
 
 const activeProfessionalsIn = `-- name: ActiveProfessionalsIn :many
 
-SELECT id, business_id, user_id, display_name, bio, status, sort_order, created_at, updated_at
+SELECT id, business_id, user_id, display_name, bio, status, sort_order, created_at, updated_at, photo_key
 FROM professionals
 WHERE business_id = ANY($1::uuid[]) AND status = 'ACTIVE'
 ORDER BY business_id, sort_order, display_name, id
@@ -69,6 +69,7 @@ func (q *Queries) ActiveProfessionalsIn(ctx context.Context, businessIds []uuid.
 			&i.SortOrder,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.PhotoKey,
 		); err != nil {
 			return nil, err
 		}
@@ -445,7 +446,7 @@ func (q *Queries) ListPortfolio(ctx context.Context, arg ListPortfolioParams) ([
 }
 
 const listProfessionals = `-- name: ListProfessionals :many
-SELECT id, business_id, user_id, display_name, bio, status, sort_order, created_at, updated_at
+SELECT id, business_id, user_id, display_name, bio, status, sort_order, created_at, updated_at, photo_key
 FROM professionals
 WHERE business_id = $1
 ORDER BY sort_order, display_name, id
@@ -470,6 +471,7 @@ func (q *Queries) ListProfessionals(ctx context.Context, businessID uuid.UUID) (
 			&i.SortOrder,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.PhotoKey,
 		); err != nil {
 			return nil, err
 		}
@@ -482,7 +484,7 @@ func (q *Queries) ListProfessionals(ctx context.Context, businessID uuid.UUID) (
 }
 
 const lockProfessional = `-- name: LockProfessional :one
-SELECT id, business_id, user_id, display_name, bio, status, sort_order, created_at, updated_at
+SELECT id, business_id, user_id, display_name, bio, status, sort_order, created_at, updated_at, photo_key
 FROM professionals
 WHERE business_id = $1 AND id = $2
 FOR UPDATE
@@ -506,6 +508,7 @@ func (q *Queries) LockProfessional(ctx context.Context, arg LockProfessionalPara
 		&i.SortOrder,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PhotoKey,
 	)
 	return i, err
 }
@@ -582,7 +585,7 @@ func (q *Queries) PortfoliosOf(ctx context.Context, professionalIds []uuid.UUID)
 }
 
 const professionalByID = `-- name: ProfessionalByID :one
-SELECT id, business_id, user_id, display_name, bio, status, sort_order, created_at, updated_at
+SELECT id, business_id, user_id, display_name, bio, status, sort_order, created_at, updated_at, photo_key
 FROM professionals
 WHERE business_id = $1 AND id = $2
 `
@@ -605,8 +608,58 @@ func (q *Queries) ProfessionalByID(ctx context.Context, arg ProfessionalByIDPara
 		&i.SortOrder,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PhotoKey,
 	)
 	return i, err
+}
+
+const scheduledProfessionalsIn = `-- name: ScheduledProfessionalsIn :many
+SELECT DISTINCT professional_id FROM professional_working_hours
+WHERE business_id = ANY($1::uuid[])
+`
+
+// The professionals of several businesses with working hours (task M3: the setup is complete).
+func (q *Queries) ScheduledProfessionalsIn(ctx context.Context, businessIds []uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, scheduledProfessionalsIn, businessIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var professional_id uuid.UUID
+		if err := rows.Scan(&professional_id); err != nil {
+			return nil, err
+		}
+		items = append(items, professional_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const setProfessionalPhoto = `-- name: SetProfessionalPhoto :exec
+UPDATE professionals SET photo_key = $1, updated_at = $2
+WHERE business_id = $3 AND id = $4
+`
+
+type SetProfessionalPhotoParams struct {
+	PhotoKey   *string
+	UpdatedAt  time.Time
+	BusinessID uuid.UUID
+	ID         uuid.UUID
+}
+
+// The photo of a professional (M2); NULL removes it.
+func (q *Queries) SetProfessionalPhoto(ctx context.Context, arg SetProfessionalPhotoParams) error {
+	_, err := q.db.Exec(ctx, setProfessionalPhoto,
+		arg.PhotoKey,
+		arg.UpdatedAt,
+		arg.BusinessID,
+		arg.ID,
+	)
+	return err
 }
 
 const updateAbsence = `-- name: UpdateAbsence :exec

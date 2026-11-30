@@ -68,7 +68,7 @@ proyecto de resolución de historia clínica.
 - **Adjuntos** (resultados, fotos): almacenamiento de objetos cifrado (DO Spaces, con costo; ver
   P44), antivirus, tipos y tamaños permitidos, sin metadatos EXIF/GPS, enlaces temporales.
 - **Conservación**: 15 años; choca con el borrado a los 30 días de un negocio vencido (ADR-0018,
-  ADR-0025). Ver P50.
+  ADR-0025). Ver P52.
 
 ## 6. Fases propuestas
 
@@ -90,7 +90,7 @@ Orden recomendado: C0 ahora → C1 + C2 tras PROD → C3–C8 con el concepto le
 
 ## 7. Preguntas abiertas
 
-P50–P54 en `pending-questions.md`.
+P52–P56 en `pending-questions.md`.
 
 ## Fuentes
 

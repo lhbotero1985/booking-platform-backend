@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/lhbotero1985/booking-platform-backend/internal/platform/period"
 )
 
 // Directory tells whether a professional profile exists in a business. It performs no
@@ -24,6 +26,7 @@ type PublicProfessional struct {
 	Bio         string
 	SortOrder   int
 	Portfolio   []PortfolioPhoto // images of its best work, in order (2026-11-27)
+	PhotoKey    string           // its profile photo in the media store, "" without one (M2)
 }
 
 // PortfolioPhoto is a public portfolio image; Key is its key in the media store.
@@ -39,11 +42,21 @@ type Bookable interface {
 	BookableProfessionals(ctx context.Context, businessIDs []uuid.UUID) (map[uuid.UUID][]PublicProfessional, error)
 }
 
+// Scheduled tells which professionals of the given businesses have working hours (task M3: the
+// setup of a business is complete). Keyed by professional id; no authorization.
+type Scheduled interface {
+	ScheduledAmong(ctx context.Context, businessIDs []uuid.UUID) (map[uuid.UUID]bool, error)
+}
+
 // RosterEntry is a professional profile as the agenda shows it.
 type RosterEntry struct {
 	ID          uuid.UUID
 	UserID      uuid.UUID
 	DisplayName string
+	// PhotoKey is its profile photo in the media store (P-17); "" without one or when the
+	// professional is no longer bookable (inactive, or no longer an active member), like the
+	// catalog.
+	PhotoKey string
 }
 
 // MinuteRange is [Start, End) in minutes since local midnight.
@@ -105,4 +118,16 @@ var ErrProfessionalNotFound = errors.New("professionals: professional not found"
 // bound them). Called with the caller's transaction in ctx it reads inside it. No authorization.
 type ActiveCounter interface {
 	ActiveProfessionals(ctx context.Context, businessID uuid.UUID) (int, error)
+}
+
+// ProfessionalCounts are the professionals of every business (the administrator's metrics,
+// ADR-0027); New are the profiles created in each period.
+type ProfessionalCounts struct {
+	Total, Active int
+	New           []period.Count
+}
+
+// Counter counts the professionals of the platform.
+type Counter interface {
+	CountProfessionals(ctx context.Context, r period.Range) (ProfessionalCounts, error)
 }

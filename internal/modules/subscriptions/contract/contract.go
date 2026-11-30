@@ -4,6 +4,7 @@ package contract
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -13,9 +14,18 @@ import (
 // demo per account, ADR-0023), otherwise PENDING_PAYMENT (not visible until paid); trial tells
 // which. Called with a context carrying the caller's transaction (db.ContextWithTx) it is atomic
 // with the business creation.
+//
+// CheckNewBusiness, before a self-service creation in the same transaction: paid businesses have
+// no limit, but an account cannot create another one while one of its businesses is
+// PENDING_PAYMENT (ErrUnpaidBusinessPending; decision of the user, 2026-11-28).
 type Trials interface {
 	StartSubscription(ctx context.Context, businessID, ownerID uuid.UUID) (trial bool, err error)
+	CheckNewBusiness(ctx context.Context, ownerID uuid.UUID) error
 }
+
+// ErrUnpaidBusinessPending means the account has a business waiting for its first payment; it must pay
+// it before creating another one.
+var ErrUnpaidBusinessPending = errors.New("subscriptions: pay the pending business first")
 
 // Limit is how many ACTIVE professionals a business may have under its plan.
 type Limit struct {
@@ -60,9 +70,36 @@ type Summary struct {
 	Credit        int64
 	Currency      string
 	PaymentMethod string
+	// CancelAtPeriodEnd: the owner canceled the renewal; the plan ends at PeriodEnd (ADR-0026).
+	CancelAtPeriodEnd bool
 }
 
 // Summaries returns a business's subscription summary. The caller authorizes the request.
 type Summaries interface {
 	SummaryOf(ctx context.Context, businessID uuid.UUID) (Summary, error)
+}
+
+// ChannelUnknown is the acquisition channel of a business that did not name one (task M3,
+// ADR-0028): the businesses module asks how a new business heard about the platform, and the
+// platform administrator records the spend per channel, which gives the CAC per channel.
+const ChannelUnknown = "UNKNOWN"
+
+// AcquisitionChannels are the channels a business may name and the spend is recorded under.
+var AcquisitionChannels = []string{"INSTAGRAM", "FACEBOOK", "TIKTOK", "GOOGLE", "WHATSAPP", "REFERRAL", "EVENT", "OTHER"}
+
+// ValidChannel tells whether c is one of AcquisitionChannels.
+func ValidChannel(c string) bool {
+	for _, x := range AcquisitionChannels {
+		if c == x {
+			return true
+		}
+	}
+	return false
+}
+
+// Acquisitions records the channel of a new business (one of AcquisitionChannels, or "" for
+// ChannelUnknown). Called in the transaction of the creation (ctx), after StartSubscription; the
+// record survives the purge of the business.
+type Acquisitions interface {
+	RecordAcquisition(ctx context.Context, businessID uuid.UUID, channel string) error
 }

@@ -129,6 +129,35 @@ idempotency_keys(user_id, key text, request_hash bytea, response_status int, res
 Índices clave: `appointments(business_id, start_at)`, `appointments(professional_id, start_at)`,
 `appointments(client_id, start_at desc)`.
 
+Dueño de la suscripción y cancelación (00035 y 00036, ADR-0023 y ADR-0026):
+```sql
+subscriptions.owner_id uuid              -- cuenta que creó el negocio; índice parcial (PENDING_PAYMENT)
+subscriptions.cancel_at_period_end boolean NOT NULL DEFAULT false
+```
+
+Adquisición y configuración (00039, ADR-0028). Las dos tablas de adquisición no tienen llave
+foránea y sobreviven a la purga:
+```sql
+businesses.setup_completed_at timestamptz   -- lo sella el job horario; nunca vuelve a NULL
+business_acquisitions (business_id PK, channel … | UNKNOWN, registered_at)
+acquisition_spend (id PK, month date (día 1), channel, currency, amount_minor ≥ 0, note,
+                   UNIQUE (month, channel, currency))
+```
+
+Foto de perfil del profesional (00038, M2):
+```sql
+professionals.photo_key text  -- photos/{business}/{id}.jpg|png; NULL sin foto
+```
+
+Historia de las métricas (00037, ADR-0027), sin llave foránea a `businesses` (sobrevive a la purga)
+y sin datos personales:
+```sql
+billing_ledger (payment_id PK, business_id, kind, plan_key, billing_period, price_minor,
+                credit_applied_minor, amount_minor, currency, status APPROVED|DECLINED|ERROR, decided_at)
+subscription_status_changes (id PK, business_id, from_status NULL = creación,
+                             to_status … | PURGED, occurred_at)
+```
+
 Renovación y retención (00034, ADR-0025):
 ```sql
 subscriptions.renewal_failures (0–10), next_charge_at, trial_notice_at, deletion_notice_at

@@ -109,12 +109,12 @@ func TestSelfServiceOnboardingRules(t *testing.T) {
 	if got := h.subs.AuditActions(); len(got) != 1 || got[0] != "subscription.trial_started" {
 		t.Errorf("subscription audit = %v", got)
 	}
-	// P-11: two businesses per account during the demo; the third is refused, nothing persisted.
+	// A second business (pending payment); a third is refused while it is unpaid, nothing persisted.
 	if r = h.call(t, http.MethodPost, "/api/v1/businesses", "{"+base+"}", bearerH(tok)); r.status != http.StatusCreated {
 		t.Fatalf("second business: %d %s", r.status, r.body)
 	}
 	r = h.call(t, http.MethodPost, "/api/v1/businesses", "{"+base+"}", bearerH(tok))
-	if r.status != http.StatusConflict || !strings.Contains(r.body, "OWNED_BUSINESS_LIMIT") || h.biz.Count() != 2 {
+	if r.status != http.StatusConflict || !strings.Contains(r.body, "UNPAID_BUSINESS_PENDING") || h.biz.Count() != 2 {
 		t.Errorf("third business: %d %s (businesses %d)", r.status, r.body, h.biz.Count())
 	}
 }
@@ -325,7 +325,7 @@ func TestPublicSearchExposesOnlyBookableBusinesses(t *testing.T) {
 	for _, item := range append(pc.Services, pc.Professionals...) {
 		for k := range item {
 			switch k {
-			case "id", "categoryId", "name", "description", "durationMinutes", "priceMinor", "currency", "professionalIds", "displayName", "bio", "serviceIds", "portfolio", "rating":
+			case "id", "categoryId", "name", "description", "durationMinutes", "priceMinor", "currency", "professionalIds", "displayName", "bio", "serviceIds", "portfolio", "photoUrl", "rating":
 			default:
 				t.Errorf("internal field %q exposed in the public catalog", k)
 			}

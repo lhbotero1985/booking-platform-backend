@@ -1317,5 +1317,144 @@ PR #9 (`feature/t1.8-ci` → `qa`) y push a `qa` tras el merge (`bbf7626`).
 | `task check` | ✅ | build, vet, golangci-lint (0) tras permitir palabras en español en `misspell`; pruebas; govulncheck sin vulnerabilidades (reintento por DNS) |
 | `task sqlc:check`, `task shellcheck` | ✅ | SQLC al día; scripts sin hallazgos |
 | `task test:integration` (completa) | ✅ tras reintento | 48 paquetes OK; `internal/platform/jobs` falló al arrancar el contenedor (testcontainers: «rootless Docker is not supported on Windows», falla del entorno) y pasó al repetirlo |
-| E2E en QA | ⏳ | Tras el PR y el despliegue (los ciclos de días se prueban con integración; el E2E verifica que nada se rompa) |
+| CI del PR #91 | ✅ 6/6 | Incluye `-race`, integración PostgreSQL, Trivy y gitleaks |
+| Despliegue en QA (PR #91) | ✅ | `release-qa` ✅; migración 00034 aplicada (versión 34); `/readyz` 200; el worker corrió `subscriptions.billing` sin errores (ninguna demo vencida en QA: 0 avisos de borrado) |
+| E2E en QA | ✅ **289 PASS, 0 fallos** | Sin regresiones (los ciclos de días se prueban con integración). Bloque de administrador omitido (sin credenciales) |
 
+## 2026-11-28 · Fase 11B · 11B.4 — Negocios pagados sin límite
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `TestSelfServiceOnboarding` (casos de uso) | ✅ | Segundo negocio `PENDING_PAYMENT`; el tercero → `ErrUnpaidBusinessPending` sin persistir nada; tras pagar el pendiente se crean otros (3 más), siempre uno pendiente a la vez |
+| `TestContractBusinessEndpoints` (contrato OpenAPI) | ✅ | 409 `UNPAID_BUSINESS_PENDING` |
+| `tests/security` | ✅ | Tercer negocio con el segundo sin pagar → 409, nada persistido |
+| `TestSelfServiceOnboardingOnPostgres` (`-tags integration`) | ✅ (3 de 3) | 3 peticiones simultáneas con nombres distintos → la demo, uno pendiente y uno rechazado; `owner_id` guardado; pagar el pendiente permite otro y el siguiente vuelve a rechazarse |
+| Mutación: sin el bloqueo por cuenta en `CheckNewBusiness` | ✅ detectada (3 de 3) | 3 creados en vez de 2. Antes de cambiar la prueba a nombres distintos la mutación **no** se detectaba (el índice único del slug serializaba las peticiones); código restaurado |
+| `task check` | ✅ | build, vet, golangci-lint (0), pruebas, govulncheck sin vulnerabilidades |
+| `task sqlc:check` | ✅ | SQLC al día |
+| `task test:integration` (completa) | ✅ | 49 paquetes OK |
+| E2E en QA | ✅ (con 11B.5) | Ver la tabla de 11B.5 |
+
+## 2026-11-28 · Fase 11B · 11B.5 — Cancelar la renovación (P-15, ADR-0026)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `TestCancelRenewalRules` (dominio) | ✅ | Cancelar en `ACTIVE` (repetir no cambia), termina justo al fin del período con `expired_at = period_end`; una renovación en curso y un cambio pagado con saldo conservan la cancelación, un pago con tarjeta la quita; reanudar tras el fin → `ErrNotResumable`; cortesía sin período → `ErrNotRenewing`; quitar la tarjeta cancela, sin tarjeta no cambia, reanudar sin tarjeta → `ErrPaymentMethodRequired`; quitar la tarjeta de una suscripción vencida no la toca |
+| `TestCancelRenewal`, `TestResumeRenewal`, `TestRemovePaymentMethodAndPastDue` (casos de uso) | ✅ | Un extraño no puede; un aviso de cancelación con la fecha de fin y su auditoría; sigue visible; al fin del período **0 cobros**, `EXPIRED`, aviso de vencimiento y plazo de retención; reanudar → se cobra como siempre; `PAST_DUE` cancelado vence ya; una demo → `ErrNotRenewing` |
+| `TestNotices` (correos) | ✅ | Aviso `RENEWAL_CANCELED` con la fecha de fin en la zona del negocio |
+| `TestContractCancelRenewal` (contrato OpenAPI) | ✅ | Demo → 409 `NOT_RENEWING` / `NOT_RESUMABLE`; otro usuario 404, anónimo 401; cancelar (dos veces) 204 y `cancelAtPeriodEnd:true`; reanudar; quitar la tarjeta → `paymentMethod:null`; reanudar sin tarjeta 409 `PAYMENT_METHOD_REQUIRED`; pagar otro plan con tarjeta reanuda |
+| `TestCancelRenewalOnPostgres` (`-tags integration`) | ✅ | SQL real: el job no cobra un plan cancelado, `EXPIRED` con `expired_at = period_end`, jobs de aviso en River; la tarjeta queda en NULL |
+| Mutación: el job sin la comprobación de cancelación | ✅ detectada | Unitaria y de integración: 1 cobro en vez de 0; código restaurado |
+| `task check` | ✅ | build, vet, golangci-lint (0), pruebas, govulncheck sin vulnerabilidades |
+| `task sqlc:check`, `task shellcheck` | ✅ | SQLC al día; scripts sin hallazgos |
+| `task test:integration` (completa) | ✅ | 49 paquetes OK |
+| CI del PR #92 (11B.4 + 11B.5) | ✅ 6/6 | Incluye `-race`, integración PostgreSQL, Trivy y gitleaks |
+| Despliegue en QA (PR #92) | ✅ | `release-qa` ✅; migraciones 00035 y 00036 aplicadas (versión 36); `owner_id` relleno en las 413 suscripciones; `/readyz` 200 |
+| E2E en QA | ✅ **297 PASS, 0 fallos** | Tercer negocio con uno sin pagar → 409 `UNPAID_BUSINESS_PENDING`; cancelar (barbero 403, dueño 204, `ACTIVE true`), reanudar, quitar la tarjeta (`ACTIVE true null`), reanudar sin tarjeta 409 `PAYMENT_METHOD_REQUIRED`. **Intentos previos:** 1.º con el script de la copia local (otra rama, sin el script nuevo): 1 fallo esperado (`OWNED_BUSINESS_LIMIT` ya no existe); 2.º inmediatamente después: 14 fallos en el correo con enlaces de la reserva y el cambio de contraseña (429), por dos corridas seguidas contra los límites de peticiones; 3.º tras 10 minutos: 0 fallos. Bloque de administrador omitido (sin credenciales) |
+
+## 2026-11-28 · Corrección · Carrera de datos en `SlugFromName`
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| CI del PR #93 (solo documentación), integración con `-race` | ❌ | `TestSelfServiceOnboardingOnPostgres`: **DATA RACE** en `golang.org/x/text/transform.(*chain).Transform` desde `businesses/domain.SlugFromName`: la cadena de transformación era una variable global compartida y no es segura entre goroutines. Defecto real de producción (dos negocios creados a la vez), anterior a 11B; lo hizo visible la prueba concurrente de 11B.4 con nombres distintos |
+| Corrección | — | `stripMarks()` crea la cadena en cada llamada |
+| `TestSlugFromNameConcurrent` (nueva) | ✅ local sin `-race` | 200 llamadas simultáneas con resultados correctos; con `-race` corre en CI (en este Windows no hay gcc) |
+| `go test ./internal/modules/businesses/...`, golangci-lint | ✅ | 0 hallazgos |
+
+
+## 2026-11-28 · Tarea M1 — Métricas del administrador (ADR-0027)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `TestParse`, `TestParseErrors`, `TestSeries` (`platform/period`) | ✅ | Zona por defecto Bogotá. Inicio y fin del rango en UTC. 23:30 local cuenta en su día. Meses y años. Errores de fecha, agrupación, zona y `Local`. Rango invertido o demasiado largo → `ErrInvalidRange` |
+| `TestSnapshot` (dominio de suscripciones) | ✅ | Por estado. Al día y cortesía. Demos en 7 días. Cancelaciones. Retención y borrados próximos (fecha efectiva con el aviso). Por plan. MRR, ARR, ARPA, MRR en riesgo, esperado a 30 días y saldo por moneda |
+| `TestMetricsRequireAdmin`, `TestSubscriptionsMetricsNames`, `TestRevenueMetrics`, `TestGrowthMetrics`, `TestPurgeIsRecorded` | ✅ | Solo `PLATFORM_ADMIN`, y el rango se valida después de autorizar. Nombres de los negocios a borrar. Ingresos por moneda, tipo y plan, con fallidos y tasa de renovación. Crecimiento, bajas, conversión y porcentajes `null` sin base. La purga queda en la historia |
+| `TestBusinessesMetrics`, `TestPlatformActivity`, `TestMessagesMetrics` | ✅ | Negocios por estado, tipo, ciudad y país. Actividad con citas, canceladas, clientes, top y contadores de cuentas y profesionales. Mensajes por canal y estado |
+| `TestContractMetrics` (contrato OpenAPI) | ✅ | Las 6 respuestas cumplen el esquema. 400 `INVALID_RANGE` y campos `from`, `groupBy`, `tz`. 403 para el dueño, 401 anónimo. Mutación de un campo del DTO → detectada |
+| `TestSubscriptionMetricsOnPostgres` (`-tags integration`) | ✅ | SQL real con 3 negocios: demo pagada, pendiente rechazado y luego aprobado, y demo vencida y purgada. La historia del borrado tiene 3 filas. Ingresos = suma aprobada en `payments`. Crecimiento exacto. Al purgar un negocio pagado, el ingreso no cambia. Negocios por lugar con nombres de geografía |
+| `TestActivityOnPostgres` (`-tags integration`) | ✅ | Citas por día local (23:30 cuenta en el día 4). Estados. Reseñas visibles con promedio (la oculta no cuenta). Top. Dueño y profesional. Nuevos de hoy. Mensajes por canal y estado; una cita a las 23:00 local cuenta en su día |
+| Mutación: el pago decidido sin pasar al registro | ✅ detectada | Ingreso 0 en vez de 8 980 000; código restaurado |
+| Mutación: `UpdateSubscription` sin registrar el cambio | ✅ detectada | 0 pagantes en vez de 2; código restaurado |
+| `task check` | ✅ | Build, vet, golangci-lint (0), pruebas y govulncheck sin vulnerabilidades |
+| `task sqlc:check`, `task shellcheck` | ✅ | SQLC al día; scripts sin hallazgos (incluye el E2E con 9 comprobaciones nuevas de métricas) |
+| `task test:integration` (completa) | ✅ | 50 paquetes OK |
+| E2E en QA | ⏳ | Tras el PR y el despliegue |
+
+## 2026-11-28 · Tarea M2 — Foto de perfil del profesional
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `TestPhoto` (casos de uso) | ✅ | Sin almacén → `ErrMediaUnavailable`. El profesional pone la suya. Otro profesional → 403 antes de leer la subida. Un archivo que no es imagen no deja archivo. El dueño la reemplaza y se borra el archivo anterior. Quitarla borra el archivo, y quitarla otra vez no falla. Auditoría |
+| `TestContractImages` (contrato, bloque nuevo) | ✅ | `PUT …/photo` devuelve 200 con `photoUrl` `/media/photos/…`, y la imagen se sirve. Sobre la del dueño → 403. Usuario externo → 404. JSON → 415. No es imagen → 400. Al reemplazarla, la anterior ya no se sirve. El catálogo público muestra `photoUrl`. `DELETE` → `photoUrl:null`. Anónimo → 401 |
+| `TestImagesOnPostgres` (`-tags integration`, pasos nuevos) | ✅ | SQL real: la clave se guarda y la restricción `CHECK` rechaza una clave inválida. El catálogo público lleva la clave. Quitarla deja `NULL` |
+| `TestPublicSearchExposesOnlyBookableBusinesses` (seguridad) | ✅ tras el ajuste | Primero falló: `photoUrl` no estaba en la lista de campos públicos del catálogo. Se agregó de forma deliberada (es pública, como `logoUrl`) |
+| `task check` | ✅ | Build, vet, golangci-lint (0), pruebas y govulncheck sin vulnerabilidades |
+| `task sqlc:check`, `task shellcheck` | ✅ | Sin hallazgos (E2E con 4 comprobaciones nuevas de la foto) |
+| `task test:integration` (completa) | ✅ | 49 paquetes OK en la corrida completa. `tests/security` falló por el campo público y pasó al volver a correrlo tras el ajuste |
+| E2E en QA | ⏳ | Tras el PR y el despliegue |
+
+## 2026-11-28 · Tareas M1 y M2 en QA (PR #94)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| CI del PR #94 (6 jobs) | ✅ | Build y pruebas con `-race`, integración, lint (golangci-lint, sqlc, shellcheck), govulncheck, Trivy, gitleaks |
+| `release-qa` (`4668c14`) | ✅ | Imagen, Trivy, SBOM, despliegue a QA y limpieza de imágenes |
+| `GET /readyz` en QA | ✅ 200 | Base de datos y migraciones al día (00037, 00038) |
+| E2E en QA (`scripts/e2e-qa.sh` de `origin/qa`) | ✅ 302/302 | 0 fallos. Foto del profesional: la pone, no puede poner la del dueño, se ve en el catálogo, el dueño la quita. Métricas: 403 para un usuario normal. Bloque de administrador saltado (sin `ADMIN_EMAIL`) |
+| `/api/v1/admin/metrics/subscriptions` y `/revenue` sin token en QA | ✅ 401 | — |
+
+## 2026-11-29 · Tarea M3 (`feature/admin-metrics-m3`)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `task build`, `go vet ./...` | ✅ | — |
+| `golangci-lint run` | ✅ 0 issues | La primera corrida marcó un comentario (revive); se corrigió |
+| `task test` (unitarias) | ✅ | Pruebas nuevas:<br>• Semana y `PeriodEnd` en `period`.<br>• Gasto, CAC por canal y serie del MRR.<br>• Canal al crear un negocio y sello de configuración con su métrica semanal.<br>• `ReadyAmong` del catálogo.<br>• Primera reserva y citas reservadas.<br>• Contrato OpenAPI de los 5 endpoints nuevos. |
+| `task test:integration` | ✅ 50 paquetes ok, 0 fallos | `internal/app` 267 s. Incluye `TestAcquisitionAndSetupOnPostgres`, nueva:<br>• Canal `INSTAGRAM`/`UNKNOWN`.<br>• Sello solo con horario, y una sola vez.<br>• CAC por canal tras un pago real de la pasarela simulada.<br>• MRR 2.990.000.<br>Y `TestActivityOnPostgres` ampliada: primera reserva y semana. |
+| `task sqlc:check` | ✅ | — |
+| `task vuln` | ✅ | No vulnerabilities found |
+| `bash -n scripts/e2e-qa.sh` | ✅ | Sintaxis; el E2E en QA, pendiente de despliegue |
+
+## 2026-11-29 · Tarea M3 en QA (PR #96)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| CI del PR #96 (6 jobs) | ✅ | Build y pruebas con `-race`, integración, lint, govulncheck, Trivy, gitleaks |
+| `release-qa` (`a6183ef`) | ✅ | Imagen, Trivy, SBOM, despliegue a QA y limpieza de imágenes |
+| `GET /readyz` en QA | ✅ 200 | Migración 00039 aplicada (`goose_db_version` = 39) |
+| Job `businesses.stamp_setups` en QA | ✅ completed | 0 sellados: 0 de 469 negocios con coordenadas |
+| E2E en QA (`scripts/e2e-qa.sh` de `origin/qa`) | ✅ 303/303 | 0 fallos. Bloque de administrador saltado (sin `ADMIN_EMAIL`) |
+
+## 2026-11-29 · E2E en QA con `ADMIN_EMAIL` (bloque de administrador)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| E2E en QA (`origin/qa`, `a6183ef`) con cuenta `PLATFORM_ADMIN` | ❌ 323 PASS / 11 FAIL | Métricas M1 y M3 como administrador: 20/20 PASS.<br>10 fallos en cadena de los enlaces del correo: el script tomaba el correo más reciente y un aviso de la suscripción llegó después.<br>1 expectativa desactualizada (`TRIALING`, la suscripción ya está `ACTIVE`).<br>Script corregido en `feature/m3-qa-docs`; repetir tras el merge. |
+
+## 2026-11-29 · E2E completo en QA (PR #97)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| CI del PR #97 (6 jobs) | ✅ | Incluye shellcheck del script corregido |
+| `release-qa` (`927d411`) | ✅ | `readyz` 200 |
+| E2E en QA (`origin/qa`, `927d411`) con `ADMIN_EMAIL` | ✅ 334/334 | 0 fallos:<br>• Bloque de administrador completo.<br>• Métricas M1 y M3 como administrador.<br>• Enlaces del correo: 3/3.<br>• `set plan Booka Premium` `ACTIVE`. |
+
+## 2026-11-29 · Tarea P-17: foto del profesional en las citas (rama)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `task check` | ✅ | build, vet, lint (0 issues), pruebas unitarias y govulncheck (sin vulnerabilidades) |
+| `go test ./internal/modules/professionals/application -run TestRosterPhoto` | ✅ | Foto solo de perfiles reservables: sin foto, inactivo o ya no miembro → `""` |
+| `TestContractImages` (contrato OpenAPI) | ✅ | «Mis citas», su detalle, la agenda del dueño y la del barbero: con foto (igual al catálogo), `null` tras quitarla y la URL nueva tras otra foto. Las citas de un cliente, con la primera foto |
+| `TestImagesOnPostgres` (integración) | ✅ | `Roster` con PostgreSQL real: trae la foto y `""` tras quitarla |
+| `task test:integration` (suite completa) | ✅ | exit 0, sin fallos |
+| `oasdiff breaking` contra `origin/qa` (`tufin/oasdiff:v1.11.7`) | ✅ | 0 errores, 0 advertencias; 5 avisos `response-required-property-added` |
+| E2E en QA | ⏳ | 4 comprobaciones nuevas (P-17); se corre tras el despliegue |
+
+## 2026-11-29 · Tarea P-17 en QA (PR #100)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| CI del PR #100 (6 jobs) | ✅ | Build y pruebas con `-race`, integración, lint (con shellcheck), govulncheck, Trivy, gitleaks |
+| `release-qa` (`89bf32f`) | ✅ | `readyz` 200 |
+| E2E en QA (`origin/qa`, `89bf32f`) con `ADMIN_EMAIL` | ✅ 338/338 | 0 fallos. P-17: foto en «Mis citas» y en la agenda igual a la del catálogo; `null` tras quitarla |

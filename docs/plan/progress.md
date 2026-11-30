@@ -1225,3 +1225,224 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   `OwnerEmails` en el contrato de identidad; el worker monta el volumen de imágenes (compose DEV y
   QA). ADR-0025.
 - **Pendiente:** PR, despliegue y E2E en QA. **Preguntas abiertas:** P46, P47, P48.
+
+## 2026-11-28 · Fase 11B · 11B.3 en QA
+
+- PR #91 mezclado en `qa` (`649547f`, CI 6/6), rama borrada; `release-qa` ✅; migración 00034
+  aplicada; `/readyz` 200; primer `subscriptions.billing` completado sin errores (ninguna demo
+  vencida en QA, ningún aviso de borrado). E2E en QA: **289/289**.
+- **Pendiente:** cierre de la fase 11B (P46, P47 pasarela real, P48 borrado de negocios nunca
+  pagados) y frontend de planes y pagos.
+- **Decisiones del usuario (2026-11-28):** P48 correcto (se borran los negocios nunca pagados);
+  P46: en la demo un negocio por cuenta y 5 especialistas (como está implementado); P47: la
+  pasarela real se define al pasar a productivo.
+
+## 2026-11-28 · Fase 11B · 11B.4 — Negocios pagados sin límite (ADR-0023, actualización)
+
+- **Estado:** ✅ en `feature/unpaid-business-limit` (commit y push). PR pendiente de autorización.
+- **Decisión del usuario:** "si paga puede tener los negocios que quiera"; precios anuales exactos.
+- **Hecho:** se elimina `OWNED_BUSINESS_LIMIT` (identidad, configuración, compose QA,
+  `.env.example`); migración 00035 `subscriptions.owner_id` (con relleno desde las membresías);
+  `Trials.CheckNewBusiness` en el contrato de suscripciones (mismo bloqueo por cuenta): 409
+  `UNPAID_BUSINESS_PENDING` mientras la cuenta tenga un negocio `PENDING_PAYMENT` (solo
+  autoservicio). OpenAPI, E2E y pruebas actualizados.
+- **Para el frontend:** el código `OWNED_BUSINESS_LIMIT` desaparece; ante 409
+  `UNPAID_BUSINESS_PENDING` mostrar «Paga tu negocio pendiente para crear otro» con el botón de pago.
+
+## 2026-11-28 · Fase 11B · 11B.5 — Cancelar la renovación automática (P-15, ADR-0026)
+
+- **Estado:** ✅ en `feature/cancel-renewal` (sale de `feature/unpaid-business-limit`; commit y
+  push). PR pendiente de autorización (un solo PR con 11B.4 y la documentación de 11B.3).
+- **Pedido del usuario:** propuesta P-15 del frontend (G-32).
+- **Hecho:** migración 00036 `cancel_at_period_end`; dominio `CancelRenewal`, `ResumeRenewal`,
+  `RemovePaymentMethod`, `EndCanceled`; el job de renovación no cobra un plan cancelado y lo vence
+  al fin del período; 3 endpoints (204); `cancelAtPeriodEnd` en el resumen; correo
+  `RENEWAL_CANCELED`; auditoría; OpenAPI (137 operaciones) y E2E.
+- **Pregunta abierta:** P49 (reembolso del tiempo no usado).
+- **Para el frontend:** botón «Cancelar la renovación» con confirmación y «Tu plan termina el
+  {periodEnd}; no se renovará» cuando `cancelAtPeriodEnd`; «Reanudar» mientras dure el período;
+  «Quitar tarjeta».
+
+## 2026-11-28 · Fase 11B · 11B.4 y 11B.5 en QA
+
+- PR #92 mezclado en `qa` (`6661560`, CI 6/6); ramas `feature/cancel-renewal`,
+  `feature/unpaid-business-limit` y `feature/docs-11b3-qa` borradas en el remoto; `release-qa` ✅;
+  migraciones 00035 y 00036 aplicadas; `/readyz` 200. E2E en QA: **297/297** (tras dos intentos
+  previos explicados en `test-results.md`).
+- **Pendiente:** cierre de la fase 11B; P47 (pasarela real, en productivo) y P49 (reembolso al
+  cancelar); frontend de 11B.4 y 11B.5.
+
+## 2026-11-28 · Fase 11B cerrada
+
+- **Aprobación del usuario:** fase 11B cerrada (11B.1–11B.5 en `qa`, último E2E 297/297).
+- **P49 resuelta:** sin reembolso al cancelar; se usa el producto hasta el fin del período pagado.
+- **Queda para productivo:** pasarela real (Wompi o Mercado Pago) y facturación DIAN (P47).
+- **Siguiente:** la fase que el usuario autorice (roadmap: 12 — pruebas integrales y piloto).
+- **Corrección (2026-11-28):** el CI del PR #93 encontró una carrera de datos real en
+  `SlugFromName` (transformador de acentos compartido entre goroutines); corregida en el mismo PR,
+  con prueba concurrente.
+
+## 2026-11-28 · Tarea M1 — Métricas del administrador (ADR-0027)
+
+- **Estado:** ✅ en `feature/admin-metrics` (sale de `qa`; commit y push). PR, despliegue y E2E en
+  QA pendientes de autorización. No inicia la fase 12.
+- **Pedido del usuario:** cantidad de negocios, negocios al día, ingresos por día, mes o año
+  seleccionable y todas las métricas sugeridas (A1–A10, B1–B9, C1–C6).
+- **Hecho:**
+  - Migración 00037 con `billing_ledger` y `subscription_status_changes`. No tienen llave
+    foránea ni datos personales, y las escribe el store en la misma transacción.
+  - `internal/platform/period`, que maneja los rangos, la agrupación y la zona horaria.
+  - Seis endpoints `GET /api/v1/admin/metrics/…`: `subscriptions`, `revenue`, `growth`,
+    `businesses`, `activity` y `notifications`.
+  - Contratos nuevos: `geography.CityNames`, `identity.UserCounter` y
+    `professionals.Counter`.
+  - OpenAPI (143 operaciones) y E2E (9 comprobaciones nuevas).
+- **Para el frontend (portal administrador):**
+  - Tablero con selector de rango y agrupación.
+  - Montos en unidades menores, por moneda.
+  - `null` en los porcentajes cuando no hay base.
+
+## 2026-11-28 · Tarea M2 — Foto de perfil del profesional
+
+- **Estado:** ✅ en `feature/admin-metrics` (misma rama que M1, decisión del usuario; commit y push).
+  PR, despliegue y E2E en QA pendientes de autorización.
+- **Pedido del usuario:** que cada profesional pueda subir su imagen para que se vea.
+- **Hecho:**
+  - Migración 00038: `professionals.photo_key`, con una restricción `CHECK` sobre la clave.
+  - `PUT` y `DELETE …/professionals/{professionalId}/photo`: los usa el propio profesional o el
+    OWNER. La imagen queda a 800 px, la anterior se borra y el cambio queda auditado.
+  - `photoUrl` en el profesional y en el catálogo público.
+  - La purga borra la carpeta `photos/` junto con el negocio.
+  - OpenAPI (145 operaciones) y E2E (4 comprobaciones nuevas).
+- **Para el frontend:**
+  - Botón «Cambiar foto» en el perfil del profesional (en su app y en el portal del dueño).
+  - Mostrar la foto recortada en círculo; sin foto, las iniciales.
+
+## 2026-11-28 · Tareas M1 y M2 en QA
+
+- PR #94 mezclado en `qa` (`4668c14`, CI 6/6 con `-race` y gitleaks). Despliegue `release-qa`
+  exitoso; `readyz` 200, con las migraciones 00037 y 00038 aplicadas.
+- E2E en QA: **302/302 PASS**, 0 fallos (antes 297; se suman 1 de métricas y 4 de la foto).
+  - El bloque de administrador se saltó porque no se pasaron `ADMIN_EMAIL` ni `ADMIN_PASSWORD`.
+    Por eso las comprobaciones de métricas como administrador aún no corrieron en QA.
+  - Sin token, `/admin/metrics/*` responde 401.
+- La rama `feature/admin-metrics` se conserva: borrarla requiere autorización.
+
+## 2026-11-29 · Tarea M3 — Indicadores de adquisición y configuración
+
+- **Estado:** ✅ en `feature/admin-metrics-m3` (commit y push). Faltan la autorización del PR, el
+  merge, el despliegue y el E2E en QA.
+- **Pedido del usuario:** revisar 8 indicadores contra lo que ya existía. Ya estaban 4:
+  registrados, conversión de demo, MRR (valor actual) y churn. El resto se aprobó el 2026-11-29:
+  - La definición de «configuración completa» propuesta.
+  - Las citas cuentan vengan del cliente o del negocio.
+  - El CAC va por canal.
+  - Se incluye el MRR histórico.
+- **Hecho (ADR-0028, migración 00039):**
+  - `groupBy=week` en todas las métricas del administrador, de lunes a domingo, rotulada con su
+    lunes.
+  - Configuración completa:
+    - El job horario `businesses.stamp_setups` del worker sella `setup_completed_at`.
+    - La condición la da `catalog.Readiness`, que usa el nuevo `professionals.Scheduled`.
+    - `GET /admin/metrics/setup`.
+    - La migración llena con fecha aproximada los negocios que ya estaban completos.
+  - Primera reserva real y citas reservadas por período en `/admin/metrics/activity`, con los días
+    desde el registro (`BusinessSummary.CreatedAt`).
+  - Canal de adquisición y gasto:
+    - `acquisitionChannel` opcional al crear un negocio, guardado en `business_acquisitions`
+      (`UNKNOWN` sin respuesta).
+    - Gasto por mes, canal y moneda: `GET`/`PUT /admin/acquisition-spend` y `DELETE …/{id}`,
+      auditados.
+    - CAC por moneda y canal: `GET /admin/metrics/acquisition`, por mes o año.
+  - `mrrSeries` en `/admin/metrics/revenue`, reconstruido con la historia.
+  - OpenAPI con 150 operaciones (5 nuevas) y 11 comprobaciones nuevas en el E2E.
+    - El gasto de prueba usa la moneda `XTS` y se borra al final.
+- **Para el frontend:**
+  - Selector «¿cómo nos conociste?» al crear un negocio.
+  - Pantalla del gasto en el portal del administrador.
+  - Tableros de configuración, primera reserva, CAC y MRR histórico.
+- **Riesgos:**
+  - Los negocios anteriores a 00039 cuentan como `UNKNOWN` en el CAC.
+  - El sello de configuración puede llegar hasta una hora tarde.
+  - La configuración y la primera reserva se pierden con la purga del negocio.
+
+## 2026-11-29 · Tarea M3 en QA
+
+- PR #96 mezclado en `qa` (`a6183ef`, CI 6/6). Despliegue `release-qa` exitoso; `readyz` 200 y
+  migración 00039 aplicada.
+- El job `businesses.stamp_setups` corrió al arrancar el worker y terminó bien. Selló 0
+  negocios: ninguno de los 469 de QA tiene coordenadas, porque el E2E crea los negocios sin
+  ubicación. El 0 es correcto según la definición.
+- E2E en QA: **303/303 PASS**, 0 fallos (antes 302).
+  - El bloque de administrador se saltó porque no se pasaron `ADMIN_EMAIL` ni `ADMIN_PASSWORD`.
+    Por eso aún no corrieron en QA las 10 comprobaciones de M3 como administrador ni las de M1.
+  - Sí corrieron el 403 de setup, CAC y gasto para un usuario normal, y el alta con
+    `acquisitionChannel` (2 negocios `INSTAGRAM` registrados).
+- La rama `feature/admin-metrics-m3` se conserva: borrarla requiere autorización.
+
+## 2026-11-29 · E2E en QA con el bloque de administrador
+
+- Con autorización del usuario, su cuenta de QA recibió `PLATFORM_ADMIN` (`api admin
+  grant-platform-admin`, auditado). Desde M1 era la primera corrida del bloque de administrador.
+- Resultado: 323 PASS, **11 FAIL**. Ninguno viene del backend ni de M3. Las 20 comprobaciones de
+  métricas pasan, incluidas las 10 de M3 como administrador: gasto, CAC, `INVALID_GROUP_BY`,
+  semana con MRR y configuración.
+  - **10 fallos en cadena por los enlaces del correo de la cita.** El script tomaba el correo más
+    reciente del cliente. Ese correo era a veces el aviso «Cancelaste la renovación» (11B.5), que
+    llega después: fue una carrera de tiempos, porque en la corrida anterior pasó. Ahora el script
+    busca, entre los correos nuevos, el que trae los enlaces.
+  - **1 fallo por una expectativa desactualizada del bloque de administrador.** Esperaba la
+    suscripción en `TRIALING`, pero desde 11B.2 el E2E paga Booka Pro antes y queda `ACTIVE`.
+- La corrección del script está en `feature/m3-qa-docs`. Falta repetir el E2E desde `origin/qa`
+  cuando se mezcle.
+
+## 2026-11-29 · E2E completo en QA (con administrador)
+
+- PR #97 mezclado en `qa` (`927d411`, CI 6/6, con shellcheck): la documentación de M3 y la
+  corrección del E2E. Despliegue `release-qa` exitoso y `readyz` 200.
+- E2E desde `origin/qa` con la cuenta `PLATFORM_ADMIN`: **334/334 PASS, 0 fallos**. Es la primera
+  corrida completa con el bloque de administrador, que incluye las métricas M1 y M3.
+- Se borraron las ramas `feature/admin-metrics-m3` y `feature/m3-qa-docs` (autorización del
+  usuario).
+- Pendiente del usuario: cambiar la contraseña de la cuenta de QA, que se compartió en el chat.
+
+## 2026-11-29 · Plan de la fase 12 registrado
+
+- A pedido del usuario se desglosó la fase 12 en el roadmap, sin ejecutar nada. Son cinco bloques:
+  - A, seguridad: MFA de administradores y sesiones.
+  - B, endurecimiento.
+  - C, pruebas: carga, OWASP y recorrido completo.
+  - D, operación: monitoreo y backup externo.
+  - E, piloto.
+- Decisión del usuario: se ejecuta **antes de salir a productivo**. Quedan abiertas P50 (cómo se
+  hace el piloto) y P51 (qué tareas del bloque B).
+
+## 2026-11-29 · Tarea P-17: foto del profesional en las citas
+
+- Propuesta P-17 del frontend (G-34), aprobada por el usuario con tres decisiones:
+  - Se hace antes de la fase 12.
+  - `null` si el profesional ya no es reservable.
+  - Se actualiza el estado de la P-17 en el documento del frontend.
+- Implementación sin migración ni consultas nuevas:
+  - `RosterEntry` (contrato de professionals) trae `PhotoKey`, solo para perfiles reservables. La
+    membresía se consulta solo si algún perfil tiene foto.
+  - Scheduling lo pasa a `AgendaItem` y `MyAppointment`.
+  - El HTTP arma la URL con `media.URL`, igual que el catálogo.
+- OpenAPI: `professionalPhotoUrl` en `AgendaItem` y `professional.photoUrl` en `MyAppointment`.
+  `oasdiff breaking` contra `origin/qa`: 0 errores y 0 advertencias (5 avisos de campos nuevos).
+- Pruebas:
+  - `TestRosterPhoto` (unitaria).
+  - `TestContractImages`: «Mis citas», su detalle, la agenda del dueño y la del barbero y las citas
+    de un cliente, con foto, sin foto y con una foto nueva.
+  - `TestImagesOnPostgres` (integración).
+  - 4 comprobaciones nuevas en el E2E de QA.
+- En `feature/professional-photo-appointments`; falta la autorización del PR, el merge, el
+  despliegue y el E2E en QA.
+
+## 2026-11-29 · Tarea P-17 en QA
+
+- PR #100 mezclado en `qa` (`89bf32f`, CI 6/6). Despliegue `release-qa` exitoso; `readyz` 200.
+- E2E desde `origin/qa` con la cuenta `PLATFORM_ADMIN`: **338/338 PASS, 0 fallos**. Las 4
+  comprobaciones nuevas de la P-17 pasan: la foto en «Mis citas» y en la agenda (igual a la del
+  catálogo) y `null` después de quitarla.
+- La rama `feature/professional-photo-appointments` se conserva: borrarla requiere autorización.

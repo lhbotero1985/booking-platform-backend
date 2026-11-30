@@ -30,6 +30,8 @@ type PublicTx interface {
 type PublicDeps struct {
 	Directory     businesses.PublicDirectory
 	Professionals professionals.Bookable
+	// Scheduled tells which professionals have working hours (ReadyAmong, task M3; optional).
+	Scheduled professionals.Scheduled
 }
 
 // errNotConfigured: SetPublicDeps was not called by the composition root.
@@ -61,6 +63,16 @@ type PublicCatalog struct {
 // BookableAmong implements the catalog contract Offerings: businesses with at least one ACTIVE
 // service performed by at least one bookable professional.
 func (s *Service) BookableAmong(ctx context.Context, businessIDs []uuid.UUID) (map[uuid.UUID]bool, error) {
+	return s.offeredAmong(ctx, businessIDs, false)
+}
+
+// ReadyAmong implements the catalog contract Readiness (task M3): as BookableAmong, and that
+// professional has working hours.
+func (s *Service) ReadyAmong(ctx context.Context, businessIDs []uuid.UUID) (map[uuid.UUID]bool, error) {
+	return s.offeredAmong(ctx, businessIDs, true)
+}
+
+func (s *Service) offeredAmong(ctx context.Context, businessIDs []uuid.UUID, scheduled bool) (map[uuid.UUID]bool, error) {
 	out := map[uuid.UUID]bool{}
 	if len(businessIDs) == 0 {
 		return out, nil
@@ -82,6 +94,18 @@ func (s *Service) BookableAmong(ctx context.Context, businessIDs []uuid.UUID) (m
 		return nil, err
 	}
 	ok := bookableSet(bookable)
+	if scheduled {
+		if s.public.Scheduled == nil {
+			return nil, errNotConfigured
+		}
+		with, err := s.public.Scheduled.ScheduledAmong(ctx, withAssignments)
+		if err != nil {
+			return nil, err
+		}
+		for id := range ok {
+			ok[id] = ok[id] && with[id]
+		}
+	}
 	for _, a := range as {
 		if ok[a.ProfessionalID] {
 			out[a.BusinessID] = true

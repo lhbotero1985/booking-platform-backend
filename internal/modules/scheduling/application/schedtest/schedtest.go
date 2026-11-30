@@ -16,6 +16,7 @@ import (
 
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/application"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/domain"
+	"github.com/lhbotero1985/booking-platform-backend/internal/platform/period"
 )
 
 type key struct {
@@ -350,5 +351,98 @@ func (t *tx) AppointmentsDuring(_ context.Context, businessID, professionalID uu
 		}
 	}
 	sortAppointments(out, true)
+	return out, nil
+}
+
+// ActivityRows implements application.Tx from the stored appointments, customers and reviews.
+func (t *tx) ActivityRows(_ context.Context, r period.Range, top int) (application.ActivityRows, error) {
+	in := func(at time.Time) bool { return !at.Before(r.Start()) && at.Before(r.End()) }
+	out := application.ActivityRows{Customers: len(t.customers)}
+	type sk struct {
+		p  string
+		st domain.Status
+	}
+	byStatus := map[sk]int{}
+	tops := map[uuid.UUID]*application.TopBusinessRow{}
+	for _, a := range t.appts {
+		if !in(a.Start) {
+			continue
+		}
+		byStatus[sk{r.Label(a.Start), a.Status}]++
+		if a.Status == domain.StatusCancelled {
+			continue
+		}
+		row, ok := tops[a.BusinessID]
+		if !ok {
+			row = &application.TopBusinessRow{BusinessID: a.BusinessID}
+			tops[a.BusinessID] = row
+		}
+		row.Appointments++
+		if a.Status == domain.StatusCompleted {
+			row.Completed++
+		}
+	}
+	for k, n := range byStatus {
+		out.Appointments = append(out.Appointments, application.StatusCount{Period: k.p, Status: k.st, Count: n})
+	}
+	booked := map[string]int{}
+	firsts := map[uuid.UUID]time.Time{}
+	for _, a := range t.appts {
+		if a.Status == domain.StatusCancelled {
+			continue
+		}
+		if in(a.CreatedAt) {
+			booked[r.Label(a.CreatedAt)]++
+		}
+		if at, ok := firsts[a.BusinessID]; !ok || a.CreatedAt.Before(at) {
+			firsts[a.BusinessID] = a.CreatedAt
+		}
+	}
+	for p, n := range booked {
+		out.Booked = append(out.Booked, period.Count{Period: p, Count: n})
+	}
+	out.BusinessesWithBookings = len(firsts)
+	for id, at := range firsts {
+		if in(at) {
+			out.FirstBookings = append(out.FirstBookings, application.FirstBooking{BusinessID: id, At: at})
+		}
+	}
+	newCustomers := map[string]int{}
+	for _, c := range t.customers {
+		if in(c.CreatedAt) {
+			newCustomers[r.Label(c.CreatedAt)]++
+		}
+	}
+	for p, n := range newCustomers {
+		out.NewCustomers = append(out.NewCustomers, period.Count{Period: p, Count: n})
+	}
+	reviews := map[string]*application.ReviewCount{}
+	for _, rv := range t.reviews {
+		if !rv.HiddenAt.IsZero() || !in(rv.CreatedAt) {
+			continue
+		}
+		p := r.Label(rv.CreatedAt)
+		c, ok := reviews[p]
+		if !ok {
+			c = &application.ReviewCount{Period: p}
+			reviews[p] = c
+		}
+		c.Reviews++
+		c.BusinessRatingSum += rv.BusinessRating
+		c.ProfessionalRatingSum += rv.ProfessionalRating
+	}
+	for _, c := range reviews {
+		out.Reviews = append(out.Reviews, *c)
+	}
+	for _, row := range tops {
+		out.Top = append(out.Top, *row)
+	}
+	sort.Slice(out.Top, func(i, j int) bool {
+		x, y := out.Top[i], out.Top[j]
+		return x.Appointments > y.Appointments || (x.Appointments == y.Appointments && x.BusinessID.String() < y.BusinessID.String())
+	})
+	if len(out.Top) > top {
+		out.Top = out.Top[:top]
+	}
 	return out, nil
 }

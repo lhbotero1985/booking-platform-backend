@@ -2,12 +2,40 @@
 
 ## Última tarea completada
 Fase 11B, tarea 11B.3 — Renovación automática, pago atrasado, avisos y retención (2026-11-28,
-ADR-0025), en `feature/renewals-retention` con commit y push. Falta autorizar: PR, merge,
-despliegue y E2E en QA. **Para el frontend:** mostrar `PAST_DUE` («no pudimos cobrar, actualiza tu
+ADR-0025), en `qa` (PR #91) y validada en QA: E2E 289/289. **Para el frontend:** mostrar `PAST_DUE` («no pudimos cobrar, actualiza tu
 pago») con el botón de pagar, y `EXPIRED` con la fecha de borrado.
 
-**Siguiente:** cerrar la fase 11B (P46, P47 pasarela real, P48) o continuar con la fase que el
-usuario autorice.
+**Después:** 11B.4 — negocios pagados sin límite (uno pendiente de pago a la vez, 409
+`UNPAID_BUSINESS_PENDING`): en `qa` (PR #92), E2E 297/297.
+
+**Después:** 11B.5 — cancelar la renovación automática (P-15, ADR-0026) en `feature/cancel-renewal`
+(incluye 11B.4): en `qa` (PR #92) y validada en QA, E2E 297/297.
+
+**Fase 11B cerrada (2026-11-28, aprobación del usuario).** P46, P48 y P49 resueltas; P47
+(pasarela real y DIAN) aplazada a productivo.
+
+**Después:** Tarea M1 — Métricas del administrador (ADR-0027) y tarea M2 — foto de perfil del
+profesional: en `qa` (PR #94, `4668c14`) y validadas en QA, E2E 302/302. **Para el frontend:**
+tablero del portal administrador (`/admin/metrics/*`) y «Cambiar foto» del profesional
+(`photoUrl` en el catálogo).
+
+**Después:** Tarea M3, indicadores de adquisición y configuración (ADR-0028): en `qa` (PR #96,
+`a6183ef`) y validada en QA. E2E 334/334 con el bloque de administrador (PR #97 corrigió el
+script).
+**Para el frontend:**
+- Selector «¿cómo nos conociste?» (`acquisitionChannel`) al crear un negocio.
+- Pantalla del gasto de adquisición en el portal del administrador.
+- Tableros de configuración, primera reserva, CAC y MRR histórico.
+
+**Después:** Tarea P-17, foto del profesional en las citas (propuesta del frontend, aprobada
+2026-11-29): en `qa` (PR #100, `89bf32f`) y validada en QA, E2E 338/338. **Para el frontend:** usar `professional.photoUrl` en «Mis
+citas» y `professionalPhotoUrl` en la agenda, y quitar las consultas al catálogo y a la lista del
+equipo.
+
+**Siguiente:** fase 12, pruebas integrales y piloto. El plan está en `roadmap.md` y se ejecuta
+antes de salir a productivo (decisión del usuario, 2026-11-29). **No iniciar sin aprobación
+explícita.** Al aprobarse, se empieza por A1 (MFA de administradores) presentando su plan antes de
+implementar. Opciones abiertas: P50 (piloto) y P51 (endurecimiento).
 
 Anterior: Fase 11B, tarea 11B.2 — Pago de planes con pasarela simulada (ADR-0024), en `qa` (PR #90) y
 validada en QA: E2E 289/289.

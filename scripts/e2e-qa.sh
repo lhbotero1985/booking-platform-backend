@@ -148,7 +148,7 @@ cali=$(curl -s "${X[@]}" "$B/api/v1/divisions/$valle/cities" | jq -r '.items[] |
 check "business list as normal user" 403 "$(status GET /api/v1/admin/businesses "" "$T1")"
 
 # --- self-service onboarding (ADR-0018): ACTIVE business + 7-day demo, one per account --------
-own="{\"types\":[\"barberia\",\"unas\"],\"name\":\"QA E2E propia $(date +%s)\",\"contactPhone\":\"3001234567\",\"cityId\":\"$cali\",\"addressLine\":\"Calle 1\"}"
+own="{\"types\":[\"barberia\",\"unas\"],\"name\":\"QA E2E propia $(date +%s)\",\"contactPhone\":\"3001234567\",\"cityId\":\"$cali\",\"addressLine\":\"Calle 1\",\"acquisitionChannel\":\"INSTAGRAM\"}"
 check "self-service business" 201 "$(status POST /api/v1/businesses "$own" "$T1")"
 check "  ACTIVE at once (demo)" ACTIVE "$(json .status)"
 mine=$(json .id)
@@ -359,6 +359,17 @@ pimg=$(json .id)
 check "  ... but not to the owner's" 403 "$(upload POST "/api/v1/business/$mine/professionals/$powner/portfolio" "$TS" "$tmp/pic.png")"
 check "  customers see it in the catalog" "Degradado" "$(status GET "/api/v1/businesses/$myslug/catalog" >/dev/null; json ".professionals[] | select(.id == \"$pbarber\") | .portfolio[0].caption")"
 check "  barber deletes it" 204 "$(status DELETE "$port/$pimg" "" "$TS")"
+photo="/api/v1/business/$mine/professionals/$pbarber/photo"
+check "barber sets his profile photo" "200 true" "$(upload PUT "$photo" "$TS" "$tmp/pic.png") $(json '.photoUrl | startswith("http")')"
+check "  ... but not the owner's" 403 "$(upload PUT "/api/v1/business/$mine/professionals/$powner/photo" "$TS" "$tmp/pic.png")"
+check "  customers see it in the catalog" true "$(status GET "/api/v1/businesses/$myslug/catalog" >/dev/null; json ".professionals[] | select(.id == \"$pbarber\") | .photoUrl != null")"
+# P-17: the appointments with the barber carry the catalog's photo URL.
+cat_photo=$(json ".professionals[] | select(.id == \"$pbarber\") | .photoUrl")
+check "  in my appointment (P-17)" "$cat_photo" "$(status GET "/api/v1/me/appointments/$appt" "" "$T1" >/dev/null; json .professional.photoUrl)"
+check "  in the agenda (P-17)" "$cat_photo" "$(status GET "$ag&professionalId=$pbarber" "" "$T1" >/dev/null; json .items[0].professionalPhotoUrl)"
+check "  owner removes it" "200 null" "$(status DELETE "$photo" "" "$T1") $(json .photoUrl)"
+check "  my appointment without it (P-17)" null "$(status GET "/api/v1/me/appointments/$appt" "" "$T1" >/dev/null; json .professional.photoUrl)"
+check "  the agenda without it (P-17)" null "$(status GET "$ag&professionalId=$pbarber" "" "$T1" >/dev/null; json .items[0].professionalPhotoUrl)"
 check "owner removes the logo" 204 "$(status DELETE "/api/v1/business/$mine/logo" "" "$T1")"
 
 # --- reviews (2026-11-28): a pending appointment cannot be reviewed; ratings in the public views --
@@ -393,6 +404,8 @@ check "  the demo has no plan and allows 5 professionals" "TRIALING null 5" \
   "$(status GET "/api/v1/business/$mine" "" "$T1" >/dev/null; json '"\(.subscription.status) \(.subscription.plan) \(.subscription.maxProfessionals)"')"
 check "only an administrator sets a plan" 403 "$(status PUT "/api/v1/admin/businesses/$mine/subscription/plan" '{"plan":"pro"}' "$T1")"
 check "only an administrator edits the plans" 403 "$(status PATCH /api/v1/admin/plans/pro '{"active":false}' "$T1")"
+check "only an administrator reads the metrics" "403 403" "$(status GET /api/v1/admin/metrics/subscriptions "" "$T1") $(status GET "/api/v1/admin/metrics/revenue?from=2026-11-01&to=2026-11-30" "" "$T1")"
+check "  and the setup, the CAC and the spend (M3)" "403 403 403" "$(status GET "/api/v1/admin/metrics/setup?from=2026-11-01&to=2026-11-30" "" "$T1") $(status GET "/api/v1/admin/metrics/acquisition?from=2026-11-01&to=2026-11-30&groupBy=month" "" "$T1") $(status PUT /api/v1/admin/acquisition-spend '{"month":"2026-11","channel":"OTHER","currency":"COP","amountMinor":1}' "$T1")"
 
 # --- payments (11B.2, ADR-0024): the simulated gateway (development and QA only) ---------------
 check "pay Booka Pro monthly" "201 PENDING 5990000 SUBSCRIBE"   "$(status POST "/api/v1/business/$mine/subscription/checkout" '{"plan":"pro","period":"MONTHLY"}' "$T1") $(json '"\(.payment.status) \(.payment.amount) \(.payment.kind)"')"
@@ -406,6 +419,16 @@ check "  the payment cannot be decided again" "409 PAYMENT_NOT_PENDING" "$(statu
 check "  the plan is active and the card kept" "ACTIVE pro MONTHLY VISA •••• 4242"   "$(status GET "/api/v1/business/$mine" "" "$T1" >/dev/null; json '"\(.subscription.status) \(.subscription.plan.key) \(.subscription.billingPeriod) \(.subscription.paymentMethod)"')"
 check "  the owner reads the payment" "200 APPROVED" "$(status GET "/api/v1/business/$mine/payments/$payid" "" "$T1") $(json .status)"
 check "  the same plan again -> 409 ALREADY_SUBSCRIBED" "409 ALREADY_SUBSCRIBED"   "$(status POST "/api/v1/business/$mine/subscription/checkout" '{"plan":"pro","period":"MONTHLY"}' "$T1") $(json .code)"
+# Cancel the automatic renewal (P-15, ADR-0026): the plan stays until the end of the period.
+sub_state() { status GET "/api/v1/business/$mine" "" "$T1" >/dev/null; json '"\(.subscription.status) \(.subscription.cancelAtPeriodEnd) \(.subscription.paymentMethod)"'; }
+check "  the barber cannot cancel the renewal" 403 "$(status POST "/api/v1/business/$mine/subscription/cancel" "" "$TS")"
+check "  the owner cancels the renewal" 204 "$(status POST "/api/v1/business/$mine/subscription/cancel" "" "$T1")"
+check "  still active, it will not renew" "ACTIVE true VISA •••• 4242" "$(sub_state)"
+check "  the owner resumes it" 204 "$(status POST "/api/v1/business/$mine/subscription/resume" "" "$T1")"
+check "  it renews again" "ACTIVE false VISA •••• 4242" "$(sub_state)"
+check "  the owner removes the card" 204 "$(status DELETE "/api/v1/business/$mine/subscription/payment-method" "" "$T1")"
+check "  no card, the renewal canceled" "ACTIVE true null" "$(sub_state)"
+check "  resuming needs a card -> 409" "409 PAYMENT_METHOD_REQUIRED" "$(status POST "/api/v1/business/$mine/subscription/resume" "" "$T1") $(json .code)"
 
 # --- changes of an appointment (T6.6) ------------------------------------------------------------
 me_appt="/api/v1/me/appointments/$appt"
@@ -482,17 +505,6 @@ if [[ -n ${WHATSAPP_TEST_PHONE:-} ]]; then
 fi
 # --- links of the appointment emails (T7.7): two taps; the code is the credential -------------
 mail_total() { curl -s "$M/api/v1/search?query=to:$1" | jq -r '.messages_count // 0'; }
-mail_newest_text() { # email count-before -> text of the newest email once a new one arrived
-  local id
-  for _ in $(seq 1 30); do
-    if (($(mail_total "$1") > $2)); then
-      id=$(curl -s "$M/api/v1/search?query=to:$1" | jq -r '.messages[0].ID')
-      curl -s "$M/api/v1/message/$id" | jq -r '.Text'
-      return
-    fi
-    sleep 1
-  done
-}
 form() { # PATH TOKEN -> status of a form post (body in $tmp/b); honours Retry-After
   local code wait
   for _ in 1 2 3 4 5 6; do
@@ -503,19 +515,32 @@ form() { # PATH TOKEN -> status of a form post (body in $tmp/b); honours Retry-A
   done
   echo "$code"
 }
+mail_text_with() { # email count-before pattern -> text of the newest email since count-before
+  # that contains pattern (another email, e.g. a notice of the subscription, may arrive after it)
+  local n id text
+  for _ in $(seq 1 30); do
+    n=$(($(mail_total "$1") - $2))
+    if ((n > 0)); then
+      for id in $(curl -s "$M/api/v1/search?query=to:$1&limit=$n" | jq -r '.messages[].ID'); do
+        text=$(curl -s "$M/api/v1/message/$id" | jq -r '.Text')
+        if [[ $text == *"$3"* ]]; then
+          printf '%s' "$text"
+          return
+        fi
+      done
+    fi
+    sleep 1
+  done
+}
 link_of() { grep -o "https://[^ ]*$1?token=[A-Za-z0-9_%.-]*" <<<"$2" | head -1; }
 tok() { echo "${1##*token=}"; }
 before=$(mail_total "$EMAIL")
 lk_start=$(status GET "$av&date=$tue" >/dev/null; json '.slots[0].startAt')
 check "customer books (email links)" 201 "$(book "$lk_start" "e2e-$(date +%s)-links" "$T1")"
 lk_appt=$(json .id)
-# The newest email may still be the previous step's (its cancellation can arrive late): wait for
-# the one with the links.
-for _ in $(seq 1 30); do
-  lk_text=$(mail_newest_text "$EMAIL" "$before")
-  [[ $lk_text == *"/citas/confirmar?token="* ]] && break
-  sleep 1
-done
+# Other emails (the previous step's cancellation, a notice of the subscription) may arrive after
+# it: look for the one with the links among the new ones.
+lk_text=$(mail_text_with "$EMAIL" "$before" "/citas/confirmar?token=")
 lk_confirm=$(link_of /citas/confirmar "$lk_text")
 lk_resched=$(link_of /citas/reagendar "$lk_text")
 lk_cancel=$(link_of /citas/cancelar "$lk_text")
@@ -574,7 +599,7 @@ check "owner reactivates the barber" 200 "$(status PATCH "/api/v1/business/$mine
 check "nothing to reassign again" 0 "$(status GET "/api/v1/business/$mine/appointments/to-reassign" "" "$T1" >/dev/null; json '.items | length')"
 status POST /api/v1/auth/logout "" "$TS" >/dev/null
 # P-11: a second business (Idempotency-Key: the replay returns it), without demo: one per account
-# (ADR-0023), it is PENDING_PAYMENT and not visible; the third goes beyond OWNED_BUSINESS_LIMIT (2).
+# (ADR-0023), it is PENDING_PAYMENT and not visible; another one is refused until it is paid.
 second_key="e2e-$(date +%s)-second"
 check "  a second business" 201 "$(status POST /api/v1/businesses "$own" "$T1" "Idempotency-Key: $second_key")"
 second=$(json .id)
@@ -582,7 +607,7 @@ check "  same Idempotency-Key: the same business" "201 $second" "$(status POST /
 check "  both are mine" 2 "$(status GET /api/v1/me/memberships "" "$T1" >/dev/null; json "[.items[] | select(.role==\"OWNER\" and (.businessId==\"$mine\" or .businessId==\"$second\"))] | length")"
 check "  no second demo: PENDING_PAYMENT, not visible" "PENDING_PAYMENT false null" \
   "$(status GET "/api/v1/business/$second" "" "$T1" >/dev/null; json '"\(.subscription.status) \(.subscription.entitled) \(.subscription.trialEndsAt)"')"
-check "  the third: 409 OWNED_BUSINESS_LIMIT" "409 OWNED_BUSINESS_LIMIT" "$(status POST /api/v1/businesses "$own" "$T1") $(json .code)"
+check "  a third while it is unpaid: 409 UNPAID_BUSINESS_PENDING" "409 UNPAID_BUSINESS_PENDING" "$(status POST /api/v1/businesses "$own" "$T1") $(json .code)"
 if [[ -n ${ADMIN_EMAIL:-} && -n ${ADMIN_PASSWORD:-} ]]; then
   check "admin login" 200 "$(login "$ADMIN_EMAIL" "$ADMIN_PASSWORD")"
   TA=$(token)
@@ -597,14 +622,37 @@ if [[ -n ${ADMIN_EMAIL:-} && -n ${ADMIN_PASSWORD:-} ]]; then
   # T7.9: the WhatsApp cap of a business (the platform pays): the default, then its own.
   check "WhatsApp cap of a business (default)" "200 true" "$(status GET "/api/v1/admin/businesses/$mine/whatsapp-limit" "" "$TA") $(json .isDefault)"
   check "  its own cap" "200 800 false" "$(status PUT "/api/v1/admin/businesses/$mine/whatsapp-limit" '{"monthlyLimit":800}' "$TA") $(json '"\(.monthlyLimit) \(.isDefault)"')"
-  # Plans (ADR-0023): the administrator sets the plan until payments exist; Solo (1) does not fit
-  # the business's active professionals (owner and barber).
+  # Plans (ADR-0023): the administrator changes the plan (the business already paid Booka Pro in
+  # 11B.2, so it stays ACTIVE); Solo (1) does not fit the business's active professionals.
   actives=$(status GET "/api/v1/business/$mine/professionals" "" "$T1" >/dev/null; json '[.items[] | select(.status == "ACTIVE")] | length')
   check "plans for the administrator (inactive ones too)" "200 3" "$(status GET /api/v1/admin/plans "" "$TA") $(json '.items | length')"
-  check "set plan Booka Premium" "200 premium TRIALING" "$(status PUT "/api/v1/admin/businesses/$mine/subscription/plan" '{"plan":"premium"}' "$TA") $(json '"\(.plan) \(.status)"')"
+  check "set plan Booka Premium" "200 premium ACTIVE" "$(status PUT "/api/v1/admin/businesses/$mine/subscription/plan" '{"plan":"premium"}' "$TA") $(json '"\(.plan) \(.status)"')"
   check "  the owner sees it, unlimited" "Booka Premium null" "$(status GET "/api/v1/business/$mine" "" "$T1" >/dev/null; json '"\(.subscription.plan.name) \(.subscription.maxProfessionals)"')"
   check "  Booka Solo does not fit $actives active professionals" "409 PLAN_TOO_SMALL" "$(status PUT "/api/v1/admin/businesses/$mine/subscription/plan" '{"plan":"solo"}' "$TA") $(json .code)"
   check "  unknown plan -> 404" 404 "$(status PUT "/api/v1/admin/businesses/$mine/subscription/plan" '{"plan":"gold"}' "$TA")"
+  # Metrics of the administrator (ADR-0027): today in Bogotá counts this run's businesses.
+  today=$(TZ=America/Bogota date +%F)
+  mq="?from=$today&to=$today"
+  check "metrics: subscriptions now" "200 true true" "$(status GET /api/v1/admin/metrics/subscriptions "" "$TA") $(json '.total >= 3') $(json '.byStatus.PENDING_PAYMENT >= 1')"
+  check "metrics: revenue of today in COP" "200 true America/Bogota" "$(status GET "/api/v1/admin/metrics/revenue$mq" "" "$TA") $(json '[.currencies[].currency] | index("COP") != null') $(json .timeZone)"
+  check "metrics: growth (this run's businesses)" "200 true" "$(status GET "/api/v1/admin/metrics/growth$mq" "" "$TA") $(json '.totals.newBusinesses >= 3')"
+  check "metrics: revenue by month in UTC" "200 month UTC" "$(status GET "/api/v1/admin/metrics/revenue?from=2026-01-01&to=2026-12-31&groupBy=month&tz=UTC" "" "$TA") $(json '"\(.groupBy) \(.timeZone)"')"
+  check "metrics: businesses by place" "200 true" "$(status GET /api/v1/admin/metrics/businesses "" "$TA") $(json '.total >= 3 and (.byCity | length) >= 1')"
+  check "metrics: activity" "200 true 1" "$(status GET "/api/v1/admin/metrics/activity$mq" "" "$TA") $(json '.users.total >= 1') $(json '.series | length')"
+  check "metrics: messages by channel" "200 WHATSAPP,EMAIL,PUSH" "$(status GET "/api/v1/admin/metrics/notifications$mq" "" "$TA") $(json '[.channels[].channel] | join(",")')"
+  check "metrics: to before from -> 400 INVALID_RANGE" "400 INVALID_RANGE" "$(status GET "/api/v1/admin/metrics/growth?from=2026-11-02&to=2026-11-01" "" "$TA") $(json .code)"
+  # Task M3 (ADR-0028): weeks, MRR series, first bookings, setup, spend and CAC per channel.
+  check "metrics: revenue by week with its MRR" "200 week true" "$(status GET "/api/v1/admin/metrics/revenue$mq&groupBy=week" "" "$TA") $(json .groupBy) $(json '[.currencies[] | .mrrSeries | length == 1] | all')"
+  check "metrics: activity booked and first bookings" "200 true" "$(status GET "/api/v1/admin/metrics/activity$mq&groupBy=week" "" "$TA") $(json '.totals.booked >= 0 and .totals.firstBookings >= 0 and .businessesWithBookings >= 0')"
+  check "metrics: setup of the businesses" "200 true" "$(status GET "/api/v1/admin/metrics/setup$mq" "" "$TA") $(json '.total == .completed + .pending and .totals.registered >= 1')"
+  month=$(TZ=America/Bogota date +%Y-%m)
+  # XTS is the ISO 4217 code for tests: it never replaces a spend recorded by the administrator.
+  check "acquisition spend: record (QA E2E, then deleted)" "200 OTHER" "$(status PUT /api/v1/admin/acquisition-spend "{\"month\":\"$month\",\"channel\":\"OTHER\",\"currency\":\"XTS\",\"amountMinor\":100,\"note\":\"QA E2E\"}" "$TA") $(json .channel)"
+  spend=$(json .id)
+  check "  invalid channel -> 400 INVALID_CHANNEL" "400 INVALID_CHANNEL" "$(status PUT /api/v1/admin/acquisition-spend "{\"month\":\"$month\",\"channel\":\"RADIO\",\"currency\":\"COP\",\"amountMinor\":1}" "$TA") $(json '.errors[0].message')"
+  check "metrics: CAC by month, channels of this run" "200 true true" "$(status GET "/api/v1/admin/metrics/acquisition$mq&groupBy=month" "" "$TA") $(json '[.currencies[] | select(.currency == "XTS") | .totals.spendMinor == 100 and .totals.cacMinor == null] | length == 1') $(json '[.channels[].channel] | index("INSTAGRAM") != null')"
+  check "  by day -> 400 INVALID_GROUP_BY" "400 INVALID_GROUP_BY" "$(status GET "/api/v1/admin/metrics/acquisition$mq" "" "$TA") $(json '.errors[0].message')"
+  check "  delete the spend of this run" "204 404" "$(status DELETE "/api/v1/admin/acquisition-spend/$spend" "" "$TA") $(status DELETE "/api/v1/admin/acquisition-spend/$spend" "" "$TA")"
   status POST /api/v1/auth/logout "" "$TA" >/dev/null
 else
   echo "SKIP  business onboarding (set ADMIN_EMAIL and ADMIN_PASSWORD)"

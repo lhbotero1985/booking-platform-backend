@@ -16,8 +16,10 @@ import (
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/domain"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/contract"
 	scheduling "github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/contract"
+	subscriptions "github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/httpx"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/media"
+	"github.com/lhbotero1985/booking-platform-backend/internal/platform/period"
 )
 
 // Problem codes of this module.
@@ -25,9 +27,10 @@ const (
 	// CodeLocationInactive: the business cannot be activated while its city, division or
 	// country is inactive.
 	CodeLocationInactive = "LOCATION_INACTIVE"
-	// CodeAlreadyOwner: the account already owns a business (one demo per account, ADR-0018).
-	CodeOwnedBusinessLimit   = "OWNED_BUSINESS_LIMIT"
-	CodeIdempotencyKeyReused = "IDEMPOTENCY_KEY_REUSED"
+	// CodeUnpaidBusinessPending: the account has a business waiting for its first payment; it
+	// pays it before creating another (paid businesses have no limit, ADR-0023).
+	CodeUnpaidBusinessPending = "UNPAID_BUSINESS_PENDING"
+	CodeIdempotencyKeyReused  = "IDEMPOTENCY_KEY_REUSED"
 )
 
 // Service is the subset of the application used by these handlers.
@@ -44,6 +47,8 @@ type Service interface {
 	SetImage(ctx context.Context, p contract.Principal, businessID uuid.UUID, kind application.ImageKind, up media.Upload) (*domain.Business, error)
 	RemoveImage(ctx context.Context, p contract.Principal, businessID uuid.UUID, kind application.ImageKind) (*domain.Business, error)
 	GetPublic(ctx context.Context, slug string) (*domain.Business, error)
+	BusinessesMetrics(ctx context.Context, p contract.Principal) (application.BusinessesMetrics, error)
+	SetupMetrics(ctx context.Context, p contract.Principal, q period.Query) (application.SetupMetrics, error)
 	TypesService
 }
 
@@ -69,6 +74,8 @@ func (h *Handler) Routes(rt *httpx.Router) {
 	rt.Handle("POST /api/v1/businesses", httpx.RateLimit(h.createLimiter)(auth(h.createOwn)))
 	rt.Handle("POST /api/v1/admin/businesses", auth(h.create))
 	rt.Handle("GET /api/v1/admin/businesses", auth(h.list))
+	rt.Handle("GET /api/v1/admin/metrics/businesses", auth(h.metrics))
+	rt.Handle("GET /api/v1/admin/metrics/setup", auth(h.setupMetrics))
 	rt.Handle("GET /api/v1/admin/businesses/{id}", auth(h.get))
 	rt.Handle("POST /api/v1/admin/businesses/{id}/activate", auth(h.activate))
 	rt.Handle("POST /api/v1/admin/businesses/{id}/suspend", auth(h.suspend))
@@ -175,12 +182,14 @@ type businessFields struct {
 	AddressLine  string          `json:"addressLine"`
 	Coordinates  *coordinatesDTO `json:"coordinates"`
 	Types        []string        `json:"types"`
+	// AcquisitionChannel: "how did you hear about us?" (optional, task M3).
+	AcquisitionChannel string `json:"acquisitionChannel"`
 }
 
 func (f businessFields) input() application.BusinessInput {
 	in := application.BusinessInput{
 		Name: f.Name, ContactPhone: f.ContactPhone, Description: f.Description, CityID: f.CityID, AddressLine: f.AddressLine,
-		Types: f.Types,
+		Types: f.Types, AcquisitionChannel: f.AcquisitionChannel,
 	}
 	if f.Coordinates != nil {
 		in.Latitude, in.Longitude = &f.Coordinates.Latitude, &f.Coordinates.Longitude
@@ -293,7 +302,7 @@ func (h *Handler) byID(w http.ResponseWriter, r *http.Request, f func(context.Co
 }
 
 func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
-	if httpx.WriteAuthzProblem(w, r, err) {
+	if httpx.WriteAuthzProblem(w, r, err) || httpx.WritePeriodProblem(w, r, err) {
 		return
 	}
 	if p, ok := media.Problem(err); ok {
@@ -314,8 +323,8 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeAlreadyExists, "a type with that key or name already exists"))
 	case errors.Is(err, application.ErrLocationInactive):
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeLocationInactive, "activate the business's city, division and country first"))
-	case errors.Is(err, contract.ErrOwnedBusinessLimit):
-		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeOwnedBusinessLimit, "this account already owns the most businesses it can create"))
+	case errors.Is(err, subscriptions.ErrUnpaidBusinessPending):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeUnpaidBusinessPending, "pay the business that is pending payment before creating another one"))
 	case errors.Is(err, application.ErrInvalidIdempotencyKey):
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusBadRequest, httpx.CodeInvalidRequest, "the Idempotency-Key header must have 8-100 characters: letters, digits, - and _"))
 	case errors.Is(err, application.ErrIdempotencyKeyReused):

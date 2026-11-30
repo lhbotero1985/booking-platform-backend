@@ -4,6 +4,7 @@ package app
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"sync"
@@ -18,14 +19,16 @@ import (
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/application/apptest"
 	identitycontract "github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/contract"
 	idpg "github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/infrastructure/postgres"
+	subscriptions "github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/clock"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/pgtest"
 )
 
 // TestSelfServiceOnboardingOnPostgres (ADR-0018): business ACTIVE + OWNER + 7-day demo commit
-// together; at most OWNED_BUSINESS_LIMIT (2) owned businesses per account even under concurrent
-// requests (P-11), and one demo per account (ADR-0023: the other one is PENDING_PAYMENT); the
-// Idempotency-Key gives one business; demos expire with the real SQL of the hourly job.
+// together; one demo per account (ADR-0023: the next one is PENDING_PAYMENT) and no other
+// business while one is pending payment, even under concurrent requests; once it is paid, the
+// account creates more (paid businesses have no limit); the Idempotency-Key gives one business;
+// demos expire with the real SQL of the hourly job.
 func TestSelfServiceOnboardingOnPostgres(t *testing.T) {
 	ctx := t.Context()
 	pool := migratedPool(t)
@@ -39,7 +42,7 @@ func TestSelfServiceOnboardingOnPostgres(t *testing.T) {
 	owner := identitycontract.Principal{UserID: userID}
 	in := bizapp.BusinessInput{Types: []string{"barberia"}, Name: "Barbería Autoservicio", ContactPhone: "3001234567", CityID: pgtest.SeedCaliID, AddressLine: "Calle 1"}
 
-	// Three simultaneous requests of the same account: exactly two businesses are created.
+	// Three simultaneous requests of the same account: the demo, one pending payment, one refused.
 	var wg sync.WaitGroup
 	results := make([]error, 3)
 	created := make([]*domain.Business, 3)
@@ -47,7 +50,10 @@ func TestSelfServiceOnboardingOnPostgres(t *testing.T) {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			created[i], results[i] = biz.CreateOwnBusiness(ctx, owner, in)
+			// Different names: the slugs do not collide, so only the per-account lock serializes them.
+			named := in
+			named.Name = fmt.Sprintf("%s %d", in.Name, i)
+			created[i], results[i] = biz.CreateOwnBusiness(ctx, owner, named)
 		}(i)
 	}
 	wg.Wait()
@@ -60,7 +66,7 @@ func TestSelfServiceOnboardingOnPostgres(t *testing.T) {
 			if count(t, pool, `SELECT count(*) FROM subscriptions WHERE business_id = $1 AND status = 'TRIALING'`, created[i].ID()) == 1 {
 				b = created[i]
 			}
-		case errors.Is(err, identitycontract.ErrOwnedBusinessLimit):
+		case errors.Is(err, subscriptions.ErrUnpaidBusinessPending):
 			already++
 		default:
 			t.Fatalf("request %d: %v", i, err)
@@ -94,11 +100,28 @@ func TestSelfServiceOnboardingOnPostgres(t *testing.T) {
 		('business.created', 'membership.granted', 'subscription.trial_started')`, b.ID()); n != 3 {
 		t.Errorf("audit entries = %d, want 3", n)
 	}
-	if n := count(t, pool, `SELECT count(*) FROM businesses WHERE name = 'Barbería Autoservicio'`); n != 2 {
+	if n := count(t, pool, `SELECT count(*) FROM businesses WHERE name LIKE 'Barbería Autoservicio %'`); n != 2 {
 		t.Errorf("businesses with that name = %d: the refused request left a row behind", n)
 	}
 	if entitled, err := subs.Entitled(ctx, b.ID()); err != nil || !entitled {
 		t.Errorf("entitled during the demo: %v %v", entitled, err)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM subscriptions s JOIN memberships m ON m.business_id = s.business_id
+		WHERE m.user_id = $1 AND s.owner_id = m.user_id`, userID); n != 2 {
+		t.Errorf("subscriptions with their owner = %d, want 2", n)
+	}
+	// Paid businesses have no limit: paying the pending one lets the account create another.
+	if _, err := pool.Exec(ctx, `UPDATE subscriptions SET status = 'ACTIVE' WHERE owner_id = $1 AND status = 'PENDING_PAYMENT'`, userID); err != nil {
+		t.Fatal(err)
+	}
+	third := in
+	third.Name = "Barbería Tercera"
+	if _, err := biz.CreateOwnBusiness(ctx, owner, third); err != nil {
+		t.Fatalf("a business after paying the pending one: %v", err)
+	}
+	third.Name = "Barbería Cuarta"
+	if _, err := biz.CreateOwnBusiness(ctx, owner, third); !errors.Is(err, subscriptions.ErrUnpaidBusinessPending) {
+		t.Errorf("a fourth while the third is unpaid: %v", err)
 	}
 
 	// P-11: three simultaneous requests with the same Idempotency-Key give one business.

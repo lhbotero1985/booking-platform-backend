@@ -41,6 +41,7 @@ func TestNotices(t *testing.T) {
 		application.NoticePaymentFailed:   "No pudimos cobrar la renovación de Barbería <El Paisa>",
 		application.NoticeExpired:         "La suscripción de Barbería <El Paisa> venció",
 		application.NoticeDeletionWarning: "Los datos de Barbería <El Paisa> se eliminarán el 5 de diciembre de 2026",
+		application.NoticeRenewalCanceled: "Cancelaste la renovación de Barbería <El Paisa>",
 	} {
 		m.got = nil
 		if err := s.SendNotice(ctx, uuid.Must(uuid.NewV7()), kind, date); err != nil {
@@ -54,6 +55,9 @@ func TestNotices(t *testing.T) {
 			!strings.Contains(g.html, "Barbería &lt;El Paisa&gt;") || strings.Contains(g.html, "<El Paisa>") {
 			t.Errorf("%s body: %q / %q", kind, g.text, g.html)
 		}
+	}
+	if msg, _ := Build(application.NoticeRenewalCanceled, b, date); !strings.Contains(msg.Body, "hasta el 5 de diciembre de 2026") {
+		t.Errorf("the cancellation tells the end of the plan: %q", msg.Body)
 	}
 	if msg, _ := Build(application.NoticeDeletionWarning, b, date); !strings.Contains(msg.Body, "especialistas") {
 		t.Error(`the deletion notice says "especialistas" (P42)`)
