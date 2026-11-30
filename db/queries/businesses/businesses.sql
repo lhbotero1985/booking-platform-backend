@@ -179,3 +179,7 @@ SELECT * FROM business_types WHERE key = @key FOR UPDATE;
 -- name: UpdateBusinessType :exec
 UPDATE business_types SET name = @name, sort_order = @sort_order, active = @active, updated_at = @updated_at
 WHERE key = @key;
+
+-- name: DeleteCreationKeysOfAccount :exec
+-- Anonymization of a deleted account (ADR-0029, T3).
+DELETE FROM business_creation_keys WHERE user_id = $1;

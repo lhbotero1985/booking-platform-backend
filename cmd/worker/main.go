@@ -106,6 +106,13 @@ func run() error {
 		return err
 	}
 	subscriptionsSvc.SetPauses(businessesSvc) // a business its owner paused is not renewed (ADR-0029)
+	// Deleted accounts: anonymized after 30 days, with the businesses they owned alone (ADR-0029).
+	if err := app.LinkAccountDeletion(cfg, pool, identitySvc, subscriptionsSvc, logger); err != nil {
+		return err
+	}
+	if err := identityworker.RegisterPurge(workers, identitySvc); err != nil {
+		return err
+	}
 	if err := subscriptionsworker.Register(workers, subscriptionsSvc, notices, logger); err != nil {
 		return err
 	}
@@ -120,7 +127,7 @@ func run() error {
 	if err := notificationsworker.Register(workers, notificationsSvc); err != nil {
 		return err
 	}
-	periodic := append(subscriptionsworker.PeriodicJobs(), businessesworker.PeriodicJobs()...)
+	periodic := append(append(subscriptionsworker.PeriodicJobs(), businessesworker.PeriodicJobs()...), identityworker.PeriodicJobs()...)
 	client, err := jobs.NewWorkerClient(pool, logger, workers, river.Config{PeriodicJobs: periodic})
 	if err != nil {
 		return err

@@ -17,6 +17,10 @@ var (
 	ErrInvalidPhone      = errors.New("identity: invalid phone")
 	// ErrUserDeactivated: the owner deactivated the account (ADR-0029).
 	ErrUserDeactivated = errors.New("identity: user deactivated")
+	// ErrUserDeletionPending: the owner asked to delete the account; it may still come back.
+	ErrUserDeletionPending = errors.New("identity: user deletion pending")
+	// ErrUserDeleted: the account was anonymized.
+	ErrUserDeleted = errors.New("identity: user deleted")
 	// ErrNotDeactivatable: only an ACTIVE account can be deactivated.
 	ErrNotDeactivatable = errors.New("identity: the account cannot be deactivated")
 	// ErrUserNotDeactivated: only a deactivated account can be reactivated by its owner.

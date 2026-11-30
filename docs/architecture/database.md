@@ -27,6 +27,8 @@ users(id uuid pk, email citext unique not null, phone text, password_hash text n
       locale text not null default 'es', deactivated_at timestamptz, created_at, updated_at)
   -- (ADR-0029, migración 00042) estado DEACTIVATED, la pausa del dueño de la cuenta;
   -- deactivated_at va con él (CHECK) y cuenta los 24 meses de T4
+  -- (migración 00043) PENDING_DELETION con deletion_requested_at (CHECK; 30 días para volver) y
+  -- DELETED: la fila anonimizada se conserva para el historial
 sessions(id uuid pk, user_id uuid fk, token_hash bytea unique not null, client_type text,
          created_at, last_seen_at, idle_expires_at timestamptz, absolute_expires_at timestamptz,
          revoked_at timestamptz, ip inet, user_agent text)

@@ -81,12 +81,12 @@ func (s *Service) authenticate(ctx context.Context, in LoginInput, reopen bool) 
 	switch {
 	case errors.Is(err, ErrInvalidCredentials):
 		s.throttle.Failure(key)
-	case err == nil, errors.Is(err, ErrEmailNotVerified), errors.Is(err, ErrAccountDeactivated): // correct password
+	case err == nil, errors.Is(err, ErrEmailNotVerified), errors.Is(err, ErrAccountDeactivated), errors.Is(err, ErrAccountDeletionPending): // correct password
 		s.throttle.Success(key)
 	}
 	if out.reason != "" { // failures; success is audited inside the session transaction
 		outcome := OutcomeFailure
-		if errors.Is(err, ErrEmailNotVerified) || errors.Is(err, ErrAccountDeactivated) {
+		if errors.Is(err, ErrEmailNotVerified) || errors.Is(err, ErrAccountDeactivated) || errors.Is(err, ErrAccountDeletionPending) {
 			outcome = OutcomeDenied
 		}
 		e := s.newAudit(ctx, AuditLogin, outcome).withIP(in.IP).actor(out.userID).
@@ -146,11 +146,14 @@ func (s *Service) login(ctx context.Context, in LoginInput, email domain.Email, 
 	case errors.Is(err, domain.ErrUserNotVerified):
 		out.reason = reasonEmailNotVerified
 		return LoginResult{}, ErrEmailNotVerified
-	case errors.Is(err, domain.ErrUserDeactivated) && reopen:
+	case (errors.Is(err, domain.ErrUserDeactivated) || errors.Is(err, domain.ErrUserDeletionPending)) && reopen:
 		reopening = true
 	case errors.Is(err, domain.ErrUserDeactivated):
 		out.reason = reasonAccountDeactivated
 		return LoginResult{}, ErrAccountDeactivated
+	case errors.Is(err, domain.ErrUserDeletionPending):
+		out.reason = reasonAccountDeletionPending
+		return LoginResult{}, ErrAccountDeletionPending
 	case err != nil:
 		out.reason = reasonAccountSuspended
 		return LoginResult{}, ErrInvalidCredentials

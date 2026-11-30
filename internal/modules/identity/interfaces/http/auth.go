@@ -25,8 +25,10 @@ const (
 	// and only an active account can be deactivated.
 	CodeAccountDeactivated = "ACCOUNT_DEACTIVATED"
 	CodeAccountNotActive   = "ACCOUNT_NOT_ACTIVE"
-	CodeUnauthenticated    = "UNAUTHENTICATED"
-	CodeCSRFRejected       = "CSRF_REJECTED"
+	// T3: right password, but the owner asked to delete the account (it may still reactivate it).
+	CodeAccountDeletionPending = "ACCOUNT_DELETION_PENDING"
+	CodeUnauthenticated        = "UNAUTHENTICATED"
+	CodeCSRFRejected           = "CSRF_REJECTED"
 )
 
 // SessionCookie carries the web session token. The __Host- prefix forces Secure, Path=/ and no
@@ -74,6 +76,16 @@ func (h *Handler) reactivate(w http.ResponseWriter, r *http.Request) {
 // deactivate serves POST /api/v1/me/deactivate (ADR-0029): the caller's account, with its
 // password; every session ends.
 func (h *Handler) deactivate(w http.ResponseWriter, r *http.Request) {
+	h.closeAccount(w, r, h.svc.DeactivateAccount)
+}
+
+// deleteAccount serves POST /api/v1/me/delete (ADR-0029, T3): like deactivate, and the account
+// is anonymized after 30 days unless it comes back.
+func (h *Handler) deleteAccount(w http.ResponseWriter, r *http.Request) {
+	h.closeAccount(w, r, h.svc.RequestDeletion)
+}
+
+func (h *Handler) closeAccount(w http.ResponseWriter, r *http.Request, closeFn func(context.Context, contract.Principal, string) error) {
 	var req struct {
 		Password string `json:"password"`
 	}
@@ -81,7 +93,7 @@ func (h *Handler) deactivate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, _ := contract.PrincipalFrom(r.Context())
-	if err := h.svc.DeactivateAccount(r.Context(), p, req.Password); err != nil {
+	if err := closeFn(r.Context(), p, req.Password); err != nil {
 		h.fail(w, r, err)
 		return
 	}

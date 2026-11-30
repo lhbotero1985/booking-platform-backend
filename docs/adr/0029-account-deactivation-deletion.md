@@ -214,6 +214,33 @@ esos datos.
   - Los perfiles siguen inactivos: el OWNER los activa (decisión E).
 - **Enlace de verificación viejo:** no reactiva una cuenta desactivada.
 
+### T3 · Eliminar la cuenta (2026-11-29)
+- **Pedir la eliminación:** `POST /me/delete` con `{"password"}`.
+  - Tiene los mismos efectos inmediatos que desactivar (T2).
+  - Estado `PENDING_DELETION` con `deletion_requested_at` (migración 00043).
+  - Un correo con la fecha del borrado definitivo y cómo volver.
+- **Iniciar sesión dentro del plazo:** 403 `ACCOUNT_DELETION_PENDING`. `POST /auth/reactivate`
+  la recupera dentro de los 30 días.
+- **Al día 30:** el trabajo `identity.purge_deleted_accounts` (cada hora, en el worker):
+  1. Borra los negocios donde la cuenta era el único OWNER (decisión B), con el borrado del
+     ADR-0025 (`subscriptions.PurgeOwnedBusiness`); el historial de pagos se conserva.
+  2. Anonimiza la cuenta **en una sola transacción entre módulos** (`accountPurger`, el mismo
+     patrón del ADR-0025):
+
+| Módulo | Qué hace |
+|---|---|
+| identity | Bloquea la cuenta y verifica que el borrado siga vencido (si volvió, no hace nada). Nombre «Cuenta eliminada», correo `deleted-<id>@deleted.invalid` (queda libre para una cuenta nueva), sin celular ni contraseña utilizable; borra sesiones, tokens y direcciones; revoca las membresías; audita `account.deleted` |
+| notifications | Borra los mensajes dirigidos a la persona (como cliente o como profesional), sus enlaces y sus preferencias |
+| scheduling | Reseñas con autor «Cliente de Booka» (calificación y texto se conservan, decisión A). Citas y fichas de cliente con nombre «Cliente eliminado», sin correo y desvinculadas de la cuenta (decisión C) |
+| professionals | Perfiles como «Profesional anterior», inactivos, sin foto, presentación, portafolio ni horario; las imágenes se borran después del commit |
+| businesses | Borra sus claves de creación de negocios |
+
+- **Teléfono de las fichas y citas anonimizadas:** la columna es obligatoria, E.164 y única por
+  negocio, así que se reemplaza por un número ficticio del código +999, reservado por la UIT y sin
+  asignar. Se deriva del id de la fila y no es un dato personal.
+- **Alcance de la decisión C:** se anonimizan las fichas vinculadas a la cuenta. Una ficha que el
+  negocio creó a mano y nunca se vinculó a la cuenta es dato del negocio: la atiende él.
+
 ## Consecuencias
 - **Nuevos estados:** `DEACTIVATED`, `PENDING_DELETION` y `DELETED` en la cuenta, e `INACTIVE` en el
   negocio. Implica una migración y cambios en el inicio de sesión, el directorio, las reservas y las

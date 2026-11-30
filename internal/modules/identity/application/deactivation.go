@@ -63,6 +63,12 @@ func (s *Service) SetDeactivationEffects(e DeactivationEffects) { s.deactivation
 
 // DeactivateAccount pauses the caller's account, confirmed with its password.
 func (s *Service) DeactivateAccount(ctx context.Context, p contract.Principal, password string) error {
+	return s.closeAccount(ctx, p, password, false)
+}
+
+// closeAccount is the pause (deletion false) or the deletion request of the caller's account:
+// the same effects now; the deletion anonymizes it 30 days later unless it comes back.
+func (s *Service) closeAccount(ctx context.Context, p contract.Principal, password string, deletion bool) error {
 	if password == "" {
 		return &ValidationError{Fields: []FieldError{{"password", CodeRequired}}}
 	}
@@ -109,23 +115,28 @@ func (s *Service) DeactivateAccount(ctx context.Context, p contract.Principal, p
 	}
 	now := s.clock.Now()
 	var revoked int64
+	action, notice, closeTx := AuditAccountDeactivated, NoticeAccountDeactivated, Tx.DeactivateUser
+	if deletion {
+		action, notice, closeTx = AuditAccountDeletionRequested, NoticeDeletionRequested, Tx.RequestUserDeletion
+	}
 	err = s.store.WithinTx(ctx, func(tx Tx) error {
-		if err := tx.DeactivateUser(ctx, p.UserID, now); err != nil {
+		if err := closeTx(tx, ctx, p.UserID, now); err != nil {
 			return err
 		}
 		if revoked, err = tx.RevokeAllUserSessions(ctx, p.UserID, now); err != nil {
 			return err
 		}
-		if err := tx.AppendAudit(ctx, *s.newAudit(ctx, AuditAccountDeactivated, OutcomeSuccess).actor(p.UserID).
+		if err := tx.AppendAudit(ctx, *s.newAudit(ctx, action, OutcomeSuccess).actor(p.UserID).
 			meta("sessions_revoked", strconv.FormatInt(revoked, 10)).meta("businesses_paused", strconv.Itoa(len(sole)))); err != nil {
 			return err
 		}
-		return tx.EnqueueAccountNotice(ctx, p.UserID, NoticeAccountDeactivated)
+		return tx.EnqueueAccountNotice(ctx, p.UserID, notice)
 	})
 	if err != nil {
 		return err
 	}
-	s.logger.InfoContext(ctx, "account deactivated", slog.String("user_id", p.UserID.String()), slog.Int("businesses_paused", len(sole)))
+	s.logger.InfoContext(ctx, "account closed", slog.String("user_id", p.UserID.String()), slog.Bool("deletion", deletion),
+		slog.Int("businesses_paused", len(sole)))
 	return nil
 }
 
@@ -145,7 +156,7 @@ const (
 // it also tells the OWNERs of the businesses where the account is a PROFESSIONAL: its upcoming
 // appointments are to reassign. An unknown account sends nothing; an unknown kind is an error.
 func (s *Service) SendAccountNotice(ctx context.Context, userID uuid.UUID, kind string) error {
-	if kind != NoticeAccountDeactivated {
+	if kind != NoticeAccountDeactivated && kind != NoticeDeletionRequested {
 		return fmt.Errorf("account notice: unknown kind %q", kind)
 	}
 	var u *domain.User
@@ -181,7 +192,14 @@ func (s *Service) SendAccountNotice(ctx context.Context, userID uuid.UUID, kind 
 	if err != nil || u == nil {
 		return err
 	}
-	if err := s.sendBranded(ctx, u.Email().String(), accountDeactivatedSubject, accountDeactivatedEmail(u.FullName())); err != nil {
+	subject, mail := accountDeactivatedSubject, accountDeactivatedEmail(u.FullName())
+	if kind == NoticeDeletionRequested {
+		if u.Status() != domain.UserPendingDeletion {
+			return nil // it came back (or is already anonymized) before the email left
+		}
+		subject, mail = deletionRequestedSubject, deletionRequestedEmail(u.FullName(), u.UpdatedAt().Add(DeletionGrace))
+	}
+	if err := s.sendBranded(ctx, u.Email().String(), subject, mail); err != nil {
 		return fmt.Errorf("account notice: send: %w", err)
 	}
 	for email, name := range owners {

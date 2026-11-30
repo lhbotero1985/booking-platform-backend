@@ -15,7 +15,7 @@ import (
 const createUser = `-- name: CreateUser :one
 INSERT INTO users (id, email, phone, password_hash, full_name, status, locale)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, email, phone, password_hash, full_name, status, is_platform_admin, locale, created_at, updated_at, email_verified_at, deactivated_at
+RETURNING id, email, phone, password_hash, full_name, status, is_platform_admin, locale, created_at, updated_at, email_verified_at, deactivated_at, deletion_requested_at
 `
 
 type CreateUserParams struct {
@@ -52,6 +52,7 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.UpdatedAt,
 		&i.EmailVerifiedAt,
 		&i.DeactivatedAt,
+		&i.DeletionRequestedAt,
 	)
 	return i, err
 }
@@ -75,7 +76,7 @@ func (q *Queries) DeactivateUser(ctx context.Context, arg DeactivateUserParams) 
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, email, phone, password_hash, full_name, status, is_platform_admin, locale, created_at, updated_at, email_verified_at, deactivated_at FROM users WHERE email = $1
+SELECT id, email, phone, password_hash, full_name, status, is_platform_admin, locale, created_at, updated_at, email_verified_at, deactivated_at, deletion_requested_at FROM users WHERE email = $1
 `
 
 // citext: comparison is case-insensitive.
@@ -95,12 +96,13 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 		&i.UpdatedAt,
 		&i.EmailVerifiedAt,
 		&i.DeactivatedAt,
+		&i.DeletionRequestedAt,
 	)
 	return i, err
 }
 
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, email, phone, password_hash, full_name, status, is_platform_admin, locale, created_at, updated_at, email_verified_at, deactivated_at FROM users WHERE id = $1
+SELECT id, email, phone, password_hash, full_name, status, is_platform_admin, locale, created_at, updated_at, email_verified_at, deactivated_at, deletion_requested_at FROM users WHERE id = $1
 `
 
 func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
@@ -119,6 +121,7 @@ func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
 		&i.UpdatedAt,
 		&i.EmailVerifiedAt,
 		&i.DeactivatedAt,
+		&i.DeletionRequestedAt,
 	)
 	return i, err
 }
@@ -136,7 +139,8 @@ func (q *Queries) LockUser(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 }
 
 const reopenUser = `-- name: ReopenUser :execrows
-UPDATE users SET status = 'ACTIVE', deactivated_at = NULL, updated_at = $2 WHERE id = $1 AND status = 'DEACTIVATED'
+UPDATE users SET status = 'ACTIVE', deactivated_at = NULL, deletion_requested_at = NULL, updated_at = $2
+WHERE id = $1 AND status IN ('DEACTIVATED', 'PENDING_DELETION')
 `
 
 type ReopenUserParams struct {
@@ -144,9 +148,28 @@ type ReopenUserParams struct {
 	UpdatedAt time.Time
 }
 
-// Back from the pause (ADR-0029, T2): only from DEACTIVATED.
+// Back from the pause or from a deletion not done yet (ADR-0029, T2 and T3).
 func (q *Queries) ReopenUser(ctx context.Context, arg ReopenUserParams) (int64, error) {
 	result, err := q.db.Exec(ctx, reopenUser, arg.ID, arg.UpdatedAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const requestUserDeletion = `-- name: RequestUserDeletion :execrows
+UPDATE users SET status = 'PENDING_DELETION', deletion_requested_at = $2, updated_at = $2
+WHERE id = $1 AND status = 'ACTIVE'
+`
+
+type RequestUserDeletionParams struct {
+	ID                  uuid.UUID
+	DeletionRequestedAt *time.Time
+}
+
+// The owner asks to delete the account (ADR-0029, T3): only from ACTIVE; 30 days to come back.
+func (q *Queries) RequestUserDeletion(ctx context.Context, arg RequestUserDeletionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, requestUserDeletion, arg.ID, arg.DeletionRequestedAt)
 	if err != nil {
 		return 0, err
 	}

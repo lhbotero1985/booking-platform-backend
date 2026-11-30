@@ -299,6 +299,14 @@ membresías del principal en cada request.
 - Al iniciar sesión, la cuenta desactivada recibe 403 `ACCOUNT_DEACTIVATED`.
 - `POST /auth/reactivate`, igual que el inicio de sesión, la reactiva y abre la sesión.
 
+### Eliminar la cuenta (ADR-0029, T3)
+`POST /me/delete` con `{"password"}` responde 204.
+- Tiene los mismos efectos que desactivar, y llega un correo con la fecha.
+- Durante 30 días, al iniciar sesión responde 403 `ACCOUNT_DELETION_PENDING`; `POST /auth/reactivate`
+  la recupera.
+- Después, la cuenta se anonimiza en todos los módulos y se borran los negocios donde era el único
+  dueño.
+
 ### Pausa del negocio (ADR-0029, T1)
 `POST /business/{id}/inactivate` y `POST /business/{id}/reactivate`, con `{"password"}`; solo el
 OWNER.

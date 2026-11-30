@@ -1563,3 +1563,21 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   - Contrato `TestContractAccountDeactivation`: cliente, profesional y dueño.
   - Integración `TestAccountDeactivationOnPostgres`.
   - 9 comprobaciones nuevas en el E2E, con el barbero.
+
+## 2026-11-29 · Bajas T3: eliminar la cuenta (ADR-0029)
+
+- Implementación:
+  - Migración 00043 (`PENDING_DELETION`, `DELETED`, `deletion_requested_at`).
+  - `identity`: `RequestDeletion` y `PurgeDueAccounts`, con su trabajo periódico.
+  - `AnonymizeAccount` en los stores de identity, notifications, scheduling, professionals y
+    businesses, unidos en una transacción por `accountPurger` (raíz de composición, worker).
+  - `subscriptions.PurgeOwnedBusiness` para la decisión B.
+- Decisión técnica: teléfono ficticio +999 (reservado por la UIT) en las fichas y citas
+  anonimizadas, porque la columna es obligatoria y única por negocio.
+- Pruebas:
+  - Unitaria `TestRequestDeletion`.
+  - Contrato `TestContractAccountDeletion`.
+  - Integración `TestAccountDeletionOnPostgres`: anonimización completa en todos los módulos,
+    negocio del dueño único borrado, otra cuenta intacta y segunda corrida sin efectos.
+  - 5 comprobaciones nuevas en el E2E.
+- El lint encontró que el script había partido comentarios de `PurgeBusiness`; corregido.

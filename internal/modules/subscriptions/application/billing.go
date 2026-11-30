@@ -376,3 +376,38 @@ func (s *Service) purge(ctx context.Context, businessID uuid.UUID) error {
 	}
 	return s.purger.DeleteFiles(ctx, businessID)
 }
+
+// PurgeOwnedBusiness deletes now a business whose only OWNER's account was deleted (ADR-0029,
+// T3, decision B), with the same deletion as the retention (every module's rows in one
+// transaction, then its images; the billing history stays). Without the purger plugged it does
+// nothing; an unknown business is already gone.
+func (s *Service) PurgeOwnedBusiness(ctx context.Context, businessID uuid.UUID) error {
+	if s.purger == nil {
+		return nil
+	}
+	purged := false
+	err := s.store.WithinTx(ctx, func(ctx context.Context, tx Tx) error {
+		sub, err := tx.SubscriptionByBusiness(ctx, businessID, true)
+		if errors.Is(err, ErrNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		now := s.clock.Now()
+		if err := tx.AppendAudit(ctx, audit.New(ctx, now, AuditPurged, audit.Success).Business(businessID).
+			Resource("business", businessID.String()).Meta("status", string(sub.Status)).Meta("reason", "owner_account_deleted").
+			Meta("source", "job")); err != nil {
+			return err
+		}
+		if err := tx.RecordPurge(ctx, businessID, sub.Status, now); err != nil {
+			return err
+		}
+		purged = true
+		return s.purger.PurgeBusiness(ctx, businessID)
+	})
+	if err != nil || !purged {
+		return err
+	}
+	return s.purger.DeleteFiles(ctx, businessID)
+}

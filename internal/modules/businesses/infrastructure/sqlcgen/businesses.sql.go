@@ -308,6 +308,16 @@ func (q *Queries) CreationKeyOf(ctx context.Context, arg CreationKeyOfParams) (C
 	return i, err
 }
 
+const deleteCreationKeysOfAccount = `-- name: DeleteCreationKeysOfAccount :exec
+DELETE FROM business_creation_keys WHERE user_id = $1
+`
+
+// Anonymization of a deleted account (ADR-0029, T3).
+func (q *Queries) DeleteCreationKeysOfAccount(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteCreationKeysOfAccount, userID)
+	return err
+}
+
 const insertBusiness = `-- name: InsertBusiness :exec
 
 INSERT INTO businesses (

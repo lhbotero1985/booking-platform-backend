@@ -74,3 +74,27 @@ func TestContractAccountDeactivation(t *testing.T) {
 	c.callAuth(t, e.srv, http.MethodPost, base+"/reactivate", pw, tok, http.StatusOK)
 	c.callAuth(t, e.srv, http.MethodPost, "/api/v1/me/deactivate", pw, "", http.StatusUnauthorized)
 }
+
+// TestContractAccountDeletion (ADR-0029, T3): the deletion request closes the account like the
+// pause; signing in says ACCOUNT_DELETION_PENDING and reactivating brings it back within 30 days.
+func TestContractAccountDeletion(t *testing.T) {
+	c := loadContract(t)
+	e := newGeoServer(t)
+	ana := e.signIn(t, "ana@example.com")
+	login := func(path string, want int) string {
+		return c.callAuth(t, e.srv, http.MethodPost, path, `{"email":"ana@example.com","password":"una clave suficientemente larga","clientType":"MOBILE"}`, "", want)
+	}
+	if got := c.callAuth(t, e.srv, http.MethodPost, "/api/v1/me/delete", `{"password":"no es la clave"}`, ana, http.StatusBadRequest); !strings.Contains(got, `"INVALID_PASSWORD"`) {
+		t.Errorf("wrong password: %s", got)
+	}
+	c.callAuth(t, e.srv, http.MethodPost, "/api/v1/me/delete", `{"password":"una clave suficientemente larga"}`, ana, http.StatusNoContent)
+	c.callAuth(t, e.srv, http.MethodGet, "/api/v1/me", "", ana, http.StatusUnauthorized)
+	if got := login("/api/v1/auth/login", http.StatusForbidden); !strings.Contains(got, `"ACCOUNT_DELETION_PENDING"`) {
+		t.Errorf("login: %s", got)
+	}
+	tok := regexp.MustCompile(`"token":"([^"]+)"`).FindStringSubmatch(login("/api/v1/auth/reactivate", http.StatusOK))[1]
+	if got := c.callAuth(t, e.srv, http.MethodGet, "/api/v1/me", "", tok, http.StatusOK); !strings.Contains(got, `"status":"ACTIVE"`) {
+		t.Errorf("back: %s", got)
+	}
+	c.callAuth(t, e.srv, http.MethodPost, "/api/v1/me/delete", `{"password":"una clave suficientemente larga"}`, "", http.StatusUnauthorized)
+}

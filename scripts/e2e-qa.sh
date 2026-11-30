@@ -703,8 +703,17 @@ check "  his profile is inactive" INACTIVE "$(status GET "/api/v1/business/$mine
 check "  an email confirms it" true "$([[ $(mail_text_with "$STAFF" "$deact_before" "Reactivar mi cuenta") == *"Reactivar mi cuenta"* ]] && echo true || echo false)"
 check "  login -> 403 ACCOUNT_DEACTIVATED" "403 ACCOUNT_DEACTIVATED" "$(login "$STAFF" "$PW1") $(json .code)"
 check "he reactivates his account (session opened)" "200 true" "$(status POST /api/v1/auth/reactivate "{\"email\":\"$STAFF\",\"password\":\"$PW1\",\"clientType\":\"MOBILE\"}") $(json '.token != null')"
+TS=$(json .token)
 check "  his profile stays inactive until the owner" INACTIVE "$(status GET "/api/v1/business/$mine/professionals" "" "$T1" >/dev/null; json ".items[] | select(.id == \"$pbarber\") | .status")"
 check "  the owner reactivates his profile" 200 "$(status PATCH "/api/v1/business/$mine/professionals/$pbarber" '{"status":"ACTIVE"}' "$T1")"
+# --- deleting the account (ADR-0029, T3): 30 days to come back (the anonymization after them is
+# covered by the integration tests) -------------------------------------------------------------
+del_before=$(mail_total "$STAFF")
+check "the barber asks to delete his account" 204 "$(status POST /api/v1/me/delete "{\"password\":\"$PW1\"}" "$TS")"
+check "  an email gives the date" true "$([[ $(mail_text_with "$STAFF" "$del_before" "borraremos tus datos") == *"borraremos tus datos"* ]] && echo true || echo false)"
+check "  login -> 403 ACCOUNT_DELETION_PENDING" "403 ACCOUNT_DELETION_PENDING" "$(login "$STAFF" "$PW1") $(json .code)"
+check "he comes back within the 30 days" 200 "$(status POST /api/v1/auth/reactivate "{\"email\":\"$STAFF\",\"password\":\"$PW1\",\"clientType\":\"MOBILE\"}")"
+check "  the owner reactivates his profile again" 200 "$(status PATCH "/api/v1/business/$mine/professionals/$pbarber" '{"status":"ACTIVE"}' "$T1")"
 
 # --- change password (current session stays, others revoked) -------------------------------
 login "$EMAIL" "$PW1" >/dev/null

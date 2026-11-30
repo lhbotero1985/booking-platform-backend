@@ -19,12 +19,17 @@ const (
 	// UserDeactivated: the owner paused the account (ADR-0029); it comes back by signing in and
 	// confirming.
 	UserDeactivated UserStatus = "DEACTIVATED"
+	// UserPendingDeletion: the owner asked to delete the account (ADR-0029); it comes back like
+	// a deactivated one during 30 days, then it is anonymized.
+	UserPendingDeletion UserStatus = "PENDING_DELETION"
+	// UserDeleted: anonymized; nothing identifies the person any more.
+	UserDeleted UserStatus = "DELETED"
 )
 
 // ParseUserStatus validates a stored status.
 func ParseUserStatus(s string) (UserStatus, error) {
 	switch st := UserStatus(s); st {
-	case UserPendingVerification, UserActive, UserSuspended, UserDeactivated:
+	case UserPendingVerification, UserActive, UserSuspended, UserDeactivated, UserPendingDeletion, UserDeleted:
 		return st, nil
 	default:
 		return "", ErrInvalidStatus
@@ -107,7 +112,7 @@ func (u *User) VerifyEmail(now time.Time) error {
 	switch u.status {
 	case UserSuspended:
 		return ErrUserSuspended
-	case UserActive, UserDeactivated:
+	case UserActive, UserDeactivated, UserPendingDeletion, UserDeleted:
 		return nil
 	case UserPendingVerification:
 	}
@@ -143,6 +148,10 @@ func (u *User) CanAuthenticate() error {
 		return ErrUserSuspended
 	case UserDeactivated:
 		return ErrUserDeactivated
+	case UserPendingDeletion:
+		return ErrUserDeletionPending
+	case UserDeleted:
+		return ErrUserDeleted
 	default:
 		return ErrUserNotVerified
 	}
@@ -158,10 +167,20 @@ func (u *User) Deactivate(now time.Time) error {
 	return nil
 }
 
-// Reopen ends the owner's pause of the account (ADR-0029): only a DEACTIVATED one
-// (ErrUserNotDeactivated otherwise).
+// RequestDeletion starts the 30 days before the account is anonymized (ADR-0029): only an
+// ACTIVE one (ErrNotDeactivatable otherwise). Callers revoke its sessions.
+func (u *User) RequestDeletion(now time.Time) error {
+	if u.status != UserActive {
+		return ErrNotDeactivatable
+	}
+	u.status, u.updatedAt = UserPendingDeletion, now
+	return nil
+}
+
+// Reopen brings back an account its owner deactivated or asked to delete (ADR-0029), while it
+// is not anonymized (ErrUserNotDeactivated otherwise).
 func (u *User) Reopen(now time.Time) error {
-	if u.status != UserDeactivated {
+	if u.status != UserDeactivated && u.status != UserPendingDeletion {
 		return ErrUserNotDeactivated
 	}
 	u.status, u.updatedAt = UserActive, now

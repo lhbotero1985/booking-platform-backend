@@ -148,6 +148,51 @@ func (w *SendAccountNoticeWorker) Timeout(*river.Job[SendAccountNoticeArgs]) tim
 	return 2 * emailTimeout
 }
 
+// PurgeDeletedAccountsArgs anonymizes the accounts whose deletion is due (ADR-0029, T3). It
+// carries no data; unique per hour.
+type PurgeDeletedAccountsArgs struct{}
+
+// Kind implements river.JobArgs.
+func (PurgeDeletedAccountsArgs) Kind() string { return "identity.purge_deleted_accounts" }
+
+// InsertOpts implements river.JobArgsWithInsertOpts.
+func (PurgeDeletedAccountsArgs) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{Queue: jobs.QueueMaintenance, MaxAttempts: 5, UniqueOpts: river.UniqueOpts{ByPeriod: time.Hour}}
+}
+
+// Purger is the anonymization the job runs.
+type Purger interface {
+	PurgeDueAccounts(ctx context.Context) error
+}
+
+// PurgeDeletedAccountsWorker runs PurgeDeletedAccountsArgs jobs.
+type PurgeDeletedAccountsWorker struct {
+	river.WorkerDefaults[PurgeDeletedAccountsArgs]
+	purger Purger
+}
+
+// Work implements river.Worker.
+func (w *PurgeDeletedAccountsWorker) Work(ctx context.Context, _ *river.Job[PurgeDeletedAccountsArgs]) error {
+	return w.purger.PurgeDueAccounts(ctx)
+}
+
+// RegisterPurge adds the anonymization of deleted accounts (worker binary only).
+func RegisterPurge(workers *river.Workers, purger Purger) error {
+	if err := river.AddWorkerSafely(workers, &PurgeDeletedAccountsWorker{purger: purger}); err != nil {
+		return fmt.Errorf("identity worker: %w", err)
+	}
+	return nil
+}
+
+// PeriodicJobs returns the module's scheduled jobs: the anonymization every hour, also at start.
+func PeriodicJobs() []*river.PeriodicJob {
+	return []*river.PeriodicJob{
+		river.NewPeriodicJob(river.PeriodicInterval(time.Hour),
+			func() (river.JobArgs, *river.InsertOpts) { return PurgeDeletedAccountsArgs{}, nil },
+			&river.PeriodicJobOpts{RunOnStart: true}),
+	}
+}
+
 // Register adds the identity workers to workers.
 func Register(workers *river.Workers, sender Sender) error {
 	for _, add := range []func() error{

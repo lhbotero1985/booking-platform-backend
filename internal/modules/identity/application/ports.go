@@ -72,6 +72,11 @@ type Tx interface {
 	// back a DEACTIVATED one (ADR-0029).
 	DeactivateUser(ctx context.Context, userID uuid.UUID, now time.Time) error
 	ReopenUser(ctx context.Context, userID uuid.UUID, now time.Time) error
+	// RequestUserDeletion starts the 30 days of an ACTIVE account before its anonymization
+	// (ErrNotDeactivatable otherwise, ADR-0029 T3).
+	RequestUserDeletion(ctx context.Context, userID uuid.UUID, now time.Time) error
+	// DeletionsDue lists up to limit accounts whose deletion was requested at or before cutoff.
+	DeletionsDue(ctx context.Context, cutoff time.Time, limit int) ([]uuid.UUID, error)
 	// EnqueueAccountNotice schedules an email about the account itself (kind: Notice*).
 	EnqueueAccountNotice(ctx context.Context, userID uuid.UUID, kind string) error
 	// UpdatePhone sets the E.164 phone of a user (T6.3).

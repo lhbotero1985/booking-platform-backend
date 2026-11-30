@@ -153,3 +153,28 @@ func (t *txStore) ActiveProfessionalsIn(ctx context.Context, businessIDs []uuid.
 func (t *txStore) ScheduledProfessionalsIn(ctx context.Context, businessIDs []uuid.UUID) ([]uuid.UUID, error) {
 	return t.q.ScheduledProfessionalsIn(ctx, businessIDs)
 }
+
+// AnonymizeAccount turns the profiles of a deleted account into "Profesional anterior" (inactive,
+// without photo, presentation, portfolio nor schedule), in the transaction ctx carries
+// (ADR-0029, T3). It returns the keys of the images to delete after the commit.
+func (s *Store) AnonymizeAccount(ctx context.Context, userID uuid.UUID, now time.Time) ([]string, error) {
+	var keys []string
+	err := db.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
+		q := sqlcgen.New(tx)
+		var err error
+		if keys, err = q.ImageKeysOfAccount(ctx, userID); err != nil {
+			return err
+		}
+		if err := q.DeletePortfolioOfAccount(ctx, userID); err != nil {
+			return err
+		}
+		if err := q.DeleteBreaksOfAccount(ctx, userID); err != nil {
+			return err
+		}
+		if err := q.DeleteWorkingHoursOfAccount(ctx, userID); err != nil {
+			return err
+		}
+		return q.AnonymizeProfessionalsOfAccount(ctx, sqlcgen.AnonymizeProfessionalsOfAccountParams{UserID: userID, UpdatedAt: now})
+	})
+	return keys, err
+}

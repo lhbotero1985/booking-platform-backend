@@ -42,6 +42,8 @@ type Store struct {
 	FailAudit error
 	// addresses holds each account's addresses (ADR-0030).
 	addresses map[uuid.UUID][]domain.Address
+	// deletionAt is when each pending deletion was requested (ADR-0029).
+	deletionAt map[uuid.UUID]time.Time
 }
 
 type evToken struct {
@@ -53,7 +55,7 @@ type evToken struct {
 // NewStore returns an empty store.
 func NewStore() *Store {
 	return &Store{users: map[uuid.UUID]*domain.User{}, tokens: map[string]*evToken{}, sessions: map[string]*sessRec{}, resets: map[string]*evToken{}, memberships: map[uuid.UUID][]contract.Membership{},
-		addresses: map[uuid.UUID][]domain.Address{}}
+		addresses: map[uuid.UUID][]domain.Address{}, deletionAt: map[uuid.UUID]time.Time{}}
 }
 
 // WithinTx implements application.Store.
@@ -165,6 +167,30 @@ func (t *storeTx) ReopenUser(_ context.Context, id uuid.UUID, now time.Time) err
 		return application.ErrNotFound
 	}
 	return u.Reopen(now)
+}
+
+// RequestUserDeletion implements application.Tx.
+func (t *storeTx) RequestUserDeletion(_ context.Context, id uuid.UUID, now time.Time) error {
+	u, ok := t.s.users[id]
+	if !ok {
+		return application.ErrNotFound
+	}
+	if err := u.RequestDeletion(now); err != nil {
+		return err
+	}
+	t.s.deletionAt[id] = now
+	return nil
+}
+
+// DeletionsDue implements application.Tx.
+func (t *storeTx) DeletionsDue(_ context.Context, cutoff time.Time, limit int) ([]uuid.UUID, error) {
+	var out []uuid.UUID
+	for id, at := range t.s.deletionAt {
+		if u := t.s.users[id]; u != nil && u.Status() == domain.UserPendingDeletion && !at.After(cutoff) && len(out) < limit {
+			out = append(out, id)
+		}
+	}
+	return out, nil
 }
 
 // EnqueueAccountNotice implements application.Tx.

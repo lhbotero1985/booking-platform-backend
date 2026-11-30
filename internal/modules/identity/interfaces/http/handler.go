@@ -30,6 +30,7 @@ type Service interface {
 	SetPhone(ctx context.Context, p contract.Principal, phone string) (*domain.User, error)
 	// The owner's pause of the account (ADR-0029).
 	DeactivateAccount(ctx context.Context, p contract.Principal, password string) error
+	RequestDeletion(ctx context.Context, p contract.Principal, password string) error
 	Reactivate(ctx context.Context, in application.LoginInput) (application.LoginResult, error)
 	ForgotPassword(ctx context.Context, email string) error
 	ResetPassword(ctx context.Context, in application.ResetPasswordInput) error
@@ -88,6 +89,7 @@ func (h *Handler) Routes(rt *httpx.Router) {
 	rt.Handle("PUT /api/v1/me/phone", h.RequireAuth(http.HandlerFunc(h.setPhone)))
 	rt.Handle("POST /api/v1/me/password", strict(h.RequireAuth(http.HandlerFunc(h.changePassword))))
 	rt.Handle("POST /api/v1/me/deactivate", strict(h.RequireAuth(http.HandlerFunc(h.deactivate))))
+	rt.Handle("POST /api/v1/me/delete", strict(h.RequireAuth(http.HandlerFunc(h.deleteAccount))))
 	rt.Handle("GET /api/v1/me/memberships", h.RequireAuth(http.HandlerFunc(h.myMemberships)))
 	h.memberRoutes(rt)
 	h.addressRoutes(rt)
@@ -166,6 +168,8 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		httpx.WriteRateLimited(w, r, throttled.RetryAfter)
 	case errors.Is(err, application.ErrAccountDeactivated):
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusForbidden, CodeAccountDeactivated, "the account is deactivated: reactivate it to sign in"))
+	case errors.Is(err, application.ErrAccountDeletionPending):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusForbidden, CodeAccountDeletionPending, "the account will be deleted: reactivate it to sign in"))
 	case errors.Is(err, application.ErrNotDeactivatable):
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeAccountNotActive, "only an active account can be deactivated"))
 	case errors.As(err, &verr):

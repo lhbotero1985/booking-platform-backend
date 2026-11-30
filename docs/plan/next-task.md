@@ -39,8 +39,13 @@ del script. **Para el frontend:**
 - Búsqueda «Cerca de» con `lat`, `lng` y `radiusKm`, mostrando `distanceMeters`.
 
 **Después:** Bajas (ADR-0029), en un solo PR desde `feature/business-inactivation` (decisión del
-usuario). T1 y T2 listas en local; siguen T3 y T4. Después hacen falta la autorización del PR, el
+usuario). T1, T2 y T3 listas en local; sigue T4. Después hacen falta la autorización del PR, el
 merge, el despliegue y el E2E en QA.
+
+**Para el frontend, T3:**
+- «Eliminar mi cuenta» con la contraseña, explicando los 30 días.
+- Ante el 403 `ACCOUNT_DELETION_PENDING`, la pantalla «Tu cuenta se eliminará: ¿reactivarla?».
+- La página web de eliminación que pide Google, con este mismo endpoint.
 
 **Para el frontend, T2:**
 - «Desactivar mi cuenta» con la contraseña.

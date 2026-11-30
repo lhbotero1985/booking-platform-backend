@@ -24,6 +24,8 @@ type Querier interface {
 	CountActiveBusinessesInCountry(ctx context.Context, countryCode string) (int64, error)
 	CountActiveBusinessesInDivision(ctx context.Context, divisionID uuid.UUID) (int64, error)
 	CreationKeyOf(ctx context.Context, arg CreationKeyOfParams) (CreationKeyOfRow, error)
+	// Anonymization of a deleted account (ADR-0029, T3).
+	DeleteCreationKeysOfAccount(ctx context.Context, userID uuid.UUID) error
 	// Businesses module (T4.2). businesses is the tenant root: other tenant tables filter by
 	// business_id; here the row itself is the business.
 	InsertBusiness(ctx context.Context, arg InsertBusinessParams) error

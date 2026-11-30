@@ -337,6 +337,14 @@ func toDomain(r sqlcgen.BusinessByIDRow) (*domain.Business, error) {
 	return b, nil
 }
 
+// AnonymizeAccount deletes the business creation keys of a deleted account, in the transaction
+// ctx carries (ADR-0029, T3).
+func (s *Store) AnonymizeAccount(ctx context.Context, userID uuid.UUID) error {
+	return db.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
+		return sqlcgen.New(tx).DeleteCreationKeysOfAccount(ctx, userID)
+	})
+}
+
 // PurgeBusiness deletes this module's rows of a business whose retention ended (ADR-0025). It
 // joins the transaction ctx carries (db.ContextWithTx): the deletion of a business is one
 // transaction across the modules.

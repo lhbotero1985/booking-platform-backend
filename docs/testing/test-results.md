@@ -1511,3 +1511,13 @@ PR #9 (`feature/t1.8-ci` → `qa`) y push a `qa` tras el merge (`bbf7626`).
 | `TestContractAccountDeactivation` (contrato OpenAPI) | ✅ | Cliente (cita cancelada), profesional (perfil inactivo, cita por reasignar, sigue inactivo al volver), dueño (negocio pausado y sigue pausado al volver) |
 | `TestAccountDeactivationOnPostgres` (integración) | ✅ | `DeactivateUser`/`ReopenUser`, CHECK `users_deactivated_at`, consulta de perfiles y su auditoría |
 | E2E en QA | ⏳ | 9 comprobaciones nuevas; al final de la tarea (un solo PR) |
+
+## 2026-11-29 · Bajas T3: eliminar la cuenta (rama)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `task lint` | ✅ 0 issues | |
+| `go test ./...` | ✅ | `TestRequestDeletion`: contraseña, efectos, 403 `ACCOUNT_DELETION_PENDING`, correo con la fecha, nada antes de 30 días, una cuenta que volvió no se toca |
+| `TestContractAccountDeletion` (contrato OpenAPI) | ✅ | 204, 403, reactivar, 401 sin sesión |
+| `TestAccountDeletionOnPostgres` (integración) | ✅ | Cuenta, direcciones, fichas (+999), citas, reseñas («Cliente de Booka»), mensajes, perfil, horario, membresías, negocio del dueño único borrado, auditoría `account.deleted` ×3, otra cuenta intacta, segunda corrida sin efectos |
+| E2E en QA | ⏳ | 5 comprobaciones nuevas; al final de la tarea (un solo PR) |
