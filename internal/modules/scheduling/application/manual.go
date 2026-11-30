@@ -146,7 +146,7 @@ func (s *Service) BookManual(ctx context.Context, p identity.Principal, business
 		if err != nil {
 			return err
 		}
-		svc, err := s.bookableService(ctx, businessID, in.ServiceID, in.ProfessionalID)
+		svc, err := s.bookableService(ctx, businessID, in.ServiceID, in.ProfessionalID, domain.LocalDateOf(in.Start, loc))
 		if errors.Is(err, ErrNotFound) {
 			return &ValidationError{Fields: []FieldError{{"serviceId", "SERVICE_NOT_BOOKABLE"}}}
 		}
@@ -161,7 +161,8 @@ func (s *Service) BookManual(ctx context.Context, p identity.Principal, business
 			return ErrSlotUnavailable
 		}
 		a, err := domain.NewAppointment(uuid.Must(uuid.NewV7()), businessID, in.ProfessionalID,
-			domain.ServiceSnapshot{ServiceID: in.ServiceID, Name: svc.Name, DurationMinutes: svc.DurationMinutes, PriceMinor: svc.PriceMinor, Currency: svc.Currency},
+			domain.ServiceSnapshot{ServiceID: in.ServiceID, Name: svc.Name, DurationMinutes: svc.DurationMinutes, PriceMinor: svc.PriceMinor, Currency: svc.Currency,
+				ListPriceMinor: svc.ListPriceMinor, DiscountPercent: svc.DiscountPercent},
 			domain.Customer{CustomerID: customer.ID, UserID: customer.UserID, Name: customer.FullName, Phone: customer.Phone},
 			in.Start, time.Duration(pol.BufferMinutes)*time.Minute, p.UserID, now)
 		if err != nil {

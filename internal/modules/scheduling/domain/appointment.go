@@ -44,8 +44,20 @@ type ServiceSnapshot struct {
 	ServiceID       uuid.UUID
 	Name            string
 	DurationMinutes int
-	PriceMinor      int64
+	PriceMinor      int64 // what the customer pays
 	Currency        string
+	// ListPriceMinor is the price before the discount and DiscountPercent its percentage (0
+	// without one; ADR-0032). A zero ListPriceMinor means PriceMinor (no discount).
+	ListPriceMinor  int64
+	DiscountPercent int
+}
+
+// ListPrice is the price before the discount.
+func (s ServiceSnapshot) ListPrice() int64 {
+	if s.ListPriceMinor == 0 {
+		return s.PriceMinor
+	}
+	return s.ListPriceMinor
 }
 
 // Customer of an appointment, as it was when booked. CustomerID is the business's customer

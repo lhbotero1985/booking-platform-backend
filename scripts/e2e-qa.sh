@@ -258,12 +258,27 @@ av="/api/v1/businesses/$myslug/availability?serviceId=$svc&professionalId=$pbarb
 check "availability next Tuesday (no auth)" 200 "$(status GET "$av&date=$tue")"
 check "  45 min every 15: 10:00-12:15 and 14:00-19:15" "32 ${tue}T10:00:00-05:00 ${tue}T19:15:00-05:00" "$(json '"\(.slots | length) \(.slots[0].startLocal) \(.slots[-1].startLocal)"')"
 slot=$(json '.slots[0].startAt')
-check "  no internal fields" 0 "$(json '[keys[] | select(. != "date" and . != "timeZone" and . != "serviceId" and . != "professionalId" and . != "durationMinutes" and . != "slots")] | length')"
+check "  no internal fields" 0 "$(json '[keys[] | select(. != "date" and . != "timeZone" and . != "serviceId" and . != "professionalId" and . != "durationMinutes" and . != "slots" and . != "price")] | length')"
 check "a day he does not work" 0 "$(status GET "$av&date=$wed" >/dev/null; json '.slots | length')"
 check "date in the past" 400 "$(status GET "$av&date=2020-01-01")"
 check "  code DATE_OUTSIDE_BOOKING_WINDOW" DATE_OUTSIDE_BOOKING_WINDOW "$(json .code)"
 check "owner does not perform the service -> 404" 404 "$(status GET "/api/v1/businesses/$myslug/availability?serviceId=$svc&professionalId=$powner&date=$tue")"
 check "invalid date -> 400" 400 "$(status GET "$av&date=manana")"
+
+# --- discounts (ADR-0032): a promotion of every day from today, ended before the bookings -------
+dsc="/api/v1/business/$mine/discounts"
+d_from=$(date -u -d "@$(($(date +%s) - 5 * 3600))" +%F) # today in Bogotá (alpine has no tzdata)
+d_to=$(date -u -d "@$(($(date +%s) - 5 * 3600 + 30 * 86400))" +%F)
+promo="{\"name\":\"Promo E2E\",\"percent\":20,\"startsOn\":\"$d_from\",\"endsOn\":\"$d_to\",\"serviceIds\":[\"$svc\"]}"
+check "barber cannot create discounts" 403 "$(status POST "$dsc" "$promo" "$TS")"
+check "owner creates a 20% discount" "201 ACTIVE" "$(status POST "$dsc" "$promo" "$T1") $(json .state)"
+d_id=$(json .id)
+check "  the same service and dates -> 409 DISCOUNT_OVERLAP" "409 DISCOUNT_OVERLAP" "$(status POST "$dsc" "$promo" "$T1") $(json .code)"
+check "  public catalog: 40.000 -> 32.000 today" "4000000 20 3200000" "$(status GET "/api/v1/businesses/$myslug/catalog" >/dev/null; json '.services[0] | "\(.priceMinor) \(.discount.percent) \(.discount.discountedPriceMinor)"')"
+check "  the business card says it" true "$(status GET "/api/v1/businesses/$myslug" >/dev/null; json .hasDiscount)"
+check "  Tuesday's availability has the price" "4000000 20 3200000" "$(status GET "$av&date=$tue" >/dev/null; json '.price | "\(.listPriceMinor) \(.discountPercent) \(.priceMinor)"')"
+check "  ended (bookings below pay the list price)" "200 ENDED" "$(status POST "$dsc/$d_id/end" "" "$T1") $(json .state)"
+check "  no discount any more" "null false" "$(status GET "/api/v1/businesses/$myslug/catalog" >/dev/null; json '.services[0].discount') $(status GET "/api/v1/businesses/$myslug" >/dev/null; json .hasDiscount)"
 
 # --- booking (T6.3): the owner books the barber's first Tuesday slot as a customer ------------
 book() { # start idempotency-key token

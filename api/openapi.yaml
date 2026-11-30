@@ -6178,6 +6178,184 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /api/v1/business/{businessId}/discounts:
+    parameters:
+      - name: businessId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Catalog]
+      operationId: listDiscounts
+      summary: Discounts of the business (OWNER; ADR-0032)
+      description: Every discount, the latest start first, with its state today.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The discounts (empty without any).
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Discount"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [Catalog]
+      operationId: createDiscount
+      summary: Create a discount (OWNER; ADR-0032)
+      description: |
+        A percentage (1–90) off some services of the business for the appointments whose local
+        date is in [startsOn, endsOn] (at most 366 days), optionally only on some weekdays. A
+        booking takes the discount of its own date and keeps that price. A service can have only
+        one discount per date (409 `DISCOUNT_OVERLAP`). Field codes: `REQUIRED`, `INVALID_NAME`,
+        `INVALID_PERCENT`, `INVALID_DATE`, `INVALID_PERIOD`, `INVALID_WEEKDAYS`,
+        `INVALID_SERVICES` (none, more than 50 or repeated), `SERVICE_NOT_FOUND`. Audited.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DiscountRequest"
+      responses:
+        "201":
+          description: Created.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Discount"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+
+  /api/v1/business/{businessId}/discounts/{discountId}:
+    parameters:
+      - name: businessId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: discountId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      tags: [Catalog]
+      operationId: updateDiscount
+      summary: Change a discount (OWNER; ADR-0032)
+      description: |
+        Only the fields sent. Appointments already booked keep their price. An ended discount
+        cannot change (409 `DISCOUNT_ENDED`). Same rules and codes as creating it. Audited.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DiscountRequest"
+      responses:
+        "200":
+          description: The discount.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Discount"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+
+  /api/v1/business/{businessId}/discounts/{discountId}/end:
+    parameters:
+      - name: businessId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: discountId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Catalog]
+      operationId: endDiscount
+      summary: End a discount now (OWNER; ADR-0032)
+      description: |
+        It stops applying to new bookings; appointments already booked keep their price. Ending it
+        again is 409 `DISCOUNT_ENDED`. Audited.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The ended discount.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Discount"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
   /api/v1/business/{businessId}/services:
     parameters:
       - name: businessId
@@ -8335,14 +8513,101 @@ components:
           description: Whether it can be booked now; false while paused, suspended or unpaid.
           type: boolean
 
+    Discount:
+      description: |
+        A promotion of the business (ADR-0032): `percent` off its `serviceIds` for the appointments
+        whose local date is in [startsOn, endsOn] and on one of `weekdays`. `state` today:
+        SCHEDULED, ACTIVE, FINISHED (its last day passed) or ENDED (its OWNER ended it).
+      type: object
+      additionalProperties: false
+      required: [id, name, percent, startsOn, endsOn, weekdays, serviceIds, state, endedAt, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 2
+          maxLength: 60
+        percent:
+          type: integer
+          minimum: 1
+          maximum: 90
+        startsOn:
+          type: string
+          format: date
+        endsOn:
+          type: string
+          format: date
+        weekdays:
+          description: The days it applies, Monday first (all seven when it applies every day).
+          type: array
+          minItems: 1
+          maxItems: 7
+          items:
+            $ref: "#/components/schemas/DiscountWeekday"
+        serviceIds:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: string
+            format: uuid
+        state:
+          type: string
+          enum: [SCHEDULED, ACTIVE, FINISHED, ENDED]
+        endedAt:
+          type: [string, "null"]
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    DiscountWeekday:
+      type: string
+      enum: [MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY]
+
+    DiscountRequest:
+      description: |
+        A new discount (name, percent, startsOn, endsOn and serviceIds required; weekdays empty or
+        absent = every day) or the changes to one (only the fields sent).
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+        percent:
+          type: integer
+        startsOn:
+          type: string
+          format: date
+        endsOn:
+          type: string
+          format: date
+        weekdays:
+          type: array
+          items:
+            $ref: "#/components/schemas/DiscountWeekday"
+        serviceIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+
     PublicBusiness:
       type: object
       additionalProperties: false
-      required: [id, name, slug, description, contactPhone, location, timeZone, currency, bookingPolicy, logoUrl, coverUrl, types, rating, distanceMeters]
+      required: [id, name, slug, description, contactPhone, location, timeZone, currency, bookingPolicy, logoUrl, coverUrl, types, rating, distanceMeters, hasDiscount]
       properties:
         distanceMeters:
           description: Meters from the point of a near search (`lat`, `lng`; ADR-0030); null otherwise.
           type: [integer, "null"]
+        hasDiscount:
+          description: A bookable service is on discount today in the business ("Con descuento", ADR-0032).
+          type: boolean
           minimum: 0
         types:
           description: Active types of the business, the main one first (none for a business created before 2026-11-28 until its owner picks them).
@@ -8919,8 +9184,9 @@ components:
         first COMPLETED appointment in the business is in the period; `bookedMinutes` duration
         of PENDING_CONFIRMATION, CONFIRMED, IN_PROGRESS and COMPLETED; `availableMinutes`
         working hours minus breaks and absences; `occupancyPercent` = booked / available × 100,
-        rounded, at most 100, null without working hours.
-      required: [appointments, completed, cancelled, noShow, revenueMinor, averageTicketMinor, customersServed,
+        rounded, at most 100, null without working hours. `discountsMinor` (ADR-0032) adds what the
+        discounts took off the COMPLETED ones (list price minus price paid).
+      required: [appointments, completed, cancelled, noShow, revenueMinor, discountsMinor, averageTicketMinor, customersServed,
                  newCustomers, bookedMinutes, availableMinutes, occupancyPercent]
       properties:
         appointments:
@@ -8932,6 +9198,9 @@ components:
         noShow:
           type: integer
         revenueMinor:
+          type: integer
+          format: int64
+        discountsMinor:
           type: integer
           format: int64
         averageTicketMinor:
@@ -8966,7 +9235,7 @@ components:
       type: object
       additionalProperties: false
       required: [id, professionalId, professionalName, professionalPhotoUrl, serviceId, serviceName,
-                 durationMinutes, priceMinor, currency, startAt, endAt, startLocal, status, customer,
+                 durationMinutes, priceMinor, listPriceMinor, discountPercent, currency, startAt, endAt, startLocal, status, customer,
                  needsReassignment, createdAt]
       properties:
         id:
@@ -8991,8 +9260,18 @@ components:
         durationMinutes:
           type: integer
         priceMinor:
+          description: What the customer pays (after the discount, ADR-0032). Snapshot when booked.
           type: integer
           format: int64
+        listPriceMinor:
+          description: The price before the discount (equal to priceMinor without one; ADR-0032).
+          type: integer
+          format: int64
+        discountPercent:
+          description: Percentage of the discount applied when booked; 0 without one (ADR-0032).
+          type: integer
+          minimum: 0
+          maximum: 90
         currency:
           type: string
         startAt:
@@ -9032,7 +9311,7 @@ components:
     MyAppointment:
       type: object
       additionalProperties: false
-      required: [id, business, professional, serviceName, durationMinutes, priceMinor, currency, startAt,
+      required: [id, business, professional, serviceName, durationMinutes, priceMinor, listPriceMinor, discountPercent, currency, startAt,
                  endAt, startLocal, status, customerReschedules, createdAt, review, reviewableUntil]
       properties:
         review:
@@ -9082,8 +9361,18 @@ components:
         durationMinutes:
           type: integer
         priceMinor:
+          description: What the customer pays (after the discount, ADR-0032). Snapshot when booked.
           type: integer
           format: int64
+        listPriceMinor:
+          description: The price before the discount (equal to priceMinor without one; ADR-0032).
+          type: integer
+          format: int64
+        discountPercent:
+          description: Percentage of the discount applied when booked; 0 without one (ADR-0032).
+          type: integer
+          minimum: 0
+          maximum: 90
         currency:
           type: string
         startAt:
@@ -9155,7 +9444,7 @@ components:
     Appointment:
       type: object
       additionalProperties: false
-      required: [id, businessId, professionalId, serviceId, serviceName, durationMinutes, priceMinor,
+      required: [id, businessId, professionalId, serviceId, serviceName, durationMinutes, priceMinor, listPriceMinor, discountPercent,
                  currency, startAt, endAt, status, customerName, version, customerReschedules,
                  cancelledAt, cancelReason, cancelledBy, createdAt]
       properties:
@@ -9177,8 +9466,18 @@ components:
         durationMinutes:
           type: integer
         priceMinor:
+          description: What the customer pays (after the discount, ADR-0032). Snapshot when booked.
           type: integer
           format: int64
+        listPriceMinor:
+          description: The price before the discount (equal to priceMinor without one; ADR-0032).
+          type: integer
+          format: int64
+        discountPercent:
+          description: Percentage of the discount applied when booked; 0 without one (ADR-0032).
+          type: integer
+          minimum: 0
+          maximum: 90
         currency:
           type: string
           pattern: "^[A-Z]{3}$"
@@ -9363,7 +9662,7 @@ components:
     Availability:
       type: object
       additionalProperties: false
-      required: [date, timeZone, serviceId, professionalId, durationMinutes, slots]
+      required: [date, timeZone, serviceId, professionalId, durationMinutes, slots, price]
       properties:
         date:
           type: string
@@ -9379,6 +9678,36 @@ components:
           format: uuid
         durationMinutes:
           type: integer
+        price:
+          description: Price of the service on that date, with the discount that applies (ADR-0032).
+          type: object
+          additionalProperties: false
+          required: [listPriceMinor, discountPercent, priceMinor, discount]
+          properties:
+            listPriceMinor:
+              type: integer
+              format: int64
+            discountPercent:
+              type: integer
+              minimum: 0
+              maximum: 90
+            priceMinor:
+              description: What a booking on that date pays.
+              type: integer
+              format: int64
+            discount:
+              description: The discount that applies; null without one.
+              oneOf:
+                - type: "null"
+                - type: object
+                  additionalProperties: false
+                  required: [name, endsOn]
+                  properties:
+                    name:
+                      type: string
+                    endsOn:
+                      type: string
+                      format: date
         slots:
           type: array
           items:
@@ -9636,7 +9965,7 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [id, categoryId, name, description, durationMinutes, priceMinor, currency, professionalIds]
+            required: [id, categoryId, name, description, durationMinutes, priceMinor, currency, professionalIds, discount]
             properties:
               id:
                 type: string
@@ -9651,10 +9980,33 @@ components:
               durationMinutes:
                 type: integer
               priceMinor:
+                description: List price; a discount today is in `discount`.
                 type: integer
                 format: int64
               currency:
                 type: string
+              discount:
+                description: |
+                  The discount of the service today in the business (ADR-0032); null without one. A
+                  booking pays the price of its own date: see `price` in the availability.
+                oneOf:
+                  - type: "null"
+                  - type: object
+                    additionalProperties: false
+                    required: [name, percent, discountedPriceMinor, endsOn]
+                    properties:
+                      name:
+                        type: string
+                      percent:
+                        type: integer
+                        minimum: 1
+                        maximum: 90
+                      discountedPriceMinor:
+                        type: integer
+                        format: int64
+                      endsOn:
+                        type: string
+                        format: date
               professionalIds:
                 type: array
                 items:

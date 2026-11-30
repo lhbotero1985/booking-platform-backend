@@ -64,6 +64,14 @@ Falta la autorización del PR, el merge, el despliegue y el E2E en QA. **Para el
   y el aviso de `FAVORITE_LIMIT`.
 - El número `favoritesCount` en el panel del dueño.
 
+**Después:** Descuentos en los servicios (ADR-0032, aprobado 2026-11-30), en
+`feature/service-discounts`, que sale de la rama de favoritos: se mezcla después de ella. Falta la
+autorización del PR, el merge, el despliegue y el E2E en QA. **Para el frontend** (P-22):
+- Portal del dueño: «Promociones» (`/business/{id}/discounts`): crear, cambiar, terminar; estados.
+- Catálogo: precio tachado y nombre de la promoción (`discount`); «Con descuento» (`hasDiscount`).
+- Reserva: el precio del día elegido (`price` de la disponibilidad).
+- Citas: `listPriceMinor`, `discountPercent` y lo pagado; estadísticas: `discountsMinor`.
+
 **Siguiente:** fase 12, pruebas integrales y piloto. El plan está en `roadmap.md` y se ejecuta
 antes de salir a productivo (decisión del usuario, 2026-11-29). **No iniciar sin aprobación
 explícita.** Al aprobarse, se empieza por A1 (MFA de administradores) presentando su plan antes de

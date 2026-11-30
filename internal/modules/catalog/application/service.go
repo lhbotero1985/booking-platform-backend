@@ -96,6 +96,7 @@ type Tx interface {
 	AppendAudit(ctx context.Context, e *audit.Entry) error
 	ProfessionalServicesTx
 	PublicTx
+	DiscountsTx
 }
 
 // Identity is what this module needs from the identity contract.

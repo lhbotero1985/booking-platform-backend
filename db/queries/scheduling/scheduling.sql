@@ -20,11 +20,11 @@ UPDATE idempotency_keys SET appointment_id = @appointment_id WHERE user_id = @us
 INSERT INTO appointments (id, business_id, professional_id, service_id, customer_id, customer_user_id,
     customer_name, customer_phone, start_at, end_at, buffer_minutes, occupied_until, status, service_name,
     duration_minutes, price_minor, currency, version, created_by, created_at, updated_at,
-    cancelled_at, cancel_reason, cancelled_by)
+    cancelled_at, cancel_reason, cancelled_by, list_price_minor, discount_percent)
 VALUES (@id, @business_id, @professional_id, @service_id, @customer_id, @customer_user_id,
     @customer_name, @customer_phone, @start_at, @end_at, @buffer_minutes, @occupied_until, @status, @service_name,
     @duration_minutes, @price_minor, @currency, @version, @created_by, @created_at, @updated_at,
-    @cancelled_at, @cancel_reason, @cancelled_by);
+    @cancelled_at, @cancel_reason, @cancelled_by, @list_price_minor, @discount_percent);
 
 -- name: InsertAppointmentEvent :exec
 INSERT INTO appointment_events (id, business_id, appointment_id, type, status, professional_id, start_at,
@@ -140,7 +140,8 @@ ORDER BY start_at, id;
 
 -- name: StatsAppointments :many
 -- P-12: the appointments of a business that start in [from_at, to_at), every status.
-SELECT start_at, professional_id, service_id, customer_id, service_name, status, price_minor, duration_minutes
+SELECT start_at, professional_id, service_id, customer_id, service_name, status, price_minor, duration_minutes,
+       list_price_minor
 FROM appointments
 WHERE business_id = @business_id AND start_at >= @from_at AND start_at < @to_at
 ORDER BY start_at, id;

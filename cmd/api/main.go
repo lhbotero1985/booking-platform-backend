@@ -146,7 +146,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		Modules: []app.RouteRegistrar{
 			identityHandler,
 			geographyhttp.New(geographySvc, logger, identityHandler.RequireAuth),
-			businesseshttp.New(businessesSvc, logger, identityHandler.RequireAuth, limiters.Auth).WithRatings(schedulingSvc),
+			businesseshttp.New(businessesSvc, logger, identityHandler.RequireAuth, limiters.Auth).WithRatings(schedulingSvc).WithDiscounts(catalogSvc),
 			subscriptionshttp.New(subscriptionsSvc, logger, identityHandler.RequireAuth),
 			app.NewPaymentsHandler(cfg, subscriptionsSvc, logger, identityHandler.RequireAuth),
 			professionalshttp.New(professionalsSvc, logger, identityHandler.RequireAuth),
