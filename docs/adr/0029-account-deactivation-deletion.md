@@ -1,0 +1,156 @@
+# ADR-0029: Desactivar y eliminar la cuenta; inactivar el negocio
+
+- Estado: Aceptado en lo conceptual (decisiones del usuario, 2026-11-29) · Fecha: 2026-11-29
+- Tarea aparte: «Bajas». Se implementa antes de la fase 12. El plan de tareas se presenta después de
+  este ADR, y no hay código todavía.
+
+## Contexto
+Apple y Google Play piden que cualquier persona pueda eliminar su cuenta por sí misma, desde la app.
+- **Apple (App Store Review Guidelines 5.1.1(v)):** ofrecer solo desactivar o deshabilitar la cuenta
+  no es suficiente.
+- **Google Play:** pide además un enlace web para solicitarlo y declarar el borrado en el formulario
+  de seguridad de datos.
+- **Ley 1581 de 2012:** da al titular el derecho a la supresión de sus datos.
+
+Hasta ahora en Booka:
+- La cuenta solo se podía suspender, y solo lo hacía el administrador.
+- El dueño no podía inactivar su negocio.
+- El profesional no podía darse de baja: solo el dueño lo sacaba del negocio.
+
+Hay una restricción técnica: citas, reseñas, clientes y auditoría apuntan a la cuenta del usuario,
+sin borrado en cascada. Además, esa historia también es de los negocios: agenda, estadísticas e
+ingresos.
+
+Para llegar a esto se consideraron dos opciones:
+1. **Un botón «Eliminar» que en realidad solo inactiva.** Se descartó porque no cumple con Apple ni
+   con Google, expone a sanciones de la SIC y engaña al usuario.
+2. **Eliminar con anonimización.** Conserva la historia de los negocios sin los datos de la persona.
+   Se eligió esta, junto con una opción reversible para quien solo quiere una pausa.
+
+## Decisión
+
+### Dos opciones para cada actor
+El cliente, el profesional y el dueño tienen las mismas dos opciones en su perfil.
+
+| Opción | Qué es | Reversible |
+|---|---|---|
+| **Desactivar mi cuenta** | Pausa: la cuenta se oculta y se conserva todo | Sí, sin límite de tiempo (salvo la regla de 24 meses, abajo) |
+| **Eliminar mi cuenta** | Supresión: 30 días para arrepentirse y luego se anonimiza | Solo durante los 30 días |
+
+Reglas de las dos opciones:
+- **Confirmación:** las dos piden la contraseña. Antes de confirmar se le explican las
+  consecuencias, por ejemplo cuántas citas futuras se cancelarán.
+- **Correo:** las dos envían un correo de confirmación. El de la eliminación trae la fecha del
+  borrado definitivo y un enlace para reactivar.
+- **Auditoría:** las dos se auditan.
+
+### Estados de la cuenta
+| Estado | Significado | Iniciar sesión |
+|---|---|---|
+| `ACTIVE` | Normal | Sí |
+| `DEACTIVATED` | La desactivó el usuario | Solo para reactivarla: inicia sesión y confirma «Reactivar» |
+| `PENDING_DELETION` | La eliminó el usuario y está en el plazo de 30 días | Solo para reactivarla, igual que la desactivada |
+| `DELETED` | Anonimizada al día 30 | No: ya no tiene correo ni contraseña |
+| `SUSPENDED` | La suspendió el administrador (existente) | No |
+
+- Mientras la cuenta esté `DEACTIVATED` o `PENDING_DELETION`, el correo sigue reservado: no se puede
+  registrar otra cuenta con él.
+- Cuando la cuenta pasa a `DELETED`, el correo queda libre para una cuenta nueva.
+- Una cuenta suspendida puede pedir la eliminación, porque la supresión es un derecho, pero no se
+  puede reactivar por su cuenta.
+
+### Al desactivar o eliminar (efectos inmediatos, iguales en las dos opciones)
+
+**Para todos los actores:**
+- Se cierran todas las sesiones.
+- La cuenta deja de aparecer y deja de recibir avisos.
+
+**Cliente:**
+- Se cancelan sus citas futuras y se avisa a cada negocio.
+- Al reactivar recupera su cuenta, su historial y sus reseñas. Las citas canceladas no vuelven.
+
+**Profesional:**
+- Queda inactivo en todos sus negocios.
+- Sus citas futuras pasan a «por reasignar», con el mecanismo de T6.7, y se avisa a cada dueño.
+- **Al reactivar vuelve inactivo en cada negocio y lo reactiva el dueño (decisión E).** El dueño
+  controla su equipo, y el profesional cuenta para el límite de su plan (ADR-0023).
+
+**Dueño:**
+- Los negocios donde es el **único dueño** se inactivan con su cuenta (ver «Negocio inactivo»).
+- En los negocios con otro dueño, conserva su membresía mientras la cuenta esté desactivada o en
+  plazo de eliminación. Al anonimizarse, sale de ellos.
+- Al reactivar, él mismo reactiva sus negocios. Si la suscripción venció, debe pagar.
+
+### Negocio inactivo
+El dueño puede inactivar un negocio sin tocar su cuenta, y reactivarlo cuando quiera. Es un estado
+nuevo, `INACTIVE`, distinto de `SUSPENDED`, que lo pone el administrador.
+
+Mientras está inactivo:
+- No sale en el directorio ni en el catálogo y no recibe reservas.
+- Se cancelan sus citas futuras y se avisa a los clientes.
+- Se detiene la renovación: no hay cobros.
+- **No se borra (decisión D).** Queda congelado aunque la suscripción venza. Solo se borra si el
+  dueño elimina su cuenta y no vuelve (decisión B) o si él mismo lo pide.
+
+El borrado de ADR-0025 sigue aplicando a los negocios **activos** cuya suscripción vence sin pago.
+
+### Al día 30 de la eliminación: anonimización
+Desaparece todo lo que identifica a la persona y se conserva la historia, sin datos personales.
+
+| Información | Qué pasa |
+|---|---|
+| Cuenta: nombre, correo, celular, contraseña, sesiones, preferencias, verificaciones | Se borran. La fila queda `DELETED`, sin datos personales |
+| Mensajes que se le enviaron (correo, WhatsApp) y enlaces de un solo uso | Se borran |
+| **Ficha del cliente en cada negocio** | **Se anonimiza en todos los negocios (decisión C)**, aunque el negocio la haya creado a mano: «Cliente eliminado», sin celular ni correo |
+| Citas pasadas (fecha, servicio, precio, estado) | Se conservan para el negocio, sin datos de la persona |
+| **Reseñas del cliente** | **Se conservan la calificación y el texto, con autor «Cliente de Booka» (decisión A)** |
+| Perfil del profesional | Se borran la foto, el portafolio y los horarios. El perfil queda inactivo como «Profesional anterior», y sus citas pasadas quedan sin su nombre |
+| Membresías | Se eliminan |
+| **Negocio del que era el único dueño** | **Se borra con sus datos, con el borrado de ADR-0025 (decisión B)**, conservando el registro mínimo de pagos |
+
+Las estadísticas, los ingresos y las calificaciones de los negocios no cambian.
+
+Las fichas de clientes sin cuenta en Booka, creadas por el negocio, no se tocan: esas personas nunca
+tuvieron cuenta. Sus solicitudes bajo la Ley 1581 las atiende el negocio, que es el responsable de
+esos datos.
+
+### Lo que se conserva siempre, por obligación legal o de seguridad
+- **Auditoría:** solo guarda identificadores, que tras la anonimización ya no llevan a una persona.
+- **Registro mínimo de pagos:** fecha, valor, moneda, plan y negocio, sin datos de la tarjeta. Los
+  soportes contables se guardan 5 años; cuando exista la facturación de la DIAN (P47), también la
+  factura. Por confirmar con el contador (P52).
+- **Copias de respaldo:** en PROD hay 30 diarias y 12 mensuales. Los datos borrados permanecen hasta
+  12 meses dentro de las copias, sin modificarlas, hasta que vencen. Si se restaura una copia, se
+  vuelven a aplicar las eliminaciones pendientes. Se informa en la política de privacidad.
+
+### Cuentas desactivadas que no vuelven (decisión F)
+- A los **24 meses** de desactivada, se envía un correo de aviso.
+- Si no la reactiva en 30 días, se aplica la eliminación: anonimización y, si es dueño, la
+  decisión B.
+- Así no se guardan datos más tiempo del necesario (principio de finalidad de la Ley 1581).
+
+### Lo que hace el frontend (propuesta para su documento)
+- Las dos opciones en el perfil de las apps y de la web, con la explicación de las consecuencias.
+- La pantalla «Tu cuenta está desactivada o en eliminación: ¿reactivarla?» al iniciar sesión.
+- Una página web pública para pedir la eliminación (requisito de Google Play), que inicia sesión y
+  usa el mismo endpoint.
+- La política de privacidad con estos plazos.
+
+## Consecuencias
+- **Nuevos estados:** `DEACTIVATED`, `PENDING_DELETION` y `DELETED` en la cuenta, e `INACTIVE` en el
+  negocio. Implica una migración y cambios en el inicio de sesión, el directorio, las reservas y las
+  notificaciones.
+- **Trabajos programados en River:**
+  - Anonimizar al día 30 de la eliminación.
+  - Avisar y eliminar las cuentas desactivadas por 24 meses.
+- **El borrado de ADR-0025 cambia:**
+  - Deja de borrar los pagos: conserva el registro mínimo.
+  - No toca los negocios `INACTIVE`.
+- **La anonimización es irreversible.** Pasados los 30 días, solo una copia de respaldo puede
+  recuperar los datos, y no se hace para devolver una cuenta.
+- **Riesgo aceptado:** un dueño puede inactivar un negocio para evitar el borrado por falta de pago.
+  Los datos quedan congelados sin costo de operación, solo almacenamiento.
+- **Preguntas abiertas en P52:**
+  - Reembolso al inactivar con periodo pagado.
+  - El plazo de los negocios inactivos de un dueño activo.
+  - La confirmación contable de los 5 años.
