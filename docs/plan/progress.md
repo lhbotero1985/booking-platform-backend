@@ -1446,3 +1446,18 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   comprobaciones nuevas de la P-17 pasan: la foto en «Mis citas» y en la agenda (igual a la del
   catálogo) y `null` después de quitarla.
 - La rama `feature/professional-photo-appointments` se conserva: borrarla requiere autorización.
+
+## 2026-11-29 · Bajas: ADR-0029 (conceptual)
+
+- El usuario pidió la baja de cada actor, que exigen Apple y Google Play. Se resolvió primero la
+  parte conceptual, sin código:
+  - Dos opciones para el cliente, el profesional y el dueño:
+    - Desactivar: reversible, sin límite.
+    - Eliminar: 30 días para reactivar; luego se anonimiza y se conserva la historia de los
+      negocios.
+  - El dueño puede inactivar su negocio.
+  - Se descartó un «Eliminar» que solo inactiva, porque no cumple con las tiendas ni con la Ley
+    1581.
+- Decisiones A–F aceptadas (ver `decisions.md`). Quedan abiertas en P52: el reembolso, el plazo de
+  los negocios inactivos y la confirmación contable.
+- Siguiente: presentar el plan de tareas.
