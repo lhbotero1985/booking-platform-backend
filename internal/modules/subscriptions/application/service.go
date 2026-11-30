@@ -151,6 +151,9 @@ func (s *Service) CheckNewBusiness(ctx context.Context, ownerID uuid.UUID) error
 	})
 }
 
+// Now is the service's clock (the handlers evaluate a subscription at it).
+func (s *Service) Now() time.Time { return s.clock.Now() }
+
 // Entitled implements contract.Entitlements.
 func (s *Service) Entitled(ctx context.Context, businessID uuid.UUID) (bool, error) {
 	var ok bool
