@@ -34,12 +34,18 @@ type Store struct {
 	// ResetEnqueued and ChangedEnqueued record password reset / password changed emails.
 	ResetEnqueued   []uuid.UUID
 	ChangedEnqueued []uuid.UUID
-	FailNext        error // if set, the next transaction fails with it
+	// Notices are the account notices scheduled ("kind:user", ADR-0029).
+	Notices  []string
+	FailNext error // if set, the next transaction fails with it
 	// Audit holds committed audit entries; FailAudit makes AppendAudit fail.
 	Audit     []application.AuditEntry
 	FailAudit error
 	// addresses holds each account's addresses (ADR-0030).
 	addresses map[uuid.UUID][]domain.Address
+	// deletionAt is when each pending deletion was requested and deactivatedAt when each account
+	// was deactivated (ADR-0029).
+	deletionAt    map[uuid.UUID]time.Time
+	deactivatedAt map[uuid.UUID]time.Time
 }
 
 type evToken struct {
@@ -51,7 +57,8 @@ type evToken struct {
 // NewStore returns an empty store.
 func NewStore() *Store {
 	return &Store{users: map[uuid.UUID]*domain.User{}, tokens: map[string]*evToken{}, sessions: map[string]*sessRec{}, resets: map[string]*evToken{}, memberships: map[uuid.UUID][]contract.Membership{},
-		addresses: map[uuid.UUID][]domain.Address{}}
+		addresses: map[uuid.UUID][]domain.Address{}, deletionAt: map[uuid.UUID]time.Time{},
+		deactivatedAt: map[uuid.UUID]time.Time{}}
 }
 
 // WithinTx implements application.Store.
@@ -90,6 +97,7 @@ func (s *Store) WithinTx(_ context.Context, fn func(tx application.Tx) error) er
 	s.Enqueued = append(s.Enqueued, tx.enqueued...)
 	s.ResetEnqueued = append(s.ResetEnqueued, tx.resetEnqueued...)
 	s.ChangedEnqueued = append(s.ChangedEnqueued, tx.changedEnqueued...)
+	s.Notices = append(s.Notices, tx.notices...)
 	s.Audit = append(s.Audit, tx.audit...)
 	return nil
 }
@@ -143,6 +151,80 @@ type storeTx struct {
 	enqueued        []uuid.UUID
 	resetEnqueued   []uuid.UUID
 	changedEnqueued []uuid.UUID
+	notices         []string
+}
+
+// DeactivateUser implements application.Tx.
+func (t *storeTx) DeactivateUser(_ context.Context, id uuid.UUID, now time.Time) error {
+	u, ok := t.s.users[id]
+	if !ok {
+		return application.ErrNotFound
+	}
+	if err := u.Deactivate(now); err != nil {
+		return err
+	}
+	t.s.deactivatedAt[id] = now
+	return nil
+}
+
+// ScheduleInactiveDeletions implements application.Tx.
+func (t *storeTx) ScheduleInactiveDeletions(_ context.Context, cutoff, now time.Time, limit int) ([]uuid.UUID, error) {
+	var out []uuid.UUID
+	for id, at := range t.s.deactivatedAt {
+		u := t.s.users[id]
+		if u == nil || u.Status() != domain.UserDeactivated || at.After(cutoff) || len(out) >= limit {
+			continue
+		}
+		if err := u.Reopen(now); err != nil {
+			return nil, err
+		}
+		if err := u.RequestDeletion(now); err != nil {
+			return nil, err
+		}
+		delete(t.s.deactivatedAt, id)
+		t.s.deletionAt[id] = now
+		out = append(out, id)
+	}
+	return out, nil
+}
+
+// ReopenUser implements application.Tx.
+func (t *storeTx) ReopenUser(_ context.Context, id uuid.UUID, now time.Time) error {
+	u, ok := t.s.users[id]
+	if !ok {
+		return application.ErrNotFound
+	}
+	return u.Reopen(now)
+}
+
+// RequestUserDeletion implements application.Tx.
+func (t *storeTx) RequestUserDeletion(_ context.Context, id uuid.UUID, now time.Time) error {
+	u, ok := t.s.users[id]
+	if !ok {
+		return application.ErrNotFound
+	}
+	if err := u.RequestDeletion(now); err != nil {
+		return err
+	}
+	t.s.deletionAt[id] = now
+	return nil
+}
+
+// DeletionsDue implements application.Tx.
+func (t *storeTx) DeletionsDue(_ context.Context, cutoff time.Time, limit int) ([]uuid.UUID, error) {
+	var out []uuid.UUID
+	for id, at := range t.s.deletionAt {
+		if u := t.s.users[id]; u != nil && u.Status() == domain.UserPendingDeletion && !at.After(cutoff) && len(out) < limit {
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
+
+// EnqueueAccountNotice implements application.Tx.
+func (t *storeTx) EnqueueAccountNotice(_ context.Context, id uuid.UUID, kind string) error {
+	t.notices = append(t.notices, kind+":"+id.String())
+	return nil
 }
 
 func (t *storeTx) CreateUser(_ context.Context, u *domain.User) error {

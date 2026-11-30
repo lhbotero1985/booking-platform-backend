@@ -68,6 +68,20 @@ type Tx interface {
 	EnqueueVerificationEmail(ctx context.Context, userID uuid.UUID) error
 
 	UpdatePasswordHash(ctx context.Context, userID uuid.UUID, hash domain.PasswordHash) error
+	// DeactivateUser pauses an ACTIVE account (ErrNotDeactivatable otherwise) and ReopenUser brings
+	// back a DEACTIVATED one (ADR-0029).
+	DeactivateUser(ctx context.Context, userID uuid.UUID, now time.Time) error
+	ReopenUser(ctx context.Context, userID uuid.UUID, now time.Time) error
+	// RequestUserDeletion starts the 30 days of an ACTIVE account before its anonymization
+	// (ErrNotDeactivatable otherwise, ADR-0029 T3).
+	RequestUserDeletion(ctx context.Context, userID uuid.UUID, now time.Time) error
+	// ScheduleInactiveDeletions starts the 30 days before the deletion of up to limit accounts
+	// deactivated at or before cutoff (ADR-0029 T4) and returns them.
+	ScheduleInactiveDeletions(ctx context.Context, cutoff, now time.Time, limit int) ([]uuid.UUID, error)
+	// DeletionsDue lists up to limit accounts whose deletion was requested at or before cutoff.
+	DeletionsDue(ctx context.Context, cutoff time.Time, limit int) ([]uuid.UUID, error)
+	// EnqueueAccountNotice schedules an email about the account itself (kind: Notice*).
+	EnqueueAccountNotice(ctx context.Context, userID uuid.UUID, kind string) error
 	// UpdatePhone sets the E.164 phone of a user (T6.3).
 	UpdatePhone(ctx context.Context, userID uuid.UUID, phone string) error
 	// InsertMembership adds an ACTIVE membership (or reactivates a revoked one with the new

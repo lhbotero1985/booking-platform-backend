@@ -291,6 +291,31 @@ membresías del principal en cada request.
 ### Enlaces compartidos
 `GET /shared/{token}` — solo lectura, datos mínimos.
 
+### Desactivar y reactivar la cuenta (ADR-0029, T2)
+- `POST /me/deactivate` con `{"password"}` responde 204.
+  - Antes de cerrar la cuenta: cancela sus citas como cliente, deja inactivos sus perfiles de
+    profesional y pausa los negocios donde es el único OWNER.
+  - Después: revoca las sesiones y envía los correos.
+- Al iniciar sesión, la cuenta desactivada recibe 403 `ACCOUNT_DEACTIVATED`.
+- `POST /auth/reactivate`, igual que el inicio de sesión, la reactiva y abre la sesión.
+
+### Eliminar la cuenta (ADR-0029, T3)
+`POST /me/delete` con `{"password"}` responde 204.
+- Tiene los mismos efectos que desactivar, y llega un correo con la fecha.
+- Durante 30 días, al iniciar sesión responde 403 `ACCOUNT_DELETION_PENDING`; `POST /auth/reactivate`
+  la recupera.
+- Después, la cuenta se anonimiza en todos los módulos y se borran los negocios donde era el único
+  dueño.
+
+### Pausa del negocio (ADR-0029, T1)
+`POST /business/{id}/inactivate` y `POST /business/{id}/reactivate`, con `{"password"}`; solo el
+OWNER.
+- **Al inactivar:** el negocio queda `INACTIVE`, sale del directorio, se cancelan sus citas futuras
+  (con aviso a cada cliente; la respuesta trae `canceledAppointments`), no se renueva el plan y no
+  hay reembolso.
+- **Mientras está pausado:** el personal recibe 409 `BUSINESS_INACTIVE` al agendar o mover citas.
+- **Al reactivar:** solo con plan o demo vigente (409 `PAYMENT_REQUIRED`).
+
 ### Administración de plataforma
 `/admin/users`, `/admin/businesses` (activar / suspender), `/admin/audit-log`, `/admin/settings`.
 

@@ -35,3 +35,9 @@ type SubscriptionsForBusinesses interface {
 	subscriptionscontract.Entitlements
 	subscriptionscontract.Acquisitions
 }
+
+// LinkPause connects the owner's pause of a business (ADR-0029): identity confirms the OWNER's
+// password and scheduling cancels the future appointments, telling their customers.
+func LinkPause(biz *application.Service, passwords identitycontract.Passwords, canceler application.AppointmentCanceler) {
+	biz.SetPause(passwords, canceler)
+}

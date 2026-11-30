@@ -262,6 +262,21 @@ func (s *Store) CountWhatsAppSent(ctx context.Context, businessID uuid.UUID, fro
 	return int(n), err
 }
 
+// AnonymizeAccount deletes, in the transaction ctx carries, the messages addressed to a deleted
+// account (its phone or email), their links and its preferences (ADR-0029, T3).
+func (s *Store) AnonymizeAccount(ctx context.Context, userID uuid.UUID) error {
+	return db.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
+		q := sqlcgen.New(tx)
+		if err := q.DeleteActionTokensOfAccount(ctx, &userID); err != nil {
+			return err
+		}
+		if err := q.DeleteMessagesOfAccount(ctx, &userID); err != nil {
+			return err
+		}
+		return q.DeleteCustomerPreferencesOfAccount(ctx, userID)
+	})
+}
+
 // PurgeBusiness deletes this module's rows of a business whose retention ended (ADR-0025). It
 // joins the transaction ctx carries (db.ContextWithTx): the deletion of a business is one
 // transaction across the modules.

@@ -116,6 +116,8 @@ type Service struct {
 	clock        clock.Clock
 	media        media.Store         // logo and cover, see SetMedia
 	cityNames    geography.CityNames // the metrics, see SetCityNames
+	passwords    identity.Passwords  // the owner's pause (ADR-0029), see SetPause
+	canceler     AppointmentCanceler
 }
 
 // Deps are the collaborators of the service.

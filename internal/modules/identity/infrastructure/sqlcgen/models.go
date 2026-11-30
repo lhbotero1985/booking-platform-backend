@@ -36,15 +36,17 @@ type Session struct {
 }
 
 type User struct {
-	ID              uuid.UUID
-	Email           string
-	Phone           *string
-	PasswordHash    string
-	FullName        string
-	Status          string
-	IsPlatformAdmin bool
-	Locale          string
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
-	EmailVerifiedAt *time.Time
+	ID                  uuid.UUID
+	Email               string
+	Phone               *string
+	PasswordHash        string
+	FullName            string
+	Status              string
+	IsPlatformAdmin     bool
+	Locale              string
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
+	EmailVerifiedAt     *time.Time
+	DeactivatedAt       *time.Time
+	DeletionRequestedAt *time.Time
 }

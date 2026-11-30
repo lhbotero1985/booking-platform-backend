@@ -394,6 +394,19 @@ func (t *tx) ProfessionalCounts(_ context.Context, r period.Range) (professional
 	return out, nil
 }
 
+// DeactivateProfilesOf implements application.Tx (ADR-0029).
+func (t *tx) DeactivateProfilesOf(_ context.Context, userID uuid.UUID, now time.Time) (map[uuid.UUID]uuid.UUID, error) {
+	out := map[uuid.UUID]uuid.UUID{}
+	for id, p := range t.profs {
+		if p.UserID == userID && p.Status == domain.StatusActive {
+			p.Status, p.UpdatedAt = domain.StatusInactive, now
+			t.profs[id] = p
+			out[id] = p.BusinessID
+		}
+	}
+	return out, nil
+}
+
 // SetPhoto implements application.Tx.
 func (t *tx) SetPhoto(_ context.Context, businessID, id uuid.UUID, key string, now time.Time) error {
 	p, ok := t.profs[id]

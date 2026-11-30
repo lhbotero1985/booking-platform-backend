@@ -38,6 +38,25 @@ del script. **Para el frontend:**
 - Pantallas de direcciones con Google Maps (`/me/addresses`).
 - Búsqueda «Cerca de» con `lat`, `lng` y `radiusKm`, mostrando `distanceMeters`.
 
+**Después:** Bajas (ADR-0029), en un solo PR desde `feature/business-inactivation` (decisión del
+usuario). T1–T4 listas en local. Después hacen falta la autorización del PR, el
+merge, el despliegue y el E2E en QA.
+
+**Para el frontend, T3:**
+- «Eliminar mi cuenta» con la contraseña, explicando los 30 días.
+- Ante el 403 `ACCOUNT_DELETION_PENDING`, la pantalla «Tu cuenta se eliminará: ¿reactivarla?».
+- La página web de eliminación que pide Google, con este mismo endpoint.
+
+**Para el frontend, T2:**
+- «Desactivar mi cuenta» con la contraseña.
+- Ante el 403 `ACCOUNT_DEACTIVATED` al iniciar sesión, la pantalla «¿Reactivar tu cuenta?», que
+  llama a `POST /auth/reactivate`.
+
+**Para el frontend, T1:**
+- Opción «Pausar negocio» con la contraseña, que muestre cuántas citas se cancelaron.
+- Mostrar el estado `INACTIVE` y la opción «Reactivar» (o pagar si sale `PAYMENT_REQUIRED`).
+- El 409 `BUSINESS_INACTIVE` en la agenda.
+
 **Después:** Bajas, desactivar y eliminar la cuenta e inactivar el negocio. ADR-0029, aceptado en lo
 conceptual el 2026-11-29; sin código. **Siguiente paso:** presentar el plan de tareas para su
 aprobación, antes de la fase 12. P52 resuelta: el pago manda sobre el congelamiento.

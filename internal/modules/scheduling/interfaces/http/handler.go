@@ -22,6 +22,7 @@ import (
 const (
 	CodeOutsideBookingWindow = "DATE_OUTSIDE_BOOKING_WINDOW"
 	CodeSlotUnavailable      = "SLOT_UNAVAILABLE"
+	CodeBusinessInactive     = "BUSINESS_INACTIVE" // ADR-0029: the owner paused the business
 	CodePhoneRequired        = "PHONE_REQUIRED"
 	CodeIdempotencyKeyReused = "IDEMPOTENCY_KEY_REUSED"
 	CodeBusy                 = "AGENDA_BUSY"
@@ -234,6 +235,8 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		p := httpx.NewProblem(http.StatusBadRequest, httpx.CodeInvalidRequest, "the Idempotency-Key header is required (8-100 characters: letters, digits, - and _)")
 		p.Errors = []httpx.FieldError{{Field: "Idempotency-Key", Message: "INVALID"}}
 		httpx.WriteProblem(w, r, p)
+	case errors.Is(err, application.ErrBusinessInactive):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeBusinessInactive, "the business is paused: reactivate it first"))
 	case errors.Is(err, application.ErrSlotUnavailable):
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeSlotUnavailable, "that start time is not available; ask for the availability again"))
 	case errors.Is(err, application.ErrPhoneRequired):

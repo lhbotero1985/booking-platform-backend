@@ -163,6 +163,109 @@ esos datos.
   usa el mismo endpoint.
 - La política de privacidad con estos plazos.
 
+## Implementación
+
+### T1 · Negocio inactivo (2026-11-29)
+- **Endpoints:** `POST /business/{id}/inactivate` y `/reactivate`, solo el OWNER y con su contraseña.
+  - La contraseña la confirma `identity` (contrato `Passwords`), con el mismo freno de intentos que
+    el cambio de contraseña (429).
+  - Códigos: `INVALID_PASSWORD`, `BUSINESS_NOT_ACTIVE`, `BUSINESS_NOT_INACTIVE` y
+    `PAYMENT_REQUIRED` (reactivar sin plan vigente).
+- **Estado:** `INACTIVE` (migración 00041). La búsqueda, el detalle público y las reservas de
+  clientes ya excluían todo lo que no fuera `ACTIVE`.
+- **Citas futuras:** `scheduling.CancelFutureAppointments` las cancela una por una con la
+  cancelación normal del negocio, a nombre del OWNER y con un motivo visible para el cliente; cada
+  cliente recibe su aviso.
+  - Se ejecuta después de guardar el estado. Repetir la inactivación sobre un negocio `INACTIVE`
+    cancela lo que haya quedado (reintento si algo falló).
+  - La respuesta trae `canceledAppointments`.
+- **Personal:** con el negocio pausado no puede agendar ni mover citas (409 `BUSINESS_INACTIVE`).
+  Sí puede cancelar.
+- **Renovación:** el cobro automático no cobra a un negocio pausado. El plan vence al final del
+  periodo pagado (`reason: business_inactive`) y se avisa al dueño. Después aplica el borrado del
+  ADR-0025, que no filtra por estado del negocio.
+- **Registro mínimo de pagos:** ya lo conserva `billing_ledger` (tarea M1), que sobrevive al
+  borrado: fecha, valor, moneda, plan y negocio, sin datos de la tarjeta.
+- **Contrato:** `INACTIVE` es un valor nuevo en el estado del negocio. `oasdiff` lo marca como
+  advertencia (valor nuevo de enum en respuestas): el frontend debe mostrarlo.
+
+### T2 · Desactivar y reactivar la cuenta (2026-11-29)
+- **Desactivar:** `POST /me/deactivate` con `{"password"}`; los tres actores usan el mismo.
+  - Código de contraseña incorrecta: `INVALID_PASSWORD`, el mismo que en T1.
+  - Estado `DEACTIVATED` con `deactivated_at` (migración 00042), que usará T4.
+- **Efectos en los otros módulos:** se coordinan desde la raíz de composición (`LinkAccountDeactivation`)
+  y corren **antes** de cerrar la cuenta. Si fallan, la cuenta sigue activa y el usuario reintenta;
+  todos se pueden repetir sin daño.
+  - **scheduling:** cancela, como cliente y sin el plazo de cancelación de cada negocio, las citas
+    futuras de la cuenta; cada negocio recibe el aviso.
+  - **professionals:** sus perfiles `ACTIVE` pasan a `INACTIVE` en todos los negocios (auditado);
+    sus citas quedan por reasignar.
+  - **businesses:** pausa, como en T1, los negocios donde la cuenta es el único OWNER.
+- **Después de los efectos:**
+  - Se revocan todas las sesiones.
+  - Un correo confirma la desactivación (trabajo de River `identity.send_account_notice`).
+  - Los dueños de los negocios donde la cuenta era PROFESSIONAL reciben un correo: sus citas
+    quedaron por reasignar.
+- **Iniciar sesión:** con la contraseña correcta responde 403 `ACCOUNT_DEACTIVATED`, sin crear
+  sesión. Con una contraseña incorrecta la respuesta sigue siendo la genérica.
+- **Reactivar:** `POST /auth/reactivate`, con el mismo cuerpo y la misma respuesta del inicio de
+  sesión, pone la cuenta en `ACTIVE` y abre la sesión.
+  - Los negocios pausados siguen pausados: el dueño los reactiva.
+  - Los perfiles siguen inactivos: el OWNER los activa (decisión E).
+- **Enlace de verificación viejo:** no reactiva una cuenta desactivada.
+
+### T3 · Eliminar la cuenta (2026-11-29)
+- **Pedir la eliminación:** `POST /me/delete` con `{"password"}`.
+  - Tiene los mismos efectos inmediatos que desactivar (T2).
+  - Estado `PENDING_DELETION` con `deletion_requested_at` (migración 00043).
+  - Un correo con la fecha del borrado definitivo y cómo volver.
+- **Iniciar sesión dentro del plazo:** 403 `ACCOUNT_DELETION_PENDING`. `POST /auth/reactivate`
+  la recupera dentro de los 30 días.
+- **Al día 30:** el trabajo `identity.purge_deleted_accounts` (cada hora, en el worker):
+  1. Borra los negocios donde la cuenta era el único OWNER (decisión B), con el borrado del
+     ADR-0025 (`subscriptions.PurgeOwnedBusiness`); el historial de pagos se conserva.
+  2. Anonimiza la cuenta **en una sola transacción entre módulos** (`accountPurger`, el mismo
+     patrón del ADR-0025):
+
+| Módulo | Qué hace |
+|---|---|
+| identity | Bloquea la cuenta y verifica que el borrado siga vencido (si volvió, no hace nada). Nombre «Cuenta eliminada», correo `deleted-<id>@deleted.invalid` (queda libre para una cuenta nueva), sin celular ni contraseña utilizable; borra sesiones, tokens y direcciones; revoca las membresías; audita `account.deleted` |
+| notifications | Borra los mensajes dirigidos a la persona (como cliente o como profesional), sus enlaces y sus preferencias |
+| scheduling | Reseñas con autor «Cliente de Booka» (calificación y texto se conservan, decisión A). Citas y fichas de cliente con nombre «Cliente eliminado», sin correo y desvinculadas de la cuenta (decisión C) |
+| professionals | Perfiles como «Profesional anterior», inactivos, sin foto, presentación, portafolio ni horario; las imágenes se borran después del commit |
+| businesses | Borra sus claves de creación de negocios |
+
+- **Teléfono de las fichas y citas anonimizadas:** la columna es obligatoria, E.164 y única por
+  negocio, así que se reemplaza por un número ficticio del código +999, reservado por la UIT y sin
+  asignar. Se deriva del id de la fila y no es un dato personal.
+- **Alcance de la decisión C:** se anonimizan las fichas vinculadas a la cuenta. Una ficha que el
+  negocio creó a mano y nunca se vinculó a la cuenta es dato del negocio: la atiende él.
+
+### T4 · Cuentas desactivadas por 24 meses (2026-11-29)
+- **Mecanismo:** reutiliza la T3, sin columnas nuevas; la migración 00044 solo agrega un índice
+  sobre `deactivated_at`.
+- **El trabajo de cada hora:** antes de anonimizar, pasa las cuentas desactivadas hace 24 meses o
+  más a `PENDING_DELETION`, con la fecha de hoy.
+  - Audita `account.deletion_scheduled` con `reason: inactivity`.
+  - Envía el aviso «Tu cuenta lleva dos años desactivada», con la fecha del borrado.
+- **Decisión F:** la cuenta todavía puede volver durante 30 días; si no vuelve, la anonimización de
+  la T3 la elimina.
+- **Dueños:** no se les escribe de nuevo, porque ya recibieron el aviso cuando la cuenta se
+  desactivó.
+
+### Resumen del contrato (T1–T4)
+- **Endpoints nuevos:**
+  - `POST /business/{id}/inactivate` y `/reactivate`.
+  - `POST /me/deactivate` y `/me/delete`.
+  - `POST /auth/reactivate`.
+- **Códigos nuevos:**
+  - 403 `ACCOUNT_DEACTIVATED` y `ACCOUNT_DELETION_PENDING`.
+  - 409 `BUSINESS_INACTIVE`, `BUSINESS_NOT_ACTIVE`, `BUSINESS_NOT_INACTIVE`, `PAYMENT_REQUIRED` y
+    `ACCOUNT_NOT_ACTIVE`.
+  - Campo `password`: `INVALID_PASSWORD`.
+- **Estados nuevos en las respuestas:** `INACTIVE` (negocio), `DEACTIVATED` y `PENDING_DELETION`
+  (cuenta). `oasdiff`: 0 errores; las advertencias son por esos valores nuevos.
+
 ## Consecuencias
 - **Nuevos estados:** `DEACTIVATED`, `PENDING_DELETION` y `DELETED` en la cuenta, e `INACTIVE` en el
   negocio. Implica una migración y cambios en el inicio de sesión, el directorio, las reservas y las

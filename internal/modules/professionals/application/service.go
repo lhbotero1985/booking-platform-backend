@@ -108,6 +108,9 @@ type Tx interface {
 	// ActiveProfessionalsIn returns the ACTIVE profiles of several businesses (public view).
 	ActiveProfessionalsIn(ctx context.Context, businessIDs []uuid.UUID) ([]domain.Professional, error)
 	AppendAudit(ctx context.Context, e *audit.Entry) error
+	// DeactivateProfilesOf makes every ACTIVE profile of the account INACTIVE (ADR-0029) and
+	// returns them as profile → business.
+	DeactivateProfilesOf(ctx context.Context, userID uuid.UUID, now time.Time) (map[uuid.UUID]uuid.UUID, error)
 	ScheduleTx
 	AbsenceTx
 }

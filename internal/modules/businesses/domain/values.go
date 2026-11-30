@@ -33,6 +33,10 @@ var (
 	ErrInvalidReminder    = errors.New("businesses: invalid reminder settings")
 	ErrInvalidLocation    = errors.New("businesses: invalid location")
 	ErrInvalidID          = errors.New("businesses: invalid id")
+	// ErrNotActive: only an ACTIVE business can be paused by its owner (ADR-0029).
+	ErrNotActive = errors.New("businesses: the business is not active")
+	// ErrNotInactive: only a business its owner paused can be reactivated by the owner.
+	ErrNotInactive = errors.New("businesses: the business is not inactive")
 )
 
 // Length limits (runes).

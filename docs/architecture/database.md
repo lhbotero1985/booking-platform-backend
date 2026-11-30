@@ -24,7 +24,11 @@ correspondientes. Lo siguiente es un **boceto de diseño**, no una migración.
 ```sql
 users(id uuid pk, email citext unique not null, phone text, password_hash text not null,
       full_name text not null, status text not null, is_platform_admin bool not null default false,
-      locale text not null default 'es', created_at, updated_at)
+      locale text not null default 'es', deactivated_at timestamptz, created_at, updated_at)
+  -- (ADR-0029, migración 00042) estado DEACTIVATED, la pausa del dueño de la cuenta;
+  -- deactivated_at va con él (CHECK) y cuenta los 24 meses de T4
+  -- (migración 00043) PENDING_DELETION con deletion_requested_at (CHECK; 30 días para volver) y
+  -- DELETED: la fila anonimizada se conserva para el historial
 sessions(id uuid pk, user_id uuid fk, token_hash bytea unique not null, client_type text,
          created_at, last_seen_at, idle_expires_at timestamptz, absolute_expires_at timestamptz,
          revoked_at timestamptz, ip inet, user_agent text)
@@ -51,7 +55,8 @@ cities(id uuid pk, division_id fk, name, time_zone text not null, active)
 ```
 
 ### Businesses
-Implementado en `00006_businesses.sql` (T4.2): estados `PENDING_REVIEW`/`ACTIVE`/`SUSPENDED`,
+Implementado en `00006_businesses.sql` (T4.2): estados `PENDING_REVIEW`/`ACTIVE`/`SUSPENDED`
+(`INACTIVE`, la pausa del dueño, desde la migración 00041, ADR-0029),
 `latitude`/`longitude` + `location` generada, FK compuestas de ubicación, CHECK de todos los
 rangos de la política, recordatorios (`reminders_enabled`, `reminder_hours_before` 1–72), FK
 `memberships.business_id → businesses` (RESTRICT). Diseño original:

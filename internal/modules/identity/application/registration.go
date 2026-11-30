@@ -39,6 +39,10 @@ type Service struct {
 	throttle AttemptThrottle
 	// addresses stores the accounts' addresses (ADR-0030); nil until SetAddresses.
 	addresses AddressStore
+	// deactivation: the other modules' side of the account's pause (ADR-0029).
+	deactivation DeactivationEffects
+	// purger: what a deleted account leaves (ADR-0029 T3), see SetAccountPurger.
+	purger AccountPurger
 }
 
 // Deps are the Service collaborators. Random defaults to crypto/rand, Clock to the system clock

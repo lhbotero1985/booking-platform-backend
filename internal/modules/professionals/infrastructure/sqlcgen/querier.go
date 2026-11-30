@@ -14,13 +14,25 @@ type Querier interface {
 	AbsenceByID(ctx context.Context, arg AbsenceByIDParams) (ProfessionalAbsence, error)
 	// Public view (T5.7): ACTIVE profiles of several businesses.
 	ActiveProfessionalsIn(ctx context.Context, businessIds []uuid.UUID) ([]Professional, error)
+	AnonymizeProfessionalsOfAccount(ctx context.Context, arg AnonymizeProfessionalsOfAccountParams) error
 	BreaksOf(ctx context.Context, arg BreaksOfParams) ([]BreaksOfRow, error)
 	// The plans bound the ACTIVE profiles of a business (ADR-0023).
 	CountActiveProfessionals(ctx context.Context, businessID uuid.UUID) (int32, error)
+	// The account deactivated itself (ADR-0029): every ACTIVE profile of it becomes INACTIVE (its
+	// appointments are to reassign; the OWNER reactivates it).
+	DeactivateProfessionalsOfUser(ctx context.Context, arg DeactivateProfessionalsOfUserParams) ([]DeactivateProfessionalsOfUserRow, error)
 	DeleteAbsence(ctx context.Context, arg DeleteAbsenceParams) error
 	DeleteBreaks(ctx context.Context, arg DeleteBreaksParams) error
+	DeleteBreaksOfAccount(ctx context.Context, userID uuid.UUID) error
 	DeletePortfolioImage(ctx context.Context, arg DeletePortfolioImageParams) error
+	DeletePortfolioOfAccount(ctx context.Context, userID uuid.UUID) error
 	DeleteWorkingHours(ctx context.Context, arg DeleteWorkingHoursParams) error
+	DeleteWorkingHoursOfAccount(ctx context.Context, userID uuid.UUID) error
+	// Anonymization of a deleted account (ADR-0029, T3), inside the caller's transaction: its
+	// profiles stay (the appointments point to them) as "Profesional anterior", inactive, without
+	// photo, presentation, portfolio nor schedule.
+	// The files to delete after the commit.
+	ImageKeysOfAccount(ctx context.Context, userID uuid.UUID) ([]string, error)
 	// Absences (T5.4).
 	InsertAbsence(ctx context.Context, arg InsertAbsenceParams) error
 	InsertBreak(ctx context.Context, arg InsertBreakParams) error

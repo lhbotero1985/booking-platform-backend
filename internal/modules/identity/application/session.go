@@ -50,6 +50,11 @@ type LoginResult struct {
 // checked before any password hashing so a blocked attacker costs no Argon2 work. The backoff
 // is keyed by the submitted email whether or not the account exists.
 func (s *Service) Login(ctx context.Context, in LoginInput) (LoginResult, error) {
+	return s.authenticate(ctx, in, false)
+}
+
+// authenticate is Login; with reopen a deactivated account comes back (ADR-0029, Reactivate).
+func (s *Service) authenticate(ctx context.Context, in LoginInput, reopen bool) (LoginResult, error) {
 	verr := &ValidationError{}
 	email, emailErr := domain.ParseEmail(in.Email)
 	if emailErr != nil {
@@ -72,16 +77,16 @@ func (s *Service) Login(ctx context.Context, in LoginInput) (LoginResult, error)
 		return LoginResult{}, err
 	}
 	var out loginOutcome
-	res, err := s.login(ctx, in, email, clientType, &out)
+	res, err := s.login(ctx, in, email, clientType, &out, reopen)
 	switch {
 	case errors.Is(err, ErrInvalidCredentials):
 		s.throttle.Failure(key)
-	case err == nil, errors.Is(err, ErrEmailNotVerified): // correct password
+	case err == nil, errors.Is(err, ErrEmailNotVerified), errors.Is(err, ErrAccountDeactivated), errors.Is(err, ErrAccountDeletionPending): // correct password
 		s.throttle.Success(key)
 	}
 	if out.reason != "" { // failures; success is audited inside the session transaction
 		outcome := OutcomeFailure
-		if errors.Is(err, ErrEmailNotVerified) {
+		if errors.Is(err, ErrEmailNotVerified) || errors.Is(err, ErrAccountDeactivated) || errors.Is(err, ErrAccountDeletionPending) {
 			outcome = OutcomeDenied
 		}
 		e := s.newAudit(ctx, AuditLogin, outcome).withIP(in.IP).actor(out.userID).
@@ -100,7 +105,7 @@ type loginOutcome struct {
 	reason string
 }
 
-func (s *Service) login(ctx context.Context, in LoginInput, email domain.Email, clientType domain.ClientType, out *loginOutcome) (LoginResult, error) {
+func (s *Service) login(ctx context.Context, in LoginInput, email domain.Email, clientType domain.ClientType, out *loginOutcome, reopen bool) (LoginResult, error) {
 	password, err := domain.PasswordForVerification(in.Password)
 	if err != nil {
 		out.reason = reasonWrongPassword
@@ -136,10 +141,19 @@ func (s *Service) login(ctx context.Context, in LoginInput, email domain.Email, 
 		out.reason = reasonWrongPassword
 		return LoginResult{}, ErrInvalidCredentials
 	}
+	reopening := false
 	switch err := user.CanAuthenticate(); {
 	case errors.Is(err, domain.ErrUserNotVerified):
 		out.reason = reasonEmailNotVerified
 		return LoginResult{}, ErrEmailNotVerified
+	case (errors.Is(err, domain.ErrUserDeactivated) || errors.Is(err, domain.ErrUserDeletionPending)) && reopen:
+		reopening = true
+	case errors.Is(err, domain.ErrUserDeactivated):
+		out.reason = reasonAccountDeactivated
+		return LoginResult{}, ErrAccountDeactivated
+	case errors.Is(err, domain.ErrUserDeletionPending):
+		out.reason = reasonAccountDeletionPending
+		return LoginResult{}, ErrAccountDeletionPending
 	case err != nil:
 		out.reason = reasonAccountSuspended
 		return LoginResult{}, ErrInvalidCredentials
@@ -160,6 +174,14 @@ func (s *Service) login(ctx context.Context, in LoginInput, email domain.Email, 
 	session := domain.NewSession(uuid.Must(uuid.NewV7()), user.ID(), clientType, domain.PolicyFor(clientType, user.IsPlatformAdmin()), now)
 
 	err = s.store.WithinTx(ctx, func(tx Tx) error {
+		if reopening { // ADR-0029: back from the owner's pause
+			if err := tx.ReopenUser(ctx, user.ID(), now); err != nil {
+				return err
+			}
+			if err := tx.AppendAudit(ctx, *s.newAudit(ctx, AuditAccountReactivated, OutcomeSuccess).withIP(in.IP).actor(user.ID())); err != nil {
+				return err
+			}
+		}
 		if newHash != "" {
 			if err := tx.UpdatePasswordHash(ctx, user.ID(), newHash); err != nil {
 				return err

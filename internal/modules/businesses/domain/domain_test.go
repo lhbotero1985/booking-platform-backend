@@ -314,3 +314,32 @@ func TestApplyUpdate(t *testing.T) {
 		t.Errorf("equal coordinates (other pointer) reported as a change: %v", changed)
 	}
 }
+
+// TestPauseTransitions (ADR-0029): only ACTIVE pauses, only INACTIVE comes back; repeats change
+// nothing; the administrator's SUSPENDED is not the owner's.
+func TestPauseTransitions(t *testing.T) {
+	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+	b := &Business{status: StatusActive}
+	if changed, err := b.Inactivate(now); !changed || err != nil || b.Status() != StatusInactive || b.IsBookable() {
+		t.Fatalf("inactivate: %v %v %s", changed, err, b.Status())
+	}
+	if changed, err := b.Inactivate(now); changed || err != nil {
+		t.Errorf("inactivate twice: %v %v", changed, err)
+	}
+	if changed, err := b.Reactivate(now); !changed || err != nil || !b.IsBookable() {
+		t.Errorf("reactivate: %v %v", changed, err)
+	}
+	if changed, err := b.Reactivate(now); changed || err != nil {
+		t.Errorf("reactivate twice: %v %v", changed, err)
+	}
+	s := &Business{status: StatusSuspended}
+	if _, err := s.Inactivate(now); !errors.Is(err, ErrNotActive) {
+		t.Errorf("inactivate suspended: %v", err)
+	}
+	if _, err := s.Reactivate(now); !errors.Is(err, ErrNotInactive) || s.Status() != StatusSuspended {
+		t.Errorf("reactivate suspended: %v", err)
+	}
+	if st, err := ParseStatus("INACTIVE"); err != nil || st != StatusInactive {
+		t.Errorf("parse: %v %v", st, err)
+	}
+}

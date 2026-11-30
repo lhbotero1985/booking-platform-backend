@@ -1,7 +1,10 @@
 package app
 
 import (
+	"context"
 	"log/slog"
+
+	"github.com/google/uuid"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -43,4 +46,43 @@ func NewIdentityService(cfg config.Config, pool *pgxpool.Pool, inserter postgres
 	})
 	svc.SetAddresses(store) // ADR-0030
 	return svc, nil
+}
+
+// accountDeactivation is the other modules' side of an account that deactivates itself
+// (ADR-0029, T2): its appointments as a customer are canceled, its professional profiles become
+// inactive and the businesses where it is the only OWNER are paused.
+type accountDeactivation struct {
+	appointments interface {
+		CancelCustomerFutureAppointments(ctx context.Context, userID uuid.UUID) (int, error)
+	}
+	professionals interface {
+		DeactivateProfilesOf(ctx context.Context, userID uuid.UUID) (int, error)
+	}
+	businesses interface {
+		PauseOwnedBy(ctx context.Context, actorUserID uuid.UUID, businessIDs []uuid.UUID) error
+	}
+}
+
+// AccountDeactivating implements application.DeactivationEffects.
+func (a accountDeactivation) AccountDeactivating(ctx context.Context, userID uuid.UUID, soleOwnerOf []uuid.UUID) error {
+	if _, err := a.appointments.CancelCustomerFutureAppointments(ctx, userID); err != nil {
+		return err
+	}
+	if _, err := a.professionals.DeactivateProfilesOf(ctx, userID); err != nil {
+		return err
+	}
+	return a.businesses.PauseOwnedBy(ctx, userID, soleOwnerOf)
+}
+
+// LinkAccountDeactivation connects the account's pause to the modules it affects (ADR-0029).
+// Call after LinkNotifications (the cancellations tell the businesses) and LinkPause.
+func LinkAccountDeactivation(identity *application.Service, appointments interface {
+	CancelCustomerFutureAppointments(ctx context.Context, userID uuid.UUID) (int, error)
+}, professionals interface {
+	DeactivateProfilesOf(ctx context.Context, userID uuid.UUID) (int, error)
+}, businesses interface {
+	PauseOwnedBy(ctx context.Context, actorUserID uuid.UUID, businessIDs []uuid.UUID) error
+},
+) {
+	identity.SetDeactivationEffects(accountDeactivation{appointments: appointments, professionals: professionals, businesses: businesses})
 }

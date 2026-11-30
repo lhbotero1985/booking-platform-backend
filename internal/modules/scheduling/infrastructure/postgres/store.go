@@ -388,6 +388,22 @@ func (t *txStore) AppointmentsDuring(ctx context.Context, businessID, profession
 	}))
 }
 
+// AnonymizeAccount removes a deleted account from the businesses' history, in the transaction
+// ctx carries (ADR-0029, T3): its reviews keep the rating and the text with an anonymous author,
+// its appointments and customer records keep everything but its name, phone and email.
+func (s *Store) AnonymizeAccount(ctx context.Context, userID uuid.UUID, now time.Time) error {
+	return db.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
+		q := sqlcgen.New(tx)
+		if err := q.AnonymizeReviewsOfAccount(ctx, userID); err != nil {
+			return err
+		}
+		if err := q.AnonymizeAppointmentsOfAccount(ctx, &userID); err != nil {
+			return err
+		}
+		return q.AnonymizeCustomersOfAccount(ctx, sqlcgen.AnonymizeCustomersOfAccountParams{Now: now, UserID: &userID})
+	})
+}
+
 // PurgeBusiness deletes this module's rows of a business whose retention ended (ADR-0025). It
 // joins the transaction ctx carries (db.ContextWithTx): the deletion of a business is one
 // transaction across the modules.

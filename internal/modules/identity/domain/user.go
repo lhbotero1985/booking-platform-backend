@@ -16,12 +16,20 @@ const (
 	UserPendingVerification UserStatus = "PENDING_VERIFICATION"
 	UserActive              UserStatus = "ACTIVE"
 	UserSuspended           UserStatus = "SUSPENDED"
+	// UserDeactivated: the owner paused the account (ADR-0029); it comes back by signing in and
+	// confirming.
+	UserDeactivated UserStatus = "DEACTIVATED"
+	// UserPendingDeletion: the owner asked to delete the account (ADR-0029); it comes back like
+	// a deactivated one during 30 days, then it is anonymized.
+	UserPendingDeletion UserStatus = "PENDING_DELETION"
+	// UserDeleted: anonymized; nothing identifies the person any more.
+	UserDeleted UserStatus = "DELETED"
 )
 
 // ParseUserStatus validates a stored status.
 func ParseUserStatus(s string) (UserStatus, error) {
 	switch st := UserStatus(s); st {
-	case UserPendingVerification, UserActive, UserSuspended:
+	case UserPendingVerification, UserActive, UserSuspended, UserDeactivated, UserPendingDeletion, UserDeleted:
 		return st, nil
 	default:
 		return "", ErrInvalidStatus
@@ -98,12 +106,13 @@ func RehydrateUser(id uuid.UUID, email Email, fullName string, hash PasswordHash
 }
 
 // VerifyEmail confirms ownership of the email and activates a pending account. It is
-// idempotent for already active accounts and refused for suspended ones.
+// idempotent for already active accounts and refused for suspended ones. A deactivated account
+// (verified already) does not change: it comes back only through its reactivation (ADR-0029).
 func (u *User) VerifyEmail(now time.Time) error {
 	switch u.status {
 	case UserSuspended:
 		return ErrUserSuspended
-	case UserActive:
+	case UserActive, UserDeactivated, UserPendingDeletion, UserDeleted:
 		return nil
 	case UserPendingVerification:
 	}
@@ -137,9 +146,45 @@ func (u *User) CanAuthenticate() error {
 		return nil
 	case UserSuspended:
 		return ErrUserSuspended
+	case UserDeactivated:
+		return ErrUserDeactivated
+	case UserPendingDeletion:
+		return ErrUserDeletionPending
+	case UserDeleted:
+		return ErrUserDeleted
 	default:
 		return ErrUserNotVerified
 	}
+}
+
+// Deactivate pauses the account by its owner (ADR-0029): only an ACTIVE one (ErrNotDeactivatable
+// otherwise). Callers revoke its sessions.
+func (u *User) Deactivate(now time.Time) error {
+	if u.status != UserActive {
+		return ErrNotDeactivatable
+	}
+	u.status, u.updatedAt = UserDeactivated, now
+	return nil
+}
+
+// RequestDeletion starts the 30 days before the account is anonymized (ADR-0029): only an
+// ACTIVE one (ErrNotDeactivatable otherwise). Callers revoke its sessions.
+func (u *User) RequestDeletion(now time.Time) error {
+	if u.status != UserActive {
+		return ErrNotDeactivatable
+	}
+	u.status, u.updatedAt = UserPendingDeletion, now
+	return nil
+}
+
+// Reopen brings back an account its owner deactivated or asked to delete (ADR-0029), while it
+// is not anonymized (ErrUserNotDeactivated otherwise).
+func (u *User) Reopen(now time.Time) error {
+	if u.status != UserDeactivated && u.status != UserPendingDeletion {
+		return ErrUserNotDeactivated
+	}
+	u.status, u.updatedAt = UserActive, now
+	return nil
 }
 
 // ChangePasswordHash replaces the stored hash (password change, reset or transparent rehash).
