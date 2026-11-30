@@ -1532,3 +1532,11 @@ PR #9 (`feature/t1.8-ci` → `qa`) y push a `qa` tras el merge (`bbf7626`).
 | `task sqlc:check` | ✅ | |
 | `oasdiff changelog` contra `origin/qa` | ✅ 0 errores | 14 advertencias, todas por valores nuevos de estado en respuestas (`INACTIVE` ×10, `DEACTIVATED` ×2, `PENDING_DELETION` ×2); 7 avisos (endpoints nuevos) |
 | E2E en QA | ⏳ | 22 comprobaciones nuevas (T1 8, T2 9, T3 5; T4 sin E2E: necesita 24 meses); tras el despliegue |
+
+## 2026-11-30 · Bajas T1–T4 en QA (PR #107)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| CI del PR #107 (6 jobs) | ✅ | Incluye `-race`, integración, lint con sqlc y shellcheck, govulncheck, Trivy y gitleaks |
+| `release-qa` (`20de93d`) | ✅ | `readyz` 200; `goose_db_version` = 44; worker sin errores; `identity.purge_deleted_accounts` completed |
+| E2E en QA (`origin/qa`, `20de93d`) con `ADMIN_EMAIL` | ✅ 373/373 | 0 fallos. Las 22 comprobaciones de ADR-0029 pasan (T1 8, T2 9, T3 5) |

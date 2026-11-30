@@ -1598,3 +1598,18 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   - `oasdiff`: 0 errores.
   - 22 comprobaciones nuevas en el E2E: T1 8, T2 9, T3 5. La T4 no tiene E2E porque necesita 24 meses.
 - Falta la autorización del PR único, el merge, el despliegue y el E2E en QA.
+
+## 2026-11-30 · Bajas (T1–T4) en QA (PR #107)
+
+- PR #107 mezclado en `qa` (`20de93d`, CI 6/6). Es un solo PR con un commit por tarea.
+- Despliegue `release-qa` exitoso:
+  - `readyz` 200.
+  - Migraciones 00041 a 00044 aplicadas (`goose_db_version` = 44).
+  - El worker arrancó sin errores y el trabajo `identity.purge_deleted_accounts` terminó bien.
+- E2E desde `origin/qa` con la cuenta `PLATFORM_ADMIN`: **373/373 PASS, 0 fallos** (351 + 22
+  nuevas):
+  - Pausar y reactivar el negocio.
+  - Desactivar y reactivar la cuenta del barbero, con el correo.
+  - Pedir la eliminación (correo con la fecha, 403 `ACCOUNT_DELETION_PENDING`) y volver dentro de
+    los 30 días.
+- La rama `feature/business-inactivation` se conserva: borrarla requiere autorización.
