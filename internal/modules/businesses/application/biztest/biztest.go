@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"maps"
+	"math"
 	"slices"
 	"sort"
 	"strings"
@@ -189,6 +190,9 @@ func (t *tx) ListBusinesses(_ context.Context, f application.ListFilter) ([]*dom
 }
 
 func (t *tx) SearchActive(_ context.Context, f application.SearchFilter) ([]application.SearchHit, error) {
+	if f.Near {
+		return t.searchNear(f), nil
+	}
 	var out []application.SearchHit
 	for _, b := range t.businesses {
 		key := strings.ToLower(b.Name())
@@ -216,6 +220,51 @@ func (t *tx) SearchActive(_ context.Context, f application.SearchFilter) ([]appl
 		out = out[:f.Limit]
 	}
 	return out, nil
+}
+
+// searchNear is the near search (ADR-0030) with the haversine distance (PostGIS uses the
+// spheroid: close enough for the fake).
+func (t *tx) searchNear(f application.SearchFilter) []application.SearchHit {
+	var out []application.SearchHit
+	for _, b := range t.businesses {
+		c := b.Location().Coordinates
+		if b.Status() != domain.StatusActive || c == nil || (f.CityID != uuid.Nil && b.Location().CityID != f.CityID) {
+			continue
+		}
+		if f.NameLike != "" && !strings.Contains(strings.ToLower(b.Name()), strings.ToLower(unescapeLike(strings.Trim(f.NameLike, "%")))) {
+			continue
+		}
+		if f.TypeKey != "" && (!slices.Contains(t.typeKeys[b.ID()], f.TypeKey) || !t.types[f.TypeKey].Active) {
+			continue
+		}
+		d := Haversine(f.Latitude, f.Longitude, c.Lat, c.Lng)
+		if d > f.RadiusMeters {
+			continue
+		}
+		if f.AfterID != uuid.Nil && (d < f.AfterDistance || (d == f.AfterDistance && !less(f.AfterID, b.ID()))) {
+			continue
+		}
+		out = append(out, application.SearchHit{Business: t.view(b), SortName: strings.ToLower(b.Name()), Distance: d})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Distance != out[j].Distance {
+			return out[i].Distance < out[j].Distance
+		}
+		return less(out[i].Business.ID(), out[j].Business.ID())
+	})
+	if len(out) > f.Limit {
+		out = out[:f.Limit]
+	}
+	return out
+}
+
+// Haversine is the great-circle distance in meters between two points.
+func Haversine(lat1, lng1, lat2, lng2 float64) float64 {
+	const earth = 6371008.8
+	rad := math.Pi / 180
+	dLat, dLng := (lat2-lat1)*rad, (lng2-lng1)*rad
+	a := math.Sin(dLat/2)*math.Sin(dLat/2) + math.Cos(lat1*rad)*math.Cos(lat2*rad)*math.Sin(dLng/2)*math.Sin(dLng/2)
+	return 2 * earth * math.Asin(math.Sqrt(a))
 }
 
 func unescapeLike(s string) string {

@@ -35,3 +35,4 @@ la fase.
 | [0027](0027-admin-metrics.md) | Métricas del administrador de la plataforma | Aceptado |
 | [0028](0028-acquisition-setup-metrics.md) | Indicadores de adquisición (CAC por canal), configuración y primera reserva | Aceptado |
 | [0029](0029-account-deactivation-deletion.md) | Desactivar y eliminar la cuenta (los tres actores); inactivar el negocio | Aceptado (conceptual) |
+| [0030](0030-customer-addresses.md) | Direcciones del cliente y búsqueda de negocios cercanos | Aceptado |

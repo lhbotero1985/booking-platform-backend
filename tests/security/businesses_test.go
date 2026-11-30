@@ -308,7 +308,8 @@ func TestPublicSearchExposesOnlyBookableBusinesses(t *testing.T) {
 	}
 	for k := range page.Items[0] {
 		switch k {
-		case "id", "name", "slug", "description", "contactPhone", "location", "timeZone", "currency", "bookingPolicy", "logoUrl", "coverUrl", "types", "rating":
+		case "id", "name", "slug", "description", "contactPhone", "location", "timeZone", "currency", "bookingPolicy", "logoUrl", "coverUrl", "types", "rating",
+			"distanceMeters": // ADR-0030: null outside a near search
 		default:
 			t.Errorf("internal field %q exposed publicly", k)
 		}

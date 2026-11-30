@@ -51,6 +51,7 @@ func newIdentityServerWith(t *testing.T, limiter httpx.Allower, throttle applica
 		Config: application.Config{PublicAppURL: "https://app.example.test"}, Logger: logger,
 		Throttle: throttle,
 	})
+	e.svc.SetAddresses(e.store)
 	e.srv = httptest.NewServer(NewHTTPHandler(cfg, logger, Deps{Modules: []RouteRegistrar{identityhttp.New(e.svc, logger, identityhttp.Options{
 		AllowedOrigins: []string{"https://business.example.test"}, AuthLimiter: limiter,
 	})}}))

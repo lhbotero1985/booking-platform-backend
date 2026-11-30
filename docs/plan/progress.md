@@ -1474,3 +1474,27 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   - El negocio inactivo se congela mientras tenga periodo pagado o demo vigente.
   - Vencido y sin pago, se borra a los 30 días con aviso (ADR-0025), también la demo.
 - Sin código. Siguiente: presentar el plan de tareas.
+
+## 2026-11-29 · Tarea: direcciones del cliente y búsqueda cercana (ADR-0030)
+
+- Pedido del usuario, aprobado con sus decisiones:
+  - Las direcciones sirven para buscar negocios cerca.
+  - La búsqueda por cercanía entra en la tarea.
+  - Hasta 10 direcciones por cuenta.
+  - Se guardan las coordenadas del pin y el `placeId` (P53 abierta).
+- La propuesta del frontend no estaba en GitHub (la rama `feature/address-map-base` no tenía
+  cambios): se diseñó el contrato desde el backend.
+- Implementación:
+  - Migración 00040 `customer_addresses` en `identity`, con índices únicos parciales (una HOME, una
+    WORK, una principal) y CHECKs.
+  - `AddressStore` aparte del `Tx` de identidad.
+  - Endpoints `/me/addresses`, auditados sin el contenido.
+  - En `businesses`, la consulta `SearchActiveBusinessesNear` (`ST_DWithin` y `ST_Distance` sobre
+    el índice GiST), con cursor por distancia y `distanceMeters` en `PublicBusiness`.
+- Pruebas:
+  - Unitarias de identity y businesses.
+  - Contrato `TestContractAddresses`.
+  - Integración `TestAddressesOnPostgres` y `TestNearSearchOnPostgres`.
+  - 13 comprobaciones nuevas en el E2E.
+  - `oasdiff`: 0 cambios incompatibles.
+- Falta: autorización del PR, merge, despliegue y E2E en QA.
