@@ -1,6 +1,7 @@
 # ADR-0029: Desactivar y eliminar la cuenta; inactivar el negocio
 
 - Estado: Aceptado en lo conceptual (decisiones del usuario, 2026-11-29) · Fecha: 2026-11-29
+- Revisión 2026-11-29: el pago manda sobre el congelamiento (decisión D corregida) y se cierra P52.
 - Tarea aparte: «Bajas». Se implementa antes de la fase 12. El plan de tareas se presenta después de
   este ADR, y no hay código todavía.
 
@@ -89,10 +90,35 @@ Mientras está inactivo:
 - No sale en el directorio ni en el catálogo y no recibe reservas.
 - Se cancelan sus citas futuras y se avisa a los clientes.
 - Se detiene la renovación: no hay cobros.
-- **No se borra (decisión D).** Queda congelado aunque la suscripción venza. Solo se borra si el
-  dueño elimina su cuenta y no vuelve (decisión B) o si él mismo lo pide.
+- **No hay reembolso:** el periodo pagado, o la demo, sigue corriendo (P52).
 
-El borrado de ADR-0025 sigue aplicando a los negocios **activos** cuya suscripción vence sin pago.
+**El pago manda sobre el congelamiento (decisión D, revisada el 2026-11-29).** Lo pidió el usuario:
+quien no paga pierde sus datos a los 30 días.
+- El negocio inactivo se congela, sin límite de tiempo, **mientras tenga periodo pagado o demo
+  vigente**. En ese tiempo el dueño lo reactiva sin pagar.
+- Cuando la suscripción o la demo vence, sigue inactivo y para reactivarlo hay que pagar.
+- **Vencido y sin pago, se borra a los 30 días** con el borrado de ADR-0025: aviso el día 23 y
+  borrado el día 30, conservando el registro mínimo de pagos. Es la misma regla de un negocio
+  activo, y aplica igual a la demo.
+- Así no se puede inactivar un negocio para conservar los datos sin pagar.
+
+Ejemplo, plan mensual pagado hasta el 30 de diciembre:
+
+| Fecha | Qué pasa |
+|---|---|
+| 10 de dic. | El dueño lo inactiva: se oculta, no recibe reservas y no hay más cobros |
+| 10 al 30 de dic. | Lo puede reactivar cuando quiera, sin pagar |
+| 30 de dic. | Vence la suscripción: sigue inactivo y para reactivarlo debe pagar |
+| 22 de ene. (día 23) | Correo de aviso: «tus datos se borrarán el 29 de enero» |
+| 29 de ene. (día 30) | Se borra, conservando el registro mínimo de pagos |
+
+La regla es del negocio, no de la cuenta:
+- Las cuentas personales (clientes, profesionales y la propia cuenta del dueño) no pagan y siguen
+  sus reglas: la cuenta desactivada se conserva hasta el aviso de los 24 meses (decisión F).
+- Si un dueño desactiva su cuenta, sus negocios inactivos se borran igual cuando vencen sin pago,
+  y su cuenta se conserva.
+- Si elimina su cuenta y no vuelve, sus negocios se borran al día 30 de la eliminación
+  (decisión B), o antes si vencen sin pago.
 
 ### Al día 30 de la eliminación: anonimización
 Desaparece todo lo que identifica a la persona y se conserva la historia, sin datos personales.
@@ -116,9 +142,9 @@ esos datos.
 
 ### Lo que se conserva siempre, por obligación legal o de seguridad
 - **Auditoría:** solo guarda identificadores, que tras la anonimización ya no llevan a una persona.
-- **Registro mínimo de pagos:** fecha, valor, moneda, plan y negocio, sin datos de la tarjeta. Los
-  soportes contables se guardan 5 años; cuando exista la facturación de la DIAN (P47), también la
-  factura. Por confirmar con el contador (P52).
+- **Registro mínimo de pagos (P52, confirmado por el usuario):** fecha, valor, moneda, plan y
+  negocio, sin datos de la tarjeta. Los soportes contables se guardan 5 años; cuando exista la
+  facturación de la DIAN (P47), también la factura.
 - **Copias de respaldo:** en PROD hay 30 diarias y 12 mensuales. Los datos borrados permanecen hasta
   12 meses dentro de las copias, sin modificarlas, hasta que vencen. Si se restaura una copia, se
   vuelven a aplicar las eliminaciones pendientes. Se informa en la política de privacidad.
@@ -145,12 +171,12 @@ esos datos.
   - Avisar y eliminar las cuentas desactivadas por 24 meses.
 - **El borrado de ADR-0025 cambia:**
   - Deja de borrar los pagos: conserva el registro mínimo.
-  - No toca los negocios `INACTIVE`.
+  - Incluye los negocios `INACTIVE`: vencidos y sin pago se borran a los 30 días, igual que los
+    activos.
+  - Además borra el negocio del dueño eliminado al día 30 (decisión B).
 - **La anonimización es irreversible.** Pasados los 30 días, solo una copia de respaldo puede
   recuperar los datos, y no se hace para devolver una cuenta.
-- **Riesgo aceptado:** un dueño puede inactivar un negocio para evitar el borrado por falta de pago.
-  Los datos quedan congelados sin costo de operación, solo almacenamiento.
-- **Preguntas abiertas en P52:**
-  - Reembolso al inactivar con periodo pagado.
-  - El plazo de los negocios inactivos de un dueño activo.
-  - La confirmación contable de los 5 años.
+- **P52 resuelta (2026-11-29):**
+  1. Sin reembolso: el periodo sigue corriendo.
+  2. El negocio inactivo se congela sin límite, mientras tenga periodo pagado o demo vigente.
+  3. Se conserva el registro mínimo de pagos.
