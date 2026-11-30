@@ -22,7 +22,8 @@ Orden obligatorio. **No se avanza de fase sin aprobación explícita del usuario
 | M3 | Indicadores de adquisición y configuración (tarea aparte, aprobada 2026-11-29) | Semana, configuración completa, primera reserva real, MRR histórico, CAC por canal y gasto de adquisición (ADR-0028) | ✅ En `qa` (PR #96) y validada en QA: E2E 334/334 con el bloque de administrador |
 | P-17 | Foto del profesional en las citas (propuesta del frontend, aprobada 2026-11-29) | `professional.photoUrl` en «Mis citas» y `professionalPhotoUrl` en la agenda y las citas de un cliente | ✅ En `qa` (PR #100) y validada en QA: E2E 338/338 |
 | Direcciones | Varias direcciones del cliente y búsqueda de negocios cercanos (pedido del usuario, aprobado 2026-11-29) | `/me/addresses` (hasta 10: una Casa, un Trabajo, varias Otro; principal) y `GET /businesses?lat=&lng=&radiusKm=` con `distanceMeters` (ADR-0030) | ✅ En `qa` (PR #104) y validada en QA: E2E 351/351 (PR #105 corrigió la fecha de Bogotá del script) |
-| Bajas | Desactivar y eliminar la cuenta; inactivar el negocio (requisito de Apple y Google, Ley 1581) | Cliente, profesional y dueño: desactivar (reversible) o eliminar (30 días y anonimizar); negocio `INACTIVE` (ADR-0029) | 🔄 Plan aprobado (T1–T4). Un solo PR para toda la tarea (decisión del usuario). En `feature/business-inactivation`: T1–T4 ✅ en `qa` (PR #107, `20de93d`) y validadas en QA: E2E 373/373 |
+| Bajas | Desactivar y eliminar la cuenta; inactivar el negocio (requisito de Apple y Google, Ley 1581) | Cliente, profesional y dueño: desactivar (reversible) o eliminar (30 días y anonimizar); negocio `INACTIVE` (ADR-0029) | ✅ T1–T4 en `qa` (PR #107, `20de93d`) y validadas en QA: E2E 373/373 |
+| Favoritos | Negocios favoritos del cliente en la página de inicio (pedido del usuario, aprobado 2026-11-30) | `/me/favorites` (hasta 100, `available` si se puede reservar) y `favoritesCount` para el dueño (ADR-0031) | 🔄 En `feature/business-favorites`; falta PR, despliegue y E2E en QA |
 | 12 | Pruebas integrales y piloto | Seguridad, endurecimiento, carga, operación y piloto (desglose abajo) | 📋 Plan registrado 2026-11-29; se ejecuta antes de pasar a productivo, sin iniciar hasta aprobación |
 | 13 | DigitalOcean PROD | Infra productiva independiente | ⏳ |
 
@@ -222,7 +223,7 @@ Junta lo que fases anteriores dejaron para la fase 12.
 | R5 | Costos de WhatsApp crecen sin control | Media | Medio | Topes por negocio, solo mensajes utility, kill switch, métricas |
 | R6 | PostgreSQL autogestionado: pérdida de datos | Baja | Crítico | Backups cifrados diarios fuera del Droplet, pruebas de restauración, evaluar Managed PG en PROD |
 | R7 | Secretos filtrados en Git | Baja | Alto | gitleaks pre-commit + CI, push protection, `.gitignore`, rotación inmediata |
-| R8 | Alcance del MVP crece (pagos, reseñas…) | Alta | Medio | Roadmap estricto; pagos aceptados en la Fase 11B (ADR-0018); reseñas aceptadas fuera de fase por el usuario el 2026-11-28 (ADR-0021); favoritos y otros fuera del MVP |
+| R8 | Alcance del MVP crece (pagos, reseñas…) | Alta | Medio | Roadmap estricto; pagos aceptados en la Fase 11B (ADR-0018); reseñas aceptadas fuera de fase por el usuario el 2026-11-28 (ADR-0021); favoritos aceptados el 2026-11-30 (ADR-0031); otros fuera del MVP |
 | R9 | Notificaciones obsoletas (recordatorio de cita cancelada) | Media | Medio | Verificación de versión al ejecutar job + cancelación de jobs |
 | R10 | Cumplimiento legal de datos personales por país | Media | Alto | Consentimiento registrado, minimización, definir países del piloto |
 | R11 | Entorno local Windows sin Go/herramientas | Alta | Bajo | T1.1 instala toolchain; todo reproducible también en Docker/CI |

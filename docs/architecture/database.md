@@ -73,6 +73,15 @@ businesses(id uuid pk, name, slug citext unique, status text, contact_phone, des
   -- GIST sobre location para búsquedas por cercanía (futuro); búsqueda MVP por city_id.
 ```
 
+Favoritos del cliente (migración 00045, ADR-0031):
+```sql
+business_favorites(user_id fk users on delete cascade,
+                   business_id fk businesses on delete cascade,
+                   created_at timestamptz, primary key (user_id, business_id))
+  -- índices (user_id, created_at desc) y (business_id); límite de 100 por cuenta con
+  -- pg_advisory_xact_lock; se borran al anonimizar la cuenta (ADR-0029).
+```
+
 ### Professionals
 ```sql
 professionals(id uuid pk, business_id fk, user_id null, display_name, bio, status, sort_order,

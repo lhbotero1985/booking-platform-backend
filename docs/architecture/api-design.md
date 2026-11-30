@@ -259,6 +259,17 @@ solo negocios `ACTIVE` con demo vigente o pagada; vista reducida sin datos inter
 - La búsqueda cercana recibe las coordenadas, nunca el id de la dirección, y devuelve
   `distanceMeters`, ordenando por distancia.
 
+### Negocios favoritos (ADR-0031)
+| Método | Ruta |
+|---|---|
+| GET | `/me/favorites` |
+| PUT · DELETE | `/me/favorites/{businessId}` |
+
+- Hasta 100 por cuenta (409 `FAVORITE_LIMIT`), del más reciente al más antiguo, sin páginas.
+- Marcar y quitar son idempotentes (204). Solo se marca un negocio visible; otro responde 404.
+- Cada favorito trae el `PublicBusiness`, `favoritedAt` y `available` (se puede reservar ahora).
+- El OWNER ve `favoritesCount` en `GET /business/{id}`; nunca quiénes.
+
 ### Citas del cliente
 | Método | Ruta |
 |---|---|

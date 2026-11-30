@@ -25,20 +25,28 @@ const (
 )
 
 // ManagedBusiness is what the staff of a business sees: the business and its subscription.
+// FavoritesCount (ADR-0031) is how many accounts marked it as a favorite, for its OWNERs only
+// (nil for a PROFESSIONAL); never which accounts.
 type ManagedBusiness struct {
-	Business     *domain.Business
-	Subscription subscriptions.Summary
+	Business       *domain.Business
+	Subscription   subscriptions.Summary
+	FavoritesCount *int
 }
 
 // GetManaged returns a business to its OWNERs and PROFESSIONALs (or PLATFORM_ADMIN).
 // Another business answers 404, identical to a business that does not exist (ADR-0007).
 func (s *Service) GetManaged(ctx context.Context, p identity.Principal, businessID uuid.UUID) (ManagedBusiness, error) {
-	if _, err := s.authz.RequireBusinessRole(ctx, p, businessID, identity.RolesStaff...); err != nil {
+	role, err := s.authz.RequireBusinessRole(ctx, p, businessID, identity.RolesStaff...)
+	if err != nil {
 		return ManagedBusiness{}, err
 	}
 	var out ManagedBusiness
-	err := s.store.WithinTx(ctx, func(ctx context.Context, tx Tx) (err error) {
-		out.Business, err = tx.BusinessByID(ctx, businessID)
+	err = s.store.WithinTx(ctx, func(ctx context.Context, tx Tx) (err error) {
+		if out.Business, err = tx.BusinessByID(ctx, businessID); err != nil || role != identity.RoleOwner {
+			return err
+		}
+		n, err := tx.CountFavoritesOfBusiness(ctx, businessID)
+		out.FavoritesCount = &n
 		return err
 	})
 	if err != nil {

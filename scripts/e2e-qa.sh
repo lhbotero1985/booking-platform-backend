@@ -335,6 +335,14 @@ check "  by city, no distance" null "$(status GET "/api/v1/businesses?cityId=$ca
 check "  radius 51 -> 400 INVALID_RADIUS" "400 INVALID_RADIUS" "$(status GET "/api/v1/businesses?lat=$nlat&lng=-76.6&radiusKm=51") $(json '.errors[0].message')"
 check "  delete the HOME" 204 "$(status DELETE "$adr/$a_home" "" "$T1")"
 
+# --- favorite businesses (ADR-0031): the barber, as a customer, marks the business ----------------
+fav=/api/v1/me/favorites
+check "mark the business as a favorite (twice)" "204 204" "$(status PUT "$fav/$mine" "" "$TS") $(status PUT "$fav/$mine" "" "$TS")"
+check "  in my favorites, available" "200 1 true" "$(status GET "$fav" "" "$TS") $(json "[.items[] | select(.business.id == \"$mine\")] | length") $(json ".items[] | select(.business.id == \"$mine\") | .available")"
+check "  the owner sees how many, the barber does not" "1 null" "$(status GET "/api/v1/business/$mine" "" "$T1" >/dev/null; json .favoritesCount) $(status GET "/api/v1/business/$mine" "" "$TS" >/dev/null; json .favoritesCount)"
+check "  unknown business -> 404" 404 "$(status PUT "$fav/01a20aae-0000-7000-8000-000000000000" "" "$TS")"
+check "  unmarked" "204 0" "$(status DELETE "$fav/$mine" "" "$TS") $(status GET "$fav" "" "$TS" >/dev/null; json "[.items[] | select(.business.id == \"$mine\")] | length")"
+
 # --- staff views (P-9, P-10): free times for the staff and a customer's appointments ----------
 sav="/api/v1/business/$mine/availability?serviceId=$svc&professionalId=$pbarber&date=$tue"
 check "staff availability (P-9)" 200 "$(status GET "$sav" "" "$T1")"
