@@ -37,6 +37,8 @@ type Service struct {
 	logger *slog.Logger
 	// throttle applies progressive backoff to password checks (login, change password).
 	throttle AttemptThrottle
+	// addresses stores the accounts' addresses (ADR-0030); nil until SetAddresses.
+	addresses AddressStore
 }
 
 // Deps are the Service collaborators. Random defaults to crypto/rand, Clock to the system clock

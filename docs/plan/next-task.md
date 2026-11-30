@@ -32,6 +32,12 @@ script).
 citas» y `professionalPhotoUrl` en la agenda, y quitar las consultas al catálogo y a la lista del
 equipo.
 
+**Después:** Direcciones del cliente y búsqueda cercana (ADR-0030, aprobada 2026-11-29), en
+`feature/customer-addresses`. Faltan la autorización del PR, el merge, el despliegue y el E2E en
+QA. **Para el frontend:**
+- Pantallas de direcciones con Google Maps (`/me/addresses`).
+- Búsqueda «Cerca de» con `lat`, `lng` y `radiusKm`, mostrando `distanceMeters`.
+
 **Después:** Bajas, desactivar y eliminar la cuenta e inactivar el negocio. ADR-0029, aceptado en lo
 conceptual el 2026-11-29; sin código. **Siguiente paso:** presentar el plan de tareas para su
 aprobación, antes de la fase 12. P52 resuelta: el pago manda sobre el congelamiento.

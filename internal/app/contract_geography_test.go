@@ -72,6 +72,7 @@ func newGeoServer(t *testing.T) geoEnv {
 		Store: e.users, Hasher: &apptest.Hasher{}, Mailer: e.mailer, Clock: clk, Random: &apptest.FixedRandom{},
 		Config: application.Config{PublicAppURL: "https://app.example.test"}, Logger: logger,
 	})
+	e.identity.SetAddresses(e.users)
 	idh := identityhttp.New(e.identity, logger, identityhttp.Options{})
 	geo := geoapp.NewService(e.geo, e.identity, e.geo, clk)
 	e.biz, e.subs = biztest.NewStore(), subtest.NewStore()

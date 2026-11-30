@@ -239,11 +239,25 @@ solo negocios `ACTIVE` con demo vigente o pagada; vista reducida sin datos inter
 ### Descubrimiento (cliente)
 | Método | Ruta |
 |---|---|
-| GET | `/businesses?cityId=&q=&cursor=` |
+| GET | `/businesses?cityId=&q=&cursor=` · `?lat=&lng=&radiusKm=` (cerca de un punto, ADR-0030) |
 | GET | `/businesses/{slug}` |
 | GET | `/businesses/{id}/services` |
 | GET | `/businesses/{id}/professionals?serviceId=` |
 | GET | `/businesses/{id}/availability?serviceId=&professionalId=&date=YYYY-MM-DD` |
+
+### Direcciones de la cuenta (ADR-0030)
+| Método | Ruta |
+|---|---|
+| GET · POST | `/me/addresses` |
+| PATCH · DELETE | `/me/addresses/{id}` |
+| POST | `/me/addresses/{id}/default` |
+
+- Hasta 10 por cuenta (409 `ADDRESS_LIMIT`): una `HOME`, una `WORK` (409 `ADDRESS_KIND_TAKEN`) y
+  varias `OTHER`, con nombre propio.
+- La primera dirección es la principal. Si se borra la principal, pasa a serlo la más antigua.
+- La dirección de otra cuenta responde 404.
+- La búsqueda cercana recibe las coordenadas, nunca el id de la dirección, y devuelve
+  `distanceMeters`, ordenando por distancia.
 
 ### Citas del cliente
 | Método | Ruta |

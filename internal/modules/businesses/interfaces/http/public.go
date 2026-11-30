@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"math"
 	"net/http"
 	"strconv"
 
@@ -44,6 +45,8 @@ type publicBusinessDTO struct {
 	Types         []typeRefDTO    `json:"types"`
 	// Rating of the business from its customers' reviews (2026-11-28).
 	Rating ratingDTO `json:"rating"`
+	// DistanceMeters from the point of a near search (ADR-0030); null otherwise.
+	DistanceMeters *int `json:"distanceMeters"`
 }
 
 // ratingDTO is the average of the visible reviews (one decimal, null without reviews) and how
@@ -90,6 +93,25 @@ func toPublicDTO(b *domain.Business, rating scheduling.Rating) publicBusinessDTO
 func (h *Handler) search(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	in := application.SearchQuery{Text: q.Get("q"), Cursor: q.Get("cursor"), Type: q.Get("type")}
+	// Near search (ADR-0030): lat and lng (validated together by the application) and radiusKm.
+	for name, dst := range map[string]**float64{"lat": &in.Latitude, "lng": &in.Longitude} {
+		if v := q.Get(name); v != "" {
+			f, err := strconv.ParseFloat(v, 64)
+			if err != nil {
+				h.fail(w, r, &application.ValidationError{Fields: []application.FieldError{{Field: "coordinates", Code: application.CodeInvalidCoordinates}}})
+				return
+			}
+			*dst = &f
+		}
+	}
+	if v := q.Get("radiusKm"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 {
+			h.fail(w, r, &application.ValidationError{Fields: []application.FieldError{{Field: "radiusKm", Code: application.CodeInvalidRadius}}})
+			return
+		}
+		in.RadiusKm = n
+	}
 	if v := q.Get("cityId"); v != "" {
 		id, err := uuid.Parse(v)
 		if err != nil {
@@ -106,23 +128,29 @@ func (h *Handler) search(w http.ResponseWriter, r *http.Request) {
 		}
 		in.Limit = n
 	}
-	items, next, err := h.svc.SearchPublic(r.Context(), in)
+	hits, next, err := h.svc.SearchHits(r.Context(), in)
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
-	ids := make([]uuid.UUID, 0, len(items))
-	for _, b := range items {
-		ids = append(ids, b.ID())
+	ids := make([]uuid.UUID, 0, len(hits))
+	for _, hit := range hits {
+		ids = append(ids, hit.Business.ID())
 	}
 	ratings, err := h.ratingsOf(r.Context(), ids)
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
-	out := publicListDTO{Items: make([]publicBusinessDTO, 0, len(items))}
-	for _, b := range items {
-		out.Items = append(out.Items, toPublicDTO(b, ratings[b.ID()]))
+	out := publicListDTO{Items: make([]publicBusinessDTO, 0, len(hits))}
+	near := in.Latitude != nil
+	for _, hit := range hits {
+		dto := toPublicDTO(hit.Business, ratings[hit.Business.ID()])
+		if near {
+			m := int(math.Round(hit.Distance))
+			dto.DistanceMeters = &m
+		}
+		out.Items = append(out.Items, dto)
 	}
 	if next != "" {
 		out.NextCursor = &next

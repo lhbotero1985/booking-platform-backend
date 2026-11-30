@@ -716,6 +716,146 @@ func (q *Queries) SearchActiveBusinesses(ctx context.Context, arg SearchActiveBu
 	return items, nil
 }
 
+const searchActiveBusinessesNear = `-- name: SearchActiveBusinessesNear :many
+WITH here AS (
+    SELECT ST_SetSRID(ST_MakePoint($8::float8, $9::float8), 4326)::geography AS point
+)
+SELECT ST_Distance(b.location, here.point)::float8 AS distance_m, b.id, b.name, b.slug::text AS slug, b.status,
+       b.contact_phone, b.description, b.country_code, b.division_id, b.city_id, b.address_line, b.latitude,
+       b.longitude, b.time_zone, b.currency, b.slot_interval_minutes, b.buffer_minutes, b.min_lead_minutes,
+       b.max_advance_days, b.cancellation_cutoff_hours, b.reschedule_cutoff_hours,
+       b.require_customer_confirmation, b.reminders_enabled, b.reminder_hours_before,
+       b.max_customer_reschedules, b.logo_key, b.cover_key,
+       ARRAY(SELECT t.key FROM business_types t WHERE t.active AND t.key = ANY(b.type_keys)
+             ORDER BY array_position(b.type_keys, t.key))::text[] AS type_keys,
+       ARRAY(SELECT t.name FROM business_types t WHERE t.active AND t.key = ANY(b.type_keys)
+             ORDER BY array_position(b.type_keys, t.key))::text[] AS type_names,
+       b.created_at, b.updated_at
+FROM businesses b, here
+WHERE b.status = 'ACTIVE'
+  AND b.location IS NOT NULL
+  AND ST_DWithin(b.location, here.point, $1::float8)
+  AND ($2::uuid IS NULL OR b.city_id = $2::uuid)
+  AND ($3::text IS NULL OR b.name ILIKE $3::text ESCAPE '\')
+  AND ($4::text IS NULL OR ($4::text = ANY(b.type_keys)
+       AND EXISTS (SELECT 1 FROM business_types t WHERE t.key = $4::text AND t.active)))
+  AND ($5::float8 IS NULL
+       OR (ST_Distance(b.location, here.point)::float8, b.id) > ($5::float8, $6::uuid))
+ORDER BY distance_m, b.id
+LIMIT $7
+`
+
+type SearchActiveBusinessesNearParams struct {
+	RadiusM       float64
+	CityID        *uuid.UUID
+	NameLike      *string
+	TypeKey       *string
+	AfterDistance *float64
+	AfterID       *uuid.UUID
+	MaxRows       int32
+	Lng           float64
+	Lat           float64
+}
+
+type SearchActiveBusinessesNearRow struct {
+	DistanceM                   float64
+	ID                          uuid.UUID
+	Name                        string
+	Slug                        string
+	Status                      string
+	ContactPhone                string
+	Description                 string
+	CountryCode                 string
+	DivisionID                  uuid.UUID
+	CityID                      uuid.UUID
+	AddressLine                 string
+	Latitude                    *float64
+	Longitude                   *float64
+	TimeZone                    string
+	Currency                    string
+	SlotIntervalMinutes         int16
+	BufferMinutes               int16
+	MinLeadMinutes              int32
+	MaxAdvanceDays              int16
+	CancellationCutoffHours     int16
+	RescheduleCutoffHours       int16
+	RequireCustomerConfirmation bool
+	RemindersEnabled            bool
+	ReminderHoursBefore         int16
+	MaxCustomerReschedules      int16
+	LogoKey                     *string
+	CoverKey                    *string
+	TypeKeys                    []string
+	TypeNames                   []string
+	CreatedAt                   time.Time
+	UpdatedAt                   time.Time
+}
+
+// Search near a point (ADR-0030): ACTIVE businesses with coordinates within radius_m of the point
+// (any city unless city_id is given), nearest first, keyset after (distance, id). The distance is
+// computed by the same expression in the filter and the keyset so pages never skip a row.
+func (q *Queries) SearchActiveBusinessesNear(ctx context.Context, arg SearchActiveBusinessesNearParams) ([]SearchActiveBusinessesNearRow, error) {
+	rows, err := q.db.Query(ctx, searchActiveBusinessesNear,
+		arg.RadiusM,
+		arg.CityID,
+		arg.NameLike,
+		arg.TypeKey,
+		arg.AfterDistance,
+		arg.AfterID,
+		arg.MaxRows,
+		arg.Lng,
+		arg.Lat,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SearchActiveBusinessesNearRow{}
+	for rows.Next() {
+		var i SearchActiveBusinessesNearRow
+		if err := rows.Scan(
+			&i.DistanceM,
+			&i.ID,
+			&i.Name,
+			&i.Slug,
+			&i.Status,
+			&i.ContactPhone,
+			&i.Description,
+			&i.CountryCode,
+			&i.DivisionID,
+			&i.CityID,
+			&i.AddressLine,
+			&i.Latitude,
+			&i.Longitude,
+			&i.TimeZone,
+			&i.Currency,
+			&i.SlotIntervalMinutes,
+			&i.BufferMinutes,
+			&i.MinLeadMinutes,
+			&i.MaxAdvanceDays,
+			&i.CancellationCutoffHours,
+			&i.RescheduleCutoffHours,
+			&i.RequireCustomerConfirmation,
+			&i.RemindersEnabled,
+			&i.ReminderHoursBefore,
+			&i.MaxCustomerReschedules,
+			&i.LogoKey,
+			&i.CoverKey,
+			&i.TypeKeys,
+			&i.TypeNames,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setBusinessCover = `-- name: SetBusinessCover :exec
 UPDATE businesses SET cover_key = $1, updated_at = $2 WHERE id = $3
 `

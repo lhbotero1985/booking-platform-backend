@@ -315,6 +315,26 @@ check "my appointments (customer, every business)" "1 $myname" "$(status GET /ap
 check "my appointment detail" 200 "$(status GET "/api/v1/me/appointments/$appt" "" "$T1")"
 check "someone else's appointment -> 404" 404 "$(status GET "/api/v1/me/appointments/$appt" "" "$TS")"
 
+# --- addresses and the search near one of them (ADR-0030) -------------------------------------
+adr=/api/v1/me/addresses
+check "my addresses (none yet)" "200 0" "$(status GET "$adr" "" "$T1") $(json '.items | length')"
+check "add HOME (the first is the default)" "201 true" "$(status POST "$adr" '{"kind":"HOME","addressLine":"Calle 5 # 38-25, Cali","details":"Apto 301","latitude":3.4516,"longitude":-76.532,"placeId":"ChIJ-e2e"}' "$T1") $(json .isDefault)"
+a_home=$(json .id)
+check "  a second HOME -> 409 ADDRESS_KIND_TAKEN" "409 ADDRESS_KIND_TAKEN" "$(status POST "$adr" '{"kind":"HOME","addressLine":"Otra","latitude":3.45,"longitude":-76.53}' "$T1") $(json .code)"
+check "  OTHER without a label -> 400 INVALID_LABEL" "400 INVALID_LABEL" "$(status POST "$adr" '{"kind":"OTHER","addressLine":"x","latitude":3.45,"longitude":-76.53}' "$T1") $(json '.errors[0].message')"
+check "add OTHER" "201 false" "$(status POST "$adr" '{"kind":"OTHER","label":"Casa de mi mamá","addressLine":"Carrera 100","latitude":3.40,"longitude":-76.54}' "$T1") $(json .isDefault)"
+a_other=$(json .id)
+check "  make it the default" "200 true" "$(status POST "$adr/$a_other/default" "" "$T1") $(json .isDefault)"
+check "  another account cannot touch it -> 404" 404 "$(status PATCH "$adr/$a_other" '{"details":"x"}' "$TS")"
+check "  deleted, the HOME is the default again" "204 true" "$(status DELETE "$adr/$a_other" "" "$T1") $(status GET "$adr" "" "$T1" >/dev/null; json "[.items[] | select(.isDefault) | .id] == [\"$a_home\"]")"
+# The business gets a location (a random point near Cali, so runs do not crowd each other).
+nlat=$(awk -v r="$RANDOM" 'BEGIN { printf "%.6f", 3.30 + r / 32767 * 0.2 }')
+check "the business gets its location" 200 "$(status PATCH "/api/v1/business/$mine" "{\"coordinates\":{\"latitude\":$nlat,\"longitude\":-76.6}}" "$T1")"
+check "near search finds it at 0 m" 0 "$(status GET "/api/v1/businesses?lat=$nlat&lng=-76.6&radiusKm=1&limit=50" >/dev/null; json ".items[] | select(.id == \"$mine\") | .distanceMeters")"
+check "  by city, no distance" null "$(status GET "/api/v1/businesses?cityId=$cali&q=$(jq -rn --arg v "$myname" '$v|@uri')" >/dev/null; json ".items[] | select(.id == \"$mine\") | .distanceMeters")"
+check "  radius 51 -> 400 INVALID_RADIUS" "400 INVALID_RADIUS" "$(status GET "/api/v1/businesses?lat=$nlat&lng=-76.6&radiusKm=51") $(json '.errors[0].message')"
+check "  delete the HOME" 204 "$(status DELETE "$adr/$a_home" "" "$T1")"
+
 # --- staff views (P-9, P-10): free times for the staff and a customer's appointments ----------
 sav="/api/v1/business/$mine/availability?serviceId=$svc&professionalId=$pbarber&date=$tue"
 check "staff availability (P-9)" 200 "$(status GET "$sav" "" "$T1")"

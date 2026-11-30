@@ -13,6 +13,9 @@ import (
 type Querier interface {
 	ActiveMembersAmong(ctx context.Context, arg ActiveMembersAmongParams) ([]uuid.UUID, error)
 	ActiveMembershipRole(ctx context.Context, arg ActiveMembershipRoleParams) (string, error)
+	AddressByID(ctx context.Context, arg AddressByIDParams) (AddressByIDRow, error)
+	// First half of changing the default (the partial unique index allows one per account).
+	ClearDefaultAddress(ctx context.Context, arg ClearDefaultAddressParams) error
 	// Atomically marks a valid token as used and returns its user (single use).
 	ConsumeEmailVerificationToken(ctx context.Context, arg ConsumeEmailVerificationTokenParams) (uuid.UUID, error)
 	// Atomically marks a valid token as used and returns its user (single use).
@@ -22,12 +25,14 @@ type Querier interface {
 	CreatePasswordResetToken(ctx context.Context, arg CreatePasswordResetTokenParams) error
 	CreateSession(ctx context.Context, arg CreateSessionParams) (Session, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
+	DeleteAddress(ctx context.Context, arg DeleteAddressParams) (int64, error)
 	// Resolves a presented token to its session and user. Expiry is evaluated against $2 (now)
 	// so the application clock stays authoritative and testable.
 	GetActiveSessionByTokenHash(ctx context.Context, arg GetActiveSessionByTokenHashParams) (GetActiveSessionByTokenHashRow, error)
 	// citext: comparison is case-insensitive.
 	GetUserByEmail(ctx context.Context, email string) (User, error)
 	GetUserByID(ctx context.Context, id uuid.UUID) (User, error)
+	InsertAddress(ctx context.Context, arg InsertAddressParams) error
 	// occurred_at comes from the application clock (ADR-0005), not from now().
 	InsertAuditEntry(ctx context.Context, arg InsertAuditEntryParams) error
 	// Issuing a new token invalidates the previous unused ones.
@@ -38,6 +43,8 @@ type Querier interface {
 	// Loaded per request for authorization (no cached claims, ADR-0007).
 	ListActiveMembershipsByUser(ctx context.Context, userID uuid.UUID) ([]ListActiveMembershipsByUserRow, error)
 	ListActiveUserSessions(ctx context.Context, arg ListActiveUserSessionsParams) ([]ListActiveUserSessionsRow, error)
+	// Addresses of an account (ADR-0030). Every query filters by the owner (user_id).
+	ListAddresses(ctx context.Context, userID uuid.UUID) ([]ListAddressesRow, error)
 	// Locks the OWNER rows of a business: removing or demoting an OWNER is serialized so the
 	// business can never end up without one.
 	LockActiveOwners(ctx context.Context, businessID uuid.UUID) ([]uuid.UUID, error)
@@ -53,10 +60,12 @@ type Querier interface {
 	// Used after an authenticated password change: keeps the current session.
 	RevokeOtherUserSessions(ctx context.Context, arg RevokeOtherUserSessionsParams) (int64, error)
 	RevokeSession(ctx context.Context, arg RevokeSessionParams) (int64, error)
+	SetDefaultAddress(ctx context.Context, arg SetDefaultAddressParams) (int64, error)
 	// Only through the operator command "api admin" (no HTTP endpoint grants this flag).
 	SetUserPlatformAdmin(ctx context.Context, arg SetUserPlatformAdminParams) error
 	// Sliding idle expiry, never beyond the absolute expiry.
 	TouchSession(ctx context.Context, arg TouchSessionParams) error
+	UpdateAddress(ctx context.Context, arg UpdateAddressParams) (int64, error)
 	UpdateMembershipRole(ctx context.Context, arg UpdateMembershipRoleParams) error
 	UpdateUserPasswordHash(ctx context.Context, arg UpdateUserPasswordHashParams) error
 	UpdateUserPhone(ctx context.Context, arg UpdateUserPhoneParams) error

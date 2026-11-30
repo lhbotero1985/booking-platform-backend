@@ -132,6 +132,7 @@ Desaparece todo lo que identifica a la persona y se conserva la historia, sin da
 | **Reseñas del cliente** | **Se conservan la calificación y el texto, con autor «Cliente de Booka» (decisión A)** |
 | Perfil del profesional | Se borran la foto, el portafolio y los horarios. El perfil queda inactivo como «Profesional anterior», y sus citas pasadas quedan sin su nombre |
 | Membresías | Se eliminan |
+| Direcciones de la cuenta (ADR-0030) | Se borran. Al desactivar la cuenta se conservan |
 | **Negocio del que era el único dueño** | **Se borra con sus datos, con el borrado de ADR-0025 (decisión B)**, conservando el registro mínimo de pagos |
 
 Las estadísticas, los ingresos y las calificaciones de los negocios no cambian.

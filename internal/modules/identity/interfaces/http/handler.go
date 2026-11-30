@@ -36,6 +36,12 @@ type Service interface {
 	AddMember(ctx context.Context, p contract.Principal, businessID uuid.UUID, email string, role contract.Role) (uuid.UUID, error)
 	ChangeMemberRole(ctx context.Context, p contract.Principal, businessID, userID uuid.UUID, role contract.Role) error
 	RemoveMember(ctx context.Context, p contract.Principal, businessID, userID uuid.UUID) error
+	// Addresses of the account (ADR-0030).
+	Addresses(ctx context.Context, p contract.Principal) ([]domain.Address, error)
+	CreateAddress(ctx context.Context, p contract.Principal, in application.AddressInput) (domain.Address, error)
+	UpdateAddress(ctx context.Context, p contract.Principal, id uuid.UUID, in application.AddressInput) (domain.Address, error)
+	DeleteAddress(ctx context.Context, p contract.Principal, id uuid.UUID) error
+	SetDefaultAddress(ctx context.Context, p contract.Principal, id uuid.UUID) (domain.Address, error)
 }
 
 // Options configures the handler.
@@ -79,6 +85,7 @@ func (h *Handler) Routes(rt *httpx.Router) {
 	rt.Handle("POST /api/v1/me/password", strict(h.RequireAuth(http.HandlerFunc(h.changePassword))))
 	rt.Handle("GET /api/v1/me/memberships", h.RequireAuth(http.HandlerFunc(h.myMemberships)))
 	h.memberRoutes(rt)
+	h.addressRoutes(rt)
 }
 
 type registerRequest struct {

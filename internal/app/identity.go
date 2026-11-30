@@ -31,13 +31,16 @@ func NewIdentityService(cfg config.Config, pool *pgxpool.Pool, inserter postgres
 	if err != nil {
 		return nil, err
 	}
-	return application.NewService(application.Deps{
-		Store:    postgres.NewStore(pool, inserter),
+	store := postgres.NewStore(pool, inserter)
+	svc := application.NewService(application.Deps{
+		Store:    store,
 		Hasher:   hasher,
 		Mailer:   mailer,
 		Clock:    clock.System{},
 		Config:   application.Config{PublicAppURL: cfg.PublicAppURL},
 		Logger:   logger,
 		Throttle: throttle,
-	}), nil
+	})
+	svc.SetAddresses(store) // ADR-0030
+	return svc, nil
 }

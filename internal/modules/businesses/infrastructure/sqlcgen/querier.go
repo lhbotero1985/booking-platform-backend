@@ -46,6 +46,10 @@ type Querier interface {
 	// LIKE wildcards), keyset pagination after (lower(name), id). Entitlement (demo or payment) is
 	// filtered by the subscriptions module. sort_name is the keyset (PostgreSQL's lower()).
 	SearchActiveBusinesses(ctx context.Context, arg SearchActiveBusinessesParams) ([]SearchActiveBusinessesRow, error)
+	// Search near a point (ADR-0030): ACTIVE businesses with coordinates within radius_m of the point
+	// (any city unless city_id is given), nearest first, keyset after (distance, id). The distance is
+	// computed by the same expression in the filter and the keyset so pages never skip a row.
+	SearchActiveBusinessesNear(ctx context.Context, arg SearchActiveBusinessesNearParams) ([]SearchActiveBusinessesNearRow, error)
 	SetBusinessCover(ctx context.Context, arg SetBusinessCoverParams) error
 	SetBusinessLogo(ctx context.Context, arg SetBusinessLogoParams) error
 	// Types of a business (2026-11-28): the keys, the main one first.

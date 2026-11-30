@@ -38,6 +38,8 @@ type Store struct {
 	// Audit holds committed audit entries; FailAudit makes AppendAudit fail.
 	Audit     []application.AuditEntry
 	FailAudit error
+	// addresses holds each account's addresses (ADR-0030).
+	addresses map[uuid.UUID][]domain.Address
 }
 
 type evToken struct {
@@ -48,7 +50,8 @@ type evToken struct {
 
 // NewStore returns an empty store.
 func NewStore() *Store {
-	return &Store{users: map[uuid.UUID]*domain.User{}, tokens: map[string]*evToken{}, sessions: map[string]*sessRec{}, resets: map[string]*evToken{}, memberships: map[uuid.UUID][]contract.Membership{}}
+	return &Store{users: map[uuid.UUID]*domain.User{}, tokens: map[string]*evToken{}, sessions: map[string]*sessRec{}, resets: map[string]*evToken{}, memberships: map[uuid.UUID][]contract.Membership{},
+		addresses: map[uuid.UUID][]domain.Address{}}
 }
 
 // WithinTx implements application.Store.

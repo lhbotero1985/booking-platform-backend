@@ -715,6 +715,171 @@ paths:
         "415":
           $ref: "#/components/responses/UnsupportedMediaType"
 
+  /api/v1/me/addresses:
+    get:
+      tags: [Auth]
+      operationId: listMyAddresses
+      summary: Addresses of the current account (ADR-0030)
+      description: |
+        The default first, then by creation. Only the account sees them: businesses never do.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The addresses (empty without any).
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 10
+                    items:
+                      $ref: "#/components/schemas/Address"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [Auth]
+      operationId: createMyAddress
+      summary: Add an address to the current account (ADR-0030)
+      description: |
+        Up to 10 per account (409 `ADDRESS_LIMIT`); one `HOME` and one `WORK` (409
+        `ADDRESS_KIND_TAKEN`), any number of `OTHER`. The first address is the default. The
+        coordinates are the pin the customer confirms on the map; `placeId` is Google's. Field
+        codes: `INVALID_KIND`, `INVALID_LABEL` (`OTHER` needs 1–40 characters; ignored otherwise),
+        `INVALID_ADDRESS`, `INVALID_DETAILS`, `INVALID_COORDINATES`, `INVALID_PLACE_ID`,
+        `REQUIRED`. Audited without its content.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddressRequest"
+      responses:
+        "201":
+          description: The new address.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Address"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+
+  /api/v1/me/addresses/{addressId}:
+    parameters:
+      - name: addressId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      tags: [Auth]
+      operationId: updateMyAddress
+      summary: Change an address of the current account (ADR-0030)
+      description: |
+        Only the fields sent change (absent or null = unchanged; send `""` to clear `details` or
+        `placeId`). Same rules and codes as creating it. Another account's address is 404.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddressRequest"
+      responses:
+        "200":
+          description: The address.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Address"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+    delete:
+      tags: [Auth]
+      operationId: deleteMyAddress
+      summary: Delete an address of the current account (ADR-0030)
+      description: |
+        When it was the default, the oldest one left becomes the default. Another account's
+        address is 404.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "204":
+          description: Deleted.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/me/addresses/{addressId}/default:
+    parameters:
+      - name: addressId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Auth]
+      operationId: setMyDefaultAddress
+      summary: Make an address the default (ADR-0030)
+      description: The previous default stops being it. Another account's address is 404.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The address, now the default.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Address"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /api/v1/me/notification-preferences:
     get:
       tags: [Notifications]
@@ -1542,14 +1707,44 @@ paths:
         (ADR-0018) and that have something to book (T5.7: an `ACTIVE` service performed by a
         bookable professional), ordered by name; optional text filter on the name. Keyset pagination with
         `cursor` (opaque). A page may hold fewer than `limit` items and still have `nextCursor`.
+
+        Near search (ADR-0030): with `lat` and `lng` (together), the businesses with coordinates
+        within `radiusKm` of that point, in any city (`cityId` then only narrows it), nearest
+        first, each with `distanceMeters`. The app sends the coordinates of an address of the
+        account (`GET /me/addresses`) or its current location; the endpoint stays public and
+        never receives an address id. Field codes `INVALID_COORDINATES` and `INVALID_RADIUS`;
+        `cityId` is `REQUIRED` only without `lat` and `lng`. A cursor of one mode is
+        `INVALID_CURSOR` in the other.
       security: []
       parameters:
         - name: cityId
           in: query
-          required: true
+          description: Required unless `lat` and `lng` are given.
           schema:
             type: string
             format: uuid
+        - name: lat
+          in: query
+          description: Latitude of the point of a near search (with `lng`).
+          schema:
+            type: number
+            minimum: -90
+            maximum: 90
+        - name: lng
+          in: query
+          description: Longitude of the point of a near search (with `lat`).
+          schema:
+            type: number
+            minimum: -180
+            maximum: 180
+        - name: radiusKm
+          in: query
+          description: Radius of a near search in kilometers (only with `lat` and `lng`).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 10
         - name: q
           in: query
           description: 2–60 characters contained in the name (case-insensitive).
@@ -7707,11 +7902,87 @@ components:
         role:
           $ref: "#/components/schemas/MemberRole"
 
+    Address:
+      description: An address of the account (ADR-0030). Personal data, never shown to businesses.
+      type: object
+      additionalProperties: false
+      required: [id, kind, label, addressLine, details, latitude, longitude, placeId, isDefault, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [HOME, WORK, OTHER]
+        label:
+          description: Its own name (`OTHER` only); null for `HOME` and `WORK`.
+          type: [string, "null"]
+          maxLength: 40
+        addressLine:
+          type: string
+          maxLength: 200
+        details:
+          description: Apartment, tower, floor ("" without them).
+          type: string
+          maxLength: 100
+        latitude:
+          type: number
+          minimum: -90
+          maximum: 90
+        longitude:
+          type: number
+          minimum: -180
+          maximum: 180
+        placeId:
+          description: Google's place id; null without one.
+          type: [string, "null"]
+          maxLength: 255
+        isDefault:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    AddressRequest:
+      description: |
+        A new address (kind, addressLine, latitude and longitude required) or the changes to one
+        (only the fields sent).
+      type: object
+      additionalProperties: false
+      properties:
+        kind:
+          type: [string, "null"]
+          enum: [HOME, WORK, OTHER, null]
+        label:
+          description: Required (1–40) for `OTHER`; ignored for `HOME` and `WORK`.
+          type: [string, "null"]
+          maxLength: 40
+        addressLine:
+          type: [string, "null"]
+          maxLength: 200
+        details:
+          type: [string, "null"]
+          maxLength: 100
+        latitude:
+          type: [number, "null"]
+        longitude:
+          type: [number, "null"]
+        placeId:
+          type: [string, "null"]
+          maxLength: 255
+
     PublicBusiness:
       type: object
       additionalProperties: false
-      required: [id, name, slug, description, contactPhone, location, timeZone, currency, bookingPolicy, logoUrl, coverUrl, types, rating]
+      required: [id, name, slug, description, contactPhone, location, timeZone, currency, bookingPolicy, logoUrl, coverUrl, types, rating, distanceMeters]
       properties:
+        distanceMeters:
+          description: Meters from the point of a near search (`lat`, `lng`; ADR-0030); null otherwise.
+          type: [integer, "null"]
+          minimum: 0
         types:
           description: Active types of the business, the main one first (none for a business created before 2026-11-28 until its owner picks them).
           type: array

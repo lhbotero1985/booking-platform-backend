@@ -34,6 +34,11 @@ memberships(id uuid pk, user_id fk, business_id fk, role text, status text,
   -- (T4.5, migración 00008) varios OWNER por negocio; "al menos uno" se garantiza en los casos de uso
 audit_log(id uuid pk, occurred_at, actor_user_id, business_id null, action text,
           resource_type text, resource_id uuid, ip inet, outcome text, metadata jsonb)
+customer_addresses(id uuid pk, user_id fk on delete cascade, kind text, label text,
+          address_line text, details text, latitude, longitude, location geography(Point) generated,
+          place_id text null, is_default bool, created_at, updated_at)
+  -- (ADR-0030, migración 00040) hasta 10 por cuenta; índices únicos parciales: una HOME, una WORK
+  -- y una principal por cuenta; dato personal: nunca visible para los negocios
 ```
 
 ### Geography

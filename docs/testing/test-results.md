@@ -1458,3 +1458,17 @@ PR #9 (`feature/t1.8-ci` → `qa`) y push a `qa` tras el merge (`bbf7626`).
 | CI del PR #100 (6 jobs) | ✅ | Build y pruebas con `-race`, integración, lint (con shellcheck), govulncheck, Trivy, gitleaks |
 | `release-qa` (`89bf32f`) | ✅ | `readyz` 200 |
 | E2E en QA (`origin/qa`, `89bf32f`) con `ADMIN_EMAIL` | ✅ 338/338 | 0 fallos. P-17: foto en «Mis citas» y en la agenda igual a la del catálogo; `null` tras quitarla |
+
+## 2026-11-29 · Direcciones del cliente y búsqueda cercana (ADR-0030, rama)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `task check` | ✅ | build, vet, lint (0 issues), pruebas unitarias. govulncheck falló por el DNS local («no such host») y se repitió: sin vulnerabilidades |
+| `TestAddresses`, `TestAddressesUnavailable` (identity) | ✅ | Límite de 10, una HOME y una WORK, principal, 404 entre cuentas, auditoría sin contenido |
+| `TestSearchNear` (businesses) | ✅ | Orden por distancia, radio, ciudad opcional, páginas por distancia, códigos `INVALID_COORDINATES` / `INVALID_RADIUS` / `INVALID_CURSOR` |
+| `TestContractAddresses` (contrato OpenAPI) | ✅ | Los 5 endpoints y la búsqueda con `distanceMeters` |
+| `TestAddressesOnPostgres`, `TestNearSearchOnPostgres` (integración) | ✅ | Índices únicos parciales, CHECKs, cascada con la cuenta; PostGIS `ST_DWithin`/`ST_Distance`, desempate por id y páginas de uno |
+| `task test:integration` (suite completa) | ✅ | exit 0 |
+| `task sqlc:check` | ✅ | `sqlc vet` y `sqlc diff` |
+| `oasdiff breaking` contra `origin/qa` | ✅ | 0 errores, 0 advertencias; 11 avisos (endpoints y parámetros nuevos, `cityId` opcional, `distanceMeters`) |
+| E2E en QA | ⏳ | 13 comprobaciones nuevas; se corre tras el despliegue |
