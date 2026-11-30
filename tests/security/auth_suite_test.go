@@ -108,8 +108,12 @@ func startAuth(t *testing.T) authHarness {
 	})
 	app.LinkNotifications(sched, notif)
 	h.notif, h.outbox = notif, outbox
+	clinicalTokens, err := app.NewClinicalTokens(cfg, h.svc, idh.RequireAuth, logger)
+	if err != nil {
+		t.Fatal(err)
+	}
 	h.srv = httptest.NewServer(app.NewHTTPHandler(cfg, logger, app.Deps{Media: mediaStore.Handler(), Modules: []app.RouteRegistrar{
-		idh, geographyhttp.New(geo, logger, idh.RequireAuth), businesseshttp.New(biz, logger, idh.RequireAuth, nil).WithRatings(sched),
+		idh, clinicalTokens, geographyhttp.New(geo, logger, idh.RequireAuth), businesseshttp.New(biz, logger, idh.RequireAuth, nil).WithRatings(sched),
 		subscriptionshttp.New(subs, logger, idh.RequireAuth),
 		app.NewPaymentsHandler(cfg, subs, logger, idh.RequireAuth),
 		professionalshttp.New(profs, logger, idh.RequireAuth),

@@ -1458,3 +1458,17 @@ PR #9 (`feature/t1.8-ci` → `qa`) y push a `qa` tras el merge (`bbf7626`).
 | CI del PR #100 (6 jobs) | ✅ | Build y pruebas con `-race`, integración, lint (con shellcheck), govulncheck, Trivy, gitleaks |
 | `release-qa` (`89bf32f`) | ✅ | `readyz` 200 |
 | E2E en QA (`origin/qa`, `89bf32f`) con `ADMIN_EMAIL` | ✅ 338/338 | 0 fallos. P-17: foto en «Mis citas» y en la agenda igual a la del catálogo; `null` tras quitarla |
+
+## 2026-11-29 · Booka Clínica · C1.1 — Token clínico
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `go test -count=1 ./...` | ✅ 45 paquetes ok | Incluye `TestIssueClinicalToken*`, `clinicaltoken` (firma verificable con el JWKS, firma alterada rechazada, entrada inválida), `TestClinicalTokenConfig`, `TestContractClinicalToken`, `TestEveryRouteIsDocumented` (152 rutas) |
+| `go test ./tests/security/` (1.er intento) | ❌ | La ruta nueva no estaba en la composición de la suite: respondía 404 en vez de 401. Corregido (la ruta se agrega como en `cmd/api`) |
+| `go test ./tests/security/` | ✅ | `TestAuthenticatedRoutesRejectInvalidCredentials`: 119 operaciones autenticadas, 401 con las 12 credenciales inválidas |
+| `golangci-lint run` | ✅ 0 issues | Tras corregir un comentario (revive) |
+| `govulncheck ./...` | ✅ No vulnerabilities found | El 1.er intento falló por DNS (`vuln.go.dev`) |
+| `sqlc diff` | ✅ | |
+| `go test -tags=integration` | ⚠️ No ejecutado localmente | Sin cambios de SQL; corre en CI |
+| Prueba de punta a punta con el backend clínico | ✅ | Booka de esta rama en `127.0.0.1:8080` con base PostGIS desechable (39 migraciones): JWKS, token, `GET /api/v1/session` del clínico 200; sin token, con token de sesión o con rol alterado 401; negocio ajeno 404; auditoría SUCCESS ×2, DENIED ×1. Detalle en el `test-results.md` del repositorio clínico |
+

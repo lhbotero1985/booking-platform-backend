@@ -1,0 +1,80 @@
+package httpapi
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/application"
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/contract"
+	"github.com/lhbotero1985/booking-platform-backend/internal/platform/httpx"
+)
+
+// ClinicalTokenIssuer is the use case behind the clinical token endpoint (ADR-0029).
+type ClinicalTokenIssuer interface {
+	IssueClinicalToken(ctx context.Context, p contract.Principal, businessID uuid.UUID) (application.ClinicalToken, error)
+}
+
+// ClinicalTokens serves the tokens of Booka Clínica and the public key that verifies them.
+type ClinicalTokens struct {
+	svc         ClinicalTokenIssuer
+	jwks        []byte
+	requireAuth func(http.Handler) http.Handler
+	logger      *slog.Logger
+}
+
+// NewClinicalTokens builds the handler. jwks nil (no signing key) answers 404 on both routes.
+func NewClinicalTokens(svc ClinicalTokenIssuer, jwks []byte, requireAuth func(http.Handler) http.Handler, logger *slog.Logger) *ClinicalTokens {
+	return &ClinicalTokens{svc: svc, jwks: jwks, requireAuth: requireAuth, logger: logger}
+}
+
+// Routes registers the endpoints. They are always registered (documented in api/openapi.yaml);
+// without a key they behave like unknown routes.
+func (h *ClinicalTokens) Routes(rt *httpx.Router) {
+	rt.Handle("POST /api/v1/business/{businessId}/clinical-token", h.requireAuth(http.HandlerFunc(h.issue)))
+	rt.HandleFunc("GET /.well-known/jwks.json", h.keys)
+}
+
+type clinicalTokenResponse struct {
+	Token     string    `json:"token"`
+	TokenType string    `json:"tokenType"`
+	ExpiresAt time.Time `json:"expiresAt"`
+}
+
+func (h *ClinicalTokens) issue(w http.ResponseWriter, r *http.Request) {
+	businessID, err := uuid.Parse(r.PathValue("businessId"))
+	if err != nil {
+		httpx.WriteAuthzProblem(w, r, contract.ErrNotFound)
+		return
+	}
+	p, _ := contract.PrincipalFrom(r.Context())
+	tok, err := h.svc.IssueClinicalToken(r.Context(), p, businessID)
+	switch {
+	case err == nil:
+		httpx.WriteJSON(w, http.StatusOK, clinicalTokenResponse{Token: tok.Token, TokenType: "Bearer", ExpiresAt: tok.ExpiresAt})
+	case errors.Is(err, application.ErrClinicalTokensDisabled):
+		httpx.WriteAuthzProblem(w, r, contract.ErrNotFound)
+	case httpx.WriteAuthzProblem(w, r, err):
+	default:
+		h.logger.ErrorContext(r.Context(), "clinical token failed",
+			slog.String("request_id", httpx.RequestIDFrom(r.Context())), slog.String("error", err.Error()))
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusInternalServerError, httpx.CodeInternal, ""))
+	}
+}
+
+// keys serves the JWKS. The clinical backend caches it; a short public cache lets a rotated key
+// spread within minutes.
+func (h *ClinicalTokens) keys(w http.ResponseWriter, r *http.Request) {
+	if h.jwks == nil {
+		httpx.WriteAuthzProblem(w, r, contract.ErrNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(h.jwks)
+}

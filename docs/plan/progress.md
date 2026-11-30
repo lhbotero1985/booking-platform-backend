@@ -1458,3 +1458,23 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   renumeraron **P50–P54 → P52–P56** (P50 y P51 ya eran de la fase 12).
 - **Próximos pasos:** C0 (asesoría legal); luego C1.1 (token clínico que emite este backend), con
   aprobación propia.
+
+## 2026-11-29 · Booka Clínica · C1.1 — Token clínico (ADR-0029)
+
+- **Autorización:** el usuario aprobó la fase C1 de Booka Clínica y sus subfases (2026-11-29).
+- **Estado:** ✅ en `feature/c1.1-clinical-token` (incluye la rama de documentación
+  `feature/clinical-plan-docs`: plan de Booka Clínica y ADR-0029).
+- **Archivos:** `identity/application/clinicaltoken.go` (caso de uso, auditoría
+  `clinical.token_issued`), `identity/infrastructure/clinicaltoken` (firma Ed25519 y JWKS),
+  `identity/interfaces/http/clinical.go` (rutas), `internal/app/clinical.go` (llave configurada,
+  aleatoria en DEV/test o apagado), `cmd/api`, `config` (`CLINICAL_TOKEN_*`), `.env.example`,
+  `api/openapi.yaml` (2 operaciones, 2 esquemas), `security.md` §1.x, dependencia
+  `github.com/golang-jwt/jwt/v5` v5.3.1.
+- **Pruebas:** unitarias del caso de uso, de la firma (verifica con el JWKS publicado; firma
+  alterada rechazada) y de la configuración; contrato `TestContractClinicalToken`; la suite de
+  seguridad cubre la ruta nueva (401 con 12 credenciales inválidas); prueba de punta a punta real
+  con el backend clínico (ver `test-results.md`).
+- **QA:** al desplegar, la función queda **apagada** (404) hasta configurar la llave en el
+  servidor; no cambia nada para los usuarios actuales.
+- **Próximos pasos:** autorización del PR a `qa`; C1.2 en el repositorio clínico.
+

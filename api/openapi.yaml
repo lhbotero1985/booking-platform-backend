@@ -4705,6 +4705,67 @@ paths:
         "415":
           $ref: "#/components/responses/UnsupportedMediaType"
 
+  /api/v1/business/{businessId}/clinical-token:
+    parameters:
+      - name: businessId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Auth]
+      operationId: issueClinicalToken
+      summary: Token for Booka Clínica, scoped to one business (OWNER or PROFESSIONAL)
+      description: |
+        Booka Clínica is a separate backend (ADR-0029) that trusts this API for identity. A member
+        of the business gets a short-lived JWT (EdDSA, `aud` `booka-clinical`, 5 minutes by
+        default) carrying `sub` (user), `bid` (business), `role` and `sid` (session), and sends it
+        as a Bearer token to the clinical API, which verifies it with
+        `GET /.well-known/jwks.json`. Only real memberships count: `PLATFORM_ADMIN` gets no
+        implicit role here. Another business, or clinical tokens not configured, answers 404.
+        Audited (`clinical.token_issued`).
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "200":
+          description: A signed token.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClinicalTokenResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /.well-known/jwks.json:
+    get:
+      tags: [Auth]
+      operationId: getClinicalJwks
+      summary: Public keys that verify the clinical tokens
+      description: |
+        JSON Web Key Set (RFC 7517) with the Ed25519 public key(s) of the clinical tokens
+        (`kty` `OKP`, `crv` `Ed25519`, `alg` `EdDSA`). Public; cacheable for 5 minutes. 404 when
+        clinical tokens are not configured.
+      security: []
+      responses:
+        "200":
+          description: The key set.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JsonWebKeySet"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /api/v1/business/{businessId}/members:
     parameters:
       - name: businessId
@@ -6851,6 +6912,51 @@ components:
         createdAt:
           type: string
           format: date-time
+
+    ClinicalTokenResponse:
+      type: object
+      additionalProperties: false
+      required: [token, tokenType, expiresAt]
+      properties:
+        token:
+          type: string
+          description: Compact JWS (EdDSA). A credential; never log it.
+        tokenType:
+          type: string
+          enum: [Bearer]
+        expiresAt:
+          type: string
+          format: date-time
+
+    JsonWebKeySet:
+      type: object
+      additionalProperties: false
+      required: [keys]
+      properties:
+        keys:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [kty, crv, alg, use, kid, x]
+            properties:
+              kty:
+                type: string
+                enum: [OKP]
+              crv:
+                type: string
+                enum: [Ed25519]
+              alg:
+                type: string
+                enum: [EdDSA]
+              use:
+                type: string
+                enum: [sig]
+              kid:
+                type: string
+              x:
+                type: string
+                description: Public key, base64url without padding.
 
     MembershipsResponse:
       type: object

@@ -34,4 +34,5 @@ Ministerio y posible alojamiento distinto (Ley 1581, P56).
   técnica (`internal/platform`) se copió y evoluciona por separado.
 - `clinical-records-plan.md` §5 ("nuevo bounded context `clinical`") queda reemplazado por este ADR.
 - Estado (2026-11-29): esqueleto técnico C1.0 creado en el repositorio nuevo; C0 (asesoría legal)
-  sigue pendiente.
+  sigue pendiente. **C1.1 implementado (punto 1, token clínico):** formato y reglas en
+  `security.md` §1.x y en el ADR-0003 del repositorio clínico.

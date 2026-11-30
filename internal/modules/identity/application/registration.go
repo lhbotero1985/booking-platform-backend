@@ -37,6 +37,9 @@ type Service struct {
 	logger *slog.Logger
 	// throttle applies progressive backoff to password checks (login, change password).
 	throttle AttemptThrottle
+	// clinicalSigner signs the tokens of Booka Clínica (ADR-0029); nil disables them.
+	clinicalSigner ClinicalTokenSigner
+	clinicalTTL    time.Duration
 }
 
 // Deps are the Service collaborators. Random defaults to crypto/rand, Clock to the system clock

@@ -136,6 +136,12 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	}
 	app.LinkNotifications(schedulingSvc, notificationsSvc)
 
+	// Tokens of Booka Clínica, the clinical backend (ADR-0029).
+	clinicalTokens, err := app.NewClinicalTokens(cfg, identitySvc, identityHandler.RequireAuth, logger)
+	if err != nil {
+		return err
+	}
+
 	handler := app.NewHTTPHandler(cfg, logger, app.Deps{
 		Readiness: []app.Check{
 			{Name: "database", Fn: pool.Ping},
@@ -143,6 +149,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		},
 		Modules: []app.RouteRegistrar{
 			identityHandler,
+			clinicalTokens,
 			geographyhttp.New(geographySvc, logger, identityHandler.RequireAuth),
 			businesseshttp.New(businessesSvc, logger, identityHandler.RequireAuth, limiters.Auth).WithRatings(schedulingSvc),
 			subscriptionshttp.New(subscriptionsSvc, logger, identityHandler.RequireAuth),

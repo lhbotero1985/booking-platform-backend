@@ -5,6 +5,7 @@
 package config
 
 import (
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -160,6 +161,21 @@ type Config struct {
 	MediaDir string
 	// Payments of the plans (11B.2, ADR-0024).
 	Payments Payments
+	// ClinicalToken signs the tokens of Booka Clínica (ADR-0029).
+	ClinicalToken ClinicalToken
+}
+
+// ClinicalToken configures the Ed25519 key that signs the tokens of Booka Clínica (ADR-0029).
+// Without a key the tokens are disabled, except in development and test, where cmd/api uses a
+// random key per process.
+type ClinicalToken struct {
+	// SigningKey is the 32-byte Ed25519 seed (CLINICAL_TOKEN_SIGNING_KEY, base64url). Secret:
+	// never logged nor echoed in errors.
+	SigningKey []byte
+	// KeyID identifies the key in the JWKS and in each token (rotation).
+	KeyID string
+	// TTL is how long a token is valid (1 to 15 minutes; default 5).
+	TTL time.Duration
 }
 
 // Payments configures the payment gateway of the plans (ADR-0024).
@@ -254,6 +270,7 @@ func Load(getenv func(string) string) (Config, error) {
 		cfg.Database.MigratorURL = cfg.Database.URL
 	}
 	p.payments(&cfg)
+	cfg.ClinicalToken = p.clinicalToken()
 
 	p.validateOrigins(cfg.Env, cfg.HTTP.CORSAllowedOrigins)
 	p.validateSMTP(cfg.Env, cfg.SMTP)
@@ -316,6 +333,36 @@ func (p *parser) payments(cfg *Config) {
 		p.fail("PAYMENT_RETURN_URL", "must be an absolute URL (https when deployed) without query or fragment")
 	}
 }
+
+// clinicalToken reads CLINICAL_TOKEN_*; the key's value is never echoed.
+func (p *parser) clinicalToken() ClinicalToken {
+	ct := ClinicalToken{
+		KeyID: p.str("CLINICAL_TOKEN_KEY_ID", ""),
+		TTL:   p.duration("CLINICAL_TOKEN_TTL", 5*time.Minute),
+	}
+	if ct.TTL < time.Minute || ct.TTL > 15*time.Minute {
+		p.fail("CLINICAL_TOKEN_TTL", "must be between 1m and 15m")
+	}
+	raw := strings.TrimRight(strings.TrimSpace(p.getenv("CLINICAL_TOKEN_SIGNING_KEY")), "=")
+	if raw == "" {
+		if ct.KeyID != "" {
+			p.fail("CLINICAL_TOKEN_SIGNING_KEY", "is required when CLINICAL_TOKEN_KEY_ID is set")
+		}
+		return ct
+	}
+	key, err := base64.RawURLEncoding.DecodeString(raw)
+	if err != nil || len(key) != 32 {
+		p.fail("CLINICAL_TOKEN_SIGNING_KEY", "must be a 32-byte Ed25519 seed in base64url (value not shown)")
+		return ct
+	}
+	if !clinicalKeyID.MatchString(ct.KeyID) {
+		p.fail("CLINICAL_TOKEN_KEY_ID", "is required with the key: 1-64 letters, digits, '.', '_' or '-'")
+	}
+	ct.SigningKey = key
+	return ct
+}
+
+var clinicalKeyID = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
 
 type parser struct {
 	getenv func(string) string
