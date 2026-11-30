@@ -107,6 +107,19 @@ func deref(s *string) string {
 	return *s
 }
 
+// DeactivateProfilesOf implements application.Tx (ADR-0029).
+func (t *txStore) DeactivateProfilesOf(ctx context.Context, userID uuid.UUID, now time.Time) (map[uuid.UUID]uuid.UUID, error) {
+	rows, err := t.q.DeactivateProfessionalsOfUser(ctx, sqlcgen.DeactivateProfessionalsOfUserParams{UserID: userID, UpdatedAt: now})
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[uuid.UUID]uuid.UUID, len(rows))
+	for _, r := range rows {
+		out[r.ID] = r.BusinessID
+	}
+	return out, nil
+}
+
 // SetPhoto implements application.Tx ("" removes it).
 func (t *txStore) SetPhoto(ctx context.Context, businessID, id uuid.UUID, key string, now time.Time) error {
 	var k *string

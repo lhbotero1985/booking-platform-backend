@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -20,6 +21,10 @@ import (
 const (
 	CodeInvalidCredentials = "INVALID_CREDENTIALS" //nolint:gosec // G101: API error code, not a credential
 	CodeEmailNotVerified   = "EMAIL_NOT_VERIFIED"
+	// ADR-0029: right password, but the owner deactivated the account (it may reactivate it),
+	// and only an active account can be deactivated.
+	CodeAccountDeactivated = "ACCOUNT_DEACTIVATED"
+	CodeAccountNotActive   = "ACCOUNT_NOT_ACTIVE"
 	CodeUnauthenticated    = "UNAUTHENTICATED"
 	CodeCSRFRejected       = "CSRF_REJECTED"
 )
@@ -57,11 +62,39 @@ type logoutAllResponse struct {
 }
 
 func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
+	h.signIn(w, r, h.svc.Login)
+}
+
+// reactivate serves POST /api/v1/auth/reactivate (ADR-0029): like login, but a deactivated
+// account comes back.
+func (h *Handler) reactivate(w http.ResponseWriter, r *http.Request) {
+	h.signIn(w, r, h.svc.Reactivate)
+}
+
+// deactivate serves POST /api/v1/me/deactivate (ADR-0029): the caller's account, with its
+// password; every session ends.
+func (h *Handler) deactivate(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Password string `json:"password"`
+	}
+	if !httpx.DecodeJSON(w, r, &req) {
+		return
+	}
+	p, _ := contract.PrincipalFrom(r.Context())
+	if err := h.svc.DeactivateAccount(r.Context(), p, req.Password); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	clearSessionCookie(w)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *Handler) signIn(w http.ResponseWriter, r *http.Request, open func(context.Context, application.LoginInput) (application.LoginResult, error)) {
 	var req loginRequest
 	if !httpx.DecodeJSON(w, r, &req) {
 		return
 	}
-	res, err := h.svc.Login(r.Context(), application.LoginInput{
+	res, err := open(r.Context(), application.LoginInput{
 		Email: req.Email, Password: req.Password, ClientType: req.ClientType,
 		IP: clientIP(r), UserAgent: r.UserAgent(),
 	})

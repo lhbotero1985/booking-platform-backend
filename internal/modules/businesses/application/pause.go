@@ -164,3 +164,42 @@ func (s *Service) Inactive(ctx context.Context, businessID uuid.UUID) (bool, err
 	}
 	return b.Status() == domain.StatusInactive, nil
 }
+
+// PauseOwnedBy pauses the ACTIVE businesses among businessIDs, the ones where actorUserID is the
+// only OWNER, because that account deactivated itself (ADR-0029, T2; no authorization nor
+// password here: the identity module checked them). Their future appointments are canceled like
+// in InactivateBusiness. Repeating it cancels what is left.
+func (s *Service) PauseOwnedBy(ctx context.Context, actorUserID uuid.UUID, businessIDs []uuid.UUID) error {
+	for _, id := range businessIDs {
+		err := s.store.WithinTx(ctx, func(ctx context.Context, tx Tx) error {
+			b, err := tx.BusinessByID(ctx, id)
+			if err != nil {
+				return err
+			}
+			changed, err := b.Inactivate(s.clock.Now())
+			if errors.Is(err, domain.ErrNotActive) || (err == nil && !changed) {
+				return nil // suspended by the administrator or already paused
+			}
+			if err != nil {
+				return err
+			}
+			if err := tx.UpdateBusiness(ctx, b); err != nil {
+				return err
+			}
+			return tx.AppendAudit(ctx, s.audit(ctx, identity.Principal{UserID: actorUserID}, AuditBusinessInactivated, b).
+				Meta("reason", "account_deactivated"))
+		})
+		if errors.Is(err, ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if s.canceler != nil {
+			if _, err := s.canceler.CancelFutureAppointments(ctx, id, actorUserID); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}

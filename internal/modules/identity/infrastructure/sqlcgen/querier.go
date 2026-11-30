@@ -25,6 +25,8 @@ type Querier interface {
 	CreatePasswordResetToken(ctx context.Context, arg CreatePasswordResetTokenParams) error
 	CreateSession(ctx context.Context, arg CreateSessionParams) (Session, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
+	// The owner's pause of the account (ADR-0029, T2): only from ACTIVE.
+	DeactivateUser(ctx context.Context, arg DeactivateUserParams) (int64, error)
 	DeleteAddress(ctx context.Context, arg DeleteAddressParams) (int64, error)
 	// Resolves a presented token to its session and user. Expiry is evaluated against $2 (now)
 	// so the application clock stays authoritative and testable.
@@ -55,6 +57,8 @@ type Querier interface {
 	// Deletion of a business whose retention ended (ADR-0025): this module's rows, inside the
 	// caller's transaction.
 	PurgeMemberships(ctx context.Context, businessID uuid.UUID) error
+	// Back from the pause (ADR-0029, T2): only from DEACTIVATED.
+	ReopenUser(ctx context.Context, arg ReopenUserParams) (int64, error)
 	RevokeAllUserSessions(ctx context.Context, arg RevokeAllUserSessionsParams) (int64, error)
 	RevokeMembership(ctx context.Context, arg RevokeMembershipParams) error
 	// Used after an authenticated password change: keeps the current session.

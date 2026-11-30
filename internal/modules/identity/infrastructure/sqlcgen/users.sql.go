@@ -7,6 +7,7 @@ package sqlcgen
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -14,7 +15,7 @@ import (
 const createUser = `-- name: CreateUser :one
 INSERT INTO users (id, email, phone, password_hash, full_name, status, locale)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, email, phone, password_hash, full_name, status, is_platform_admin, locale, created_at, updated_at, email_verified_at
+RETURNING id, email, phone, password_hash, full_name, status, is_platform_admin, locale, created_at, updated_at, email_verified_at, deactivated_at
 `
 
 type CreateUserParams struct {
@@ -50,12 +51,31 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.EmailVerifiedAt,
+		&i.DeactivatedAt,
 	)
 	return i, err
 }
 
+const deactivateUser = `-- name: DeactivateUser :execrows
+UPDATE users SET status = 'DEACTIVATED', deactivated_at = $2, updated_at = $2 WHERE id = $1 AND status = 'ACTIVE'
+`
+
+type DeactivateUserParams struct {
+	ID            uuid.UUID
+	DeactivatedAt *time.Time
+}
+
+// The owner's pause of the account (ADR-0029, T2): only from ACTIVE.
+func (q *Queries) DeactivateUser(ctx context.Context, arg DeactivateUserParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deactivateUser, arg.ID, arg.DeactivatedAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, email, phone, password_hash, full_name, status, is_platform_admin, locale, created_at, updated_at, email_verified_at FROM users WHERE email = $1
+SELECT id, email, phone, password_hash, full_name, status, is_platform_admin, locale, created_at, updated_at, email_verified_at, deactivated_at FROM users WHERE email = $1
 `
 
 // citext: comparison is case-insensitive.
@@ -74,12 +94,13 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.EmailVerifiedAt,
+		&i.DeactivatedAt,
 	)
 	return i, err
 }
 
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, email, phone, password_hash, full_name, status, is_platform_admin, locale, created_at, updated_at, email_verified_at FROM users WHERE id = $1
+SELECT id, email, phone, password_hash, full_name, status, is_platform_admin, locale, created_at, updated_at, email_verified_at, deactivated_at FROM users WHERE id = $1
 `
 
 func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
@@ -97,6 +118,7 @@ func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.EmailVerifiedAt,
+		&i.DeactivatedAt,
 	)
 	return i, err
 }
@@ -111,6 +133,24 @@ func (q *Queries) LockUser(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	var id_2 uuid.UUID
 	err := row.Scan(&id_2)
 	return id_2, err
+}
+
+const reopenUser = `-- name: ReopenUser :execrows
+UPDATE users SET status = 'ACTIVE', deactivated_at = NULL, updated_at = $2 WHERE id = $1 AND status = 'DEACTIVATED'
+`
+
+type ReopenUserParams struct {
+	ID        uuid.UUID
+	UpdatedAt time.Time
+}
+
+// Back from the pause (ADR-0029, T2): only from DEACTIVATED.
+func (q *Queries) ReopenUser(ctx context.Context, arg ReopenUserParams) (int64, error) {
+	result, err := q.db.Exec(ctx, reopenUser, arg.ID, arg.UpdatedAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setUserPlatformAdmin = `-- name: SetUserPlatformAdmin :exec

@@ -280,6 +280,35 @@ func (t *txStore) EnqueuePasswordResetEmail(ctx context.Context, userID uuid.UUI
 	return nil
 }
 
+func (t *txStore) DeactivateUser(ctx context.Context, userID uuid.UUID, now time.Time) error {
+	n, err := t.q.DeactivateUser(ctx, sqlcgen.DeactivateUserParams{ID: userID, DeactivatedAt: &now})
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return application.ErrNotDeactivatable
+	}
+	return nil
+}
+
+func (t *txStore) ReopenUser(ctx context.Context, userID uuid.UUID, now time.Time) error {
+	n, err := t.q.ReopenUser(ctx, sqlcgen.ReopenUserParams{ID: userID, UpdatedAt: now})
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return domain.ErrUserNotDeactivated
+	}
+	return nil
+}
+
+func (t *txStore) EnqueueAccountNotice(ctx context.Context, userID uuid.UUID, kind string) error {
+	if _, err := t.jobs.InsertTx(ctx, t.tx, worker.SendAccountNoticeArgs{UserID: userID, Notice: kind}, nil); err != nil {
+		return fmt.Errorf("enqueue account notice: %w", err)
+	}
+	return nil
+}
+
 func (t *txStore) EnqueuePasswordChangedEmail(ctx context.Context, userID uuid.UUID) error {
 	if _, err := t.jobs.InsertTx(ctx, t.tx, worker.SendPasswordChangedEmailArgs{UserID: userID}, nil); err != nil {
 		return fmt.Errorf("enqueue password changed email: %w", err)

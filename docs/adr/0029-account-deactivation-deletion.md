@@ -189,6 +189,31 @@ esos datos.
 - **Contrato:** `INACTIVE` es un valor nuevo en el estado del negocio. `oasdiff` lo marca como
   advertencia (valor nuevo de enum en respuestas): el frontend debe mostrarlo.
 
+### T2 · Desactivar y reactivar la cuenta (2026-11-29)
+- **Desactivar:** `POST /me/deactivate` con `{"password"}`; los tres actores usan el mismo.
+  - Código de contraseña incorrecta: `INVALID_PASSWORD`, el mismo que en T1.
+  - Estado `DEACTIVATED` con `deactivated_at` (migración 00042), que usará T4.
+- **Efectos en los otros módulos:** se coordinan desde la raíz de composición (`LinkAccountDeactivation`)
+  y corren **antes** de cerrar la cuenta. Si fallan, la cuenta sigue activa y el usuario reintenta;
+  todos se pueden repetir sin daño.
+  - **scheduling:** cancela, como cliente y sin el plazo de cancelación de cada negocio, las citas
+    futuras de la cuenta; cada negocio recibe el aviso.
+  - **professionals:** sus perfiles `ACTIVE` pasan a `INACTIVE` en todos los negocios (auditado);
+    sus citas quedan por reasignar.
+  - **businesses:** pausa, como en T1, los negocios donde la cuenta es el único OWNER.
+- **Después de los efectos:**
+  - Se revocan todas las sesiones.
+  - Un correo confirma la desactivación (trabajo de River `identity.send_account_notice`).
+  - Los dueños de los negocios donde la cuenta era PROFESSIONAL reciben un correo: sus citas
+    quedaron por reasignar.
+- **Iniciar sesión:** con la contraseña correcta responde 403 `ACCOUNT_DEACTIVATED`, sin crear
+  sesión. Con una contraseña incorrecta la respuesta sigue siendo la genérica.
+- **Reactivar:** `POST /auth/reactivate`, con el mismo cuerpo y la misma respuesta del inicio de
+  sesión, pone la cuenta en `ACTIVE` y abre la sesión.
+  - Los negocios pausados siguen pausados: el dueño los reactiva.
+  - Los perfiles siguen inactivos: el OWNER los activa (decisión E).
+- **Enlace de verificación viejo:** no reactiva una cuenta desactivada.
+
 ## Consecuencias
 - **Nuevos estados:** `DEACTIVATED`, `PENDING_DELETION` y `DELETED` en la cuenta, e `INACTIVE` en el
   negocio. Implica una migración y cambios en el inicio de sesión, el directorio, las reservas y las

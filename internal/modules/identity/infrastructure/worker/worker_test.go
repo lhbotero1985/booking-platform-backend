@@ -34,6 +34,11 @@ func (f *fakeSender) SendPasswordChangedEmail(_ context.Context, id uuid.UUID) e
 	return f.err
 }
 
+func (f *fakeSender) SendAccountNotice(_ context.Context, id uuid.UUID, kind string) error {
+	f.calls = append(f.calls, "notice:"+kind+":"+id.String())
+	return f.err
+}
+
 func TestRegisterAddsEveryWorkerOnce(t *testing.T) {
 	workers := river.NewWorkers()
 	if err := Register(workers, &fakeSender{}); err != nil {

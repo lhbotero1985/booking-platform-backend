@@ -683,6 +683,8 @@ fi
 
 # --- the owner's pause of the business (ADR-0029, T1): after the admin block, which uses it ------
 pause() { status POST "/api/v1/business/$mine/$1" "{\"password\":\"$2\"}" "$3"; }
+login "$STAFF" "$PW1" >/dev/null # the coherence block logged the barber out
+TS=$(token)
 check "pause: wrong password -> 400 INVALID_PASSWORD" "400 INVALID_PASSWORD" "$(pause inactivate "no es la clave" "$T1") $(json '.errors[0].message')"
 check "pause: the barber cannot -> 403" 403 "$(pause inactivate "$PW1" "$TS")"
 check "pause the business (its future appointments canceled)" "200 INACTIVE true" "$(pause inactivate "$PW1" "$T1") $(json .business.status) $(json '.canceledAppointments >= 0')"
@@ -691,6 +693,18 @@ check "  its staff cannot book -> 409 BUSINESS_INACTIVE" "409 BUSINESS_INACTIVE"
 check "  no appointment ahead in its agenda" 0 "$(status GET "/api/v1/business/$mine/agenda?view=month&date=$tue" "" "$T1" >/dev/null; json '[.items[] | select(.status == "PENDING_CONFIRMATION" or .status == "CONFIRMED")] | length')"
 check "reactivate it (plan running)" "200 ACTIVE" "$(pause reactivate "$PW1" "$T1") $(json .status)"
 check "  visible again" 200 "$(status GET "/api/v1/businesses/$myslug")"
+
+# --- the account's pause (ADR-0029, T2): the barber deactivates his account and comes back --------
+deact_before=$(mail_total "$STAFF")
+check "deactivate: wrong password -> 400 INVALID_PASSWORD" "400 INVALID_PASSWORD" "$(status POST /api/v1/me/deactivate '{"password":"no es la clave"}' "$TS") $(json '.errors[0].message')"
+check "the barber deactivates his account" 204 "$(status POST /api/v1/me/deactivate "{\"password\":\"$PW1\"}" "$TS")"
+check "  his session ended" 401 "$(status GET /api/v1/me "" "$TS")"
+check "  his profile is inactive" INACTIVE "$(status GET "/api/v1/business/$mine/professionals" "" "$T1" >/dev/null; json ".items[] | select(.id == \"$pbarber\") | .status")"
+check "  an email confirms it" true "$([[ $(mail_text_with "$STAFF" "$deact_before" "Reactivar mi cuenta") == *"Reactivar mi cuenta"* ]] && echo true || echo false)"
+check "  login -> 403 ACCOUNT_DEACTIVATED" "403 ACCOUNT_DEACTIVATED" "$(login "$STAFF" "$PW1") $(json .code)"
+check "he reactivates his account (session opened)" "200 true" "$(status POST /api/v1/auth/reactivate "{\"email\":\"$STAFF\",\"password\":\"$PW1\",\"clientType\":\"MOBILE\"}") $(json '.token != null')"
+check "  his profile stays inactive until the owner" INACTIVE "$(status GET "/api/v1/business/$mine/professionals" "" "$T1" >/dev/null; json ".items[] | select(.id == \"$pbarber\") | .status")"
+check "  the owner reactivates his profile" 200 "$(status PATCH "/api/v1/business/$mine/professionals/$pbarber" '{"status":"ACTIVE"}' "$T1")"
 
 # --- change password (current session stays, others revoked) -------------------------------
 login "$EMAIL" "$PW1" >/dev/null

@@ -47,6 +47,9 @@ type actor struct {
 	// onBehalf: the customer of the appointment answering a message (T7.5), already
 	// authenticated by the caller; it acts in businessID only.
 	onBehalf bool
+	// noCutoff: the customer's cancellation ignores the business's cut-off (ADR-0029: the
+	// customer deactivates its account).
+	noCutoff bool
 }
 
 // CustomerChange applies a status change of one of the caller's appointments (confirm or cancel;
@@ -127,7 +130,7 @@ func (s *Service) change(ctx context.Context, who actor, id uuid.UUID, action Ac
 		case ActionCancel:
 			typ = domain.EventCancelled
 			cutoff := time.Duration(0)
-			if who.role == domain.ActorCustomer {
+			if who.role == domain.ActorCustomer && !who.noCutoff {
 				pol, perr := s.d.Businesses.BookingPolicyOf(ctx, a.BusinessID)
 				if perr != nil {
 					return perr

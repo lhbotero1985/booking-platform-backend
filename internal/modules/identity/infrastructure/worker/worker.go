@@ -59,11 +59,27 @@ func (SendPasswordChangedEmailArgs) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{Queue: jobs.QueueNotifications, MaxAttempts: 8}
 }
 
+// SendAccountNoticeArgs schedules an email about the account itself (ADR-0029: deactivated,
+// deletion requested...). Not coalesced: every change must be reported.
+type SendAccountNoticeArgs struct {
+	UserID uuid.UUID `json:"user_id"`
+	Notice string    `json:"notice"`
+}
+
+// Kind implements river.JobArgs.
+func (SendAccountNoticeArgs) Kind() string { return "identity.send_account_notice" }
+
+// InsertOpts implements river.JobArgsWithInsertOpts.
+func (SendAccountNoticeArgs) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{Queue: jobs.QueueNotifications, MaxAttempts: 8}
+}
+
 // Sender is the set of use cases the workers invoke.
 type Sender interface {
 	SendVerificationEmail(ctx context.Context, userID uuid.UUID) error
 	SendPasswordResetEmail(ctx context.Context, userID uuid.UUID) error
 	SendPasswordChangedEmail(ctx context.Context, userID uuid.UUID) error
+	SendAccountNotice(ctx context.Context, userID uuid.UUID, kind string) error
 }
 
 const emailTimeout = 30 * time.Second
@@ -116,12 +132,29 @@ func (w *SendPasswordChangedEmailWorker) Timeout(*river.Job[SendPasswordChangedE
 	return emailTimeout
 }
 
+// SendAccountNoticeWorker runs SendAccountNoticeArgs jobs.
+type SendAccountNoticeWorker struct {
+	river.WorkerDefaults[SendAccountNoticeArgs]
+	sender Sender
+}
+
+// Work implements river.Worker.
+func (w *SendAccountNoticeWorker) Work(ctx context.Context, job *river.Job[SendAccountNoticeArgs]) error {
+	return w.sender.SendAccountNotice(ctx, job.Args.UserID, job.Args.Notice)
+}
+
+// Timeout bounds one delivery attempt (the owners of its businesses are written too).
+func (w *SendAccountNoticeWorker) Timeout(*river.Job[SendAccountNoticeArgs]) time.Duration {
+	return 2 * emailTimeout
+}
+
 // Register adds the identity workers to workers.
 func Register(workers *river.Workers, sender Sender) error {
 	for _, add := range []func() error{
 		func() error { return river.AddWorkerSafely(workers, &SendVerificationEmailWorker{sender: sender}) },
 		func() error { return river.AddWorkerSafely(workers, &SendPasswordResetEmailWorker{sender: sender}) },
 		func() error { return river.AddWorkerSafely(workers, &SendPasswordChangedEmailWorker{sender: sender}) },
+		func() error { return river.AddWorkerSafely(workers, &SendAccountNoticeWorker{sender: sender}) },
 	} {
 		if err := add(); err != nil {
 			return fmt.Errorf("identity worker: %w", err)

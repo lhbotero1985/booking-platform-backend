@@ -291,6 +291,14 @@ membresías del principal en cada request.
 ### Enlaces compartidos
 `GET /shared/{token}` — solo lectura, datos mínimos.
 
+### Desactivar y reactivar la cuenta (ADR-0029, T2)
+- `POST /me/deactivate` con `{"password"}` responde 204.
+  - Antes de cerrar la cuenta: cancela sus citas como cliente, deja inactivos sus perfiles de
+    profesional y pausa los negocios donde es el único OWNER.
+  - Después: revoca las sesiones y envía los correos.
+- Al iniciar sesión, la cuenta desactivada recibe 403 `ACCOUNT_DEACTIVATED`.
+- `POST /auth/reactivate`, igual que el inicio de sesión, la reactiva y abre la sesión.
+
 ### Pausa del negocio (ADR-0029, T1)
 `POST /business/{id}/inactivate` y `POST /business/{id}/reactivate`, con `{"password"}`; solo el
 OWNER.

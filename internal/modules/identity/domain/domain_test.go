@@ -265,3 +265,31 @@ func TestTokens(t *testing.T) {
 		}
 	}
 }
+
+// TestDeactivation (ADR-0029): only an ACTIVE account deactivates, only a deactivated one comes
+// back, it cannot sign in meanwhile and an old verification link does not bring it back.
+func TestDeactivation(t *testing.T) {
+	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+	u := RehydrateUser(uuid.Must(uuid.NewV7()), Email("ana@example.com"), "Ana", PasswordHash("h"), UserActive, false, &now, now, now)
+	if err := u.Reopen(now); !errors.Is(err, ErrUserNotDeactivated) {
+		t.Errorf("reopen an active account: %v", err)
+	}
+	if err := u.Deactivate(now); err != nil || u.Status() != UserDeactivated {
+		t.Fatalf("deactivate: %v %s", err, u.Status())
+	}
+	if err := u.CanAuthenticate(); !errors.Is(err, ErrUserDeactivated) {
+		t.Errorf("can authenticate: %v", err)
+	}
+	if err := u.VerifyEmail(now); err != nil || u.Status() != UserDeactivated {
+		t.Errorf("an old verification link changed it: %v %s", err, u.Status())
+	}
+	if err := u.Deactivate(now); !errors.Is(err, ErrNotDeactivatable) {
+		t.Errorf("deactivate twice: %v", err)
+	}
+	if err := u.Reopen(now); err != nil || u.Status() != UserActive {
+		t.Errorf("reopen: %v %s", err, u.Status())
+	}
+	if st, err := ParseUserStatus("DEACTIVATED"); err != nil || st != UserDeactivated {
+		t.Errorf("parse: %v %v", st, err)
+	}
+}

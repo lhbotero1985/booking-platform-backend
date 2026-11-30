@@ -1501,3 +1501,13 @@ PR #9 (`feature/t1.8-ci` → `qa`) y push a `qa` tras el merge (`bbf7626`).
 | `task sqlc:check` | ✅ | |
 | `oasdiff changelog` contra `origin/qa` | ✅ 0 errores | 10 advertencias, todas por el valor nuevo `INACTIVE` del estado del negocio en respuestas (esperado: el frontend debe mostrarlo); 4 avisos (endpoints nuevos, `INACTIVE` en las métricas) |
 | E2E en QA | ⏳ | 9 comprobaciones nuevas; se corre tras el despliegue |
+
+## 2026-11-29 · Bajas T2: desactivar y reactivar la cuenta (rama)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `task lint` | ✅ 0 issues | `exhaustive` encontró antes el caso del enlace de verificación (corregido) |
+| `go test ./...` | ✅ | Incluye `TestDeactivation` (dominio), `TestDeactivateAccount` (contraseña, efectos antes de cerrar y fallo que deja la cuenta activa, sesiones revocadas, 403 al iniciar sesión, reactivar), `TestAccountDeactivatedNotice` (correo a la cuenta y a los dueños) |
+| `TestContractAccountDeactivation` (contrato OpenAPI) | ✅ | Cliente (cita cancelada), profesional (perfil inactivo, cita por reasignar, sigue inactivo al volver), dueño (negocio pausado y sigue pausado al volver) |
+| `TestAccountDeactivationOnPostgres` (integración) | ✅ | `DeactivateUser`/`ReopenUser`, CHECK `users_deactivated_at`, consulta de perfiles y su auditoría |
+| E2E en QA | ⏳ | 9 comprobaciones nuevas; al final de la tarea (un solo PR) |

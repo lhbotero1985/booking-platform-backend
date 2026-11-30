@@ -38,8 +38,16 @@ del script. **Para el frontend:**
 - Pantallas de direcciones con Google Maps (`/me/addresses`).
 - Búsqueda «Cerca de» con `lat`, `lng` y `radiusKm`, mostrando `distanceMeters`.
 
-**Después:** Bajas, T1 · negocio inactivo (ADR-0029), en `feature/business-inactivation`. Faltan
-la autorización del PR, el merge, el despliegue y el E2E en QA. **Para el frontend:**
+**Después:** Bajas (ADR-0029), en un solo PR desde `feature/business-inactivation` (decisión del
+usuario). T1 y T2 listas en local; siguen T3 y T4. Después hacen falta la autorización del PR, el
+merge, el despliegue y el E2E en QA.
+
+**Para el frontend, T2:**
+- «Desactivar mi cuenta» con la contraseña.
+- Ante el 403 `ACCOUNT_DEACTIVATED` al iniciar sesión, la pantalla «¿Reactivar tu cuenta?», que
+  llama a `POST /auth/reactivate`.
+
+**Para el frontend, T1:**
 - Opción «Pausar negocio» con la contraseña, que muestre cuántas citas se cancelaron.
 - Mostrar el estado `INACTIVE` y la opción «Reactivar» (o pagar si sale `PAYMENT_REQUIRED`).
 - El 409 `BUSINESS_INACTIVE` en la agenda.

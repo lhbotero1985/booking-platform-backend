@@ -64,3 +64,46 @@ func (s *Service) CancelFutureAppointments(ctx context.Context, businessID, acto
 		after = &Cursor{Start: last.Start, ID: last.ID}
 	}
 }
+
+// AccountReason is the reason of the cancellations of a customer that deactivated its account.
+const AccountReason = "El cliente desactivó su cuenta"
+
+// CancelCustomerFutureAppointments cancels, as the customer and without the businesses'
+// cut-offs, the appointments of an account that have not started (ADR-0029: the account
+// deactivates itself; each business is told as usual). No authorization: the identity module
+// checked the account's password. It returns how many it canceled; repeating it finds nothing.
+func (s *Service) CancelCustomerFutureAppointments(ctx context.Context, userID uuid.UUID) (int, error) {
+	now := s.d.Clock.Now()
+	who := actor{p: identity.Principal{UserID: userID}, role: domain.ActorCustomer, noCutoff: true}
+	canceled := 0
+	var after *Cursor
+	for {
+		var rows []domain.Appointment
+		err := s.d.Store.WithinTx(ctx, func(ctx context.Context, tx Tx) (err error) {
+			rows, err = tx.CustomerAppointments(ctx, userID, now, true, after, MaxPageSize)
+			return err
+		})
+		if err != nil {
+			return canceled, err
+		}
+		for _, a := range rows {
+			if !a.Status.Occupies() || !a.Start.After(now) {
+				continue
+			}
+			got, err := s.change(ctx, who, a.ID, ActionCancel, AccountReason)
+			switch {
+			case errors.Is(err, domain.ErrInvalidTransition), errors.Is(err, domain.ErrAlreadyStarted):
+				continue
+			case err != nil:
+				return canceled, err
+			case got.Status == domain.StatusCancelled:
+				canceled++
+			}
+		}
+		if len(rows) < MaxPageSize {
+			return canceled, nil
+		}
+		last := rows[len(rows)-1]
+		after = &Cursor{Start: last.Start, ID: last.ID}
+	}
+}

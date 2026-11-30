@@ -15,4 +15,10 @@ var (
 	ErrUserSuspended     = errors.New("identity: user suspended")
 	ErrUserNotVerified   = errors.New("identity: user not verified")
 	ErrInvalidPhone      = errors.New("identity: invalid phone")
+	// ErrUserDeactivated: the owner deactivated the account (ADR-0029).
+	ErrUserDeactivated = errors.New("identity: user deactivated")
+	// ErrNotDeactivatable: only an ACTIVE account can be deactivated.
+	ErrNotDeactivatable = errors.New("identity: the account cannot be deactivated")
+	// ErrUserNotDeactivated: only a deactivated account can be reactivated by its owner.
+	ErrUserNotDeactivated = errors.New("identity: the account is not deactivated")
 )

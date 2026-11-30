@@ -494,7 +494,8 @@ paths:
         body. `WEB` clients receive it only in the `__Host-session` cookie (HttpOnly, Secure,
         SameSite=Lax) and never in the body. Unknown email, wrong password and suspended
         accounts all return `INVALID_CREDENTIALS` with comparable timing. `EMAIL_NOT_VERIFIED` is
-        returned only after a correct password.
+        returned only after a correct password, and so is 403 `ACCOUNT_DEACTIVATED` (ADR-0029:
+        the owner deactivated the account; `POST /api/v1/auth/reactivate` brings it back).
       security: []
       requestBody:
         required: true
@@ -505,6 +506,49 @@ paths:
       responses:
         "200":
           description: Session opened.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+            Set-Cookie:
+              description: "`__Host-session` for WEB clients only."
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /api/v1/auth/reactivate:
+    post:
+      tags: [Auth]
+      operationId: reactivate
+      summary: Reactivate a deactivated account and sign in (ADR-0029)
+      description: |
+        Same request, response and rules as `login`, but a deactivated account (403
+        `ACCOUNT_DEACTIVATED` at login) comes back `ACTIVE` and the session opens. An active
+        account just signs in. The businesses it paused stay paused (its owner reactivates them,
+        `POST /business/{id}/reactivate`) and its professional profiles stay inactive (the OWNER
+        of each business activates them). Audited. Strict per-client limit.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Account active again; session opened.
           headers:
             X-Request-ID:
               $ref: "#/components/headers/XRequestID"
@@ -1049,6 +1093,45 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+
+  /api/v1/me/deactivate:
+    post:
+      tags: [Auth]
+      operationId: deactivateMyAccount
+      summary: Deactivate your account (with your password; ADR-0029)
+      description: |
+        A pause of the account, undone by `POST /api/v1/auth/reactivate`. Before it closes: the
+        account's upcoming appointments as a customer are canceled (each business is told, the
+        cut-offs do not apply), its professional profiles become inactive in every business
+        (their appointments are to reassign; each OWNER gets an email) and the businesses where
+        it is the only OWNER are paused like `POST /business/{id}/inactivate`. Then every session
+        is revoked (the cookie is cleared) and an email confirms it. Field codes `password`:
+        `REQUIRED`, `INVALID_PASSWORD`; repeated wrong passwords are 429. Audited.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordConfirmation"
+      responses:
+        "204":
+          description: Account deactivated; every session revoked.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/me/password:
     post:
@@ -7154,7 +7237,7 @@ components:
           pattern: "^\\+[1-9][0-9]{6,14}$"
         status:
           type: string
-          enum: [PENDING_VERIFICATION, ACTIVE, SUSPENDED]
+          enum: [PENDING_VERIFICATION, ACTIVE, SUSPENDED, DEACTIVATED]
         isPlatformAdmin:
           type: boolean
         emailVerifiedAt:

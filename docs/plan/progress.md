@@ -1542,3 +1542,24 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   - 9 comprobaciones nuevas en el E2E, al final, después del bloque de administrador.
 - `oasdiff`: 0 errores y 10 advertencias, todas por el valor nuevo `INACTIVE` en el estado.
 - Falta: autorización del PR, merge, despliegue y E2E en QA. Siguen T2, T3 y T4.
+
+## 2026-11-29 · Bajas T2: desactivar y reactivar la cuenta (ADR-0029)
+
+- El usuario decidió un solo PR para toda la tarea (T1–T4), con un commit por tarea.
+- T2 implementada:
+  - Migración 00042 (`DEACTIVATED` y `deactivated_at`).
+  - `identity`: `DeactivateAccount`, `Reactivate`, 403 `ACCOUNT_DEACTIVATED` al iniciar sesión,
+    correo `identity.send_account_notice` a la cuenta y a los dueños.
+  - `scheduling`: `CancelCustomerFutureAppointments`, sin el plazo de cancelación.
+  - `professionals`: `DeactivateProfilesOf`.
+  - `businesses`: `PauseOwnedBy`.
+  - Raíz de composición: `LinkAccountDeactivation`.
+- El linter `exhaustive` encontró un caso real: un enlace de verificación viejo habría reactivado
+  una cuenta desactivada. Corregido y probado.
+- El E2E de la T1 usaba la sesión del barbero, que el bloque de coherencia ya había cerrado.
+  Corregido: vuelve a iniciar sesión.
+- Pruebas:
+  - Unitarias: dominio, `TestDeactivateAccount` y `TestAccountDeactivatedNotice`.
+  - Contrato `TestContractAccountDeactivation`: cliente, profesional y dueño.
+  - Integración `TestAccountDeactivationOnPostgres`.
+  - 9 comprobaciones nuevas en el E2E, con el barbero.

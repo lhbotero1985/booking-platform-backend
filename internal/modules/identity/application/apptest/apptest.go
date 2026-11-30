@@ -34,7 +34,9 @@ type Store struct {
 	// ResetEnqueued and ChangedEnqueued record password reset / password changed emails.
 	ResetEnqueued   []uuid.UUID
 	ChangedEnqueued []uuid.UUID
-	FailNext        error // if set, the next transaction fails with it
+	// Notices are the account notices scheduled ("kind:user", ADR-0029).
+	Notices  []string
+	FailNext error // if set, the next transaction fails with it
 	// Audit holds committed audit entries; FailAudit makes AppendAudit fail.
 	Audit     []application.AuditEntry
 	FailAudit error
@@ -90,6 +92,7 @@ func (s *Store) WithinTx(_ context.Context, fn func(tx application.Tx) error) er
 	s.Enqueued = append(s.Enqueued, tx.enqueued...)
 	s.ResetEnqueued = append(s.ResetEnqueued, tx.resetEnqueued...)
 	s.ChangedEnqueued = append(s.ChangedEnqueued, tx.changedEnqueued...)
+	s.Notices = append(s.Notices, tx.notices...)
 	s.Audit = append(s.Audit, tx.audit...)
 	return nil
 }
@@ -143,6 +146,31 @@ type storeTx struct {
 	enqueued        []uuid.UUID
 	resetEnqueued   []uuid.UUID
 	changedEnqueued []uuid.UUID
+	notices         []string
+}
+
+// DeactivateUser implements application.Tx.
+func (t *storeTx) DeactivateUser(_ context.Context, id uuid.UUID, now time.Time) error {
+	u, ok := t.s.users[id]
+	if !ok {
+		return application.ErrNotFound
+	}
+	return u.Deactivate(now)
+}
+
+// ReopenUser implements application.Tx.
+func (t *storeTx) ReopenUser(_ context.Context, id uuid.UUID, now time.Time) error {
+	u, ok := t.s.users[id]
+	if !ok {
+		return application.ErrNotFound
+	}
+	return u.Reopen(now)
+}
+
+// EnqueueAccountNotice implements application.Tx.
+func (t *storeTx) EnqueueAccountNotice(_ context.Context, id uuid.UUID, kind string) error {
+	t.notices = append(t.notices, kind+":"+id.String())
+	return nil
 }
 
 func (t *storeTx) CreateUser(_ context.Context, u *domain.User) error {

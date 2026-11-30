@@ -16,12 +16,15 @@ const (
 	UserPendingVerification UserStatus = "PENDING_VERIFICATION"
 	UserActive              UserStatus = "ACTIVE"
 	UserSuspended           UserStatus = "SUSPENDED"
+	// UserDeactivated: the owner paused the account (ADR-0029); it comes back by signing in and
+	// confirming.
+	UserDeactivated UserStatus = "DEACTIVATED"
 )
 
 // ParseUserStatus validates a stored status.
 func ParseUserStatus(s string) (UserStatus, error) {
 	switch st := UserStatus(s); st {
-	case UserPendingVerification, UserActive, UserSuspended:
+	case UserPendingVerification, UserActive, UserSuspended, UserDeactivated:
 		return st, nil
 	default:
 		return "", ErrInvalidStatus
@@ -98,12 +101,13 @@ func RehydrateUser(id uuid.UUID, email Email, fullName string, hash PasswordHash
 }
 
 // VerifyEmail confirms ownership of the email and activates a pending account. It is
-// idempotent for already active accounts and refused for suspended ones.
+// idempotent for already active accounts and refused for suspended ones. A deactivated account
+// (verified already) does not change: it comes back only through its reactivation (ADR-0029).
 func (u *User) VerifyEmail(now time.Time) error {
 	switch u.status {
 	case UserSuspended:
 		return ErrUserSuspended
-	case UserActive:
+	case UserActive, UserDeactivated:
 		return nil
 	case UserPendingVerification:
 	}
@@ -137,9 +141,31 @@ func (u *User) CanAuthenticate() error {
 		return nil
 	case UserSuspended:
 		return ErrUserSuspended
+	case UserDeactivated:
+		return ErrUserDeactivated
 	default:
 		return ErrUserNotVerified
 	}
+}
+
+// Deactivate pauses the account by its owner (ADR-0029): only an ACTIVE one (ErrNotDeactivatable
+// otherwise). Callers revoke its sessions.
+func (u *User) Deactivate(now time.Time) error {
+	if u.status != UserActive {
+		return ErrNotDeactivatable
+	}
+	u.status, u.updatedAt = UserDeactivated, now
+	return nil
+}
+
+// Reopen ends the owner's pause of the account (ADR-0029): only a DEACTIVATED one
+// (ErrUserNotDeactivated otherwise).
+func (u *User) Reopen(now time.Time) error {
+	if u.status != UserDeactivated {
+		return ErrUserNotDeactivated
+	}
+	u.status, u.updatedAt = UserActive, now
+	return nil
 }
 
 // ChangePasswordHash replaces the stored hash (password change, reset or transparent rehash).
