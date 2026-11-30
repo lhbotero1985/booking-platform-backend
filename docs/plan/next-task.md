@@ -34,7 +34,7 @@ equipo.
 
 **Después:** Bajas, desactivar y eliminar la cuenta e inactivar el negocio. ADR-0029, aceptado en lo
 conceptual el 2026-11-29; sin código. **Siguiente paso:** presentar el plan de tareas para su
-aprobación, antes de la fase 12. Pregunta abierta: P52.
+aprobación, antes de la fase 12. P52 resuelta: el pago manda sobre el congelamiento.
 
 **Siguiente:** fase 12, pruebas integrales y piloto. El plan está en `roadmap.md` y se ejecuta
 antes de salir a productivo (decisión del usuario, 2026-11-29). **No iniciar sin aprobación

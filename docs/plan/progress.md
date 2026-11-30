@@ -1461,3 +1461,16 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - Decisiones A–F aceptadas (ver `decisions.md`). Quedan abiertas en P52: el reembolso, el plazo de
   los negocios inactivos y la confirmación contable.
 - Siguiente: presentar el plan de tareas.
+
+## 2026-11-29 · ADR-0029 revisado (P52)
+
+- El usuario resolvió P52:
+  - Sin reembolso al inactivar.
+  - Negocio inactivo congelado sin límite.
+  - Registro mínimo de pagos.
+- Además pidió revisar que quien no paga pierda los datos a los 30 días. Eso chocaba con la
+  decisión D, que congelaba el negocio inactivo aunque venciera.
+- Corregido con su aprobación: **el pago manda**.
+  - El negocio inactivo se congela mientras tenga periodo pagado o demo vigente.
+  - Vencido y sin pago, se borra a los 30 días con aviso (ADR-0025), también la demo.
+- Sin código. Siguiente: presentar el plan de tareas.
