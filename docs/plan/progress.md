@@ -1498,3 +1498,18 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   - 13 comprobaciones nuevas en el E2E.
   - `oasdiff`: 0 cambios incompatibles.
 - Falta: autorización del PR, merge, despliegue y E2E en QA.
+
+## 2026-11-29 · Direcciones en QA (PR #104)
+
+- PR #104 mezclado en `qa` (`cbb5bdc`, CI 6/6). `release-qa` exitoso, `readyz` 200 y migración 40
+  aplicada (`customer_addresses` existe).
+- E2E desde `origin/qa` con la cuenta `PLATFORM_ADMIN`: **348 PASS, 3 FAIL**.
+  - Las 13 comprobaciones nuevas de direcciones y búsqueda cercana pasan (búsqueda: 0 m).
+  - Los 3 fallos son de métricas del administrador «de esta corrida» (growth, setup, CAC). Causa:
+    el script calculaba la fecha de Bogotá con `TZ=America/Bogota date`, pero el contenedor alpine
+    no tiene datos de zonas horarias e ignora `TZ`. Después de las 19:00 de Bogotá daba la fecha
+    UTC (ya era 30) y los negocios de la corrida (29 en Bogotá) quedaban fuera del rango. Error
+    previo del script, ajeno a las direcciones; se reprodujo en el mismo contenedor.
+  - Corrección en `feature/e2e-bogota-date`: la fecha se calcula con UTC−5 fijo (Colombia no tiene
+    horario de verano). Falta su PR y repetir el E2E.
+- La rama `feature/customer-addresses` se conserva: borrarla requiere autorización.

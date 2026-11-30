@@ -651,7 +651,10 @@ if [[ -n ${ADMIN_EMAIL:-} && -n ${ADMIN_PASSWORD:-} ]]; then
   check "  Booka Solo does not fit $actives active professionals" "409 PLAN_TOO_SMALL" "$(status PUT "/api/v1/admin/businesses/$mine/subscription/plan" '{"plan":"solo"}' "$TA") $(json .code)"
   check "  unknown plan -> 404" 404 "$(status PUT "/api/v1/admin/businesses/$mine/subscription/plan" '{"plan":"gold"}' "$TA")"
   # Metrics of the administrator (ADR-0027): today in Bogotá counts this run's businesses.
-  today=$(TZ=America/Bogota date +%F)
+  # Bogotá is UTC-5 all year; the alpine runner has no time zone data (TZ= would be ignored and
+  # give the UTC date after 19:00 in Bogotá), so the offset is applied by hand.
+  bogota_now=$(($(date +%s) - 5 * 3600))
+  today=$(date -u -d "@$bogota_now" +%F)
   mq="?from=$today&to=$today"
   check "metrics: subscriptions now" "200 true true" "$(status GET /api/v1/admin/metrics/subscriptions "" "$TA") $(json '.total >= 3') $(json '.byStatus.PENDING_PAYMENT >= 1')"
   check "metrics: revenue of today in COP" "200 true America/Bogota" "$(status GET "/api/v1/admin/metrics/revenue$mq" "" "$TA") $(json '[.currencies[].currency] | index("COP") != null') $(json .timeZone)"
@@ -665,7 +668,7 @@ if [[ -n ${ADMIN_EMAIL:-} && -n ${ADMIN_PASSWORD:-} ]]; then
   check "metrics: revenue by week with its MRR" "200 week true" "$(status GET "/api/v1/admin/metrics/revenue$mq&groupBy=week" "" "$TA") $(json .groupBy) $(json '[.currencies[] | .mrrSeries | length == 1] | all')"
   check "metrics: activity booked and first bookings" "200 true" "$(status GET "/api/v1/admin/metrics/activity$mq&groupBy=week" "" "$TA") $(json '.totals.booked >= 0 and .totals.firstBookings >= 0 and .businessesWithBookings >= 0')"
   check "metrics: setup of the businesses" "200 true" "$(status GET "/api/v1/admin/metrics/setup$mq" "" "$TA") $(json '.total == .completed + .pending and .totals.registered >= 1')"
-  month=$(TZ=America/Bogota date +%Y-%m)
+  month=$(date -u -d "@$bogota_now" +%Y-%m)
   # XTS is the ISO 4217 code for tests: it never replaces a spend recorded by the administrator.
   check "acquisition spend: record (QA E2E, then deleted)" "200 OTHER" "$(status PUT /api/v1/admin/acquisition-spend "{\"month\":\"$month\",\"channel\":\"OTHER\",\"currency\":\"XTS\",\"amountMinor\":100,\"note\":\"QA E2E\"}" "$TA") $(json .channel)"
   spend=$(json .id)

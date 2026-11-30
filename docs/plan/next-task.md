@@ -33,8 +33,9 @@ citas» y `professionalPhotoUrl` en la agenda, y quitar las consultas al catálo
 equipo.
 
 **Después:** Direcciones del cliente y búsqueda cercana (ADR-0030, aprobada 2026-11-29), en
-`feature/customer-addresses`. Faltan la autorización del PR, el merge, el despliegue y el E2E en
-QA. **Para el frontend:**
+`qa` (PR #104, `cbb5bdc`), con la migración 00040 aplicada en QA. E2E 348/351: las 13
+comprobaciones nuevas pasan; los 3 fallos son de métricas del administrador por un error del
+script con la fecha de Bogotá, ya corregido (falta repetir el E2E tras su merge). **Para el frontend:**
 - Pantallas de direcciones con Google Maps (`/me/addresses`).
 - Búsqueda «Cerca de» con `lat`, `lng` y `radiusKm`, mostrando `distanceMeters`.
 
