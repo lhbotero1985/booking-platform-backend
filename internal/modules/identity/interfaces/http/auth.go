@@ -169,6 +169,25 @@ func toMeResponse(u *domain.User) meResponse {
 	return out
 }
 
+type updateMeRequest struct {
+	FullName *string `json:"fullName"`
+}
+
+// updateMe serves PATCH /api/v1/me (P-3): the account's display name.
+func (h *Handler) updateMe(w http.ResponseWriter, r *http.Request) {
+	var req updateMeRequest
+	if !httpx.DecodeJSON(w, r, &req) {
+		return
+	}
+	p, _ := contract.PrincipalFrom(r.Context())
+	u, err := h.svc.UpdateMe(r.Context(), p, application.UpdateMeInput{FullName: req.FullName})
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, toMeResponse(u))
+}
+
 type setPhoneRequest struct {
 	Phone string `json:"phone"`
 }

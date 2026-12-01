@@ -633,6 +633,49 @@ paths:
                 $ref: "#/components/schemas/MeResponse"
         "401":
           $ref: "#/components/responses/Unauthorized"
+    patch:
+      tags: [Auth]
+      operationId: updateMe
+      summary: Change the current account
+      description: |
+        P-3: only the display name. The email (it needs a new verification) and the phone
+        (`PUT /me/phone`) do not change here. The customer cards of the businesses keep the name
+        they have. Audited as `account.updated`, without the name.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [fullName]
+              properties:
+                fullName:
+                  type: string
+                  minLength: 1
+                  maxLength: 120
+                  description: Spaces are collapsed; INVALID_FULL_NAME when empty or with control characters.
+      responses:
+        "200":
+          description: The account, changed.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MeResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
 
   /api/v1/me/memberships:
     get:

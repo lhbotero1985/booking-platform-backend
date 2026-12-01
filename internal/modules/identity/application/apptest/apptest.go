@@ -430,6 +430,15 @@ func (t *storeTx) UpdatePhone(_ context.Context, id uuid.UUID, phone string) err
 	return nil
 }
 
+func (t *storeTx) UpdateFullName(_ context.Context, id uuid.UUID, fullName string) error {
+	u, ok := t.s.users[id]
+	if !ok {
+		return application.ErrNotFound
+	}
+	_, err := u.Rename(fullName, u.UpdatedAt())
+	return err
+}
+
 func (t *storeTx) InsertMembership(_ context.Context, _, userID, businessID uuid.UUID, role contract.Role, _ time.Time) error {
 	for _, m := range t.s.memberships[userID] {
 		if m.BusinessID == businessID {

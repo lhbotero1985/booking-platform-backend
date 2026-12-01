@@ -191,6 +191,20 @@ func (q *Queries) SetUserPlatformAdmin(ctx context.Context, arg SetUserPlatformA
 	return err
 }
 
+const updateUserFullName = `-- name: UpdateUserFullName :exec
+UPDATE users SET full_name = $2, updated_at = now() WHERE id = $1
+`
+
+type UpdateUserFullNameParams struct {
+	ID       uuid.UUID
+	FullName string
+}
+
+func (q *Queries) UpdateUserFullName(ctx context.Context, arg UpdateUserFullNameParams) error {
+	_, err := q.db.Exec(ctx, updateUserFullName, arg.ID, arg.FullName)
+	return err
+}
+
 const updateUserPasswordHash = `-- name: UpdateUserPasswordHash :exec
 UPDATE users SET password_hash = $2, updated_at = now() WHERE id = $1
 `

@@ -125,6 +125,15 @@ func TestContractBooking(t *testing.T) {
 	if me := c.callAuth(t, e.srv, http.MethodPut, "/api/v1/me/phone", `{"phone":"300 765-4321"}`, ana, http.StatusOK); !strings.Contains(me, `"phone":"+573007654321"`) {
 		t.Errorf("change phone: %s", me)
 	}
+	// P-3: the account changes its name, nothing else.
+	if me := c.callAuth(t, e.srv, http.MethodPatch, "/api/v1/me", `{"fullName":"  Ana  Lucía "}`, ana, http.StatusOK); !strings.Contains(me, `"fullName":"Ana Lucía"`) {
+		t.Errorf("rename: %s", me)
+	}
+	if got := c.callAuth(t, e.srv, http.MethodPatch, "/api/v1/me", `{"fullName":"  "}`, ana, http.StatusBadRequest); !strings.Contains(got, "INVALID_FULL_NAME") {
+		t.Errorf("blank name: %s", got)
+	}
+	c.callAuth(t, e.srv, http.MethodPatch, "/api/v1/me", `{"email":"otra@example.com"}`, ana, http.StatusBadRequest)
+	c.callAuth(t, e.srv, http.MethodPatch, "/api/v1/me", `{}`, ana, http.StatusBadRequest)
 
 	c.callWith(t, e.srv, http.MethodPost, "/api/v1/appointments", body("2026-11-24T14:00:00Z"), ana, nil, http.StatusBadRequest) // no key
 	created := c.callWith(t, e.srv, http.MethodPost, "/api/v1/appointments", body("2026-11-24T14:00:00Z"), ana, key("ana-cita-0001"), http.StatusCreated)

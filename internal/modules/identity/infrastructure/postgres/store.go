@@ -137,6 +137,10 @@ func (t *txStore) UpdatePhone(ctx context.Context, userID uuid.UUID, phone strin
 	return t.q.UpdateUserPhone(ctx, sqlcgen.UpdateUserPhoneParams{ID: userID, Phone: &phone})
 }
 
+func (t *txStore) UpdateFullName(ctx context.Context, userID uuid.UUID, fullName string) error {
+	return t.q.UpdateUserFullName(ctx, sqlcgen.UpdateUserFullNameParams{ID: userID, FullName: fullName})
+}
+
 func (t *txStore) UpdatePasswordHash(ctx context.Context, userID uuid.UUID, hash domain.PasswordHash) error {
 	return t.q.UpdateUserPasswordHash(ctx, sqlcgen.UpdateUserPasswordHashParams{ID: userID, PasswordHash: string(hash)})
 }

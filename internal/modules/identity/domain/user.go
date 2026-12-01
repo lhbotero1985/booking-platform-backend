@@ -126,6 +126,20 @@ func (u *User) VerifyEmail(now time.Time) error {
 // EmailVerifiedAt returns when the email was verified, or nil.
 func (u *User) EmailVerifiedAt() *time.Time { return u.emailVerifiedAt }
 
+// Rename changes the display name (P-3), normalized as at registration; ErrInvalidFullName when
+// it is empty, too long or has control characters. It reports whether it changed.
+func (u *User) Rename(fullName string, now time.Time) (bool, error) {
+	name, err := normalizeFullName(fullName)
+	if err != nil {
+		return false, err
+	}
+	if name == u.fullName {
+		return false, nil
+	}
+	u.fullName, u.updatedAt = name, now
+	return true, nil
+}
+
 func normalizeFullName(s string) (string, error) {
 	name := strings.Join(strings.Fields(s), " ")
 	if name == "" || utf8.RuneCountInString(name) > MaxFullNameLength {
