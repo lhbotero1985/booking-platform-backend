@@ -76,7 +76,7 @@ validada en QA, E2E 386/386. **Para el frontend** (P-21):
 P-13 y P-14 como implementadas; el personal web verá vencer la sesión a los 30 min sin uso.
 
 **Después:** Propuestas del frontend, lote 2 (P-1, P-3, P-8, P-4; plan aprobado 2026-12-01) en
-`feature/lot2-contract-gaps`. Falta la autorización del PR, el merge, el despliegue y el E2E.
+`qa` (PR #115, `fa07931`), E2E 399/399.
 **Para el frontend:**
 - Selector de negocio con `business` de `GET /me/memberships` (sin una llamada por negocio).
 - «Editar mi nombre» con `PATCH /me`.

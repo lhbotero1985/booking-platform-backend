@@ -1705,4 +1705,11 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   `account.updated`); `locale` fuera (decisión aprobada).
 - P-1: `business` en cada membresía (nombre, slug, estado, zona, `entitled`) mediante el puerto
   `MembershipBusinesses` conectado en `cmd/api` (`app.LinkMembershipBusinesses`).
-- Sin migraciones. E2E: 9 comprobaciones nuevas.
+- Sin migraciones. E2E: 10 comprobaciones nuevas.
+
+## 2026-12-01 · Lote 2 en QA (PR #115)
+
+- PR #115 mezclado en `qa` (`fa07931`, CI 6/6) y desplegado: `release-qa` exitoso.
+- E2E desde `origin/qa` con la cuenta `PLATFORM_ADMIN`: **399/399 PASS, 0 fallos** (389 + 10
+  nuevas).
+- Rama `feature/lot2-contract-gaps` borrada (autorizado).
