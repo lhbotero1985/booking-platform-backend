@@ -1685,3 +1685,10 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - La prueba de contrato de reseñas iniciaba la sesión del admin antes de promoverlo y de avanzar el
   reloj días: ahora inicia sesión después.
 - E2E: 3 comprobaciones nuevas (ventana web del cliente y del dueño; foto de 3 MB llega a la API).
+
+## 2026-11-30 · Lote 1 en QA (PR #113)
+
+- PR #113 mezclado en `qa` (`51f63a8`, CI 6/6) y desplegado: `release-qa` exitoso (migración 00047;
+  Caddy reiniciado con el Caddyfile nuevo).
+- E2E desde `origin/qa` con la cuenta `PLATFORM_ADMIN`: **389/389 PASS, 0 fallos** (386 + 3 nuevas).
+- Rama `feature/security-quick-wins` borrada (autorizado).

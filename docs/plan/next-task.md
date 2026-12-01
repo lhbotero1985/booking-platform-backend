@@ -72,7 +72,7 @@ validada en QA, E2E 386/386. **Para el frontend** (P-21):
 - Citas: `listPriceMinor`, `discountPercent` y lo pagado; estadísticas: `discountsMinor`.
 
 **Después:** Propuestas del frontend, lote 1 (P-14, P-7, P-13; plan de 5 lotes aprobado
-2026-11-30, ver `roadmap.md`), en `feature/security-quick-wins`. **Para el frontend:** marcar P-7,
+2026-11-30, ver `roadmap.md`), en `qa` (PR #113, `51f63a8`), migración 00047 y Caddyfile aplicados, E2E 389/389. **Para el frontend:** marcar P-7,
 P-13 y P-14 como implementadas; el personal web verá vencer la sesión a los 30 min sin uso.
 
 **Siguiente:** lote 2 (P-1, P-3, P-8, P-4), presentando su plan antes de implementar. Después,

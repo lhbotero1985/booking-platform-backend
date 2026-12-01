@@ -1603,3 +1603,11 @@ PR #9 (`feature/t1.8-ci` → `qa`) y push a `qa` tras el merge (`bbf7626`).
 | `caddy validate` (imagen fijada 2.11.9) con el Caddyfile de QA | ✅ Valid configuration | |
 | Caddy local con los mismos matchers, `curl` | ✅ | Logo, portada, foto y portafolio con 3 MB → 200; logo 7 MB → 413; `/me/addresses` y `…/schedule` con 3 MB → 413; `PATCH …/logo` 3 MB → 413; `/me/addresses` 1 MB → 200 |
 | Filtro `jq` del E2E en `alpine:3.22` | ✅ 1800 s para 30 min | |
+
+## 2026-11-30 · Lote 1 validado en QA (PR #113, `51f63a8`)
+
+| Comando | Resultado | Observaciones |
+|---|---|---|
+| CI del PR #113 | ✅ 6/6 | Incluye la prueba con detector de carreras |
+| `release-qa` (`51f63a8`) | ✅ success | Migración 00047; Caddyfile nuevo |
+| `scripts/e2e-qa.sh` desde `origin/qa` contra QA | ✅ **389/389 PASS, 0 fallos** | Ventana web del cliente 561600 s (12 h / 7 días), del dueño 41400 s (30 min / 12 h); foto de 3 MB → 400 `UNSUPPORTED_IMAGE` de la API (antes, 413 vacío del proxy) |

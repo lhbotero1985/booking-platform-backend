@@ -212,7 +212,7 @@ despliegue.
 
 | Lote | Propuestas | Estado |
 |---|---|---|
-| 1. Seguridad rápida | P-14 slugs `cliente`, `reportes`, `pagos`, `eliminar-cuenta`; P-7 sesiones web del personal 30 min / 12 h; P-13 subidas de fotos hasta 6 MiB en el proxy | 🔄 en `feature/security-quick-wins` |
+| 1. Seguridad rápida | P-14 slugs `cliente`, `reportes`, `pagos`, `eliminar-cuenta`; P-7 sesiones web del personal 30 min / 12 h; P-13 subidas de fotos hasta 6 MiB en el proxy | ✅ en `qa` (PR #113, `51f63a8`), E2E 389/389 |
 | 2. Uso diario | P-1 negocio en las membresías; P-3 `PATCH /me` (solo el nombre); P-8 `serviceId` en las citas del cliente; P-4 detalle de una cita y ficha del cliente para el personal | ⏳ |
 | 3. Administrador | P-2 geografía inactiva; P-16 reseñas ocultas; P-5 usuarios y auditoría (**después de A1, MFA**) | ⏳ |
 | 4. Menores | P-18 centro de cada ciudad; P-23 todos los errores de campo en una respuesta | ⏳ |
