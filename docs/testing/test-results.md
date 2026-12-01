@@ -1632,4 +1632,18 @@ Rama `feature/lot2-contract-gaps`, en local (Windows):
   inexistente, ficha del cliente, membresías con el negocio real, `PATCH /me` (nombre, en blanco,
   `email`, cuerpo vacío).
 - La expresión `jq` del E2E de P-1 se probó en `alpine:3.22` con un JSON de ejemplo.
-- E2E en QA: pendiente del despliegue.
+- E2E en QA: ver la entrada siguiente.
+
+## 2026-12-01 · Lote 2 validado en QA (PR #115, `fa07931`)
+
+| Comando | Resultado |
+|---|---|
+| CI del PR #115 | ✅ 6/6 (build + race, contenedor, govulncheck, integración, lint, gitleaks) |
+| `release-qa` (run 46693267688) | ✅ success |
+| E2E desde `origin/qa` (`scripts/e2e-qa.sh`, con `PLATFORM_ADMIN`, `SKIP_RATE_LIMIT=1`) | ✅ **399 PASS, 0 fallos** |
+
+Comprobaciones nuevas (10): renombrar la cuenta (`200 QA E2E Nuevo`), `email` → 400, volver al
+nombre; membresía con su negocio (`OWNER true ACTIVE true America/Bogota`); `serviceId` en mi
+cita; el dueño abre la cita (`200`, su `serviceId`, `version >= 1`), el barbero también (`200
+Barbero E2E`), cita inexistente 404; el barbero abre la ficha (`200 Cliente Mostrador`), cliente
+inexistente 404.
