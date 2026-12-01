@@ -124,7 +124,8 @@ var reservedSlugs = map[string]bool{
 	"privacy": true, "panel": true, "dashboard": true, "cuenta": true, "account": true,
 	"perfil": true, "profile": true, "citas": true, "mis-citas": true, "agenda": true,
 	"descargar": true, "download": true, "auth": true, "callback": true, "blog": true,
-	"nosotros": true, "about": true, "booka": true,
+	"nosotros": true, "about": true, "booka": true, "cliente": true, "reportes": true, //nolint:misspell // Spanish route word
+	"pagos": true, "eliminar-cuenta": true,
 }
 
 // ParseSlug validates a slug: 3–60 of [a-z0-9-], no leading, trailing or double hyphen, not

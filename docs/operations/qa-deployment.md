@@ -22,7 +22,7 @@ cada merge a `qa` (T3.4/T3.5).
 | `api` | 256 MiB (`GOMEMLIMIT=180MiB`) | `127.0.0.1:8080` (solo el host) | `ARGON2_MAX_CONCURRENT=1`; rol `app_runtime` |
 | `worker` | 160 MiB (`GOMEMLIMIT=110MiB`) | Ninguna | Rol `app_runtime` |
 | `mailpit` | 64 MiB | `127.0.0.1:8025` (solo túnel SSH) | Ningún correo real sale de QA |
-| `caddy` (2.11.9, fijado por digest) | 96 MiB | **80, 443/tcp, 443/udp** (único servicio público) | HTTPS automático (Let's Encrypt), HSTS 1 año, HTTP/3, cuerpo ≤ 2 MB, reintentos 10 s hacia la API; IP fija `172.30.0.10` |
+| `caddy` (2.11.9, fijado por digest) | 96 MiB | **80, 443/tcp, 443/udp** (único servicio público) | HTTPS automático (Let's Encrypt), HSTS 1 año, HTTP/3, cuerpo ≤ 2 MB (≤ 6 MiB en las subidas de fotos: logo, portada, foto y portafolio), reintentos 10 s hacia la API; IP fija `172.30.0.10` |
 | `migrate` (perfil `tools`) | 128 MiB | Ninguna | Único servicio con la contraseña de `app_migrator` |
 
 Todos los contenedores: `read_only`, `cap_drop: ALL` (salvo PostgreSQL; Caddy solo

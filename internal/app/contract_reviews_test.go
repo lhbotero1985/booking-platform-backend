@@ -23,10 +23,6 @@ func TestContractReviews(t *testing.T) {
 	barber := e.signIn(t, "juan@example.com")
 	ana := e.signIn(t, "ana@example.com")
 	bob := e.signIn(t, "bob@example.com")
-	admin := e.signIn(t, "admin@example.com")
-	if err := e.identity.SetPlatformAdmin(context.Background(), "admin@example.com", true); err != nil {
-		t.Fatal(err)
-	}
 	idOf := func(s string) string { return regexp.MustCompile(`"id":"([^"]+)"`).FindStringSubmatch(s)[1] }
 	created := c.callAuth(t, e.srv, http.MethodPost, "/api/v1/businesses", `{"types":["barberia"],"name":"Barbería Reseñas","contactPhone":"3001234567","cityId":"`+geotest.CaliID.String()+`","addressLine":"Calle 1"}`, owner, http.StatusCreated)
 	biz, slug := idOf(created), regexp.MustCompile(`"slug":"([^"]+)"`).FindStringSubmatch(created)[1]
@@ -111,6 +107,12 @@ func TestContractReviews(t *testing.T) {
 	c.callAuth(t, e.srv, http.MethodDelete, reply, "", owner, http.StatusOK)
 
 	// Hiding: only a platform administrator, with a reason.
+	// The administrator signs in now: a session older than the 12 hours of the administrator
+	// policy would be closed (security.md, session expiry).
+	admin := e.signIn(t, "admin@example.com")
+	if err := e.identity.SetPlatformAdmin(context.Background(), "admin@example.com", true); err != nil {
+		t.Fatal(err)
+	}
 	hide := "/api/v1/admin/reviews/" + rev + "/hide"
 	c.callAuth(t, e.srv, http.MethodPost, hide, `{"reason":"Ofensiva"}`, owner, http.StatusForbidden)
 	c.callAuth(t, e.srv, http.MethodPost, hide, `{"reason":""}`, admin, http.StatusBadRequest)

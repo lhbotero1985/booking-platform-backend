@@ -204,6 +204,25 @@ Junta lo que fases anteriores dejaron para la fase 12.
   - La pasarela real y la facturación DIAN (P47). Sin ellas, los negocios del piloto usan demo o
     cortesía.
 
+## Propuestas pendientes del frontend (plan aprobado 2026-11-30)
+
+Revisión de `docs/BACKEND_CONTRACT_PROPOSALS.md` del frontend (`origin/qa`) contra el código de
+`qa`. Cada lote va en su PR, con E2E en QA y la autorización del usuario para el PR, el merge y el
+despliegue.
+
+| Lote | Propuestas | Estado |
+|---|---|---|
+| 1. Seguridad rápida | P-14 slugs `cliente`, `reportes`, `pagos`, `eliminar-cuenta`; P-7 sesiones web del personal 30 min / 12 h; P-13 subidas de fotos hasta 6 MiB en el proxy | 🔄 en `feature/security-quick-wins` |
+| 2. Uso diario | P-1 negocio en las membresías; P-3 `PATCH /me` (solo el nombre); P-8 `serviceId` en las citas del cliente; P-4 detalle de una cita y ficha del cliente para el personal | ⏳ |
+| 3. Administrador | P-2 geografía inactiva; P-16 reseñas ocultas; P-5 usuarios y auditoría (**después de A1, MFA**) | ⏳ |
+| 4. Menores | P-18 centro de cada ciudad; P-23 todos los errores de campo en una respuesta | ⏳ |
+| 5. Tiendas (sin propuesta aún) | G-17 versión mínima de la app (`426`); G-02 registro de dispositivos para push | ⏳ el frontend escribe la propuesta |
+
+Decisiones del usuario (2026-11-30): los 30 min aplican solo a cuentas con membresía en algún
+negocio (los clientes web siguen 12 h / 7 días); `PATCH /me` cambia solo el nombre y la ficha del
+cliente en cada negocio no lo sigue; P-5 va después del MFA; el cambio del proxy de QA viaja con el
+lote 1.
+
 ## Fuera de fase (pedidos del usuario, ya en QA)
 
 | Fecha | Funcionalidad | Referencia | QA |

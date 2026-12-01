@@ -92,6 +92,9 @@ appointments + list_price_minor bigint, discount_percent smallint
   -- CHECK list_price_minor >= price_minor; 0% si no hay rebaja
 ```
 
+Slugs reservados del portal (migración 00047, P-14): un negocio que ya tuviera `cliente`,
+`reportes`, `pagos` o `eliminar-cuenta` pasa a `<palabra>-<12 primeros hex de su id>`.
+
 ### Professionals
 ```sql
 professionals(id uuid pk, business_id fk, user_id null, display_name, bio, status, sort_order,

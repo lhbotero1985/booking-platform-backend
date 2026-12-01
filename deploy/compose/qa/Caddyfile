@@ -25,7 +25,23 @@
 		-Via
 	}
 
-	request_body {
+	# Image uploads take up to 5 MiB plus the multipart envelope (the API's own bound, P-13);
+	# every other request stays at 2 MB.
+	@upload {
+		method PUT POST
+		path_regexp ^/api/v1/business/[^/]+/(logo|cover|professionals/[^/]+/(photo|portfolio))$
+	}
+	@other {
+		not {
+			method PUT POST
+			path_regexp ^/api/v1/business/[^/]+/(logo|cover|professionals/[^/]+/(photo|portfolio))$
+		}
+	}
+	# Both limits wrap the body: the matchers keep them apart, or the 2 MB one would also apply.
+	request_body @upload {
+		max_size 6MiB
+	}
+	request_body @other {
 		max_size 2MB
 	}
 
@@ -53,7 +69,23 @@
 		-Via
 	}
 
-	request_body {
+	# Image uploads take up to 5 MiB plus the multipart envelope (the API's own bound, P-13);
+	# every other request stays at 2 MB.
+	@upload {
+		method PUT POST
+		path_regexp ^/api/v1/business/[^/]+/(logo|cover|professionals/[^/]+/(photo|portfolio))$
+	}
+	@other {
+		not {
+			method PUT POST
+			path_regexp ^/api/v1/business/[^/]+/(logo|cover|professionals/[^/]+/(photo|portfolio))$
+		}
+	}
+	# Both limits wrap the body: the matchers keep them apart, or the 2 MB one would also apply.
+	request_body @upload {
+		max_size 6MiB
+	}
+	request_body @other {
 		max_size 2MB
 	}
 

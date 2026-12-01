@@ -71,7 +71,12 @@ validada en QA, E2E 386/386. **Para el frontend** (P-21):
 - Reserva: el precio del día elegido (`price` de la disponibilidad).
 - Citas: `listPriceMinor`, `discountPercent` y lo pagado; estadísticas: `discountsMinor`.
 
-**Siguiente:** fase 12, pruebas integrales y piloto. El plan está en `roadmap.md` y se ejecuta
+**Después:** Propuestas del frontend, lote 1 (P-14, P-7, P-13; plan de 5 lotes aprobado
+2026-11-30, ver `roadmap.md`), en `feature/security-quick-wins`. **Para el frontend:** marcar P-7,
+P-13 y P-14 como implementadas; el personal web verá vencer la sesión a los 30 min sin uso.
+
+**Siguiente:** lote 2 (P-1, P-3, P-8, P-4), presentando su plan antes de implementar. Después,
+fase 12, pruebas integrales y piloto. El plan está en `roadmap.md` y se ejecuta
 antes de salir a productivo (decisión del usuario, 2026-11-29). **No iniciar sin aprobación
 explícita.** Al aprobarse, se empieza por A1 (MFA de administradores) presentando su plan antes de
 implementar. Opciones abiertas: P50 (piloto) y P51 (endurecimiento).

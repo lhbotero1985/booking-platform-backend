@@ -1668,3 +1668,20 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   - Segunda corrida, 11 minutos después: **386/386 PASS, 0 fallos** (373 + 5 de favoritos + 8 de
     descuentos).
 - Ramas `feature/business-favorites` y `feature/service-discounts` borradas (autorizado).
+
+## 2026-11-30 · Propuestas del frontend, lote 1: seguridad rápida (P-14, P-7, P-13)
+
+- Revisión de `BACKEND_CONTRACT_PROPOSALS.md` del frontend contra `qa`; plan de 5 lotes aprobado
+  (ver `roadmap.md`). Rama `feature/security-quick-wins`.
+- P-14: `cliente`, `reportes`, `pagos` y `eliminar-cuenta` reservados (la lista queda igual a
+  `PLATFORM_ROUTE_SEGMENTS` del frontend); migración 00047 renombra un negocio que ya los usara.
+- P-7: `PolicyFor(client, admin, staff)`. Web con membresía activa: 30 min / 12 h; clientes web y
+  móvil sin cambio. La membresía se evalúa al iniciar sesión y al deslizar la inactividad; el
+  deslizamiento escribe cada 1/30 de la ventana (1 min para el personal web, tope 5 min); una sesión
+  abierta bajo una política más larga termina cuando la más estricta lo dice, y se rechaza en esa
+  misma solicitud. `security.md` actualizado (incluye qué sesiones revoca cada cambio de contraseña).
+- P-13: Caddy de QA acepta hasta 6 MiB solo en `PUT`/`POST` de logo, portada, foto y portafolio;
+  el resto sigue en 2 MB (matchers excluyentes: con ambos `request_body` aplicaría el menor).
+- La prueba de contrato de reseñas iniciaba la sesión del admin antes de promoverlo y de avanzar el
+  reloj días: ahora inicia sesión después.
+- E2E: 3 comprobaciones nuevas (ventana web del cliente y del dueño; foto de 3 MB llega a la API).

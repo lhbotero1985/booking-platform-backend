@@ -25,13 +25,21 @@ Estado: **Propuesta — Fase 0.** ADR-0006 y ADR-0007.
 
 | Cliente | Inactividad | Absoluta |
 |---|---|---|
-| Móvil (cliente / profesional) | 30 días | 90 días |
-| Web (negocio / admin) | 12 horas | 7 días |
-| Admin plataforma | 1 hora | 12 horas |
+| Móvil (cualquier cuenta que no sea admin) | 30 días | 90 días |
+| Web, cuenta con membresía activa en algún negocio (dueño o profesional) | 30 minutos | 12 horas |
+| Web, cliente (sin membresías) | 12 horas | 7 días |
+| Admin plataforma (cualquier cliente) | 1 hora | 12 horas |
 
-- `last_seen_at` se actualiza como máximo cada 5 min (evita una escritura por request).
-- Revocación: logout (sesión actual), "cerrar todas las sesiones", cambio/restablecimiento de
-  contraseña (revoca todas), suspensión de usuario (revoca todas).
+- La fila del personal web sigue OWASP ASVS 4.0.3, requisito 3.3.2 nivel 2 (propuesta P-7 del
+  frontend, decisión del usuario 2026-11-30). La membresía se evalúa al iniciar sesión y al
+  deslizar la inactividad: si un cliente pasa a ser personal, su sesión web abierta queda bajo la
+  regla estricta en la siguiente solicitud (su vencimiento total pasa a 12 h desde el login).
+- La actividad desliza la inactividad, nunca más allá del vencimiento total. `last_seen_at` se
+  escribe como máximo una vez cada 1/30 de la ventana de inactividad, con tope de 5 min (1 min para
+  el personal web): una persona activa no pierde la sesión.
+- Revocación: logout (sesión actual), "cerrar todas las sesiones", restablecimiento de contraseña
+  por correo (revoca todas), cambio de contraseña con sesión iniciada (revoca las **otras** y
+  conserva la actual), suspensión de usuario (revoca todas).
 - Transporte: móvil → `Authorization: Bearer`; web → cookie `__Host-session` `HttpOnly; Secure;
   SameSite=Lax` + protección CSRF (token double-submit o verificación de `Origin`) en métodos
   mutantes. (❓ confirmar si los portales Next.js llamarán a la API directamente o vía BFF.)
