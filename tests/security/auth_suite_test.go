@@ -97,6 +97,7 @@ func startAuth(t *testing.T) authHarness {
 		Schedules: profs, Currencies: biz, Memberships: h.svc, Admins: h.svc})
 	app.LinkAgendaGuard(profs, sched)
 	app.LinkPlanLimits(subs, profs)
+	app.LinkMembershipBusinesses(h.svc, biz, subs)
 	mediaStore, err := media.NewLocal(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

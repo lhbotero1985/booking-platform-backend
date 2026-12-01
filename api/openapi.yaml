@@ -683,7 +683,8 @@ paths:
       operationId: listMyMemberships
       summary: Businesses and roles of the current account
       description: |
-        Active memberships only, sorted by `businessId`. Customers have none (empty list).
+        Active memberships only, sorted by `businessId`, each with its business (P-1). Customers
+        have none (empty list).
         Roles are read from the database on every request, so a revoked membership disappears
         immediately. Not paginated (a user belongs to a handful of businesses at most).
       security:
@@ -7674,7 +7675,7 @@ components:
     Membership:
       type: object
       additionalProperties: false
-      required: [businessId, role]
+      required: [businessId, role, business]
       properties:
         businessId:
           type: string
@@ -7682,6 +7683,26 @@ components:
         role:
           type: string
           enum: [OWNER, PROFESSIONAL]
+        business:
+          description: |
+            P-1: the business, for the selector of the portal and of Booka Profesionales without
+            one request per membership. A suspended or paused business is still listed.
+          type: object
+          additionalProperties: false
+          required: [name, slug, status, timeZone, entitled]
+          properties:
+            name:
+              type: string
+            slug:
+              type: string
+            status:
+              $ref: "#/components/schemas/BusinessStatus"
+            timeZone:
+              type: string
+              description: IANA time zone.
+            entitled:
+              type: boolean
+              description: Its subscription lets it operate now (demo running or paid).
 
     ForgotPasswordRequest:
       type: object

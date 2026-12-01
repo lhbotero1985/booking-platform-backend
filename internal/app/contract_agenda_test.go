@@ -102,6 +102,14 @@ func TestContractAgenda(t *testing.T) {
 	history(owner, "01a20aae-0000-7000-8000-000000000000", "", http.StatusNotFound)
 	history(ana, laura, "", http.StatusNotFound)
 
+	// P-1: the memberships come with their business.
+	for _, tok := range []string{owner, barber} {
+		if got := c.callAuth(t, e.srv, http.MethodGet, "/api/v1/me/memberships", "", tok, http.StatusOK); !strings.Contains(got,
+			`"business":{"name":"Barbería Agenda Semanal","slug":"barberia-agenda-semanal","status":"ACTIVE","timeZone":"America/Bogota","entitled":true}`) {
+			t.Errorf("memberships = %s", got)
+		}
+	}
+
 	// P-4: one appointment and one customer, from a link.
 	detail := func(tok, id string, want int) string {
 		return c.callAuth(t, e.srv, http.MethodGet, base+"/appointments/"+id, "", tok, want)

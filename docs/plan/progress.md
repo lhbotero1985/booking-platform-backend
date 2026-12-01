@@ -1692,3 +1692,17 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   Caddy reiniciado con el Caddyfile nuevo).
 - E2E desde `origin/qa` con la cuenta `PLATFORM_ADMIN`: **389/389 PASS, 0 fallos** (386 + 3 nuevas).
 - Rama `feature/security-quick-wins` borrada (autorizado).
+
+## 2026-12-01 · Propuestas del frontend, lote 2: uso diario (P-1, P-3, P-8, P-4)
+
+- PR #114 (documentación del lote 1) mezclado en `qa` (`21b1697`, CI 6/6); rama borrada
+  (autorizado).
+- Plan del lote 2 aprobado; rama `feature/lot2-contract-gaps` desde `qa`.
+- P-8: `serviceId` en `MyAppointment` (`GET /me/appointments` y su detalle).
+- P-4: `GET /business/{id}/appointments/{appointmentId}` (esquema `StaffAppointment`; el
+  PROFESSIONAL solo su agenda, 403) y `GET /business/{id}/customers/{customerId}`.
+- P-3: `PATCH /me` con solo `fullName` (`User.Rename`, consulta `UpdateUserFullName`, auditoría
+  `account.updated`); `locale` fuera (decisión aprobada).
+- P-1: `business` en cada membresía (nombre, slug, estado, zona, `entitled`) mediante el puerto
+  `MembershipBusinesses` conectado en `cmd/api` (`app.LinkMembershipBusinesses`).
+- Sin migraciones. E2E: 9 comprobaciones nuevas.

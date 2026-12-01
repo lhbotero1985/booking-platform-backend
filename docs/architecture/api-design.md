@@ -217,6 +217,22 @@ negocio y barbero) y `GET /api/v1/me/appointments/{appointmentId}`.
 cita. 404 único; 400 `DATE_OUTSIDE_BOOKING_WINDOW`; 409 `SLOT_UNAVAILABLE`; 422 `PHONE_REQUIRED`
 / `IDEMPOTENCY_KEY_REUSED`; 503 `AGENDA_BUSY` (reintentar tras `Retry-After`).
 
+### Cuenta, membresías y vistas del personal (propuestas del frontend, lote 2)
+- `PATCH /api/v1/me` (P-3): solo `fullName` (obligatorio, espacios colapsados; 400
+  `INVALID_FULL_NAME`). Cualquier otro campo es 400. Auditado como `account.updated`, sin el
+  nombre. La ficha del cliente en cada negocio conserva su propio nombre.
+- `GET /api/v1/me/memberships` (P-1): cada membresía trae `business` con `name`, `slug`,
+  `status`, `timeZone` y `entitled` (la suscripción le permite operar ahora). Un negocio suspendido
+  o pausado sigue en la lista.
+- `GET /api/v1/me/appointments[/{id}]` (P-8): incluye `serviceId`, para pedir la disponibilidad al
+  reprogramar.
+- `GET /api/v1/business/{businessId}/appointments/{appointmentId}` (P-4): esquema
+  `StaffAppointment` (el de la agenda más `timeZone`, `version`, `customerReschedules` y los datos
+  de cancelación). El OWNER ve cualquiera; el PROFESSIONAL solo las de su agenda (403 como en las
+  transiciones); otro negocio, 404 igual a inexistente.
+- `GET /api/v1/business/{businessId}/customers/{customerId}` (P-4): la ficha `Customer`, para
+  OWNER y PROFESSIONAL; otro negocio, 404.
+
 ### Disponibilidad pública (T6.2)
 `GET /api/v1/businesses/{slug}/availability?serviceId=&professionalId=&date=YYYY-MM-DD` (sin
 autenticación, límite general): `date`, `timeZone`, `serviceId`, `professionalId`,

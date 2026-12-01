@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/application"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/httpx"
 )
@@ -32,10 +34,20 @@ func TestMyMembershipsEndpoint(t *testing.T) {
 		t.Fatalf("customer: %d %s", r.status, r.body)
 	}
 
-	biz := uuid.New()
+	// P-1: each membership with its business; one that no longer exists is left out.
+	biz, gone := uuid.New(), uuid.New()
 	f.store.GrantMembership(f.anaID(t), biz, contract.RoleProfessional)
+	f.store.GrantMembership(f.anaID(t), gone, contract.RoleOwner)
+	f.svc.SetMembershipBusinesses(func(_ context.Context, ids []uuid.UUID) (map[uuid.UUID]application.MembershipBusiness, error) {
+		if len(ids) != 2 {
+			t.Errorf("ids = %v", ids)
+		}
+		return map[uuid.UUID]application.MembershipBusiness{biz: {
+			Name: "Barbería Uno", Slug: "barberia-uno", Status: "SUSPENDED", TimeZone: "America/Bogota", Entitled: false,
+		}}, nil
+	})
 	r = f.do(t, http.MethodGet, "/api/v1/me/memberships", "", bearer(tok))
-	want := fmt.Sprintf(`{"items":[{"businessId":"%s","role":"PROFESSIONAL"}]}`, biz)
+	want := fmt.Sprintf(`{"items":[{"businessId":"%s","role":"PROFESSIONAL","business":{"name":"Barbería Uno","slug":"barberia-uno","status":"SUSPENDED","timeZone":"America/Bogota","entitled":false}}]}`, biz)
 	if r.status != http.StatusOK || strings.TrimSpace(r.body) != want {
 		t.Fatalf("manager: %d %s", r.status, r.body)
 	}

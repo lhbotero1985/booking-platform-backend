@@ -133,6 +133,10 @@ check "GET /me without token" 401 "$(status GET /api/v1/me)"
 check "GET /me forged token" 401 "$(status GET /api/v1/me "" "bp_s_forged-token-value")"
 check "GET /me/memberships" 200 "$(status GET /api/v1/me/memberships "" "$T1")"
 check "  no memberships yet" 0 "$(json '.items | length')"
+# P-3: the account changes its name (and back, the rest of the run expects "QA E2E").
+check "rename the account (P-3)" "200 QA E2E Nuevo" "$(status PATCH /api/v1/me '{"fullName":"  QA  E2E Nuevo "}' "$T1") $(json .fullName)"
+check "  the email does not change here" 400 "$(status PATCH /api/v1/me "{\"email\":\"x$EMAIL\"}" "$T1")"
+check "  back to the old name" "200 QA E2E" "$(status PATCH /api/v1/me '{"fullName":"QA E2E"}' "$T1") $(json .fullName)"
 
 # --- geography (Phase 4): public reference data, writes only for PLATFORM_ADMIN ------------
 check "GET /countries" 200 "$(status GET /api/v1/countries)"
@@ -164,6 +168,7 @@ myname=$(json .name)
 # P-7: on the web, staff get 30 minutes idle and 12 hours in all (12 h - 30 min = 41400 s);
 # a customer keeps 12 hours idle and 7 days (7 d - 12 h = 561600 s).
 check "web session of an owner: 30 min idle, 12 h in all" 41400 "$(web_window "$EMAIL" "$PW1")"
+check "my membership with its business (P-1)" "OWNER true ACTIVE true America/Bogota" "$(status GET /api/v1/me/memberships "" "$T1" >/dev/null; json ".items[] | select(.businessId == \"$mine\") | \"\(.role) \(.business.slug == \"$myslug\") \(.business.status) \(.business.entitled) \(.business.timeZone)\"")"
 
 # --- public search (T4.6, T5.7): listed only once it has something to book ------------------
 search_mine() { status GET "/api/v1/businesses?cityId=$cali&q=$(jq -rn --arg v "$myname" '$v|@uri')" >/dev/null; json "[.items[] | select(.id==\"$mine\")] | length"; }
@@ -339,6 +344,13 @@ check "agenda paginated" true "$(status GET "$ag&limit=1" "" "$T1" >/dev/null; j
 check "my appointments (customer, every business)" "1 $myname" "$(status GET /api/v1/me/appointments "" "$T1" >/dev/null; json '"\(.items | length) \(.items[0].business.name)"')"
 check "my appointment detail" 200 "$(status GET "/api/v1/me/appointments/$appt" "" "$T1")"
 check "someone else's appointment -> 404" 404 "$(status GET "/api/v1/me/appointments/$appt" "" "$TS")"
+check "  with the service booked (P-8)" "$svc" "$(status GET "/api/v1/me/appointments/$appt" "" "$T1" >/dev/null; json .serviceId)"
+# P-4: the staff opens one appointment or one customer from a link.
+check "owner opens the appointment (P-4)" "200 $svc true" "$(status GET "/api/v1/business/$mine/appointments/$appt" "" "$T1") $(json .serviceId) $(json '.version >= 1')"
+check "  the barber too (his agenda)" "200 Barbero E2E" "$(status GET "/api/v1/business/$mine/appointments/$appt" "" "$TS") $(json .professionalName)"
+check "  unknown appointment -> 404" 404 "$(status GET "/api/v1/business/$mine/appointments/01a20aae-0000-7000-8000-000000000000" "" "$T1")"
+check "the barber opens a customer (P-4)" "200 Cliente Mostrador" "$(status GET "$cust/$walkin" "" "$TS") $(json .fullName)"
+check "  unknown customer -> 404" 404 "$(status GET "$cust/01a20aae-0000-7000-8000-000000000000" "" "$T1")"
 
 # --- addresses and the search near one of them (ADR-0030) -------------------------------------
 adr=/api/v1/me/addresses

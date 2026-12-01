@@ -43,6 +43,8 @@ type Service struct {
 	deactivation DeactivationEffects
 	// purger: what a deleted account leaves (ADR-0029 T3), see SetAccountPurger.
 	purger AccountPurger
+	// businesses describes the businesses of the memberships (P-1), see SetMembershipBusinesses.
+	businesses MembershipBusinesses
 }
 
 // Deps are the Service collaborators. Random defaults to crypto/rand, Clock to the system clock

@@ -8,9 +8,11 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	bizcontract "github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/application"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/infrastructure/argon2"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/infrastructure/postgres"
+	subcontract "github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/clock"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/config"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/mail"
@@ -85,4 +87,24 @@ func LinkAccountDeactivation(identity *application.Service, appointments interfa
 },
 ) {
 	identity.SetDeactivationEffects(accountDeactivation{appointments: appointments, professionals: professionals, businesses: businesses})
+}
+
+// LinkMembershipBusinesses gives the caller's memberships their businesses (P-1): name, slug,
+// status and time zone from the businesses module, and whether the subscription lets it operate.
+func LinkMembershipBusinesses(identity *application.Service, businesses bizcontract.PublicBooking, entitlements subcontract.Entitlements) {
+	identity.SetMembershipBusinesses(func(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]application.MembershipBusiness, error) {
+		sums, err := businesses.BusinessSummaries(ctx, ids)
+		if err != nil {
+			return nil, err
+		}
+		entitled, err := entitlements.EntitledAmong(ctx, ids)
+		if err != nil {
+			return nil, err
+		}
+		out := make(map[uuid.UUID]application.MembershipBusiness, len(sums))
+		for id, s := range sums {
+			out[id] = application.MembershipBusiness{Name: s.Name, Slug: s.Slug, TimeZone: s.TimeZone, Status: s.Status, Entitled: entitled[id]}
+		}
+		return out, nil
+	})
 }
