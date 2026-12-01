@@ -108,6 +108,20 @@ func escapeLike(s string) string {
 	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
 }
 
+// Customer returns one customer of the business to its staff (P-4); one of another business is
+// ErrCustomerNotFound, the same as a missing one.
+func (s *Service) Customer(ctx context.Context, p identity.Principal, businessID, id uuid.UUID) (domain.BusinessCustomer, error) {
+	if _, err := s.d.Authz.RequireBusinessRole(ctx, p, businessID, identity.RolesStaff...); err != nil {
+		return domain.BusinessCustomer{}, err
+	}
+	var out domain.BusinessCustomer
+	err := s.d.Store.WithinTx(ctx, func(ctx context.Context, tx Tx) (err error) {
+		out, err = tx.CustomerByID(ctx, businessID, id)
+		return err
+	})
+	return out, err
+}
+
 // CreateCustomer adds a customer to the business (staff). ErrCustomerPhoneTaken if the mobile is
 // already a customer of the business.
 func (s *Service) CreateCustomer(ctx context.Context, p identity.Principal, businessID uuid.UUID, in CustomerInput) (domain.BusinessCustomer, error) {

@@ -6,6 +6,7 @@ package application
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -201,4 +202,52 @@ func (s *Service) CustomerAppointments(ctx context.Context, p identity.Principal
 			NeedsReassignment:    a.Status.Occupies() && a.End.After(now) && contains(stranded, a.ProfessionalID)})
 	}
 	return page, nil
+}
+
+// StaffAppointment is one appointment of the business as its staff sees it (P-4), in the
+// business's time zone.
+type StaffAppointment struct {
+	AgendaItem
+	Location *time.Location
+}
+
+// StaffAppointmentDetail returns one appointment of the business to its staff (P-4): the OWNER
+// any of them, a PROFESSIONAL only those of its agenda (another's → authz.ErrForbidden, as in the
+// transitions). One of another business is ErrAppointmentNotFound, the same as a missing one.
+func (s *Service) StaffAppointmentDetail(ctx context.Context, p identity.Principal, businessID, id uuid.UUID) (StaffAppointment, error) {
+	role, err := s.d.Authz.RequireBusinessRole(ctx, p, businessID, identity.RolesStaff...)
+	if err != nil {
+		return StaffAppointment{}, err
+	}
+	pol, err := s.d.Businesses.BookingPolicyOf(ctx, businessID)
+	if errors.Is(err, businesses.ErrBusinessNotFound) {
+		return StaffAppointment{}, ErrNotFound
+	}
+	if err != nil {
+		return StaffAppointment{}, err
+	}
+	loc, err := location(pol)
+	if err != nil {
+		return StaffAppointment{}, err
+	}
+	var a domain.Appointment
+	err = s.d.Store.WithinTx(ctx, func(ctx context.Context, tx Tx) (err error) {
+		if a, err = tx.AppointmentByID(ctx, id); err != nil {
+			return err
+		}
+		return s.authorize(ctx, actor{p: p, role: domain.ActorBusiness, businessID: businessID, staffRole: role}, a)
+	})
+	if err != nil {
+		return StaffAppointment{}, err
+	}
+	stranded, roster, err := s.stranded(ctx, businessID)
+	if err != nil {
+		return StaffAppointment{}, err
+	}
+	item := AgendaItem{Appointment: a,
+		NeedsReassignment: a.Status.Occupies() && a.End.After(s.d.Clock.Now()) && contains(stranded, a.ProfessionalID)}
+	if r, ok := roster[a.ProfessionalID]; ok {
+		item.ProfessionalName, item.ProfessionalPhotoKey = r.DisplayName, r.PhotoKey
+	}
+	return StaffAppointment{AgendaItem: item, Location: loc}, nil
 }

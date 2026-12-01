@@ -28,6 +28,7 @@ type Service interface {
 	LogoutAll(ctx context.Context, p contract.Principal) (int64, error)
 	Me(ctx context.Context, p contract.Principal) (*domain.User, error)
 	SetPhone(ctx context.Context, p contract.Principal, phone string) (*domain.User, error)
+	UpdateMe(ctx context.Context, p contract.Principal, in application.UpdateMeInput) (*domain.User, error)
 	// The owner's pause of the account (ADR-0029).
 	DeactivateAccount(ctx context.Context, p contract.Principal, password string) error
 	RequestDeletion(ctx context.Context, p contract.Principal, password string) error
@@ -35,7 +36,7 @@ type Service interface {
 	ForgotPassword(ctx context.Context, email string) error
 	ResetPassword(ctx context.Context, in application.ResetPasswordInput) error
 	ChangePassword(ctx context.Context, p contract.Principal, in application.ChangePasswordInput) error
-	MyMemberships(ctx context.Context, p contract.Principal) ([]contract.Membership, error)
+	MyMembershipDetails(ctx context.Context, p contract.Principal) ([]application.MembershipDetail, error)
 	ListMembers(ctx context.Context, p contract.Principal, businessID uuid.UUID) ([]contract.Member, error)
 	AddMember(ctx context.Context, p contract.Principal, businessID uuid.UUID, email string, role contract.Role) (uuid.UUID, error)
 	ChangeMemberRole(ctx context.Context, p contract.Principal, businessID, userID uuid.UUID, role contract.Role) error
@@ -86,6 +87,7 @@ func (h *Handler) Routes(rt *httpx.Router) {
 	rt.Handle("POST /api/v1/auth/logout", h.RequireAuth(http.HandlerFunc(h.logout)))
 	rt.Handle("POST /api/v1/auth/logout-all", h.RequireAuth(http.HandlerFunc(h.logoutAll)))
 	rt.Handle("GET /api/v1/me", h.RequireAuth(http.HandlerFunc(h.me)))
+	rt.Handle("PATCH /api/v1/me", h.RequireAuth(http.HandlerFunc(h.updateMe)))
 	rt.Handle("PUT /api/v1/me/phone", h.RequireAuth(http.HandlerFunc(h.setPhone)))
 	rt.Handle("POST /api/v1/me/password", strict(h.RequireAuth(http.HandlerFunc(h.changePassword))))
 	rt.Handle("POST /api/v1/me/deactivate", strict(h.RequireAuth(http.HandlerFunc(h.deactivate))))

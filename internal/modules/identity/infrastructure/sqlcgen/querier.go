@@ -89,6 +89,7 @@ type Querier interface {
 	TouchSession(ctx context.Context, arg TouchSessionParams) error
 	UpdateAddress(ctx context.Context, arg UpdateAddressParams) (int64, error)
 	UpdateMembershipRole(ctx context.Context, arg UpdateMembershipRoleParams) error
+	UpdateUserFullName(ctx context.Context, arg UpdateUserFullNameParams) error
 	UpdateUserPasswordHash(ctx context.Context, arg UpdateUserPasswordHashParams) error
 	UpdateUserPhone(ctx context.Context, arg UpdateUserPhoneParams) error
 	UpdateUserStatus(ctx context.Context, arg UpdateUserStatusParams) error

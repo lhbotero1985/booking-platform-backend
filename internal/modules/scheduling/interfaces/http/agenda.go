@@ -25,6 +25,7 @@ type AgendaService interface {
 	ToReassign(ctx context.Context, p contract.Principal, businessID uuid.UUID) (application.AgendaPage, error)
 	StaffAvailability(ctx context.Context, p contract.Principal, businessID uuid.UUID, q application.StaffAvailabilityQuery) (application.Availability, error)
 	CustomerAppointments(ctx context.Context, p contract.Principal, businessID, customerID uuid.UUID, q application.CustomerAppointmentsQuery) (application.CustomerHistory, error)
+	StaffAppointmentDetail(ctx context.Context, p contract.Principal, businessID, id uuid.UUID) (application.StaffAppointment, error)
 	BusinessStats(ctx context.Context, p contract.Principal, businessID uuid.UUID, q application.StatsQuery) (application.Stats, error)
 	MyStats(ctx context.Context, p contract.Principal, q application.StatsQuery) (application.Stats, error)
 }
@@ -57,6 +58,18 @@ type agendaItemDTO struct {
 	Customer          agendaCustomerDTO `json:"customer"`
 	NeedsReassignment bool              `json:"needsReassignment"`
 	CreatedAt         time.Time         `json:"createdAt"`
+}
+
+// staffAppointmentDTO is one appointment as its staff sees it (P-4): the agenda item plus what
+// the transitions need.
+type staffAppointmentDTO struct {
+	agendaItemDTO
+	TimeZone            string     `json:"timeZone"`
+	Version             int        `json:"version"`
+	CustomerReschedules int        `json:"customerReschedules"`
+	CancelledAt         *time.Time `json:"cancelledAt"`
+	CancelReason        *string    `json:"cancelReason"`
+	CancelledBy         *string    `json:"cancelledBy"`
 }
 
 type agendaDTO struct {
@@ -97,12 +110,14 @@ type businessRefDTO struct {
 }
 
 type myAppointmentDTO struct {
-	ID              uuid.UUID          `json:"id"`
-	Business        businessRefDTO     `json:"business"`
-	Professional    professionalRefDTO `json:"professional"`
-	ServiceName     string             `json:"serviceName"`
-	DurationMinutes int                `json:"durationMinutes"`
-	PriceMinor      int64              `json:"priceMinor"`
+	ID           uuid.UUID          `json:"id"`
+	Business     businessRefDTO     `json:"business"`
+	Professional professionalRefDTO `json:"professional"`
+	// ServiceID (P-8): the service booked, to look up its availability when rescheduling.
+	ServiceID       uuid.UUID `json:"serviceId"`
+	ServiceName     string    `json:"serviceName"`
+	DurationMinutes int       `json:"durationMinutes"`
+	PriceMinor      int64     `json:"priceMinor"`
 	// ListPriceMinor before the discount and its DiscountPercent (0 without one; ADR-0032).
 	ListPriceMinor  int64     `json:"listPriceMinor"`
 	DiscountPercent int       `json:"discountPercent"`
@@ -130,6 +145,7 @@ func (h *Handler) agendaRoutes(rt *httpx.Router) {
 	rt.Handle("GET /api/v1/business/{businessId}/agenda", auth(h.agenda))
 	rt.Handle("GET /api/v1/business/{businessId}/appointments/to-reassign", auth(h.toReassign))
 	rt.Handle("GET /api/v1/business/{businessId}/availability", auth(h.staffAvailability))
+	rt.Handle("GET /api/v1/business/{businessId}/appointments/{appointmentId}", auth(h.staffAppointment))
 	rt.Handle("GET /api/v1/business/{businessId}/customers/{customerId}/appointments", auth(h.customerAppointments))
 	rt.Handle("GET /api/v1/me/appointments", auth(h.myAppointments))
 	rt.Handle("GET /api/v1/me/appointments/{appointmentId}", auth(h.myAppointment))
@@ -291,6 +307,31 @@ func (h *Handler) customerAppointments(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, out)
 }
 
+// staffAppointment serves GET /api/v1/business/{businessId}/appointments/{appointmentId} (P-4):
+// a PROFESSIONAL only sees its own agenda's (another's → 403).
+func (h *Handler) staffAppointment(w http.ResponseWriter, r *http.Request) {
+	ids, ok := h.pathIDs(w, r, "businessId", "appointmentId")
+	if !ok {
+		return
+	}
+	p, _ := contract.PrincipalFrom(r.Context())
+	a, err := h.agendas.StaffAppointmentDetail(r.Context(), p, ids[0], ids[1])
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	out := staffAppointmentDTO{
+		agendaItemDTO: toAgendaItemDTO(a.AgendaItem, a.Location), TimeZone: a.Location.String(), Version: a.Version,
+		CustomerReschedules: a.CustomerReschedules, CancelReason: optional(a.CancelReason),
+		CancelledBy: optional(string(a.CancelledBy)),
+	}
+	if !a.CancelledAt.IsZero() {
+		at := a.CancelledAt
+		out.CancelledAt = &at
+	}
+	httpx.WriteJSON(w, http.StatusOK, out)
+}
+
 // toReassign serves GET /api/v1/business/{businessId}/appointments/to-reassign (OWNER, T6.7).
 func (h *Handler) toReassign(w http.ResponseWriter, r *http.Request) {
 	ids, ok := h.pathIDs(w, r, "businessId")
@@ -314,7 +355,7 @@ func toMyAppointmentDTO(a application.MyAppointment) myAppointmentDTO {
 	out := myAppointmentDTO{
 		ID: a.ID, Business: businessRefDTO{ID: a.BusinessID, Name: a.Business.Name, Slug: a.Business.Slug},
 		Professional: professionalRefDTO{ID: a.ProfessionalID, Name: a.ProfessionalName,
-			PhotoURL: photoURL(a.ProfessionalPhotoKey)}, ServiceName: a.Service.Name,
+			PhotoURL: photoURL(a.ProfessionalPhotoKey)}, ServiceID: a.Service.ServiceID, ServiceName: a.Service.Name,
 		DurationMinutes: a.Service.DurationMinutes, PriceMinor: a.Service.PriceMinor, ListPriceMinor: a.Service.ListPrice(), DiscountPercent: a.Service.DiscountPercent, Currency: a.Service.Currency,
 		StartAt: a.Start, EndAt: a.End, StartLocal: local, Status: string(a.Status), CustomerReschedules: a.CustomerReschedules,
 		CreatedAt: a.CreatedAt, ReviewableUntil: optional(a.ReviewableUntil),

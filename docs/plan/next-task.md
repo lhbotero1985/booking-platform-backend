@@ -75,8 +75,17 @@ validada en QA, E2E 386/386. **Para el frontend** (P-21):
 2026-11-30, ver `roadmap.md`), en `qa` (PR #113, `51f63a8`), migración 00047 y Caddyfile aplicados, E2E 389/389. **Para el frontend:** marcar P-7,
 P-13 y P-14 como implementadas; el personal web verá vencer la sesión a los 30 min sin uso.
 
-**Siguiente:** lote 2 (P-1, P-3, P-8, P-4), presentando su plan antes de implementar. Después,
-fase 12, pruebas integrales y piloto. El plan está en `roadmap.md` y se ejecuta
+**Después:** Propuestas del frontend, lote 2 (P-1, P-3, P-8, P-4; plan aprobado 2026-12-01) en
+`feature/lot2-contract-gaps`. Falta la autorización del PR, el merge, el despliegue y el E2E.
+**Para el frontend:**
+- Selector de negocio con `business` de `GET /me/memberships` (sin una llamada por negocio).
+- «Editar mi nombre» con `PATCH /me`.
+- Reprogramar con `serviceId` de la cita, no por el nombre del servicio.
+- Abrir una cita (`GET /business/{id}/appointments/{appointmentId}`) y la ficha del cliente
+  (`GET /business/{id}/customers/{customerId}`) desde un enlace.
+
+**Siguiente:** lote 3 (P-2, P-16; P-5 después de A1), presentando su plan antes de implementar.
+Después, fase 12, pruebas integrales y piloto. El plan está en `roadmap.md` y se ejecuta
 antes de salir a productivo (decisión del usuario, 2026-11-29). **No iniciar sin aprobación
 explícita.** Al aprobarse, se empieza por A1 (MFA de administradores) presentando su plan antes de
 implementar. Opciones abiertas: P50 (piloto) y P51 (endurecimiento).

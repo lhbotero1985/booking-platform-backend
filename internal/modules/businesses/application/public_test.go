@@ -240,7 +240,8 @@ func TestBookingPoliciesAndSummaries(t *testing.T) {
 		t.Errorf("staff policy, missing: %v", err)
 	}
 	got, err := e.svc.BusinessSummaries(ctx, []uuid.UUID{public, expired, public, missing})
-	if err != nil || len(got) != 2 || got[public].Name != "Barbería Pública" || got[public].Slug != "barberia-publica" || got[expired].TimeZone != "America/Bogota" {
+	if err != nil || len(got) != 2 || got[public].Name != "Barbería Pública" || got[public].Slug != "barberia-publica" || got[expired].TimeZone != "America/Bogota" ||
+		got[public].Status != "ACTIVE" {
 		t.Errorf("summaries: %+v %v", got, err)
 	}
 }

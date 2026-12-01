@@ -633,6 +633,49 @@ paths:
                 $ref: "#/components/schemas/MeResponse"
         "401":
           $ref: "#/components/responses/Unauthorized"
+    patch:
+      tags: [Auth]
+      operationId: updateMe
+      summary: Change the current account
+      description: |
+        P-3: only the display name. The email (it needs a new verification) and the phone
+        (`PUT /me/phone`) do not change here. The customer cards of the businesses keep the name
+        they have. Audited as `account.updated`, without the name.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [fullName]
+              properties:
+                fullName:
+                  type: string
+                  minLength: 1
+                  maxLength: 120
+                  description: Spaces are collapsed; INVALID_FULL_NAME when empty or with control characters.
+      responses:
+        "200":
+          description: The account, changed.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MeResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
 
   /api/v1/me/memberships:
     get:
@@ -640,7 +683,8 @@ paths:
       operationId: listMyMemberships
       summary: Businesses and roles of the current account
       description: |
-        Active memberships only, sorted by `businessId`. Customers have none (empty list).
+        Active memberships only, sorted by `businessId`, each with its business (P-1). Customers
+        have none (empty list).
         Roles are read from the database on every request, so a revoked membership disappears
         immediately. Not paginated (a user belongs to a handful of businesses at most).
       security:
@@ -2680,6 +2724,30 @@ paths:
         schema:
           type: string
           format: uuid
+    get:
+      tags: [Appointments]
+      operationId: getCustomer
+      summary: A customer of your business (OWNER, PROFESSIONAL)
+      description: |
+        P-4: opens a customer's card from a link or after a restart. A customer of another
+        business is a 404 identical to a missing one.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The customer.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Customer"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
     patch:
       tags: [Appointments]
       operationId: updateCustomer
@@ -3722,6 +3790,48 @@ paths:
           $ref: "#/components/responses/Conflict"
         "415":
           $ref: "#/components/responses/UnsupportedMediaType"
+
+  /api/v1/business/{businessId}/appointments/{appointmentId}:
+    parameters:
+      - name: businessId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: appointmentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Appointments]
+      operationId: getStaffAppointment
+      summary: One appointment of your business (OWNER, PROFESSIONAL)
+      description: |
+        P-4: opens an appointment from a link or a notification. The OWNER sees any of them; a
+        PROFESSIONAL only those of its own agenda (403 otherwise, as in the transitions). One of
+        another business is a 404 identical to a missing one.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The appointment.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffAppointment"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
 
   /api/v1/business/{businessId}/appointments/{appointmentId}/history:
     parameters:
@@ -7565,7 +7675,7 @@ components:
     Membership:
       type: object
       additionalProperties: false
-      required: [businessId, role]
+      required: [businessId, role, business]
       properties:
         businessId:
           type: string
@@ -7573,6 +7683,26 @@ components:
         role:
           type: string
           enum: [OWNER, PROFESSIONAL]
+        business:
+          description: |
+            P-1: the business, for the selector of the portal and of Booka Profesionales without
+            one request per membership. A suspended or paused business is still listed.
+          type: object
+          additionalProperties: false
+          required: [name, slug, status, timeZone, entitled]
+          properties:
+            name:
+              type: string
+            slug:
+              type: string
+            status:
+              $ref: "#/components/schemas/BusinessStatus"
+            timeZone:
+              type: string
+              description: IANA time zone.
+            entitled:
+              type: boolean
+              description: Its subscription lets it operate now (demo running or paid).
 
     ForgotPasswordRequest:
       type: object
@@ -9308,11 +9438,107 @@ components:
         createdAt:
           type: string
           format: date-time
+    StaffAppointment:
+      description: An appointment as its staff sees it (P-4), the agenda item plus what the transitions use.
+      type: object
+      additionalProperties: false
+      required: [id, professionalId, professionalName, professionalPhotoUrl, serviceId, serviceName,
+                 durationMinutes, priceMinor, listPriceMinor, discountPercent, currency, startAt, endAt, startLocal, status, customer,
+                 needsReassignment, createdAt, timeZone, version, customerReschedules, cancelledAt, cancelReason,
+                 cancelledBy]
+      properties:
+        id:
+          type: string
+          format: uuid
+        professionalId:
+          type: string
+          format: uuid
+        professionalName:
+          type: string
+        professionalPhotoUrl:
+          description: |
+            Profile photo of the professional (M2, P-17), the same URL the catalog gives; it changes
+            when the photo is replaced. Null without one or when the professional is no longer
+            bookable (inactive, or no longer an active member).
+          type: [string, "null"]
+        serviceId:
+          type: string
+          format: uuid
+        serviceName:
+          type: string
+        durationMinutes:
+          type: integer
+        priceMinor:
+          description: What the customer pays (after the discount, ADR-0032). Snapshot when booked.
+          type: integer
+          format: int64
+        listPriceMinor:
+          description: The price before the discount (equal to priceMinor without one; ADR-0032).
+          type: integer
+          format: int64
+        discountPercent:
+          description: Percentage of the discount applied when booked; 0 without one (ADR-0032).
+          type: integer
+          minimum: 0
+          maximum: 90
+        currency:
+          type: string
+        startAt:
+          type: string
+          format: date-time
+        endAt:
+          type: string
+          format: date-time
+        startLocal:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [PENDING_CONFIRMATION, CONFIRMED, IN_PROGRESS, COMPLETED, CANCELLED, NO_SHOW]
+        customer:
+          type: object
+          additionalProperties: false
+          required: [id, name, phone, hasAccount]
+          properties:
+            id:
+              type: [string, "null"]
+              format: uuid
+            name:
+              type: string
+            phone:
+              type: string
+            hasAccount:
+              type: boolean
+        needsReassignment:
+          type: boolean
+          description: |
+            Active and not finished, but its professional is no longer bookable (inactive or
+            left the business): the OWNER should move it to another professional (T6.7).
+        createdAt:
+          type: string
+          format: date-time
+        timeZone:
+          type: string
+          description: IANA time zone of the business (startLocal is in it).
+        version:
+          type: integer
+          description: Changes with every transition.
+        customerReschedules:
+          type: integer
+          description: Times the customer moved it (T7.8).
+        cancelledAt:
+          type: [string, "null"]
+          format: date-time
+        cancelReason:
+          type: [string, "null"]
+        cancelledBy:
+          type: [string, "null"]
+          enum: [CUSTOMER, BUSINESS, null]
     MyAppointment:
       type: object
       additionalProperties: false
-      required: [id, business, professional, serviceName, durationMinutes, priceMinor, listPriceMinor, discountPercent, currency, startAt,
-                 endAt, startLocal, status, customerReschedules, createdAt, review, reviewableUntil]
+      required: [id, business, professional, serviceId, serviceName, durationMinutes, priceMinor, listPriceMinor, discountPercent, currency,
+                 startAt, endAt, startLocal, status, customerReschedules, createdAt, review, reviewableUntil]
       properties:
         review:
           description: Your review of it; null without one.
@@ -9356,8 +9582,15 @@ components:
                 changes when the photo is replaced. Null without one or when the professional is no
                 longer bookable (inactive, or no longer an active member).
               type: [string, "null"]
+        serviceId:
+          description: |
+            The service booked (P-8), to ask for its availability when rescheduling. It may no
+            longer be in the public catalog (removed or unpublished).
+          type: string
+          format: uuid
         serviceName:
           type: string
+          description: Snapshot when booked.
         durationMinutes:
           type: integer
         priceMinor:

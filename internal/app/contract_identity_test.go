@@ -176,7 +176,16 @@ func TestContractSessionEndpoints(t *testing.T) {
 	c.callAuth(t, e.srv, http.MethodGet, "/api/v1/me", "", "", http.StatusUnauthorized)
 	c.callAuth(t, e.srv, http.MethodGet, "/api/v1/me/memberships", "", tok, http.StatusOK)
 	e.store.GrantMembership(e.store.User("ana@example.com").ID(), uuid.New(), identitycontract.RoleOwner)
-	c.callAuth(t, e.srv, http.MethodGet, "/api/v1/me/memberships", "", tok, http.StatusOK)
+	e.svc.SetMembershipBusinesses(func(_ context.Context, ids []uuid.UUID) (map[uuid.UUID]application.MembershipBusiness, error) {
+		out := map[uuid.UUID]application.MembershipBusiness{}
+		for _, id := range ids {
+			out[id] = application.MembershipBusiness{Name: "Barbería", Slug: "barberia", Status: "ACTIVE", TimeZone: "America/Bogota", Entitled: true}
+		}
+		return out, nil
+	})
+	if got := c.callAuth(t, e.srv, http.MethodGet, "/api/v1/me/memberships", "", tok, http.StatusOK); !strings.Contains(got, `"entitled":true`) {
+		t.Errorf("memberships = %s", got)
+	}
 	c.callAuth(t, e.srv, http.MethodGet, "/api/v1/me/memberships", "", "", http.StatusUnauthorized)
 	c.callAuth(t, e.srv, http.MethodPost, "/api/v1/auth/logout-all", "", tok, http.StatusOK)
 	c.callAuth(t, e.srv, http.MethodPost, "/api/v1/auth/logout", "", tok, http.StatusUnauthorized)

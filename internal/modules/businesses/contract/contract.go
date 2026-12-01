@@ -72,6 +72,8 @@ type BusinessSummary struct {
 	Name     string
 	Slug     string
 	TimeZone string
+	// Status of the business (ACTIVE, SUSPENDED…; P-1: the selector of its staff).
+	Status string
 	// Contact shown in the appointment emails (T7.6).
 	AddressLine  string
 	ContactPhone string   // E.164

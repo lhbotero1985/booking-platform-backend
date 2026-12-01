@@ -1611,3 +1611,25 @@ PR #9 (`feature/t1.8-ci` → `qa`) y push a `qa` tras el merge (`bbf7626`).
 | CI del PR #113 | ✅ 6/6 | Incluye la prueba con detector de carreras |
 | `release-qa` (`51f63a8`) | ✅ success | Migración 00047; Caddyfile nuevo |
 | `scripts/e2e-qa.sh` desde `origin/qa` contra QA | ✅ **389/389 PASS, 0 fallos** | Ventana web del cliente 561600 s (12 h / 7 días), del dueño 41400 s (30 min / 12 h); foto de 3 MB → 400 `UNSUPPORTED_IMAGE` de la API (antes, 413 vacío del proxy) |
+
+## 2026-12-01 · Propuestas del frontend, lote 2 (P-1, P-3, P-8, P-4)
+
+Rama `feature/lot2-contract-gaps`, en local (Windows):
+
+| Comando | Resultado |
+|---|---|
+| `task check` (build, vet, lint, test, vuln) | ✅ exit 0; golangci-lint `0 issues`; govulncheck `No vulnerabilities found` |
+| `task test:integration` (PostgreSQL real, testcontainers) | ✅ exit 0, 50 paquetes `ok` |
+| `task sqlc:check` | ✅ sin diferencias (consulta nueva `UpdateUserFullName`) |
+| `task shellcheck` | ✅ exit 0 |
+
+- Primera corrida de `task check`: falló `tests/security` (`TestSelfServiceOnboardingRules`, 500 en
+  `/me/memberships`) porque la suite arma los módulos a mano y no conectaba el puerto nuevo de P-1;
+  se agregó `app.LinkMembershipBusinesses` a la suite y pasó.
+- Pruebas nuevas: `TestRename` (dominio), `TestUpdateMe` (aplicación), membresías con negocio y
+  uno inexistente omitido (HTTP de identity), `Status` en `BusinessSummaries`; contrato:
+  `serviceId` en mis citas, detalle de la cita como dueño, profesional (403 ajena), cliente (404) e
+  inexistente, ficha del cliente, membresías con el negocio real, `PATCH /me` (nombre, en blanco,
+  `email`, cuerpo vacío).
+- La expresión `jq` del E2E de P-1 se probó en `alpine:3.22` con un JSON de ejemplo.
+- E2E en QA: pendiente del despliegue.

@@ -5,13 +5,31 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/application"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/httpx"
 )
 
 type membershipItem struct {
-	BusinessID uuid.UUID `json:"businessId"`
-	Role       string    `json:"role"`
+	BusinessID uuid.UUID              `json:"businessId"`
+	Role       string                 `json:"role"`
+	Business   membershipBusinessItem `json:"business"`
+}
+
+// membershipBusinessItem is the business of a membership (P-1).
+type membershipBusinessItem struct {
+	Name     string `json:"name"`
+	Slug     string `json:"slug"`
+	Status   string `json:"status"`
+	TimeZone string `json:"timeZone"`
+	Entitled bool   `json:"entitled"`
+}
+
+func toMembershipItem(m application.MembershipDetail) membershipItem {
+	b := m.Business
+	return membershipItem{BusinessID: m.BusinessID, Role: string(m.Role), Business: membershipBusinessItem{
+		Name: b.Name, Slug: b.Slug, Status: b.Status, TimeZone: b.TimeZone, Entitled: b.Entitled,
+	}}
 }
 
 // membershipsResponse uses the list envelope of api-design.md. A user belongs to a handful of
@@ -22,14 +40,14 @@ type membershipsResponse struct {
 
 func (h *Handler) myMemberships(w http.ResponseWriter, r *http.Request) {
 	p, _ := contract.PrincipalFrom(r.Context())
-	ms, err := h.svc.MyMemberships(r.Context(), p)
+	ms, err := h.svc.MyMembershipDetails(r.Context(), p)
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
 	out := membershipsResponse{Items: make([]membershipItem, 0, len(ms))}
 	for _, m := range ms {
-		out.Items = append(out.Items, membershipItem{BusinessID: m.BusinessID, Role: string(m.Role)})
+		out.Items = append(out.Items, toMembershipItem(m))
 	}
 	httpx.WriteJSON(w, http.StatusOK, out)
 }

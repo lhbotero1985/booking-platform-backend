@@ -83,7 +83,11 @@ Estado: **Propuesta — Fase 0.** ADR-0006 y ADR-0007.
   auditada con el administrador como actor. El rol solo se otorga en el servidor (`api admin`).
 - Errores compartidos en `internal/platform/authz`; `httpx.WriteAuthzProblem` los traduce. El
   404 es idéntico al de una ruta inexistente (sin `detail`).
-- `GET /api/v1/me/memberships` lista los negocios y roles activos del usuario.
+- `GET /api/v1/me/memberships` lista los negocios y roles activos del usuario, con el nombre,
+  slug, estado, zona y `entitled` de cada negocio (P-1). Los describe el composition root con los
+  contratos de `businesses` y `subscriptions` (identity no importa otros módulos).
+- `PATCH /api/v1/me` (P-3) cambia solo el nombre de la cuenta; se audita `account.updated` sin el
+  valor. El correo (requeriría reverificación) y el teléfono (`PUT /me/phone`) no cambian aquí.
 
 ### Matriz de políticas (conjuntos de roles)
 
