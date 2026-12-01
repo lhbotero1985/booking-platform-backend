@@ -31,7 +31,7 @@ func TestContractAgenda(t *testing.T) {
 	}
 	key := func(k string) map[string]string { return map[string]string{"Idempotency-Key": k} }
 	appt := idOf(c.callWith(t, e.srv, http.MethodPost, "/api/v1/appointments", `{"businessId":"`+biz+`","serviceId":"`+svc+`","professionalId":"`+juan+`","startAt":"2026-11-24T14:00:00Z"}`, ana, key("ana-agenda-0001"), http.StatusCreated))
-	c.callWith(t, e.srv, http.MethodPost, base+"/appointments", `{"professionalId":"`+boss+`","serviceId":"`+svc+`","startAt":"2026-11-24T15:00:00Z","customer":{"fullName":"Laura","phone":"3115550303"}}`, owner, key("owner-agenda-0001"), http.StatusCreated)
+	lauraAppt := idOf(c.callWith(t, e.srv, http.MethodPost, base+"/appointments", `{"professionalId":"`+boss+`","serviceId":"`+svc+`","startAt":"2026-11-24T15:00:00Z","customer":{"fullName":"Laura","phone":"3115550303"}}`, owner, key("owner-agenda-0001"), http.StatusCreated))
 
 	agenda := func(tok, query string, want int) string {
 		return c.callAuth(t, e.srv, http.MethodGet, base+"/agenda"+query, "", tok, want)
@@ -56,6 +56,9 @@ func TestContractAgenda(t *testing.T) {
 	mine := c.callAuth(t, e.srv, http.MethodGet, "/api/v1/me/appointments", "", ana, http.StatusOK)
 	if !strings.Contains(mine, `"name":"Barbería Agenda Semanal"`) || !strings.Contains(mine, `"name":"Juan"`) || !strings.Contains(mine, `"nextCursor":null`) {
 		t.Errorf("my appointments = %s", mine)
+	}
+	if !strings.Contains(mine, `"serviceId":"`+svc+`"`) { // P-8
+		t.Errorf("my appointments without the service id = %s", mine)
 	}
 	c.callAuth(t, e.srv, http.MethodGet, "/api/v1/me/appointments?scope=past", "", ana, http.StatusOK)
 	c.callAuth(t, e.srv, http.MethodGet, "/api/v1/me/appointments?scope=all", "", ana, http.StatusBadRequest)
@@ -98,6 +101,26 @@ func TestContractAgenda(t *testing.T) {
 	history(owner, laura, "?scope=all", http.StatusBadRequest)
 	history(owner, "01a20aae-0000-7000-8000-000000000000", "", http.StatusNotFound)
 	history(ana, laura, "", http.StatusNotFound)
+
+	// P-4: one appointment and one customer, from a link.
+	detail := func(tok, id string, want int) string {
+		return c.callAuth(t, e.srv, http.MethodGet, base+"/appointments/"+id, "", tok, want)
+	}
+	if got := detail(owner, lauraAppt, http.StatusOK); !strings.Contains(got, `"professionalName":"El Dueño"`) || !strings.Contains(got, `"version":`) ||
+		!strings.Contains(got, `"timeZone":"America/Bogota"`) || !strings.Contains(got, `"startLocal":"2026-11-24T10:00:00-05:00"`) || !strings.Contains(got, `"cancelledAt":null`) {
+		t.Errorf("owner, Laura's appointment = %s", got)
+	}
+	if got := detail(barber, appt, http.StatusOK); !strings.Contains(got, `"hasAccount":true`) || !strings.Contains(got, `"serviceId":"`+svc+`"`) {
+		t.Errorf("barber, his own appointment = %s", got)
+	}
+	detail(barber, lauraAppt, http.StatusForbidden) // another professional's agenda
+	detail(ana, appt, http.StatusNotFound)          // a customer is not staff
+	detail(owner, "01a20aae-0000-7000-8000-000000000000", http.StatusNotFound)
+	if got := c.callAuth(t, e.srv, http.MethodGet, base+"/customers/"+laura, "", barber, http.StatusOK); !strings.Contains(got, `"fullName":"Laura"`) {
+		t.Errorf("Laura's card = %s", got)
+	}
+	c.callAuth(t, e.srv, http.MethodGet, base+"/customers/01a20aae-0000-7000-8000-000000000000", "", owner, http.StatusNotFound)
+	c.callAuth(t, e.srv, http.MethodGet, base+"/customers/"+laura, "", ana, http.StatusNotFound)
 
 	// P-12: statistics. Juan's and the owner's Tuesday 09:00–12:00 (180 min each), two booked
 	// appointments of 30 min.
