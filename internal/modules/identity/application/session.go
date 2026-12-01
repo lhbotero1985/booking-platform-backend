@@ -171,9 +171,14 @@ func (s *Service) login(ctx context.Context, in LoginInput, email domain.Email, 
 		return LoginResult{}, err
 	}
 	now := s.clock.Now()
-	session := domain.NewSession(uuid.Must(uuid.NewV7()), user.ID(), clientType, domain.PolicyFor(clientType, user.IsPlatformAdmin()), now)
+	var session *domain.Session
 
 	err = s.store.WithinTx(ctx, func(tx Tx) error {
+		staff, err := isStaff(ctx, tx, user.ID(), clientType, user.IsPlatformAdmin())
+		if err != nil {
+			return err
+		}
+		session = domain.NewSession(uuid.Must(uuid.NewV7()), user.ID(), clientType, domain.PolicyFor(clientType, user.IsPlatformAdmin(), staff), now)
 		if reopening { // ADR-0029: back from the owner's pause
 			if err := tx.ReopenUser(ctx, user.ID(), now); err != nil {
 				return err
@@ -231,9 +236,20 @@ func (s *Service) Authenticate(ctx context.Context, rawToken string) (contract.P
 		if user.CanAuthenticate() != nil {
 			return ErrUnauthenticated
 		}
-		if sess.Touch(now, domain.PolicyFor(sess.ClientType(), user.IsPlatformAdmin())) {
+		// Only a web session that could be due for the staff policy's touch looks up the
+		// memberships: at most one extra read a minute per session.
+		staff := false
+		if now.Sub(sess.LastSeenAt()) >= domain.PolicyFor(domain.ClientWeb, false, true).TouchInterval() {
+			if staff, err = isStaff(ctx, tx, user.ID(), sess.ClientType(), user.IsPlatformAdmin()); err != nil {
+				return err
+			}
+		}
+		if sess.Touch(now, domain.PolicyFor(sess.ClientType(), user.IsPlatformAdmin(), staff)) {
 			if err := tx.TouchSession(ctx, sess.ID(), now, sess.IdleExpiresAt()); err != nil {
 				return err
+			}
+			if !sess.IsActive(now) { // a stricter policy than the one it was opened under ended it
+				return ErrUnauthenticated
 			}
 		}
 		p = contract.Principal{
@@ -295,4 +311,17 @@ func truncate(s string, maxRunes int) string {
 		return s
 	}
 	return string([]rune(s)[:maxRunes])
+}
+
+// isStaff reports whether the account works in any business (an ACTIVE membership), which on the
+// web means the stricter session policy (P-7). Only web sessions of non-administrators need it.
+func isStaff(ctx context.Context, tx Tx, userID uuid.UUID, c domain.ClientType, platformAdmin bool) (bool, error) {
+	if c != domain.ClientWeb || platformAdmin {
+		return false, nil
+	}
+	ms, err := tx.ActiveMembershipsByUser(ctx, userID)
+	if err != nil {
+		return false, fmt.Errorf("session policy: memberships: %w", err)
+	}
+	return len(ms) > 0, nil
 }

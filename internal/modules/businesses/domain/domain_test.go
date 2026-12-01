@@ -55,7 +55,8 @@ func TestSlugs(t *testing.T) {
 		t.Errorf("reserved slug err = %v", err)
 	}
 	// Frontend routes at the site root (frontend ADR-F006) are reserved too.
-	for _, in := range []string{"contacto", "verify-email", "reset-password", "planes", "privacidad", "panel"} {
+	for _, in := range []string{"contacto", "verify-email", "reset-password", "planes", "privacidad", "panel",
+		"cliente", "reportes", "pagos", "eliminar-cuenta"} { //nolint:misspell // Spanish route words
 		if _, err := ParseSlug(in); !errors.Is(err, ErrReservedSlug) {
 			t.Errorf("ParseSlug(%q) err = %v, want ErrReservedSlug", in, err)
 		}

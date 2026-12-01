@@ -1589,3 +1589,17 @@ PR #9 (`feature/t1.8-ci` → `qa`) y push a `qa` tras el merge (`bbf7626`).
 | `release-qa` de `11aec9a` y de `63f3fda` | ✅ | Migraciones 00045 y 00046 |
 | E2E en QA (1.ª corrida) | ❌ 382/386 | 4 × 429 en la página de los enlaces de los correos (límite estricto por IP compartido con autenticación); los 13 checks nuevos pasaron |
 | E2E en QA (2.ª corrida, 11 min después) | ✅ 386/386 | 0 fallos |
+
+## 2026-11-30 · Propuestas del frontend, lote 1 (P-14, P-7, P-13)
+
+| Comando | Resultado | Observaciones |
+|---|---|---|
+| `go build ./...` · `go vet ./...` | ✅ | |
+| `go test ./...` | ✅ todos los paquetes | Nuevas: `TestPolicyFor`, `TestStaffWebSession`, `TestTouchAppliesStricterPolicy` (dominio); `TestStaffWebSessions`, `TestCustomerBecomesStaff`, `TestPromotedAdminOldSession` (aplicación); slugs reservados. Sin el cambio, las pruebas nuevas no compilan |
+| `golangci-lint run ./...` | ✅ 0 issues | `misspell` marcaba «reportes»: `nolint` con motivo |
+| `task test:integration` | ✅ 50 paquetes ok | Aplica la migración 00047 |
+| `task shellcheck` | ✅ | Incluye `scripts/e2e-qa.sh` |
+| `task vuln` | ✅ No vulnerabilities found | Dos fallos previos de DNS (vuln.go.dev) |
+| `caddy validate` (imagen fijada 2.11.9) con el Caddyfile de QA | ✅ Valid configuration | |
+| Caddy local con los mismos matchers, `curl` | ✅ | Logo, portada, foto y portafolio con 3 MB → 200; logo 7 MB → 413; `/me/addresses` y `…/schedule` con 3 MB → 413; `PATCH …/logo` 3 MB → 413; `/me/addresses` 1 MB → 200 |
+| Filtro `jq` del E2E en `alpine:3.22` | ✅ 1800 s para 30 min | |

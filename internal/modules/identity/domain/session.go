@@ -36,11 +36,15 @@ type SessionPolicy struct {
 }
 
 // PolicyFor returns the lifetime policy (docs/architecture/security.md §1). Platform
-// administrators get the strictest policy on any client.
-func PolicyFor(c ClientType, platformAdmin bool) SessionPolicy {
+// administrators get the strictest policy on any client. On the web, staff (an account with an
+// active membership in any business) get 30 minutes of inactivity and 12 hours in all (OWASP ASVS
+// 3.3.2 L2, frontend proposal P-7); customers keep the longer web policy.
+func PolicyFor(c ClientType, platformAdmin, staff bool) SessionPolicy {
 	switch {
 	case platformAdmin:
 		return SessionPolicy{Idle: time.Hour, Absolute: 12 * time.Hour}
+	case c == ClientWeb && staff:
+		return SessionPolicy{Idle: 30 * time.Minute, Absolute: 12 * time.Hour}
 	case c == ClientWeb:
 		return SessionPolicy{Idle: 12 * time.Hour, Absolute: 7 * 24 * time.Hour}
 	default:
@@ -48,8 +52,14 @@ func PolicyFor(c ClientType, platformAdmin bool) SessionPolicy {
 	}
 }
 
-// TouchInterval throttles last_seen updates to at most one write per interval.
-const TouchInterval = 5 * time.Minute
+// MaxTouchInterval throttles last_seen updates to at most one write per interval.
+const MaxTouchInterval = 5 * time.Minute
+
+// TouchInterval is how often activity slides the idle expiry: a thirtieth of the idle window, at
+// most MaxTouchInterval, so a short window (30 minutes: one write per minute) loses little.
+func (p SessionPolicy) TouchInterval() time.Duration {
+	return min(p.Idle/30, MaxTouchInterval)
+}
 
 // Session is an authenticated login. The token that identifies it is never part of the
 // aggregate: only its hash is stored by the infrastructure.
@@ -85,14 +95,16 @@ func (s *Session) IsActive(now time.Time) bool {
 	return now.Before(s.idleExpiresAt) && now.Before(s.absoluteExpiresAt)
 }
 
-// Touch slides the idle expiry (never beyond the absolute one). It returns false when the last
-// touch is more recent than TouchInterval, so callers can skip the write.
+// Touch slides the idle expiry. The new expiry never passes the stored absolute one, nor the
+// creation instant plus the policy's absolute window: a session opened under a longer policy
+// (an account that became staff later) ends when the stricter one says. It returns false when
+// the last touch is more recent than the policy's TouchInterval, so callers can skip the write.
 func (s *Session) Touch(now time.Time, policy SessionPolicy) bool {
-	if now.Sub(s.lastSeenAt) < TouchInterval {
+	if now.Sub(s.lastSeenAt) < policy.TouchInterval() {
 		return false
 	}
 	s.lastSeenAt = now
-	s.idleExpiresAt = minTime(now.Add(policy.Idle), s.absoluteExpiresAt)
+	s.idleExpiresAt = minTime(minTime(now.Add(policy.Idle), s.absoluteExpiresAt), s.createdAt.Add(policy.Absolute))
 	return true
 }
 

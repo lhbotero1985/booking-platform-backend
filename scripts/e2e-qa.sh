@@ -64,6 +64,12 @@ status() {
 }
 
 json() { jq -r "$1" "$tmp/b" 2>/dev/null; }
+# web_window EMAIL PASSWORD -> seconds between the idle and the absolute expiry of a WEB login
+# (the cookie is not kept: the session just expires).
+web_window() {
+  status POST /api/v1/auth/login "{\"email\":\"$1\",\"password\":\"$2\",\"clientType\":\"WEB\"}" >/dev/null
+  json '[.expiresAt, .idleExpiresAt] | map(.[0:19] + "Z" | fromdate) | .[0] - .[1]'
+}
 hdrs() { tr -d '\r' <"$tmp/h"; }
 token() { json '.token // empty'; }
 
@@ -148,12 +154,16 @@ cali=$(curl -s "${X[@]}" "$B/api/v1/divisions/$valle/cities" | jq -r '.items[] |
 check "business list as normal user" 403 "$(status GET /api/v1/admin/businesses "" "$T1")"
 
 # --- self-service onboarding (ADR-0018): ACTIVE business + 7-day demo, one per account --------
+check "web session of a customer: 12 h idle, 7 days" 561600 "$(web_window "$EMAIL" "$PW1")"
 own="{\"types\":[\"barberia\",\"unas\"],\"name\":\"QA E2E propia $(date +%s)\",\"contactPhone\":\"3001234567\",\"cityId\":\"$cali\",\"addressLine\":\"Calle 1\",\"acquisitionChannel\":\"INSTAGRAM\"}"
 check "self-service business" 201 "$(status POST /api/v1/businesses "$own" "$T1")"
 check "  ACTIVE at once (demo)" ACTIVE "$(json .status)"
 mine=$(json .id)
 myslug=$(json .slug)
 myname=$(json .name)
+# P-7: on the web, staff get 30 minutes idle and 12 hours in all (12 h - 30 min = 41400 s);
+# a customer keeps 12 hours idle and 7 days (7 d - 12 h = 561600 s).
+check "web session of an owner: 30 min idle, 12 h in all" 41400 "$(web_window "$EMAIL" "$PW1")"
 
 # --- public search (T4.6, T5.7): listed only once it has something to book ------------------
 search_mine() { status GET "/api/v1/businesses?cityId=$cali&q=$(jq -rn --arg v "$myname" '$v|@uri')" >/dev/null; json "[.items[] | select(.id==\"$mine\")] | length"; }
@@ -397,6 +407,8 @@ check "  it is served, cross-origin" "200 cross-origin" "$(curl -s "${X[@]}" -o 
 check "  the barber cannot change it" 403 "$(upload PUT "/api/v1/business/$mine/logo" "$TS" "$tmp/pic.png")"
 check "  a PDF named .png -> 400 UNSUPPORTED_IMAGE" "400 UNSUPPORTED_IMAGE" "$(upload PUT "/api/v1/business/$mine/cover" "$T1" "$tmp/fake.png") $(json '.errors[0].message')"
 port="/api/v1/business/$mine/professionals/$pbarber/portfolio"
+head -c 3000000 /dev/zero >"$tmp/big.png"
+check "  3 MB reach the API (the proxy takes up to 6 MiB)" "400 UNSUPPORTED_IMAGE" "$(upload PUT "/api/v1/business/$mine/cover" "$T1" "$tmp/big.png") $(json '.errors[0].message')"
 check "barber adds to his portfolio" 201 "$(upload POST "$port" "$TS" "$tmp/pic.png" "Degradado")"
 pimg=$(json .id)
 check "  ... but not to the owner's" 403 "$(upload POST "/api/v1/business/$mine/professionals/$powner/portfolio" "$TS" "$tmp/pic.png")"
