@@ -7959,7 +7959,7 @@ components:
     City:
       type: object
       additionalProperties: false
-      required: [id, divisionId, name, timeZone, active]
+      required: [id, divisionId, name, timeZone, active, center]
       properties:
         id:
           type: string
@@ -7974,6 +7974,11 @@ components:
           description: IANA time zone (e.g. `America/Bogota`); default for businesses in the city.
         active:
           type: boolean
+        center:
+          description: Approximate center of the city (for maps and address search, P-18); null if unknown.
+          oneOf:
+            - $ref: "#/components/schemas/Coordinates"
+            - type: "null"
 
     CityList:
       type: object
@@ -8069,6 +8074,9 @@ components:
         active:
           type: boolean
           default: true
+        center:
+          description: Approximate center of the city (P-18). Out of range → INVALID_COORDINATES.
+          $ref: "#/components/schemas/Coordinates"
 
     UpdateCityRequest:
       type: object
@@ -8081,6 +8089,11 @@ components:
           type: string
         active:
           type: boolean
+        center:
+          description: The city's center (P-18); null removes it. Out of range → INVALID_COORDINATES.
+          oneOf:
+            - $ref: "#/components/schemas/Coordinates"
+            - type: "null"
 
     PasswordConfirmation:
       description: The password of the signed-in account, to confirm a sensitive change.

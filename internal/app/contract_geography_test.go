@@ -185,6 +185,22 @@ func TestContractGeographyEndpoints(t *testing.T) {
 		t.Errorf("city body = %s", body)
 	}
 	c.callAuth(t, e.srv, http.MethodPatch, "/api/v1/admin/cities/"+cali, `{"timeZone":"Mars/Olympus"}`, adminTok, http.StatusBadRequest)
+	// P-18: the center of a city (set, kept, removed; out of range or incomplete → 400).
+	if body := c.callAuth(t, e.srv, http.MethodPatch, "/api/v1/admin/cities/"+cali, `{"center":{"latitude":3.4516,"longitude":-76.532}}`, adminTok, http.StatusOK); !strings.Contains(body, `"center":{"latitude":3.4516,"longitude":-76.532}`) {
+		t.Errorf("city with center = %s", body)
+	}
+	if body := c.callAuth(t, e.srv, http.MethodGet, "/api/v1/divisions/"+valle+"/cities", "", "", http.StatusOK); !strings.Contains(body, `"center":{"latitude":3.4516`) {
+		t.Errorf("public cities = %s", body)
+	}
+	for _, bad := range []string{`{"center":{"latitude":95,"longitude":0}}`, `{"center":{"latitude":3}}`, `{"center":{"latitude":3,"longitude":1,"x":1}}`, `{"center":"x"}`} {
+		if body := c.callAuth(t, e.srv, http.MethodPatch, "/api/v1/admin/cities/"+cali, bad, adminTok, http.StatusBadRequest); !strings.Contains(body, "INVALID_COORDINATES") {
+			t.Errorf("%s -> %s", bad, body)
+		}
+	}
+	if body := c.callAuth(t, e.srv, http.MethodPatch, "/api/v1/admin/cities/"+cali, `{"center":null}`, adminTok, http.StatusOK); !strings.Contains(body, `"center":null`) {
+		t.Errorf("center removed = %s", body)
+	}
+	c.callAuth(t, e.srv, http.MethodPatch, "/api/v1/admin/cities/"+cali, `{"center":{"latitude":1,"longitude":1}}`, userTok, http.StatusForbidden)
 	c.callAuth(t, e.srv, http.MethodPatch, "/api/v1/admin/cities/"+cali, `{"name":"Santiago de Cali"}`, adminTok, http.StatusOK)
 	e.geo.ActiveBusinesses[cali] = 1
 	e.geo.ActiveBusinesses["CO"] = 1
@@ -202,8 +218,8 @@ func TestContractGeographyEndpoints(t *testing.T) {
 	c.callAuth(t, e.srv, http.MethodGet, "/api/v1/admin/divisions/"+valle+"/cities", "", userTok, http.StatusForbidden)
 	c.callAuth(t, e.srv, http.MethodPatch, "/api/v1/admin/countries/CO", `{"active":false}`, userTok, http.StatusForbidden)
 
-	if got := len(e.geo.Audit); got != 6 {
-		t.Errorf("geography audit entries = %d (%v), want 6 successful writes", got, e.geo.AuditActions())
+	if got := len(e.geo.Audit); got != 8 {
+		t.Errorf("geography audit entries = %d (%v), want 8 successful writes", got, e.geo.AuditActions())
 	}
 	if n := len(e.users.AuditActions()); n == 0 || e.users.AuditActions()[n-1] != application.AuditAuthzDenied+":DENIED" {
 		t.Errorf("denied admin attempts must be audited by identity: %v", e.users.AuditActions())

@@ -23,6 +23,7 @@ var (
 	ErrInvalidDivisionType = errors.New("geography: invalid division type")
 	ErrInvalidTimeZone     = errors.New("geography: invalid time zone")
 	ErrInvalidID           = errors.New("geography: invalid id")
+	ErrInvalidCoordinates  = errors.New("geography: invalid coordinates")
 )
 
 // MaxNameLength bounds every geography name (runes).
@@ -157,4 +158,24 @@ type City struct {
 	Name       string
 	TimeZone   string
 	Active     bool
+	// Center is its approximate center (maps and address search, P-18); nil while unknown.
+	Center *Point
+}
+
+// Point is a WGS 84 position.
+type Point struct {
+	Latitude, Longitude float64
+}
+
+// NewPoint validates the ranges (NaN is rejected too).
+func NewPoint(latitude, longitude float64) (Point, error) {
+	if !(latitude >= -90 && latitude <= 90) || !(longitude >= -180 && longitude <= 180) {
+		return Point{}, ErrInvalidCoordinates
+	}
+	return Point{Latitude: latitude, Longitude: longitude}, nil
+}
+
+// SamePoint tells whether two optional points are equal.
+func SamePoint(a, b *Point) bool {
+	return (a == nil && b == nil) || (a != nil && b != nil && *a == *b)
 }

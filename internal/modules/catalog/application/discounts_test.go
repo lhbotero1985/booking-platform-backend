@@ -3,6 +3,7 @@ package application_test
 import (
 	"context"
 	"errors"
+	"maps"
 	"testing"
 	"time"
 
@@ -57,8 +58,17 @@ func TestDiscounts(t *testing.T) {
 		t.Errorf("empty = %v", got)
 	}
 	bad := promo("P", 95, "2026-12-01", "2026-11-01", []string{"LUNES"}, corte.ID, corte.ID)
-	if got := fieldCodes(t, mustFail(e.svc.CreateDiscount(ctx, e.owner, e.biz, bad))); got["weekdays"] != "INVALID_WEEKDAYS" || got["name"] != "INVALID_NAME" {
+	// P-23: every invalid field at once, also after an input error (name, weekdays).
+	if got := fieldCodes(t, mustFail(e.svc.CreateDiscount(ctx, e.owner, e.biz, bad))); !maps.Equal(got, map[string]string{
+		"name": "INVALID_NAME", "weekdays": "INVALID_WEEKDAYS", "percent": "INVALID_PERCENT", "endsOn": "INVALID_PERIOD", "serviceIds": "INVALID_SERVICES",
+	}) {
 		t.Errorf("invalid = %v", got)
+	}
+	// The proposal's example: a one-letter name and 95%.
+	if got := fieldCodes(t, mustFail(e.svc.CreateDiscount(ctx, e.owner, e.biz, promo("P", 95, "2026-12-01", "2026-12-31", nil, corte.ID)))); !maps.Equal(got, map[string]string{
+		"name": "INVALID_NAME", "percent": "INVALID_PERCENT",
+	}) {
+		t.Errorf("name and percent = %v", got)
 	}
 	bad = promo("Promo", 95, "2026-12-01", "2026-11-01", nil, corte.ID, corte.ID)
 	if got := fieldCodes(t, mustFail(e.svc.CreateDiscount(ctx, e.owner, e.biz, bad))); got["percent"] != "INVALID_PERCENT" || got["endsOn"] != "INVALID_PERIOD" || got["serviceIds"] != "INVALID_SERVICES" {
@@ -67,7 +77,10 @@ func TestDiscounts(t *testing.T) {
 	if got := fieldCodes(t, mustFail(e.svc.CreateDiscount(ctx, e.owner, e.biz, promo("Promo", 20, "2026-12-01", "2026-12-31", nil, uuid.Must(uuid.NewV7()))))); got["serviceIds"] != "SERVICE_NOT_FOUND" {
 		t.Errorf("unknown service = %v", got)
 	}
-	if got := fieldCodes(t, mustFail(e.svc.CreateDiscount(ctx, e.owner, e.biz, promo("Promo", 20, "1-12-2026", "2026-12-31", nil, corte.ID)))); got["startsOn"] != "INVALID_DATE" {
+	// An unreadable date: no period error on top of it, but the other fields are still checked.
+	if got := fieldCodes(t, mustFail(e.svc.CreateDiscount(ctx, e.owner, e.biz, promo("Promo", 95, "1-12-2026", "2026-12-31", nil, corte.ID)))); !maps.Equal(got, map[string]string{
+		"startsOn": "INVALID_DATE", "percent": "INVALID_PERCENT",
+	}) {
 		t.Errorf("bad date = %v", got)
 	}
 

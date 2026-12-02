@@ -1736,3 +1736,15 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - E2E desde `origin/qa` con la cuenta `PLATFORM_ADMIN`: **406/406 PASS, 0 fallos** (399 + 7
   nuevas).
 - Rama `feature/lot3-admin-reads` borrada (autorizado).
+
+## 2026-12-02 · Propuestas del frontend, lote 4: menores (P-18, P-23)
+
+- PR #118 (documentación del lote 3) mezclado en `qa` (`febad19`, CI 6/6); rama borrada
+  (autorizado). En el frontend, PR #125 (`a20daa3`) marca como implementadas P-1, P-2, P-3, P-4,
+  P-7, P-8, P-13, P-14 y P-16 (autorizado).
+- Plan del lote 4 aprobado; rama `feature/lot4-city-center-field-errors` desde `qa`.
+- P-18: migración 00048 (`center_latitude`/`center_longitude` en `cities`, con chequeo, y los
+  centros de Cali, Yumbo, Medellín e Itagüí); `City.center` en las lecturas públicas y del
+  administrador; el administrador lo fija o lo quita en `POST`/`PATCH /admin/cities`.
+- P-23: todos los errores de campo en una respuesta en promociones, direcciones y registro.
+- E2E: 2 comprobaciones nuevas.

@@ -11,7 +11,8 @@ Estado: **Propuesta — Fase 0.** ADR-0011.
 - Pruebas de contrato: las respuestas de los tests de integración se validan contra el spec.
 - Errores RFC 9457 (`application/problem+json`) con `type`, `title`, `status`, `detail`,
   `code` (estable, para el frontend: `SLOT_UNAVAILABLE`, `INVALID_TRANSITION`, …) y `errors[]`
-  por campo en validaciones.
+  por campo en validaciones. `errors[]` reúne todos los campos inválidos del cuerpo, no solo el
+  primero (P-23, lote 4), y no repite un campo.
 - Fechas ISO 8601 con offset; instantes devueltos en UTC (`Z`) más campo local cuando aplica.
 - Dinero: `{ "amountMinor": 2500000, "currency": "COP" }`.
 - Paginación por cursor: `?limit=&cursor=` → `{ items, nextCursor }`.
@@ -41,7 +42,11 @@ Estado: **Propuesta — Fase 0.** ADR-0011.
 `api/openapi.yaml`). Lecturas del administrador con activos e inactivos, para reactivarlos (P-2,
 lote 3): `GET /admin/countries`, `GET /admin/countries/{code}/divisions` y
 `GET /admin/divisions/{id}/cities`. Usan los mismos esquemas que las públicas y no tienen
-paginación. El padre puede estar inactivo; si no existe, la respuesta es 404.
+paginación. El padre puede estar inactivo; si no existe, la respuesta es 404. Cada `City` trae
+`center` (`{latitude, longitude}` o `null`), el centro aproximado de la ciudad para el mapa y las
+sugerencias de dirección (P-18, lote 4). Las ciudades sembradas lo traen cargado. El administrador
+lo fija en `POST /admin/cities` y lo cambia o lo quita con `null` en `PATCH /admin/cities/{id}`.
+Un centro fuera de rango o incompleto da `INVALID_COORDINATES`.
 
 ### Alta de negocios por el administrador (opción de soporte, T4.3)
 `POST /admin/businesses` (con `ownerEmail`; nace `ACTIVE` con demo, igual que el autoservicio), `GET /admin/businesses`

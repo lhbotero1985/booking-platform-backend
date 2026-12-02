@@ -79,6 +79,7 @@ const (
 	CodeInvalidTimeZone     = "INVALID_TIME_ZONE"
 	CodeUnknownCountry      = "UNKNOWN_COUNTRY"
 	CodeUnknownDivision     = "UNKNOWN_DIVISION"
+	CodeInvalidCoordinates  = "INVALID_COORDINATES"
 )
 
 // FieldError is a validation failure on one input field.

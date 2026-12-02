@@ -13,17 +13,19 @@ import (
 )
 
 const cityByID = `-- name: CityByID :one
-SELECT id, division_id, name, time_zone, active
+SELECT id, division_id, name, time_zone, active, center_latitude, center_longitude
 FROM cities
 WHERE id = $1
 `
 
 type CityByIDRow struct {
-	ID         uuid.UUID
-	DivisionID uuid.UUID
-	Name       string
-	TimeZone   string
-	Active     bool
+	ID              uuid.UUID
+	DivisionID      uuid.UUID
+	Name            string
+	TimeZone        string
+	Active          bool
+	CenterLatitude  *float64
+	CenterLongitude *float64
 }
 
 func (q *Queries) CityByID(ctx context.Context, id uuid.UUID) (CityByIDRow, error) {
@@ -35,6 +37,8 @@ func (q *Queries) CityByID(ctx context.Context, id uuid.UUID) (CityByIDRow, erro
 		&i.Name,
 		&i.TimeZone,
 		&i.Active,
+		&i.CenterLatitude,
+		&i.CenterLongitude,
 	)
 	return i, err
 }
@@ -96,17 +100,19 @@ func (q *Queries) DivisionByID(ctx context.Context, id uuid.UUID) (DivisionByIDR
 }
 
 const insertCity = `-- name: InsertCity :exec
-INSERT INTO cities (id, division_id, name, time_zone, active, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $6)
+INSERT INTO cities (id, division_id, name, time_zone, active, center_latitude, center_longitude, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)
 `
 
 type InsertCityParams struct {
-	ID         uuid.UUID
-	DivisionID uuid.UUID
-	Name       string
-	TimeZone   string
-	Active     bool
-	CreatedAt  time.Time
+	ID              uuid.UUID
+	DivisionID      uuid.UUID
+	Name            string
+	TimeZone        string
+	Active          bool
+	CenterLatitude  *float64
+	CenterLongitude *float64
+	CreatedAt       time.Time
 }
 
 func (q *Queries) InsertCity(ctx context.Context, arg InsertCityParams) error {
@@ -116,6 +122,8 @@ func (q *Queries) InsertCity(ctx context.Context, arg InsertCityParams) error {
 		arg.Name,
 		arg.TimeZone,
 		arg.Active,
+		arg.CenterLatitude,
+		arg.CenterLongitude,
 		arg.CreatedAt,
 	)
 	return err
@@ -176,7 +184,7 @@ func (q *Queries) InsertDivision(ctx context.Context, arg InsertDivisionParams) 
 }
 
 const listCitiesByDivision = `-- name: ListCitiesByDivision :many
-SELECT id, division_id, name, time_zone, active
+SELECT id, division_id, name, time_zone, active, center_latitude, center_longitude
 FROM cities
 WHERE division_id = $1 AND (active OR $2::bool)
 ORDER BY name
@@ -188,11 +196,13 @@ type ListCitiesByDivisionParams struct {
 }
 
 type ListCitiesByDivisionRow struct {
-	ID         uuid.UUID
-	DivisionID uuid.UUID
-	Name       string
-	TimeZone   string
-	Active     bool
+	ID              uuid.UUID
+	DivisionID      uuid.UUID
+	Name            string
+	TimeZone        string
+	Active          bool
+	CenterLatitude  *float64
+	CenterLongitude *float64
 }
 
 func (q *Queries) ListCitiesByDivision(ctx context.Context, arg ListCitiesByDivisionParams) ([]ListCitiesByDivisionRow, error) {
@@ -210,6 +220,8 @@ func (q *Queries) ListCitiesByDivision(ctx context.Context, arg ListCitiesByDivi
 			&i.Name,
 			&i.TimeZone,
 			&i.Active,
+			&i.CenterLatitude,
+			&i.CenterLongitude,
 		); err != nil {
 			return nil, err
 		}
@@ -316,25 +328,30 @@ func (q *Queries) ListDivisionsByCountry(ctx context.Context, arg ListDivisionsB
 
 const updateCity = `-- name: UpdateCity :exec
 UPDATE cities
-SET name = $2, time_zone = $3, active = $4, updated_at = $5
-WHERE id = $1
+SET name = $1, time_zone = $2, active = $3, center_latitude = $4,
+    center_longitude = $5, updated_at = $6
+WHERE id = $7
 `
 
 type UpdateCityParams struct {
-	ID        uuid.UUID
-	Name      string
-	TimeZone  string
-	Active    bool
-	UpdatedAt time.Time
+	Name            string
+	TimeZone        string
+	Active          bool
+	CenterLatitude  *float64
+	CenterLongitude *float64
+	UpdatedAt       time.Time
+	ID              uuid.UUID
 }
 
 func (q *Queries) UpdateCity(ctx context.Context, arg UpdateCityParams) error {
 	_, err := q.db.Exec(ctx, updateCity,
-		arg.ID,
 		arg.Name,
 		arg.TimeZone,
 		arg.Active,
+		arg.CenterLatitude,
+		arg.CenterLongitude,
 		arg.UpdatedAt,
+		arg.ID,
 	)
 	return err
 }

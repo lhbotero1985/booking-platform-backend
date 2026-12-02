@@ -147,6 +147,7 @@ valle=$(json '.items[] | select(.code=="CO-VAC") | .id')
 antioquia=$(json '.items[] | select(.code=="CO-ANT") | .id')
 check "GET Valle del Cauca cities" 200 "$(status GET "/api/v1/divisions/$valle/cities")"
 check "  Cali, Yumbo (America/Bogota)" "Cali,Yumbo America/Bogota" "$(json '[.items[].name] | join(",")') $(json '[.items[].timeZone] | unique | join(",")')"
+check "  each with its center (P-18)" "3.4516 -76.532 true" "$(json '.items[] | select(.name == "Cali") | "\(.center.latitude) \(.center.longitude)"') $(json 'all(.items[]; .center != null)')"
 check "GET Antioquia cities" 200 "$(status GET "/api/v1/divisions/$antioquia/cities")"
 check "  Itagüí, Medellín" "Itagüí,Medellín" "$(json '[.items[].name] | join(",")')"
 check "unknown country -> 404" 404 "$(status GET /api/v1/countries/ZZ/divisions)"
@@ -287,6 +288,7 @@ d_from=$(date -u -d "@$(($(date +%s) - 5 * 3600))" +%F) # today in Bogotá (alpi
 d_to=$(date -u -d "@$(($(date +%s) - 5 * 3600 + 30 * 86400))" +%F)
 promo="{\"name\":\"Promo E2E\",\"percent\":20,\"startsOn\":\"$d_from\",\"endsOn\":\"$d_to\",\"serviceIds\":[\"$svc\"]}"
 check "barber cannot create discounts" 403 "$(status POST "$dsc" "$promo" "$TS")"
+check "every invalid field at once (P-23)" "400 INVALID_NAME INVALID_PERCENT" "$(status POST "$dsc" "{\"name\":\"P\",\"percent\":95,\"startsOn\":\"$d_from\",\"endsOn\":\"$d_to\",\"serviceIds\":[\"$svc\"]}" "$T1") $(json '[.errors[] | select(.field == "name" or .field == "percent") | .message] | sort | join(" ")')"
 check "owner creates a 20% discount" "201 ACTIVE" "$(status POST "$dsc" "$promo" "$T1") $(json .state)"
 d_id=$(json .id)
 check "  the same service and dates -> 409 DISCOUNT_OVERLAP" "409 DISCOUNT_OVERLAP" "$(status POST "$dsc" "$promo" "$T1") $(json .code)"
