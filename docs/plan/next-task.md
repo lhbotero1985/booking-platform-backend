@@ -91,9 +91,8 @@ E2E 406/406. **Para el frontend:**
 - Moderación de reseñas con `GET /admin/businesses/{id}/reviews?hidden=true`, también para negocios
   suspendidos. Esa lista trae `hiddenAt` y `hiddenBy`.
 
-**Ahora:** lote 4, P-18 y P-23 (plan aprobado 2026-12-02), en
-`feature/lot4-city-center-field-errors`. Falta el PR a `qa`, el despliegue (migración 00048) y el
-E2E, que requieren autorización. **Para el frontend:**
+**Después:** lote 4, P-18 y P-23 (plan aprobado 2026-12-02), en `qa` (PR #119, `1113af1`),
+migración 00048 aplicada en QA, E2E 408/408. **Para el frontend:**
 - Usar `City.center` para centrar el mapa y sesgar las sugerencias, y quitar la consulta a Google
   Places.
 - Marcar todos los campos de `errors[]` de un 400, no solo el primero.

@@ -1703,3 +1703,15 @@ Rama `feature/lot4-city-center-field-errors`, en local (Windows):
   contrato: el ejemplo por HTTP con los dos errores.
 - Las expresiones `jq` de las 2 comprobaciones nuevas del E2E se probaron en `alpine:3.20`.
 - E2E en QA: pendiente de autorización.
+
+## 2026-12-02 · Lote 4 validado en QA (PR #119, `1113af1`)
+
+| Comando | Resultado |
+|---|---|
+| CI del PR #119 (commit `c6be315`) | ✅ 6/6 (build + race, contenedor, govulncheck, integración, lint con shellcheck, gitleaks). El primer `ci` (`019d59e`) llegó tarde y quedó cancelado por el nuevo |
+| `release-qa` (`1113af1`) | ✅ success, por el push y por el lanzamiento manual (run 46931241688), el mismo commit |
+| `GET /divisions/{Valle}/cities` en QA | ✅ `center` de Cali `{3.4516, -76.532}` (migración 00048) |
+| E2E desde `origin/qa` (`scripts/e2e-qa.sh`, con `PLATFORM_ADMIN`, `SKIP_RATE_LIMIT=1`) | ✅ **408 PASS, 0 fallos** |
+
+Comprobaciones nuevas (2): las ciudades del Valle con su centro (`3.4516 -76.532 true`); una
+promoción con `name` de 1 letra y 95 % → `400 INVALID_NAME INVALID_PERCENT`.

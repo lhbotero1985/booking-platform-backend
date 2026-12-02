@@ -1748,3 +1748,14 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   administrador; el administrador lo fija o lo quita en `POST`/`PATCH /admin/cities`.
 - P-23: todos los errores de campo en una respuesta en promociones, direcciones y registro.
 - E2E: 2 comprobaciones nuevas.
+
+## 2026-12-02 · Lote 4 en QA (PR #119)
+
+- GitHub no lanzó la CI al abrir el PR #119 (retraso de eventos); un commit vacío en la rama
+  (`c6be315`) la disparó: CI 6/6.
+- PR #119 mezclado en `qa` (`1113af1`). El `release-qa` del push tardó en aparecer en la API, así
+  que también se lanzó a mano (`workflow_dispatch`, run 46931241688); los dos terminaron con
+  éxito y desplegaron el mismo commit. Migración 00048 aplicada (`center` de Cali en la API de QA).
+- E2E desde `origin/qa` con la cuenta `PLATFORM_ADMIN`: **408/408 PASS, 0 fallos** (406 + 2
+  nuevas).
+- Rama `feature/lot4-city-center-field-errors` borrada (autorizado).
