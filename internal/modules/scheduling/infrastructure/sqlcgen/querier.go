@@ -46,7 +46,8 @@ type Querier interface {
 	BusinessCustomerUpcomingAppointments(ctx context.Context, arg BusinessCustomerUpcomingAppointmentsParams) ([]Appointment, error)
 	// Visible reviews of some businesses: how many and the sum of the stars for the business.
 	BusinessRatings(ctx context.Context, businessIds []uuid.UUID) ([]BusinessRatingsRow, error)
-	// Reviews of a business, newest first, optionally of some professionals and with the hidden ones.
+	// Reviews of a business, newest first, optionally of some professionals, with the hidden ones or
+	// only them (P-16: the platform administrator).
 	BusinessReviews(ctx context.Context, arg BusinessReviewsParams) ([]AppointmentReview, error)
 	BusinessesWithBookings(ctx context.Context) (int64, error)
 	// Waits for a concurrent transaction holding the same key; returns no row if it already exists.

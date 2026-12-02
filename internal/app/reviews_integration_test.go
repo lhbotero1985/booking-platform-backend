@@ -3,6 +3,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"sync"
 	"testing"
@@ -132,6 +133,16 @@ func TestReviewsOnPostgres(t *testing.T) {
 	}
 	if p, _ := w.sched.BusinessReviews(ctx, w.owner, w.biz, schedapp.ReviewsQuery{}); len(p.Items) != 1 || !p.Items[0].Hidden() || p.Items[0].HiddenBy != adminID {
 		t.Errorf("owner after hiding: %+v", p)
+	}
+	// P-16: only the hidden or only the visible ones (the administrator's filter, in SQL).
+	for vis, want := range map[schedapp.ReviewVisibility]int{schedapp.HiddenReviews: 1, schedapp.VisibleReviews: 0, schedapp.AllReviews: 1} {
+		var got []scheddomain.Review
+		if err := schedpg.NewStore(w.pool).WithinTx(ctx, func(ctx context.Context, tx schedapp.Tx) (err error) {
+			got, err = tx.BusinessReviews(ctx, w.biz, nil, vis, nil, 10)
+			return err
+		}); err != nil || len(got) != want {
+			t.Errorf("visibility %d: %d reviews, %v; want %d", vis, len(got), err, want)
+		}
 	}
 	if _, err := admins.SetReviewHidden(ctx, admin, r.ID, false, ""); err != nil {
 		t.Fatal(err)

@@ -82,9 +82,10 @@ SELECT id, business_id, appointment_id, professional_id, customer_user_id, autho
 WHERE business_id = $1
   AND ($2::bool OR professional_id = ANY($3::uuid[]))
   AND ($4::bool OR hidden_at IS NULL)
-  AND (NOT $5::bool OR (created_at, id) < ($6::timestamptz, $7::uuid))
+  AND (NOT $5::bool OR hidden_at IS NOT NULL)
+  AND (NOT $6::bool OR (created_at, id) < ($7::timestamptz, $8::uuid))
 ORDER BY created_at DESC, id DESC
-LIMIT $8
+LIMIT $9
 `
 
 type BusinessReviewsParams struct {
@@ -92,19 +93,22 @@ type BusinessReviewsParams struct {
 	AllProfessionals bool
 	ProfessionalIds  []uuid.UUID
 	WithHidden       bool
+	OnlyHidden       bool
 	HasCursor        bool
 	AfterAt          time.Time
 	AfterID          uuid.UUID
 	MaxRows          int32
 }
 
-// Reviews of a business, newest first, optionally of some professionals and with the hidden ones.
+// Reviews of a business, newest first, optionally of some professionals, with the hidden ones or
+// only them (P-16: the platform administrator).
 func (q *Queries) BusinessReviews(ctx context.Context, arg BusinessReviewsParams) ([]AppointmentReview, error) {
 	rows, err := q.db.Query(ctx, businessReviews,
 		arg.BusinessID,
 		arg.AllProfessionals,
 		arg.ProfessionalIds,
 		arg.WithHidden,
+		arg.OnlyHidden,
 		arg.HasCursor,
 		arg.AfterAt,
 		arg.AfterID,

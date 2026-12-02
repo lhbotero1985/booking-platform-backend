@@ -1713,3 +1713,17 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - E2E desde `origin/qa` con la cuenta `PLATFORM_ADMIN`: **399/399 PASS, 0 fallos** (389 + 10
   nuevas).
 - Rama `feature/lot2-contract-gaps` borrada (autorizado).
+
+## 2026-12-01 · Propuestas del frontend, lote 3: administrador (P-2, P-16)
+
+- PR #116 (documentación del lote 2) mezclado en `qa` (`5c614cb`, CI 6/6); rama borrada
+  (autorizado).
+- Plan del lote 3 presentado y aprobado («Arranca»); rama `feature/lot3-admin-reads` desde `qa`.
+  P-5 espera A1 (MFA de administradores).
+- P-2: `GET /admin/countries`, `GET /admin/countries/{code}/divisions` y
+  `GET /admin/divisions/{id}/cities`, con activos e inactivos (solo `PLATFORM_ADMIN`). Las tres
+  consultas `List*` reciben `with_inactive`.
+- P-16: `GET /admin/businesses/{id}/reviews?hidden=true|false`, que también lista las reseñas de
+  negocios suspendidos. La consulta `BusinessReviews` admite "solo ocultas" (`ReviewVisibility`).
+  `hiddenAt` y `hiddenBy` salen solo en las rutas del administrador.
+- Sin migraciones. E2E: 7 comprobaciones nuevas.

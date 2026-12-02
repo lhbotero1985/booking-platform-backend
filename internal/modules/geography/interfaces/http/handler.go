@@ -29,6 +29,9 @@ type Service interface {
 	ListCountries(ctx context.Context) ([]domain.Country, error)
 	ListDivisions(ctx context.Context, countryCode string) ([]domain.Division, error)
 	ListCities(ctx context.Context, divisionID uuid.UUID) ([]domain.City, error)
+	AdminListCountries(ctx context.Context, p contract.Principal) ([]domain.Country, error)
+	AdminListDivisions(ctx context.Context, p contract.Principal, countryCode string) ([]domain.Division, error)
+	AdminListCities(ctx context.Context, p contract.Principal, divisionID uuid.UUID) ([]domain.City, error)
 	CreateCountry(ctx context.Context, p contract.Principal, in application.CountryInput) (domain.Country, error)
 	UpdateCountry(ctx context.Context, p contract.Principal, code string, in application.CountryPatch) (domain.Country, error)
 	CreateDivision(ctx context.Context, p contract.Principal, in application.DivisionInput) (domain.Division, error)
@@ -57,6 +60,9 @@ func (h *Handler) Routes(rt *httpx.Router) {
 	rt.HandleFunc("GET /api/v1/divisions/{id}/cities", h.listCities)
 
 	admin := func(f http.HandlerFunc) http.Handler { return h.requireAuth(f) }
+	rt.Handle("GET /api/v1/admin/countries", admin(h.adminListCountries))
+	rt.Handle("GET /api/v1/admin/countries/{code}/divisions", admin(h.adminListDivisions))
+	rt.Handle("GET /api/v1/admin/divisions/{id}/cities", admin(h.adminListCities))
 	rt.Handle("POST /api/v1/admin/countries", admin(h.createCountry))
 	rt.Handle("PATCH /api/v1/admin/countries/{code}", admin(h.updateCountry))
 	rt.Handle("POST /api/v1/admin/divisions", admin(h.createDivision))
@@ -156,6 +162,42 @@ func (h *Handler) listCities(w http.ResponseWriter, r *http.Request) {
 }
 
 // --- admin -------------------------------------------------------------------------------
+
+// adminListCountries serves GET /api/v1/admin/countries: active and inactive (P-2).
+func (h *Handler) adminListCountries(w http.ResponseWriter, r *http.Request) {
+	p, _ := contract.PrincipalFrom(r.Context())
+	cs, err := h.svc.AdminListCountries(r.Context(), p)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, mapAll(cs, toCountry))
+}
+
+func (h *Handler) adminListDivisions(w http.ResponseWriter, r *http.Request) {
+	p, _ := contract.PrincipalFrom(r.Context())
+	ds, err := h.svc.AdminListDivisions(r.Context(), p, r.PathValue("code"))
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, mapAll(ds, toDivision))
+}
+
+func (h *Handler) adminListCities(w http.ResponseWriter, r *http.Request) {
+	p, _ := contract.PrincipalFrom(r.Context())
+	id, ok := pathID(r)
+	if !ok {
+		h.fail(w, r, application.ErrNotFound)
+		return
+	}
+	cs, err := h.svc.AdminListCities(r.Context(), p, id)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, mapAll(cs, toCity))
+}
 
 type createCountryRequest struct {
 	Code            string `json:"code"`

@@ -38,7 +38,10 @@ Estado: **Propuesta — Fase 0.** ADR-0011.
 `GET /countries`, `GET /countries/{code}/divisions`, `GET /divisions/{id}/cities`;
 `POST /admin/countries|divisions|cities`, `PATCH /admin/countries/{code}`,
 `PATCH /admin/divisions/{id}`, `PATCH /admin/cities/{id}` (implementado en T4.1; detalle en
-`api/openapi.yaml`).
+`api/openapi.yaml`). Lecturas del administrador con activos e inactivos, para reactivarlos (P-2,
+lote 3): `GET /admin/countries`, `GET /admin/countries/{code}/divisions` y
+`GET /admin/divisions/{id}/cities`. Usan los mismos esquemas que las públicas y no tienen
+paginación. El padre puede estar inactivo; si no existe, la respuesta es 404.
 
 ### Alta de negocios por el administrador (opción de soporte, T4.3)
 `POST /admin/businesses` (con `ownerEmail`; nace `ACTIVE` con demo, igual que el autoservicio), `GET /admin/businesses`
@@ -108,7 +111,12 @@ días después; el primer PUT crea, 201, los siguientes cambian, 200; 409 `NOT_R
 (`professionalId`, `cursor`, `limit` 1–50; trae `rating` del negocio o del profesional filtrado).
 Personal: `GET /business/{id}/reviews` (con las ocultas, marcadas; un PROFESSIONAL solo las suyas) y
 `PUT|DELETE /business/{id}/reviews/{reviewId}/reply` (OWNER). Administrador:
-`POST /admin/reviews/{reviewId}/hide` (`reason` obligatorio) y `/unhide`. `PublicBusiness` (detalle
+`POST /admin/reviews/{reviewId}/hide` (`reason` obligatorio) y `/unhide`, más
+`GET /admin/businesses/{id}/reviews` (P-16, lote 3). Esta lista sirve para cualquier negocio que
+exista, también uno suspendido; un negocio inexistente da 404. Acepta `hidden=true|false`
+(`INVALID_VALUE` con otro valor) y los mismos `professionalId`, `cursor` y `limit` que las demás.
+Solo en las rutas del administrador, una reseña oculta trae además `hiddenAt` y `hiddenBy` (el id
+del administrador). `PublicBusiness` (detalle
 y búsqueda) y cada profesional del catálogo traen `rating: {average, count}` (`average` con un
 decimal, null sin reseñas).
 

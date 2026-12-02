@@ -151,6 +151,31 @@ func TestReviews(t *testing.T) {
 	if p, _ := e.svc.BusinessReviews(ctx, e.owner, e.biz, application.ReviewsQuery{}); len(p.Items) != 1 || !p.Items[0].Hidden() {
 		t.Errorf("the owner still sees it, marked: %+v", p)
 	}
+	// P-16: the administrator lists them, only the hidden or only the visible.
+	adminPage := func(hidden string) (application.ReviewPage, error) {
+		return e.svc.AdminBusinessReviews(ctx, admin, e.biz, application.AdminReviewsQuery{Hidden: hidden})
+	}
+	if p, err := adminPage("true"); err != nil || len(p.Items) != 1 || p.Items[0].HiddenBy != admin.UserID {
+		t.Errorf("admin, hidden only: %+v %v", p, err)
+	}
+	if p, err := adminPage("false"); err != nil || len(p.Items) != 0 {
+		t.Errorf("admin, visible only: %+v %v", p, err)
+	}
+	if p, err := adminPage(""); err != nil || len(p.Items) != 1 {
+		t.Errorf("admin, all: %+v %v", p, err)
+	}
+	if _, err := adminPage("yes"); fieldCodes(err)["hidden"] != "INVALID_VALUE" {
+		t.Errorf("admin, hidden=yes: %v", err)
+	}
+	if _, err := e.svc.AdminBusinessReviews(ctx, admin, e.biz, application.AdminReviewsQuery{Hidden: "x", ReviewsQuery: application.ReviewsQuery{Limit: "0"}}); len(fieldCodes(err)) != 2 {
+		t.Errorf("admin, two invalid fields: %v", err)
+	}
+	if _, err := e.svc.AdminBusinessReviews(ctx, admin, uuid.Must(uuid.NewV7()), application.AdminReviewsQuery{}); !errors.Is(err, application.ErrNotFound) {
+		t.Errorf("admin, unknown business: %v", err)
+	}
+	if _, err := e.svc.AdminBusinessReviews(ctx, e.owner, e.biz, application.AdminReviewsQuery{}); !errors.Is(err, authz.ErrForbidden) {
+		t.Errorf("the owner as administrator: %v", err)
+	}
 	if mr, err := e.svc.MyReview(ctx, customer, a.ID); err != nil || !mr.Hidden() {
 		t.Errorf("the customer sees it hidden: %+v %v", mr, err)
 	}

@@ -1,10 +1,11 @@
 -- Geography module (T4.1). Reference data: not scoped by business_id.
 -- Uniqueness is enforced by the indexes; the store maps unique violations to ErrConflict.
 
--- name: ListActiveCountries :many
+-- The countries; only the active ones unless with_inactive (P-2: the administrator).
+-- name: ListCountries :many
 SELECT code, name, phone_code, default_currency, active
 FROM countries
-WHERE active
+WHERE active OR @with_inactive::bool
 ORDER BY name;
 
 -- name: CountryByCode :one
@@ -21,10 +22,10 @@ UPDATE countries
 SET name = $2, phone_code = $3, default_currency = $4, active = $5, updated_at = $6
 WHERE code = $1;
 
--- name: ListActiveDivisionsByCountry :many
+-- name: ListDivisionsByCountry :many
 SELECT id, country_code, code, name, type, active
 FROM administrative_divisions
-WHERE country_code = $1 AND active
+WHERE country_code = @country_code AND (active OR @with_inactive::bool)
 ORDER BY name;
 
 -- name: DivisionByID :one
@@ -41,10 +42,10 @@ UPDATE administrative_divisions
 SET code = $2, name = $3, type = $4, active = $5, updated_at = $6
 WHERE id = $1;
 
--- name: ListActiveCitiesByDivision :many
+-- name: ListCitiesByDivision :many
 SELECT id, division_id, name, time_zone, active
 FROM cities
-WHERE division_id = $1 AND active
+WHERE division_id = @division_id AND (active OR @with_inactive::bool)
 ORDER BY name;
 
 -- name: CityByID :one

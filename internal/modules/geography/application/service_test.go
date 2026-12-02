@@ -300,3 +300,50 @@ func TestPlaceOfCity(t *testing.T) {
 		t.Errorf("unknown city: err = %v", err)
 	}
 }
+
+// P-2: the administrator sees the inactive records to reactivate them.
+func TestAdminReadsIncludeInactive(t *testing.T) {
+	ctx := context.Background()
+	svc, _ := newService()
+	if _, err := svc.UpdateDivision(ctx, admin, geotest.ValleID, application.DivisionPatch{Active: ptr(false)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateCountry(ctx, admin, application.CountryInput{
+		Code: "MX", Name: "México", PhoneCode: "+52", DefaultCurrency: "COP", Active: ptr(false),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	cs, err := svc.AdminListCountries(ctx, admin)
+	public, _ := svc.ListCountries(ctx)
+	if err != nil || len(cs) <= len(public) {
+		t.Fatalf("AdminListCountries = %+v, %v (public %d): want the inactive ones too", cs, err, len(public))
+	}
+	ds, err := svc.AdminListDivisions(ctx, admin, "CO")
+	if err != nil || len(ds) != 2 {
+		t.Fatalf("AdminListDivisions = %+v, %v: want the inactive Valle too", ds, err)
+	}
+	cities, err := svc.AdminListCities(ctx, admin, geotest.ValleID)
+	if err != nil || len(cities) == 0 {
+		t.Fatalf("AdminListCities(inactive division) = %+v, %v", cities, err)
+	}
+
+	// Unknown parents: 404; not an administrator: forbidden.
+	for _, code := range []string{"AR", "co", "../x"} {
+		if _, err := svc.AdminListDivisions(ctx, admin, code); !errors.Is(err, application.ErrNotFound) {
+			t.Errorf("AdminListDivisions(%q) err = %v, want ErrNotFound", code, err)
+		}
+	}
+	if _, err := svc.AdminListCities(ctx, admin, uuid.Must(uuid.NewV7())); !errors.Is(err, application.ErrNotFound) {
+		t.Errorf("AdminListCities(unknown) err = %v", err)
+	}
+	if _, err := svc.AdminListCountries(ctx, user); !errors.Is(err, authz.ErrForbidden) {
+		t.Errorf("AdminListCountries(user) err = %v", err)
+	}
+	if _, err := svc.AdminListDivisions(ctx, user, "CO"); !errors.Is(err, authz.ErrForbidden) {
+		t.Errorf("AdminListDivisions(user) err = %v", err)
+	}
+	if _, err := svc.AdminListCities(ctx, user, geotest.ValleID); !errors.Is(err, authz.ErrForbidden) {
+		t.Errorf("AdminListCities(user) err = %v", err)
+	}
+}

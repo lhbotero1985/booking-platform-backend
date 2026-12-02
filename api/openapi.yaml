@@ -1399,6 +1399,28 @@ paths:
           $ref: "#/components/responses/NotFound"
 
   /api/v1/admin/countries:
+    get:
+      tags: [Geography]
+      operationId: adminListCountries
+      summary: Every country, active or not (PLATFORM_ADMIN)
+      description: Sorted by name. Not paginated. The administrator reactivates the inactive ones here (P-2).
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Active and inactive.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CountryList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
     post:
       tags: [Geography]
       operationId: createCountry
@@ -1432,6 +1454,62 @@ paths:
           $ref: "#/components/responses/Conflict"
         "415":
           $ref: "#/components/responses/UnsupportedMediaType"
+
+  /api/v1/admin/countries/{code}/divisions:
+    get:
+      tags: [Geography]
+      operationId: adminListDivisions
+      summary: Every division of a country, active or not (PLATFORM_ADMIN)
+      description: Sorted by name. The country may be inactive; unknown country → 404 (P-2).
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/CountryCode"
+      responses:
+        "200":
+          description: Active and inactive.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DivisionList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/admin/divisions/{id}/cities:
+    get:
+      tags: [Geography]
+      operationId: adminListCities
+      summary: Every city of a division, active or not (PLATFORM_ADMIN)
+      description: Sorted by name. The division may be inactive; unknown division → 404 (P-2).
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/ResourceID"
+      responses:
+        "200":
+          description: Active and inactive.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CityList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
 
   /api/v1/admin/countries/{code}:
     patch:
@@ -2406,6 +2484,68 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Review"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/admin/businesses/{businessId}/reviews:
+    get:
+      tags: [Reviews]
+      operationId: adminListBusinessReviews
+      summary: Reviews of any business (platform administrator)
+      description: |
+        Every review of an existing business, also a suspended one (P-16). `hidden=true` only the
+        hidden ones, `hidden=false` only the visible ones, absent every one. The hidden ones carry
+        `hiddenAt`, `hiddenBy` and `hiddenReason`. Unknown business → 404.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      parameters:
+        - name: businessId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: hidden
+          in: query
+          description: true = only the hidden ones; false = only the visible ones.
+          schema:
+            type: string
+            enum: ["true", "false"]
+        - name: professionalId
+          in: query
+          description: Only the reviews of this professional (the rating is then the professional's).
+          schema:
+            type: string
+            format: uuid
+        - name: cursor
+          in: query
+          description: The `nextCursor` of the previous page.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: 1 to 50 (default 20).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+      responses:
+        "200":
+          description: A page of reviews; the rating counts the visible ones.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -10091,6 +10231,14 @@ components:
         hiddenReason:
           description: Staff and administrators only; null unless hidden.
           type: [string, "null"]
+        hiddenAt:
+          description: Administrators only (P-16), and only when hidden.
+          type: string
+          format: date-time
+        hiddenBy:
+          description: Administrators only (P-16), and only when hidden. The user id of the administrator.
+          type: string
+          format: uuid
     ReviewPage:
       type: object
       additionalProperties: false
