@@ -1727,3 +1727,12 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   negocios suspendidos. La consulta `BusinessReviews` admite "solo ocultas" (`ReviewVisibility`).
   `hiddenAt` y `hiddenBy` salen solo en las rutas del administrador.
 - Sin migraciones. E2E: 7 comprobaciones nuevas.
+
+## 2026-12-02 · Lote 3 en QA (PR #117)
+
+- PR #117 mezclado en `qa` (`a0781c6`, CI 6/6, con shellcheck) y desplegado. El primer intento de
+  `release-qa` (run 46913790530) falló al subir la imagen a GHCR (`EOF`, transitorio); al
+  reintentar los jobs fallidos, el run terminó con éxito.
+- E2E desde `origin/qa` con la cuenta `PLATFORM_ADMIN`: **406/406 PASS, 0 fallos** (399 + 7
+  nuevas).
+- Rama `feature/lot3-admin-reads` borrada (autorizado).

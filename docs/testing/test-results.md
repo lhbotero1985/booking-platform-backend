@@ -1665,3 +1665,17 @@ Rama `feature/lot3-admin-reads`, en local (Windows):
   de visibilidad contra PostgreSQL; en contrato, las rutas nuevas (401, 403, 404, 400) y que el
   dueño no reciba `hiddenBy`.
 - E2E en QA: pendiente de autorización (7 comprobaciones nuevas).
+
+## 2026-12-02 · Lote 3 validado en QA (PR #117, `a0781c6`)
+
+| Comando | Resultado |
+|---|---|
+| CI del PR #117 | ✅ 6/6 (build + race, contenedor, govulncheck, integración, lint con shellcheck, gitleaks) |
+| `release-qa` (run 46913790530) | ❌ primer intento: `push to GHCR` falló con `EOF` (transitorio); ✅ success al reintentar los jobs fallidos |
+| E2E desde `origin/qa` (`scripts/e2e-qa.sh`, con `PLATFORM_ADMIN`, `SKIP_RATE_LIMIT=1`) | ✅ **406 PASS, 0 fallos** |
+
+Comprobaciones nuevas (7): un usuario normal recibe 403 en las tres lecturas de geografía del
+administrador y en la lista de reseñas; el administrador lista las reseñas del negocio suspendido
+de la corrida (`200 0`), las ocultas de otro (`200`) y `hidden=yes` da 400; un negocio inexistente
+da 404; el administrador ve los países (`CO`), las divisiones (`CO-VAC`) y las ciudades (`Cali`);
+un país inexistente da 404.
