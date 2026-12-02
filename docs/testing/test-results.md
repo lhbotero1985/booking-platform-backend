@@ -1757,6 +1757,28 @@ Rama `feature/g17-app-min-version`, en local (Windows):
   - Un no administrador → 403, auditado como `authz.denied`, sin cambios.
   - Sin asignación masiva (`minVersion`, `updatedBy`, enlaces falsos).
   - El bloqueo no se salta con credenciales, mayúsculas en las cabeceras ni versiones raras.
-- Las expresiones `jq` y la restauración de las 10 comprobaciones nuevas del E2E se probaron en
+- Las expresiones `jq` y la restauración de las 9 comprobaciones nuevas del E2E se probaron en
   `alpine:3.20`.
 - E2E en QA: pendiente de autorización.
+
+## 2026-12-02 · G-17 validado en QA (PR #121, `9fc48ea`)
+
+| Comando | Resultado |
+|---|---|
+| CI del PR #121 (tras un commit vacío que la disparó) | ✅ 6/6 (build + race, contenedor, govulncheck, integración, lint con shellcheck, gitleaks) |
+| `release-qa` (run 46953014542, `9fc48ea`) | ✅ imagen, despliegue a QA y limpieza |
+| `GET /api/v1/app-versions?app=customer&platform=android&version=1.0.0` en QA | ✅ `minVersion: null`, `status: UP_TO_DATE` (migración 00049, tabla vacía) |
+| E2E desde `origin/qa` (`scripts/e2e-qa.sh`, con `PLATFORM_ADMIN`, `SKIP_RATE_LIMIT=1`) | ✅ **417 PASS, 0 fallos** |
+
+Las 9 comprobaciones nuevas:
+- Sin administrador:
+  - La consulta pública responde `200 customer android`.
+  - Con parámetros inválidos → `400 INVALID_APP INVALID_APP_VERSION`.
+  - Un usuario normal → `403 403`.
+  - Cabeceras inválidas → `400 X-App-Version`.
+- Con administrador:
+  - Registrar la versión obligatoria 9.0.0 → `200 9.0.0 9.0.0`.
+  - Una app 8.9.9 → `426 UPGRADE_REQUIRED` con el enlace de la tienda.
+  - La misma versión, la web y Android pasan → `200 200 200`.
+  - Bajarla sin `allowDowngrade` → `409 VERSION_DOWNGRADE`.
+  - Restaurada en `0.0.0`, la app vieja vuelve a pasar → `200 0.0.0 0.0.0 200`.

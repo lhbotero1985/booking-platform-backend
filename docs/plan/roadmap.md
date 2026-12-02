@@ -216,7 +216,7 @@ despliegue.
 | 2. Uso diario | P-1 negocio en las membresías; P-3 `PATCH /me` (solo el nombre); P-8 `serviceId` en las citas del cliente; P-4 detalle de una cita y ficha del cliente para el personal | ✅ en `qa` (PR #115, `fa07931`), E2E 399/399 |
 | 3. Administrador | P-2 geografía inactiva; P-16 reseñas ocultas; P-5 usuarios y auditoría (**después de A1, MFA**) | ✅ P-2 y P-16 en `qa` (PR #117, `a0781c6`), E2E 406/406; P-5 espera A1 |
 | 4. Menores | P-18 centro de cada ciudad; P-23 todos los errores de campo en una respuesta | ✅ en `qa` (PR #119, `1113af1`), migración 00048, E2E 408/408 |
-| 5. Tiendas | G-17 versión mínima de la app (`426`, ADR-0033, plan aprobado 2026-12-02); G-02 registro de dispositivos para push | 🔧 G-17 en `feature/g17-app-min-version`, migración 00049; G-02 ⏳ |
+| 5. Tiendas | G-17 versión mínima de la app (`426`, ADR-0033, plan aprobado 2026-12-02); G-02 registro de dispositivos para push | ✅ G-17 en `qa` (PR #121, `9fc48ea`), migración 00049, E2E 417/417; G-02 ⏳ |
 
 Decisiones del usuario (2026-11-30): los 30 min aplican solo a cuentas con membresía en algún
 negocio (los clientes web siguen 12 h / 7 días); `PATCH /me` cambia solo el nombre y la ficha del

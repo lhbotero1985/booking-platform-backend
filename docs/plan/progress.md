@@ -1774,5 +1774,14 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   `PUT /admin/app-versions/{app}/{platform}` (auditado como `admin.app_version_changed`).
 - `httpx` gana `CompleteProblem` y `WriteProblemDocument` para problemas con miembros extra.
 - Cambio respecto al plan: el login no queda exento del bloqueo (ver ADR-0033).
-- E2E: 10 comprobaciones nuevas. Usan `specialist/ios`, que aún no tiene build en las tiendas, y
+- E2E: 9 comprobaciones nuevas. Usan `specialist/ios`, que aún no tiene build en las tiendas, y
   restauran lo que había.
+
+## 2026-12-02 · G-17 en QA (PR #121)
+
+- GitHub no lanzó la CI al abrir el PR #121; un commit vacío en la rama la disparó: CI 6/6.
+- PR #121 mezclado en `qa` (`9fc48ea`) y desplegado (`release-qa` run 46953014542: imagen, despliegue
+  y limpieza con éxito). Migración 00049 aplicada: `GET /api/v1/app-versions` responde en QA.
+- E2E desde `origin/qa` con la cuenta `PLATFORM_ADMIN`: **417/417 PASS, 0 fallos** (408 + 9
+  nuevas). La política de `specialist/ios` quedó restaurada en `0.0.0`, así que no bloquea nada.
+- Rama `feature/g17-app-min-version` borrada (autorizado).
