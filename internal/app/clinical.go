@@ -10,7 +10,7 @@ import (
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/config"
 )
 
-// NewClinicalTokens enables the tokens of Booka Clínica (ADR-0029) on the identity service and
+// NewClinicalTokens enables the tokens of Booka Clínica (ADR-0034) on the identity service and
 // returns their HTTP handler. With CLINICAL_TOKEN_SIGNING_KEY the configured key signs; without it
 // development and test use a random key per process (tokens die on restart) and QA/PROD leave the
 // feature off (both routes answer 404).

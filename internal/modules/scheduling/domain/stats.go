@@ -82,6 +82,7 @@ type StatsAppointment struct {
 	ServiceName               string
 	Status                    Status
 	PriceMinor                int64
+	ListPriceMinor            int64 // before the discount (ADR-0032)
 	DurationMinutes           int
 }
 
@@ -95,9 +96,11 @@ type FirstVisit struct {
 type Figures struct {
 	Appointments, Completed, Canceled, NoShow int
 	RevenueMinor, AverageTicketMinor          int64
-	CustomersServed, NewCustomers             int
-	BookedMinutes, AvailableMinutes           int
-	OccupancyPercent                          *int // nil without working hours
+	// DiscountsMinor is what the discounts took off the COMPLETED appointments (ADR-0032).
+	DiscountsMinor                  int64
+	CustomersServed, NewCustomers   int
+	BookedMinutes, AvailableMinutes int
+	OccupancyPercent                *int // nil without working hours
 }
 
 // Tally accumulates Figures; customers served are counted once each.
@@ -117,6 +120,9 @@ func (t *Tally) add(a StatsAppointment) {
 	case StatusCompleted:
 		t.f.Completed++
 		t.f.RevenueMinor += a.PriceMinor
+		if a.ListPriceMinor > a.PriceMinor {
+			t.f.DiscountsMinor += a.ListPriceMinor - a.PriceMinor
+		}
 		if a.CustomerID != uuid.Nil {
 			if t.customers == nil {
 				t.customers = map[uuid.UUID]struct{}{}
@@ -137,6 +143,7 @@ func (t *Tally) Merge(o *Tally) {
 	t.f.Canceled += o.f.Canceled
 	t.f.NoShow += o.f.NoShow
 	t.f.RevenueMinor += o.f.RevenueMinor
+	t.f.DiscountsMinor += o.f.DiscountsMinor
 	t.f.NewCustomers += o.f.NewCustomers
 	t.f.BookedMinutes += o.f.BookedMinutes
 	t.f.AvailableMinutes += o.f.AvailableMinutes

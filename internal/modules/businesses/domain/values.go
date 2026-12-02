@@ -33,6 +33,10 @@ var (
 	ErrInvalidReminder    = errors.New("businesses: invalid reminder settings")
 	ErrInvalidLocation    = errors.New("businesses: invalid location")
 	ErrInvalidID          = errors.New("businesses: invalid id")
+	// ErrNotActive: only an ACTIVE business can be paused by its owner (ADR-0029).
+	ErrNotActive = errors.New("businesses: the business is not active")
+	// ErrNotInactive: only a business its owner paused can be reactivated by the owner.
+	ErrNotInactive = errors.New("businesses: the business is not inactive")
 )
 
 // Length limits (runes).
@@ -120,7 +124,8 @@ var reservedSlugs = map[string]bool{
 	"privacy": true, "panel": true, "dashboard": true, "cuenta": true, "account": true,
 	"perfil": true, "profile": true, "citas": true, "mis-citas": true, "agenda": true,
 	"descargar": true, "download": true, "auth": true, "callback": true, "blog": true,
-	"nosotros": true, "about": true, "booka": true,
+	"nosotros": true, "about": true, "booka": true, "cliente": true, "reportes": true, //nolint:misspell // Spanish route word
+	"pagos": true, "eliminar-cuenta": true,
 }
 
 // ParseSlug validates a slug: 3–60 of [a-z0-9-], no leading, trailing or double hyphen, not

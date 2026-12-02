@@ -128,7 +128,7 @@ func (s *Service) checkNotInUse(deactivating bool, count func(BusinessUsage) (in
 func (s *Service) ListCountries(ctx context.Context) ([]domain.Country, error) {
 	var out []domain.Country
 	err := s.store.WithinTx(ctx, func(tx Tx) (err error) {
-		out, err = tx.ListActiveCountries(ctx)
+		out, err = tx.ListCountries(ctx, false)
 		return err
 	})
 	return out, err
@@ -150,7 +150,7 @@ func (s *Service) ListDivisions(ctx context.Context, rawCode string) ([]domain.D
 		if !c.Active {
 			return ErrNotFound
 		}
-		out, err = tx.ListActiveDivisions(ctx, code)
+		out, err = tx.ListDivisions(ctx, code, false)
 		return err
 	})
 	return out, err
@@ -171,7 +171,61 @@ func (s *Service) ListCities(ctx context.Context, divisionID uuid.UUID) ([]domai
 		if !d.Active || !c.Active {
 			return ErrNotFound
 		}
-		out, err = tx.ListActiveCities(ctx, divisionID)
+		out, err = tx.ListCities(ctx, divisionID, false)
+		return err
+	})
+	return out, err
+}
+
+// --- PLATFORM_ADMIN reads (P-2: active and inactive, to reactivate them) -----------------
+
+// AdminListCountries returns every country sorted by name (PLATFORM_ADMIN).
+func (s *Service) AdminListCountries(ctx context.Context, p identity.Principal) ([]domain.Country, error) {
+	if err := s.authz.RequirePlatformAdmin(ctx, p); err != nil {
+		return nil, err
+	}
+	var out []domain.Country
+	err := s.store.WithinTx(ctx, func(tx Tx) (err error) {
+		out, err = tx.ListCountries(ctx, true)
+		return err
+	})
+	return out, err
+}
+
+// AdminListDivisions returns every division of a country, active or not (PLATFORM_ADMIN);
+// ErrNotFound for an unknown country.
+func (s *Service) AdminListDivisions(ctx context.Context, p identity.Principal, rawCode string) ([]domain.Division, error) {
+	if err := s.authz.RequirePlatformAdmin(ctx, p); err != nil {
+		return nil, err
+	}
+	code, err := domain.ParseCountryCode(rawCode)
+	if err != nil || rawCode != string(code) {
+		return nil, ErrNotFound
+	}
+	var out []domain.Division
+	err = s.store.WithinTx(ctx, func(tx Tx) error {
+		if _, err := tx.CountryByCode(ctx, code); err != nil {
+			return err
+		}
+		out, err = tx.ListDivisions(ctx, code, true)
+		return err
+	})
+	return out, err
+}
+
+// AdminListCities returns every city of a division, active or not (PLATFORM_ADMIN);
+// ErrNotFound for an unknown division.
+func (s *Service) AdminListCities(ctx context.Context, p identity.Principal, divisionID uuid.UUID) ([]domain.City, error) {
+	if err := s.authz.RequirePlatformAdmin(ctx, p); err != nil {
+		return nil, err
+	}
+	var out []domain.City
+	err := s.store.WithinTx(ctx, func(tx Tx) error {
+		if _, err := tx.DivisionByID(ctx, divisionID); err != nil {
+			return err
+		}
+		var err error
+		out, err = tx.ListCities(ctx, divisionID, true)
 		return err
 	})
 	return out, err
@@ -366,17 +420,34 @@ func (s *Service) UpdateDivision(ctx context.Context, p identity.Principal, id u
 	return d, err
 }
 
-// CityInput creates a city. Active defaults to true.
+// CityInput creates a city. Active defaults to true; Center is optional (P-18).
 type CityInput struct {
 	DivisionID     uuid.UUID
 	Name, TimeZone string
 	Active         *bool
+	Center         *domain.Point
 }
 
-// CityPatch changes the given fields of a city (nil = unchanged).
+// CityPatch changes the given fields of a city (nil = unchanged). SetCenter changes the center
+// to Center, which nil removes (P-18).
 type CityPatch struct {
 	Name, TimeZone *string
 	Active         *bool
+	SetCenter      bool
+	Center         *domain.Point
+}
+
+// parseCenter validates an optional center.
+func parseCenter(verr *ValidationError, p *domain.Point) *domain.Point {
+	if p == nil {
+		return nil
+	}
+	v, err := domain.NewPoint(p.Latitude, p.Longitude)
+	if err != nil {
+		verr.add("center", CodeInvalidCoordinates)
+		return nil
+	}
+	return &v
 }
 
 // CreateCity adds a city to an existing division (PLATFORM_ADMIN).
@@ -391,6 +462,7 @@ func (s *Service) CreateCity(ctx context.Context, p identity.Principal, in CityI
 	}
 	c.Name = parseName(&verr, "name", in.Name)
 	c.TimeZone = parseTimeZone(&verr, in.TimeZone)
+	c.Center = parseCenter(&verr, in.Center)
 	if err := verr.orNil(); err != nil {
 		return domain.City{}, err
 	}
@@ -426,6 +498,7 @@ func (s *Service) UpdateCity(ctx context.Context, p identity.Principal, id uuid.
 	if in.TimeZone != nil {
 		tz = parseTimeZone(&verr, *in.TimeZone)
 	}
+	center := parseCenter(&verr, in.Center)
 	if err := verr.orNil(); err != nil {
 		return domain.City{}, err
 	}
@@ -438,6 +511,10 @@ func (s *Service) UpdateCity(ctx context.Context, p identity.Principal, id uuid.
 		var changed []string
 		setIfChanged(&c.Name, in.Name != nil, name, "name", &changed)
 		setIfChanged(&c.TimeZone, in.TimeZone != nil, tz, "timeZone", &changed)
+		if in.SetCenter && !domain.SamePoint(c.Center, center) {
+			c.Center = center
+			changed = append(changed, "center")
+		}
 		if err := s.checkNotInUse(c.Active && in.Active != nil && !*in.Active, func(u BusinessUsage) (int, error) {
 			return u.ActiveBusinessesInCity(ctx, c.ID)
 		}); err != nil {

@@ -1,4 +1,4 @@
-# ADR-0029: Booka Clínica en un backend aparte (`clinical-platform-backend`)
+# ADR-0034: Booka Clínica en un backend aparte (`clinical-platform-backend`)
 
 - Estado: Aceptado (decisión del usuario, 2026-11-29) · Fecha: 2026-11-29
 - Enmienda ADR-0016 (repositorios) y, solo para lo clínico, la regla "sin microservicios" de
@@ -10,7 +10,7 @@ producto aparte que se cobra por separado (decisión del 2026-11-28, `clinical-r
 Sus exigencias chocan con las de este backend: datos de salud (sensibles), conservación de 15 años
 aunque el negocio deje de pagar (choca con ADR-0018/0025), permisos por relación de atención (ni el
 OWNER ni `PLATFORM_ADMIN` leen historias, a diferencia de ADR-0018), conexión con la IHCE del
-Ministerio y posible alojamiento distinto (Ley 1581, P56).
+Ministerio y posible alojamiento distinto (Ley 1581, P58).
 
 ## Decisión
 - El dominio clínico **no** se construye como módulo de este backend: vive en un **segundo backend**,
@@ -25,7 +25,7 @@ Ministerio y posible alojamiento distinto (Ley 1581, P56).
   2. **Eventos de citas** (`appointment.created`, `started`, `cancelled`…) firmados e idempotentes,
      con outbox en River (ADR-0008).
   3. **Producto Booka Clínica** en `subscriptions`, separado de los planes Solo/Pro/Premium; su
-     vencimiento deja las historias en solo lectura (nunca se borran, P52).
+     vencimiento deja las historias en solo lectura (nunca se borran, P54).
   4. CORS y dominio del API clínico.
 
 ## Consecuencias

@@ -28,7 +28,8 @@ type ProfessionalsForCatalog interface {
 // businesses lists only those with something to book. The businesses also learn which ones
 // completed their setup (task M3). Call once, before serving.
 func LinkPublicCatalog(biz *bizapp.Service, catalog *application.Service, profs ProfessionalsForCatalog, directory businesses.PublicDirectory) {
-	catalog.SetPublicDeps(application.PublicDeps{Directory: directory, Professionals: profs, Scheduled: profs})
+	// The businesses give each one's time zone: discounts apply on its local days (ADR-0032).
+	catalog.SetPublicDeps(application.PublicDeps{Directory: directory, Professionals: profs, Scheduled: profs, Zones: biz})
 	biz.SetOfferings(catalog)
 	biz.SetReadiness(catalog)
 }

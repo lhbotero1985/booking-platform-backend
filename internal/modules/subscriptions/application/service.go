@@ -80,6 +80,8 @@ type Service struct {
 	returnURL string
 	// purger deletes the businesses whose retention ended (nil: only notices); see SetPurger.
 	purger BusinessPurger
+	// pauses: the businesses their owner paused are not renewed (ADR-0029); see SetPauses.
+	pauses Pauses
 	// names reads the names of businesses for the metrics (nil: no names); see SetBusinessNames.
 	names BusinessNames
 }
@@ -148,6 +150,9 @@ func (s *Service) CheckNewBusiness(ctx context.Context, ownerID uuid.UUID) error
 		return nil
 	})
 }
+
+// Now is the service's clock (the handlers evaluate a subscription at it).
+func (s *Service) Now() time.Time { return s.clock.Now() }
 
 // Entitled implements contract.Entitlements.
 func (s *Service) Entitled(ctx context.Context, businessID uuid.UUID) (bool, error) {

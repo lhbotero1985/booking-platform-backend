@@ -55,7 +55,7 @@ proyecto de resolución de historia clínica.
 
 ## 5. Diseño técnico propuesto
 
-> **Actualización 2026-11-29 (ADR-0029):** lo clínico vive en un **backend aparte**,
+> **Actualización 2026-11-29 (ADR-0034):** lo clínico vive en un **backend aparte**,
 > `clinical-platform-backend`, y no en un módulo `clinical` de este backend. Los principios de
 > abajo siguen vigentes; la estructura está en `clinical-platform-backend/docs/architecture/overview.md`.
 
@@ -72,7 +72,7 @@ proyecto de resolución de historia clínica.
 - **Adjuntos** (resultados, fotos): almacenamiento de objetos cifrado (DO Spaces, con costo; ver
   P44), antivirus, tipos y tamaños permitidos, sin metadatos EXIF/GPS, enlaces temporales.
 - **Conservación**: 15 años; choca con el borrado a los 30 días de un negocio vencido (ADR-0018,
-  ADR-0025). Ver P52.
+  ADR-0025). Ver P54.
 
 ## 6. Fases propuestas
 
@@ -94,7 +94,7 @@ Orden recomendado: C0 ahora → C1 + C2 tras PROD → C3–C8 con el concepto le
 
 ## 7. Preguntas abiertas
 
-P52–P56 en `pending-questions.md`.
+P54–P58 en `pending-questions.md`.
 
 ## Fuentes
 

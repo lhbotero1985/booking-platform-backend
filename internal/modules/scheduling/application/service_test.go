@@ -65,11 +65,17 @@ type fakeCatalog struct {
 	minutes int
 	err     error
 	got     [3]uuid.UUID
+	day     time.Time // the appointment's local day asked for (ADR-0032)
+	percent int       // discount of every day (0 = none)
 }
 
-func (f *fakeCatalog) BookableService(_ context.Context, biz, svc, pro uuid.UUID) (catalog.BookableService, error) {
-	f.got = [3]uuid.UUID{biz, svc, pro}
-	return catalog.BookableService{Name: "Corte", DurationMinutes: f.minutes, PriceMinor: 2_500_000, Currency: "COP"}, f.err
+func (f *fakeCatalog) BookableService(_ context.Context, biz, svc, pro uuid.UUID, day time.Time) (catalog.BookableService, error) {
+	f.got, f.day = [3]uuid.UUID{biz, svc, pro}, day
+	price := catalog.Price{ListPriceMinor: 2_500_000, PriceMinor: 2_500_000}
+	if f.percent > 0 {
+		price.DiscountPercent, price.PriceMinor, price.DiscountName = f.percent, 2_500_000*int64(100-f.percent)/100, "Promo"
+	}
+	return catalog.BookableService{Name: "Corte", DurationMinutes: f.minutes, Currency: "COP", Price: price}, f.err
 }
 
 type fakeAgenda struct {

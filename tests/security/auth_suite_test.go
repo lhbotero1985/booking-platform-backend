@@ -17,6 +17,9 @@ import (
 	"time"
 
 	"github.com/lhbotero1985/booking-platform-backend/internal/app"
+	avapp "github.com/lhbotero1985/booking-platform-backend/internal/modules/appversions/application"
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/appversions/application/appversionstest"
+	appversionshttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/appversions/interfaces/http"
 	bizapp "github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/application"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/application/biztest"
 	businesseshttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/interfaces/http"
@@ -60,8 +63,10 @@ type authHarness struct {
 	clock  *clock.Fixed
 	logs   *syncBuffer
 	geo    *geotest.Store
-	biz    *biztest.Store
-	subs   *subtest.Store
+	// versions is the app versions store (G-17).
+	versions *appversionstest.Store
+	biz      *biztest.Store
+	subs     *subtest.Store
 	// T7.10: the notifications module and its in-memory store (messages and tokens).
 	notif  *notifapp.Service
 	outbox *notiftest.Store
@@ -97,6 +102,7 @@ func startAuth(t *testing.T) authHarness {
 		Schedules: profs, Currencies: biz, Memberships: h.svc, Admins: h.svc})
 	app.LinkAgendaGuard(profs, sched)
 	app.LinkPlanLimits(subs, profs)
+	app.LinkMembershipBusinesses(h.svc, biz, subs)
 	mediaStore, err := media.NewLocal(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -108,12 +114,14 @@ func startAuth(t *testing.T) authHarness {
 	})
 	app.LinkNotifications(sched, notif)
 	h.notif, h.outbox = notif, outbox
+	h.versions = appversionstest.NewStore()
+	versions := appversionshttp.New(avapp.NewService(h.versions, h.svc, h.clock), logger, idh.RequireAuth)
 	clinicalTokens, err := app.NewClinicalTokens(cfg, h.svc, idh.RequireAuth, logger)
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.srv = httptest.NewServer(app.NewHTTPHandler(cfg, logger, app.Deps{Media: mediaStore.Handler(), Modules: []app.RouteRegistrar{
-		idh, clinicalTokens, geographyhttp.New(geo, logger, idh.RequireAuth), businesseshttp.New(biz, logger, idh.RequireAuth, nil).WithRatings(sched),
+	h.srv = httptest.NewServer(app.NewHTTPHandler(cfg, logger, app.Deps{Media: mediaStore.Handler(), AppVersionGate: versions.Gate, Modules: []app.RouteRegistrar{
+		idh, clinicalTokens, geographyhttp.New(geo, logger, idh.RequireAuth), versions, businesseshttp.New(biz, logger, idh.RequireAuth, nil).WithRatings(sched),
 		subscriptionshttp.New(subs, logger, idh.RequireAuth),
 		app.NewPaymentsHandler(cfg, subs, logger, idh.RequireAuth),
 		professionalshttp.New(profs, logger, idh.RequireAuth),
@@ -237,6 +245,7 @@ var businessAdminRoutes = []struct{ method, path, body string }{
 func init() {
 	authenticatedRoutes = append(authenticatedRoutes, geographyAdminRoutes...)
 	authenticatedRoutes = append(authenticatedRoutes, businessAdminRoutes...)
+	authenticatedRoutes = append(authenticatedRoutes, appVersionsAdminRoutes...)
 	authenticatedRoutes = append(authenticatedRoutes,
 		struct{ method, path, body string }{http.MethodGet, "/api/v1/business/01a20aae-7e5d-73d7-b7d3-a11c5afb9655", ""},
 		struct{ method, path, body string }{http.MethodPatch, "/api/v1/business/01a20aae-7e5d-73d7-b7d3-a11c5afb9655", `{"name":"Nuevo"}`},

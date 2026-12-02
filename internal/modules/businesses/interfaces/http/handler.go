@@ -14,6 +14,7 @@ import (
 
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/application"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/domain"
+	catalog "github.com/lhbotero1985/booking-platform-backend/internal/modules/catalog/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/contract"
 	scheduling "github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/contract"
 	subscriptions "github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/contract"
@@ -31,6 +32,8 @@ const (
 	// pays it before creating another (paid businesses have no limit, ADR-0023).
 	CodeUnpaidBusinessPending = "UNPAID_BUSINESS_PENDING"
 	CodeIdempotencyKeyReused  = "IDEMPOTENCY_KEY_REUSED"
+	// CodeFavoriteLimit: the account already has 100 favorite businesses (ADR-0031).
+	CodeFavoriteLimit = "FAVORITE_LIMIT"
 )
 
 // Service is the subset of the application used by these handlers.
@@ -43,12 +46,21 @@ type Service interface {
 	SuspendBusiness(ctx context.Context, p contract.Principal, id uuid.UUID) (*domain.Business, error)
 	GetManaged(ctx context.Context, p contract.Principal, businessID uuid.UUID) (application.ManagedBusiness, error)
 	UpdateBusiness(ctx context.Context, p contract.Principal, businessID uuid.UUID, in application.UpdateInput) (*domain.Business, error)
-	SearchPublic(ctx context.Context, q application.SearchQuery) ([]*domain.Business, string, error)
+	SearchHits(ctx context.Context, q application.SearchQuery) ([]application.SearchHit, string, error)
 	SetImage(ctx context.Context, p contract.Principal, businessID uuid.UUID, kind application.ImageKind, up media.Upload) (*domain.Business, error)
 	RemoveImage(ctx context.Context, p contract.Principal, businessID uuid.UUID, kind application.ImageKind) (*domain.Business, error)
 	GetPublic(ctx context.Context, slug string) (*domain.Business, error)
 	BusinessesMetrics(ctx context.Context, p contract.Principal) (application.BusinessesMetrics, error)
 	SetupMetrics(ctx context.Context, p contract.Principal, q period.Query) (application.SetupMetrics, error)
+	// The owner's pause (ADR-0029).
+	InactivateBusiness(ctx context.Context, p contract.Principal, businessID uuid.UUID, password string) (application.PauseResult, error)
+	ReactivateBusiness(ctx context.Context, p contract.Principal, businessID uuid.UUID, password string) (*domain.Business, error)
+	// The account's favorites (ADR-0031).
+	AddFavorite(ctx context.Context, p contract.Principal, businessID uuid.UUID) error
+	RemoveFavorite(ctx context.Context, p contract.Principal, businessID uuid.UUID) error
+	ListFavorites(ctx context.Context, p contract.Principal) ([]application.Favorite, error)
+	// Now is the service's clock (each business's local day for its discounts, ADR-0032).
+	Now() time.Time
 	TypesService
 }
 
@@ -59,6 +71,7 @@ type Handler struct {
 	requireAuth   httpx.Middleware
 	createLimiter httpx.Allower
 	ratings       scheduling.Ratings
+	discounts     catalog.Discounts
 	types         TypesService
 }
 
@@ -80,6 +93,8 @@ func (h *Handler) Routes(rt *httpx.Router) {
 	rt.Handle("POST /api/v1/admin/businesses/{id}/activate", auth(h.activate))
 	rt.Handle("POST /api/v1/admin/businesses/{id}/suspend", auth(h.suspend))
 	h.manageRoutes(rt)
+	h.pauseRoutes(rt)
+	h.favoriteRoutes(rt)
 	h.publicRoutes(rt)
 	h.typeRoutes(rt)
 }
@@ -310,7 +325,18 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		return
 	}
 	var verr *application.ValidationError
+	var throttled *contract.ThrottledError
 	switch {
+	case errors.As(err, &throttled): // too many wrong passwords (ADR-0029)
+		httpx.WriteRateLimited(w, r, throttled.RetryAfter)
+	case errors.Is(err, domain.ErrNotActive):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeBusinessNotActive, "only an active business can be paused"))
+	case errors.Is(err, domain.ErrNotInactive):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeBusinessNotInactive, "only a business its owner paused can be reactivated by the owner"))
+	case errors.Is(err, application.ErrFavoriteLimit):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeFavoriteLimit, "remove a favorite before adding another one"))
+	case errors.Is(err, application.ErrPaymentRequired):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodePaymentRequired, "the plan ended: pay it, then reactivate the business"))
 	case errors.As(err, &verr):
 		p := httpx.NewProblem(http.StatusBadRequest, httpx.CodeInvalidRequest, "one or more fields are invalid")
 		for _, f := range verr.Fields {

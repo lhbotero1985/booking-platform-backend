@@ -107,6 +107,37 @@ WHERE status = 'ACTIVE'
 ORDER BY lower(name), id
 LIMIT sqlc.arg(max_rows);
 
+-- name: SearchActiveBusinessesNear :many
+-- Search near a point (ADR-0030): ACTIVE businesses with coordinates within radius_m of the point
+-- (any city unless city_id is given), nearest first, keyset after (distance, id). The distance is
+-- computed by the same expression in the filter and the keyset so pages never skip a row.
+WITH here AS (
+    SELECT ST_SetSRID(ST_MakePoint(sqlc.arg(lng)::float8, sqlc.arg(lat)::float8), 4326)::geography AS point
+)
+SELECT ST_Distance(b.location, here.point)::float8 AS distance_m, b.id, b.name, b.slug::text AS slug, b.status,
+       b.contact_phone, b.description, b.country_code, b.division_id, b.city_id, b.address_line, b.latitude,
+       b.longitude, b.time_zone, b.currency, b.slot_interval_minutes, b.buffer_minutes, b.min_lead_minutes,
+       b.max_advance_days, b.cancellation_cutoff_hours, b.reschedule_cutoff_hours,
+       b.require_customer_confirmation, b.reminders_enabled, b.reminder_hours_before,
+       b.max_customer_reschedules, b.logo_key, b.cover_key,
+       ARRAY(SELECT t.key FROM business_types t WHERE t.active AND t.key = ANY(b.type_keys)
+             ORDER BY array_position(b.type_keys, t.key))::text[] AS type_keys,
+       ARRAY(SELECT t.name FROM business_types t WHERE t.active AND t.key = ANY(b.type_keys)
+             ORDER BY array_position(b.type_keys, t.key))::text[] AS type_names,
+       b.created_at, b.updated_at
+FROM businesses b, here
+WHERE b.status = 'ACTIVE'
+  AND b.location IS NOT NULL
+  AND ST_DWithin(b.location, here.point, sqlc.arg(radius_m)::float8)
+  AND (sqlc.narg(city_id)::uuid IS NULL OR b.city_id = sqlc.narg(city_id)::uuid)
+  AND (sqlc.narg(name_like)::text IS NULL OR b.name ILIKE sqlc.narg(name_like)::text ESCAPE '\')
+  AND (sqlc.narg(type_key)::text IS NULL OR (sqlc.narg(type_key)::text = ANY(b.type_keys)
+       AND EXISTS (SELECT 1 FROM business_types t WHERE t.key = sqlc.narg(type_key)::text AND t.active)))
+  AND (sqlc.narg(after_distance)::float8 IS NULL
+       OR (ST_Distance(b.location, here.point)::float8, b.id) > (sqlc.narg(after_distance)::float8, sqlc.narg(after_id)::uuid))
+ORDER BY distance_m, b.id
+LIMIT sqlc.arg(max_rows);
+
 -- name: ClaimCreationKey :many
 INSERT INTO business_creation_keys (user_id, key, fingerprint, created_at)
 VALUES (@user_id, @key, @fingerprint, @created_at)
@@ -148,3 +179,7 @@ SELECT * FROM business_types WHERE key = @key FOR UPDATE;
 -- name: UpdateBusinessType :exec
 UPDATE business_types SET name = @name, sort_order = @sort_order, active = @active, updated_at = @updated_at
 WHERE key = @key;
+
+-- name: DeleteCreationKeysOfAccount :exec
+-- Anonymization of a deleted account (ADR-0029, T3).
+DELETE FROM business_creation_keys WHERE user_id = $1;

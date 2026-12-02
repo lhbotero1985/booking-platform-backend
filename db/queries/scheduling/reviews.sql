@@ -42,12 +42,14 @@ WHERE business_id = @business_id AND id = @id;
 -- name: DeleteReview :exec
 DELETE FROM appointment_reviews WHERE business_id = @business_id AND id = @id;
 
--- Reviews of a business, newest first, optionally of some professionals and with the hidden ones.
+-- Reviews of a business, newest first, optionally of some professionals, with the hidden ones or
+-- only them (P-16: the platform administrator).
 -- name: BusinessReviews :many
 SELECT * FROM appointment_reviews
 WHERE business_id = @business_id
   AND (@all_professionals::bool OR professional_id = ANY(@professional_ids::uuid[]))
   AND (@with_hidden::bool OR hidden_at IS NULL)
+  AND (NOT @only_hidden::bool OR hidden_at IS NOT NULL)
   AND (NOT @has_cursor::bool OR (created_at, id) < (@after_at::timestamptz, @after_id::uuid))
 ORDER BY created_at DESC, id DESC
 LIMIT @max_rows;

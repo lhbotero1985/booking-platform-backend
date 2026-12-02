@@ -137,6 +137,10 @@ func (t *txStore) UpdatePhone(ctx context.Context, userID uuid.UUID, phone strin
 	return t.q.UpdateUserPhone(ctx, sqlcgen.UpdateUserPhoneParams{ID: userID, Phone: &phone})
 }
 
+func (t *txStore) UpdateFullName(ctx context.Context, userID uuid.UUID, fullName string) error {
+	return t.q.UpdateUserFullName(ctx, sqlcgen.UpdateUserFullNameParams{ID: userID, FullName: fullName})
+}
+
 func (t *txStore) UpdatePasswordHash(ctx context.Context, userID uuid.UUID, hash domain.PasswordHash) error {
 	return t.q.UpdateUserPasswordHash(ctx, sqlcgen.UpdateUserPasswordHashParams{ID: userID, PasswordHash: string(hash)})
 }
@@ -280,6 +284,54 @@ func (t *txStore) EnqueuePasswordResetEmail(ctx context.Context, userID uuid.UUI
 	return nil
 }
 
+func (t *txStore) DeactivateUser(ctx context.Context, userID uuid.UUID, now time.Time) error {
+	n, err := t.q.DeactivateUser(ctx, sqlcgen.DeactivateUserParams{ID: userID, DeactivatedAt: &now})
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return application.ErrNotDeactivatable
+	}
+	return nil
+}
+
+func (t *txStore) ReopenUser(ctx context.Context, userID uuid.UUID, now time.Time) error {
+	n, err := t.q.ReopenUser(ctx, sqlcgen.ReopenUserParams{ID: userID, UpdatedAt: now})
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return domain.ErrUserNotDeactivated
+	}
+	return nil
+}
+
+func (t *txStore) RequestUserDeletion(ctx context.Context, userID uuid.UUID, now time.Time) error {
+	n, err := t.q.RequestUserDeletion(ctx, sqlcgen.RequestUserDeletionParams{ID: userID, DeletionRequestedAt: &now})
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return application.ErrNotDeactivatable
+	}
+	return nil
+}
+
+func (t *txStore) ScheduleInactiveDeletions(ctx context.Context, cutoff, now time.Time, limit int) ([]uuid.UUID, error) {
+	return t.q.ScheduleDeletionOfInactive(ctx, sqlcgen.ScheduleDeletionOfInactiveParams{Now: &now, Cutoff: cutoff, MaxRows: int32(limit)}) //nolint:gosec // bounded by the caller
+}
+
+func (t *txStore) DeletionsDue(ctx context.Context, cutoff time.Time, limit int) ([]uuid.UUID, error) {
+	return t.q.DeletionsDue(ctx, sqlcgen.DeletionsDueParams{Cutoff: cutoff, MaxRows: int32(limit)}) //nolint:gosec // bounded by the caller
+}
+
+func (t *txStore) EnqueueAccountNotice(ctx context.Context, userID uuid.UUID, kind string) error {
+	if _, err := t.jobs.InsertTx(ctx, t.tx, worker.SendAccountNoticeArgs{UserID: userID, Notice: kind}, nil); err != nil {
+		return fmt.Errorf("enqueue account notice: %w", err)
+	}
+	return nil
+}
+
 func (t *txStore) EnqueuePasswordChangedEmail(ctx context.Context, userID uuid.UUID) error {
 	if _, err := t.jobs.InsertTx(ctx, t.tx, worker.SendPasswordChangedEmailArgs{UserID: userID}, nil); err != nil {
 		return fmt.Errorf("enqueue password changed email: %w", err)
@@ -325,6 +377,38 @@ func optional(s string) *string {
 		return nil
 	}
 	return &s
+}
+
+// ErrDeletionNotDue means the account is no longer waiting for its deletion (reactivated) or not yet.
+var ErrDeletionNotDue = errors.New("identity: deletion not due")
+
+// AnonymizeAccount removes the person from a deleted account, in the transaction ctx carries
+// (ADR-0029, T3): it locks the account and checks its deletion is still due (ErrDeletionNotDue
+// otherwise), then empties its name, email, phone and password, deletes its sessions, tokens and
+// addresses and revokes its memberships. audit is appended in the same transaction.
+func (s *Store) AnonymizeAccount(ctx context.Context, userID uuid.UUID, cutoff, now time.Time, audit application.AuditEntry) error {
+	return db.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
+		q := sqlcgen.New(tx)
+		if _, err := q.LockPendingDeletion(ctx, sqlcgen.LockPendingDeletionParams{ID: userID, Cutoff: cutoff}); errors.Is(err, pgx.ErrNoRows) {
+			return ErrDeletionNotDue
+		} else if err != nil {
+			return err
+		}
+		for _, del := range []func(context.Context, uuid.UUID) error{
+			q.DeleteSessionsOfUser, q.DeleteVerificationTokensOfUser, q.DeletePasswordResetTokensOfUser, q.DeleteAddressesOfUser,
+		} {
+			if err := del(ctx, userID); err != nil {
+				return err
+			}
+		}
+		if err := q.RevokeMembershipsOfUser(ctx, sqlcgen.RevokeMembershipsOfUserParams{UserID: userID, UpdatedAt: now}); err != nil {
+			return err
+		}
+		if err := q.AnonymizeUser(ctx, sqlcgen.AnonymizeUserParams{ID: userID, UpdatedAt: now}); err != nil {
+			return err
+		}
+		return (&txStore{tx: tx, q: q, jobs: s.jobs}).AppendAudit(ctx, audit)
+	})
 }
 
 // PurgeBusiness deletes this module's rows of a business whose retention ended (ADR-0025). It

@@ -89,6 +89,8 @@ type planRefDTO struct {
 type managedDTO struct {
 	Business     businessDTO            `json:"business"`
 	Subscription subscriptionSummaryDTO `json:"subscription"`
+	// FavoritesCount: how many accounts marked the business (ADR-0031); null for a PROFESSIONAL.
+	FavoritesCount *int `json:"favoritesCount"`
 }
 
 func toSummaryDTO(s subscriptions.Summary) subscriptionSummaryDTO {
@@ -123,8 +125,9 @@ func (h *Handler) getManaged(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, managedDTO{
-		Business:     toDTO(m.Business),
-		Subscription: toSummaryDTO(m.Subscription),
+		Business:       toDTO(m.Business),
+		Subscription:   toSummaryDTO(m.Subscription),
+		FavoritesCount: m.FavoritesCount,
 	})
 }
 

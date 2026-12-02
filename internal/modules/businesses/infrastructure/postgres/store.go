@@ -150,6 +150,9 @@ func (t *txStore) ListBusinesses(ctx context.Context, f application.ListFilter) 
 }
 
 func (t *txStore) SearchActive(ctx context.Context, f application.SearchFilter) ([]application.SearchHit, error) {
+	if f.Near {
+		return t.searchNear(ctx, f)
+	}
 	p := sqlcgen.SearchActiveBusinessesParams{CityID: f.CityID, MaxRows: int32(f.Limit)} //nolint:gosec // bounded by the caller
 	if f.NameLike != "" {
 		p.NameLike = &f.NameLike
@@ -181,6 +184,47 @@ func (t *txStore) SearchActive(ctx context.Context, f application.SearchFilter) 
 			return nil, err
 		}
 		out = append(out, application.SearchHit{Business: b, SortName: r.SortName})
+	}
+	return out, nil
+}
+
+// searchNear is the near search (ADR-0030): nearest first, keyset (distance, id).
+func (t *txStore) searchNear(ctx context.Context, f application.SearchFilter) ([]application.SearchHit, error) {
+	p := sqlcgen.SearchActiveBusinessesNearParams{Lat: f.Latitude, Lng: f.Longitude, RadiusM: f.RadiusMeters,
+		MaxRows: int32(f.Limit)} //nolint:gosec // bounded by the caller
+	if f.CityID != uuid.Nil {
+		p.CityID = &f.CityID
+	}
+	if f.NameLike != "" {
+		p.NameLike = &f.NameLike
+	}
+	if f.TypeKey != "" {
+		p.TypeKey = &f.TypeKey
+	}
+	if f.AfterID != uuid.Nil {
+		p.AfterDistance, p.AfterID = &f.AfterDistance, &f.AfterID
+	}
+	rows, err := t.q.SearchActiveBusinessesNear(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]application.SearchHit, 0, len(rows))
+	for _, r := range rows {
+		b, err := toDomain(sqlcgen.BusinessByIDRow{
+			ID: r.ID, Name: r.Name, Slug: r.Slug, Status: r.Status, ContactPhone: r.ContactPhone, Description: r.Description,
+			CountryCode: r.CountryCode, DivisionID: r.DivisionID, CityID: r.CityID, AddressLine: r.AddressLine,
+			Latitude: r.Latitude, Longitude: r.Longitude, TimeZone: r.TimeZone, Currency: r.Currency,
+			SlotIntervalMinutes: r.SlotIntervalMinutes, BufferMinutes: r.BufferMinutes, MinLeadMinutes: r.MinLeadMinutes,
+			MaxAdvanceDays: r.MaxAdvanceDays, CancellationCutoffHours: r.CancellationCutoffHours,
+			RescheduleCutoffHours: r.RescheduleCutoffHours, RequireCustomerConfirmation: r.RequireCustomerConfirmation,
+			RemindersEnabled: r.RemindersEnabled, ReminderHoursBefore: r.ReminderHoursBefore,
+			MaxCustomerReschedules: r.MaxCustomerReschedules, LogoKey: r.LogoKey, CoverKey: r.CoverKey,
+			TypeKeys: r.TypeKeys, TypeNames: r.TypeNames, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		})
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, application.SearchHit{Business: b, Distance: r.DistanceM})
 	}
 	return out, nil
 }
@@ -291,6 +335,18 @@ func toDomain(r sqlcgen.BusinessByIDRow) (*domain.Business, error) {
 		return nil, fmt.Errorf("business %s: stored row is invalid: %w", r.ID, err)
 	}
 	return b, nil
+}
+
+// AnonymizeAccount deletes the favorites (ADR-0031) and business creation keys of a deleted account, in the transaction
+// ctx carries (ADR-0029, T3).
+func (s *Store) AnonymizeAccount(ctx context.Context, userID uuid.UUID) error {
+	return db.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
+		q := sqlcgen.New(tx)
+		if err := q.DeleteFavoritesOfAccount(ctx, userID); err != nil {
+			return err
+		}
+		return q.DeleteCreationKeysOfAccount(ctx, userID)
+	})
 }
 
 // PurgeBusiness deletes this module's rows of a business whose retention ended (ADR-0025). It

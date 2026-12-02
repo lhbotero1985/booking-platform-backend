@@ -157,3 +157,18 @@ sql:
         emit_empty_slices: true
         emit_pointers_for_null_types: true
         omit_unused_structs: true
+
+  # App versions module (G-17): the minimum and latest version of each mobile app per platform.
+  - name: appversions
+    engine: postgresql
+    schema: db/migrations
+    queries: db/queries/appversions
+    gen:
+      go:
+        package: sqlcgen
+        out: internal/modules/appversions/infrastructure/sqlcgen
+        sql_package: pgx/v5
+        emit_interface: true
+        emit_empty_slices: true
+        emit_pointers_for_null_types: true
+        omit_unused_structs: true

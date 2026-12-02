@@ -16,7 +16,7 @@ import (
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/infrastructure/clinicaltoken"
 )
 
-// TestContractClinicalToken (C1.1, ADR-0029): a member of the business gets a token that the
+// TestContractClinicalToken (C1.1, ADR-0034): a member of the business gets a token that the
 // published JWKS verifies, scoped to that business; another business, a customer and the
 // platform administrator get 404; every response against the document.
 func TestContractClinicalToken(t *testing.T) {

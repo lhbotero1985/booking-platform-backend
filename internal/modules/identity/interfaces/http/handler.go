@@ -28,14 +28,25 @@ type Service interface {
 	LogoutAll(ctx context.Context, p contract.Principal) (int64, error)
 	Me(ctx context.Context, p contract.Principal) (*domain.User, error)
 	SetPhone(ctx context.Context, p contract.Principal, phone string) (*domain.User, error)
+	UpdateMe(ctx context.Context, p contract.Principal, in application.UpdateMeInput) (*domain.User, error)
+	// The owner's pause of the account (ADR-0029).
+	DeactivateAccount(ctx context.Context, p contract.Principal, password string) error
+	RequestDeletion(ctx context.Context, p contract.Principal, password string) error
+	Reactivate(ctx context.Context, in application.LoginInput) (application.LoginResult, error)
 	ForgotPassword(ctx context.Context, email string) error
 	ResetPassword(ctx context.Context, in application.ResetPasswordInput) error
 	ChangePassword(ctx context.Context, p contract.Principal, in application.ChangePasswordInput) error
-	MyMemberships(ctx context.Context, p contract.Principal) ([]contract.Membership, error)
+	MyMembershipDetails(ctx context.Context, p contract.Principal) ([]application.MembershipDetail, error)
 	ListMembers(ctx context.Context, p contract.Principal, businessID uuid.UUID) ([]contract.Member, error)
 	AddMember(ctx context.Context, p contract.Principal, businessID uuid.UUID, email string, role contract.Role) (uuid.UUID, error)
 	ChangeMemberRole(ctx context.Context, p contract.Principal, businessID, userID uuid.UUID, role contract.Role) error
 	RemoveMember(ctx context.Context, p contract.Principal, businessID, userID uuid.UUID) error
+	// Addresses of the account (ADR-0030).
+	Addresses(ctx context.Context, p contract.Principal) ([]domain.Address, error)
+	CreateAddress(ctx context.Context, p contract.Principal, in application.AddressInput) (domain.Address, error)
+	UpdateAddress(ctx context.Context, p contract.Principal, id uuid.UUID, in application.AddressInput) (domain.Address, error)
+	DeleteAddress(ctx context.Context, p contract.Principal, id uuid.UUID) error
+	SetDefaultAddress(ctx context.Context, p contract.Principal, id uuid.UUID) (domain.Address, error)
 }
 
 // Options configures the handler.
@@ -71,14 +82,19 @@ func (h *Handler) Routes(rt *httpx.Router) {
 	rt.Handle("POST /api/v1/auth/login", strict(http.HandlerFunc(h.login)))
 	rt.Handle("POST /api/v1/auth/password/forgot", strict(http.HandlerFunc(h.forgotPassword)))
 	rt.Handle("POST /api/v1/auth/password/reset", strict(http.HandlerFunc(h.resetPassword)))
+	rt.Handle("POST /api/v1/auth/reactivate", strict(http.HandlerFunc(h.reactivate)))
 	// Authenticated.
 	rt.Handle("POST /api/v1/auth/logout", h.RequireAuth(http.HandlerFunc(h.logout)))
 	rt.Handle("POST /api/v1/auth/logout-all", h.RequireAuth(http.HandlerFunc(h.logoutAll)))
 	rt.Handle("GET /api/v1/me", h.RequireAuth(http.HandlerFunc(h.me)))
+	rt.Handle("PATCH /api/v1/me", h.RequireAuth(http.HandlerFunc(h.updateMe)))
 	rt.Handle("PUT /api/v1/me/phone", h.RequireAuth(http.HandlerFunc(h.setPhone)))
 	rt.Handle("POST /api/v1/me/password", strict(h.RequireAuth(http.HandlerFunc(h.changePassword))))
+	rt.Handle("POST /api/v1/me/deactivate", strict(h.RequireAuth(http.HandlerFunc(h.deactivate))))
+	rt.Handle("POST /api/v1/me/delete", strict(h.RequireAuth(http.HandlerFunc(h.deleteAccount))))
 	rt.Handle("GET /api/v1/me/memberships", h.RequireAuth(http.HandlerFunc(h.myMemberships)))
 	h.memberRoutes(rt)
+	h.addressRoutes(rt)
 }
 
 type registerRequest struct {
@@ -146,9 +162,18 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	}
 	var verr *application.ValidationError
 	var retry *application.RetryAfterError
+	var throttled *contract.ThrottledError
 	switch {
 	case errors.As(err, &retry):
 		httpx.WriteRateLimited(w, r, retry.RetryAfter)
+	case errors.As(err, &throttled):
+		httpx.WriteRateLimited(w, r, throttled.RetryAfter)
+	case errors.Is(err, application.ErrAccountDeactivated):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusForbidden, CodeAccountDeactivated, "the account is deactivated: reactivate it to sign in"))
+	case errors.Is(err, application.ErrAccountDeletionPending):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusForbidden, CodeAccountDeletionPending, "the account will be deleted: reactivate it to sign in"))
+	case errors.Is(err, application.ErrNotDeactivatable):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeAccountNotActive, "only an active account can be deactivated"))
 	case errors.As(err, &verr):
 		p := httpx.NewProblem(http.StatusBadRequest, httpx.CodeInvalidRequest, "one or more fields are invalid")
 		for _, f := range verr.Fields {

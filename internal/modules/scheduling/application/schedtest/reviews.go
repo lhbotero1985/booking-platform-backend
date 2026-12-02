@@ -88,13 +88,14 @@ func (t *tx) DeleteReview(_ context.Context, businessID, id uuid.UUID) error {
 	return nil
 }
 
-func (t *tx) BusinessReviews(_ context.Context, businessID uuid.UUID, professionalIDs []uuid.UUID, withHidden bool, c *application.Cursor, limit int) ([]domain.Review, error) {
+func (t *tx) BusinessReviews(_ context.Context, businessID uuid.UUID, professionalIDs []uuid.UUID, visibility application.ReviewVisibility, c *application.Cursor, limit int) ([]domain.Review, error) {
 	var out []domain.Review
 	for _, r := range t.reviews {
 		switch {
 		case r.BusinessID != businessID,
 			professionalIDs != nil && !slices.Contains(professionalIDs, r.ProfessionalID),
-			!withHidden && r.Hidden():
+			visibility == application.VisibleReviews && r.Hidden(),
+			visibility == application.HiddenReviews && !r.Hidden():
 			continue
 		case c != nil && !before(r, c):
 			continue

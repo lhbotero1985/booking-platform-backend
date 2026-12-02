@@ -1472,3 +1472,326 @@ PR #9 (`feature/t1.8-ci` → `qa`) y push a `qa` tras el merge (`bbf7626`).
 | `go test -tags=integration` | ⚠️ No ejecutado localmente | Sin cambios de SQL; corre en CI |
 | Prueba de punta a punta con el backend clínico | ✅ | Booka de esta rama en `127.0.0.1:8080` con base PostGIS desechable (39 migraciones): JWKS, token, `GET /api/v1/session` del clínico 200; sin token, con token de sesión o con rol alterado 401; negocio ajeno 404; auditoría SUCCESS ×2, DENIED ×1. Detalle en el `test-results.md` del repositorio clínico |
 
+## 2026-11-29 · Direcciones del cliente y búsqueda cercana (ADR-0030, rama)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `task check` | ✅ | build, vet, lint (0 issues), pruebas unitarias. govulncheck falló por el DNS local («no such host») y se repitió: sin vulnerabilidades |
+| `TestAddresses`, `TestAddressesUnavailable` (identity) | ✅ | Límite de 10, una HOME y una WORK, principal, 404 entre cuentas, auditoría sin contenido |
+| `TestSearchNear` (businesses) | ✅ | Orden por distancia, radio, ciudad opcional, páginas por distancia, códigos `INVALID_COORDINATES` / `INVALID_RADIUS` / `INVALID_CURSOR` |
+| `TestContractAddresses` (contrato OpenAPI) | ✅ | Los 5 endpoints y la búsqueda con `distanceMeters` |
+| `TestAddressesOnPostgres`, `TestNearSearchOnPostgres` (integración) | ✅ | Índices únicos parciales, CHECKs, cascada con la cuenta; PostGIS `ST_DWithin`/`ST_Distance`, desempate por id y páginas de uno |
+| `task test:integration` (suite completa) | ✅ | exit 0 |
+| `task sqlc:check` | ✅ | `sqlc vet` y `sqlc diff` |
+| `oasdiff breaking` contra `origin/qa` | ✅ | 0 errores, 0 advertencias; 11 avisos (endpoints y parámetros nuevos, `cityId` opcional, `distanceMeters`) |
+| E2E en QA | ⏳ | 13 comprobaciones nuevas; se corre tras el despliegue |
+
+## 2026-11-29 · Direcciones en QA (PR #104)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| CI del PR #104 (6 jobs) | ✅ | Incluye `-race`, integración, lint con sqlc y shellcheck, govulncheck, Trivy y gitleaks |
+| `release-qa` (`cbb5bdc`) | ✅ | `readyz` 200; `goose_db_version` = 40 |
+| E2E en QA (`origin/qa`, `cbb5bdc`) con `ADMIN_EMAIL` | ❌ 348/351 | Las 13 comprobaciones de ADR-0030 pasan. 3 FAIL de métricas «de esta corrida»: el script usaba `TZ=America/Bogota` y alpine no tiene datos de zona horaria (fecha UTC después de las 19:00 de Bogotá). Reproducido en `alpine:3.20`; corregido en `feature/e2e-bogota-date` |
+
+## 2026-11-29 · E2E tras la corrección de la fecha de Bogotá (PR #105)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| CI del PR #105 (6 jobs) | ✅ | Incluye shellcheck del script |
+| `release-qa` (`50151df`) | ✅ | `readyz` 200 |
+| E2E en QA (`origin/qa`, `50151df`) con `ADMIN_EMAIL` | ✅ 351/351 | 0 fallos. Corrido a las 22:30 de Bogotá (03:30 UTC del día siguiente): las métricas «de esta corrida» y las 13 comprobaciones de ADR-0030 pasan |
+
+## 2026-11-29 · Bajas T1: negocio inactivo (ADR-0029, rama)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `task check` | ✅ | build, vet, lint (0 issues), pruebas unitarias, govulncheck (sin vulnerabilidades) |
+| Unitarias nuevas | ✅ | `TestPauseTransitions` (dominio), `TestConfirmPassword` (identity: auditoría y freno de intentos), `TestBusinessPause` (OWNER, contraseña, búsqueda, reactivar con o sin plan, suspensión), `TestCancelFutureAppointments` y `TestPausedBusinessStaff` (scheduling), `TestPausedBusinessNotRenewed` y `TestEndPaused` (subscriptions) |
+| `TestContractBusinessPause` (contrato OpenAPI) | ✅ | 403 profesional, 404 ajeno, 400 contraseña, cita del cliente `CANCELLED`, 404 público, 409 `BUSINESS_INACTIVE`, reactivar |
+| `TestBusinessPauseOnPostgres` (integración) | ✅ | CHECK de la migración 00041, búsqueda, detalle público, auditoría |
+| `task test:integration` (suite completa) | ✅ | exit 0 |
+| `task sqlc:check` | ✅ | |
+| `oasdiff changelog` contra `origin/qa` | ✅ 0 errores | 10 advertencias, todas por el valor nuevo `INACTIVE` del estado del negocio en respuestas (esperado: el frontend debe mostrarlo); 4 avisos (endpoints nuevos, `INACTIVE` en las métricas) |
+| E2E en QA | ⏳ | 8 comprobaciones nuevas; se corre tras el despliegue |
+
+## 2026-11-29 · Bajas T2: desactivar y reactivar la cuenta (rama)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `task lint` | ✅ 0 issues | `exhaustive` encontró antes el caso del enlace de verificación (corregido) |
+| `go test ./...` | ✅ | Incluye `TestDeactivation` (dominio), `TestDeactivateAccount` (contraseña, efectos antes de cerrar y fallo que deja la cuenta activa, sesiones revocadas, 403 al iniciar sesión, reactivar), `TestAccountDeactivatedNotice` (correo a la cuenta y a los dueños) |
+| `TestContractAccountDeactivation` (contrato OpenAPI) | ✅ | Cliente (cita cancelada), profesional (perfil inactivo, cita por reasignar, sigue inactivo al volver), dueño (negocio pausado y sigue pausado al volver) |
+| `TestAccountDeactivationOnPostgres` (integración) | ✅ | `DeactivateUser`/`ReopenUser`, CHECK `users_deactivated_at`, consulta de perfiles y su auditoría |
+| E2E en QA | ⏳ | 9 comprobaciones nuevas; al final de la tarea (un solo PR) |
+
+## 2026-11-29 · Bajas T3: eliminar la cuenta (rama)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `task lint` | ✅ 0 issues | |
+| `go test ./...` | ✅ | `TestRequestDeletion`: contraseña, efectos, 403 `ACCOUNT_DELETION_PENDING`, correo con la fecha, nada antes de 30 días, una cuenta que volvió no se toca |
+| `TestContractAccountDeletion` (contrato OpenAPI) | ✅ | 204, 403, reactivar, 401 sin sesión |
+| `TestAccountDeletionOnPostgres` (integración) | ✅ | Cuenta, direcciones, fichas (+999), citas, reseñas («Cliente de Booka»), mensajes, perfil, horario, membresías, negocio del dueño único borrado, auditoría `account.deleted` ×3, otra cuenta intacta, segunda corrida sin efectos |
+| E2E en QA | ⏳ | 5 comprobaciones nuevas; al final de la tarea (un solo PR) |
+
+## 2026-11-29 · Bajas T4 y cierre local de T1–T4 (rama)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `TestInactiveAccounts` (unitaria) | ✅ | Nada antes de 24 meses; después `PENDING_DELETION`, aviso y auditoría; 403 al iniciar sesión; anonimizada a los 30 días |
+| `TestInactiveAccountsOnPostgres` (integración) | ✅ | La consulta con `FOR UPDATE SKIP LOCKED`, el trabajo del correo encolado, la auditoría; una cuenta reciente no se toca |
+| `task check` (T1–T4) | ✅ | lint 0 issues, sin vulnerabilidades |
+| `task sqlc:check` | ✅ | |
+| `oasdiff changelog` contra `origin/qa` | ✅ 0 errores | 14 advertencias, todas por valores nuevos de estado en respuestas (`INACTIVE` ×10, `DEACTIVATED` ×2, `PENDING_DELETION` ×2); 7 avisos (endpoints nuevos) |
+| E2E en QA | ⏳ | 22 comprobaciones nuevas (T1 8, T2 9, T3 5; T4 sin E2E: necesita 24 meses); tras el despliegue |
+
+## 2026-11-30 · Bajas T1–T4 en QA (PR #107)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| CI del PR #107 (6 jobs) | ✅ | Incluye `-race`, integración, lint con sqlc y shellcheck, govulncheck, Trivy y gitleaks |
+| `release-qa` (`20de93d`) | ✅ | `readyz` 200; `goose_db_version` = 44; worker sin errores; `identity.purge_deleted_accounts` completed |
+| E2E en QA (`origin/qa`, `20de93d`) con `ADMIN_EMAIL` | ✅ 373/373 | 0 fallos. Las 22 comprobaciones de ADR-0029 pasan (T1 8, T2 9, T3 5) |
+
+## 2026-11-30 · Corrección del reloj de suscripciones (PR #109)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `TestContractSelfServiceAndSubscriptions` sin la corrección | ❌ | `entitled:false`: la demo de 7 días del reloj fijo (2026-11-23) «venció» con la hora real |
+| La misma prueba con la corrección | ✅ | |
+| `task check` | ✅ | lint 0 issues; govulncheck sin vulnerabilidades (tras reintentar un fallo de DNS) |
+| CI del PR #109 y luego del PR #108 | ✅ 6/6 | |
+
+## 2026-11-30 · Favoritos del cliente (ADR-0031, rama)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `TestFavorites` (unitaria) | ✅ | Idempotencia, 404 de un negocio no visible, orden, `available`, conteo solo para el OWNER, límite de 100 |
+| `TestContractFavorites` (contrato) | ✅ | Las tres rutas y `favoritesCount` contra `api/openapi.yaml` |
+| `TestFavoritesOnPostgres` (integración) | ✅ | Tarjeta completa, negocio pausado no disponible, límite con dos marcas simultáneas (solo una entra), borrado con el negocio y con la cuenta anonimizada |
+| `tests/security` | ✅ | El aislamiento entre negocios recorre ahora solo `/business/{businessId}` |
+| `task check` | ✅ | lint 0 issues, sin vulnerabilidades |
+| `task sqlc:check`, `task shellcheck` | ✅ | |
+| `task test:integration` (`internal/app` y módulos) | ✅ | Salida 0, sin fallos |
+| `oasdiff changelog` contra `origin/qa` | ✅ 0 errores | 0 advertencias; 4 avisos (3 endpoints nuevos y `favoritesCount` requerido en la respuesta) |
+| E2E en QA | ⏳ | 5 comprobaciones nuevas; tras el despliegue |
+
+## 2026-11-30 · Descuentos en los servicios (ADR-0032, rama)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| Dominio `TestDiscountedPrice`, `TestDiscountAppliesOn`, `TestDiscountState`, `TestDiscountValidate` | ✅ | Redondeo al peso hacia abajo, días de la semana, bordes del periodo, estados, validación |
+| `TestDiscounts` (`catalog`) | ✅ | Permisos (profesional 403, otro negocio 404), validación, cruces aun con otros días, precio por fecha, catálogo de hoy, cambiar y terminar, auditoría |
+| `TestBookWithDiscount` (`scheduling`) | ✅ | El precio se pide con el día local (cita de noche en Bogotá); la cita guarda lista, porcentaje y pagado; la reprogramación los conserva |
+| `TestStatsFigures` | ✅ | `discountsMinor` suma solo las COMPLETED |
+| `TestContractDiscounts` (contrato) | ✅ | Rutas, catálogo, disponibilidad, tarjeta, cita, terminar, 409 |
+| `TestDiscountsOnPostgres` (integración) | ✅ | Máscara de días en SQL, `EXCLUDE` con dos promociones simultáneas (solo una entra), columnas y `CHECK` de la cita, `hasDiscount` solo con un servicio activo |
+| `tests/security` | ✅ | Aislamiento de las rutas de descuentos; `hasDiscount`, `discount` y `price` en la lista de campos públicos |
+| `task check` | ✅ | lint 0 issues; govulncheck sin vulnerabilidades (tras reintentar un fallo de DNS) |
+| `task sqlc:check`, `task shellcheck` | ✅ | |
+| Integración completa (`go test -tags integration ./...`) | ✅ | Salida 0, incluida la migración 00046 (subida y bajada) |
+| `oasdiff changelog` contra `feature/business-favorites` | ✅ 0 errores | 0 advertencias; 54 avisos (4 endpoints nuevos, 50 campos requeridos nuevos en respuestas) |
+| E2E en QA | ⏳ | 8 comprobaciones nuevas; tras el despliegue (después de favoritos) |
+
+## 2026-11-30 · Favoritos y descuentos en QA (PR #110 y #111)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| CI del PR #110 y del PR #111 | ✅ 6/6 cada uno | |
+| `release-qa` de `11aec9a` y de `63f3fda` | ✅ | Migraciones 00045 y 00046 |
+| E2E en QA (1.ª corrida) | ❌ 382/386 | 4 × 429 en la página de los enlaces de los correos (límite estricto por IP compartido con autenticación); los 13 checks nuevos pasaron |
+| E2E en QA (2.ª corrida, 11 min después) | ✅ 386/386 | 0 fallos |
+
+## 2026-11-30 · Propuestas del frontend, lote 1 (P-14, P-7, P-13)
+
+| Comando | Resultado | Observaciones |
+|---|---|---|
+| `go build ./...` · `go vet ./...` | ✅ | |
+| `go test ./...` | ✅ todos los paquetes | Nuevas: `TestPolicyFor`, `TestStaffWebSession`, `TestTouchAppliesStricterPolicy` (dominio); `TestStaffWebSessions`, `TestCustomerBecomesStaff`, `TestPromotedAdminOldSession` (aplicación); slugs reservados. Sin el cambio, las pruebas nuevas no compilan |
+| `golangci-lint run ./...` | ✅ 0 issues | `misspell` marcaba «reportes»: `nolint` con motivo |
+| `task test:integration` | ✅ 50 paquetes ok | Aplica la migración 00047 |
+| `task shellcheck` | ✅ | Incluye `scripts/e2e-qa.sh` |
+| `task vuln` | ✅ No vulnerabilities found | Dos fallos previos de DNS (vuln.go.dev) |
+| `caddy validate` (imagen fijada 2.11.9) con el Caddyfile de QA | ✅ Valid configuration | |
+| Caddy local con los mismos matchers, `curl` | ✅ | Logo, portada, foto y portafolio con 3 MB → 200; logo 7 MB → 413; `/me/addresses` y `…/schedule` con 3 MB → 413; `PATCH …/logo` 3 MB → 413; `/me/addresses` 1 MB → 200 |
+| Filtro `jq` del E2E en `alpine:3.22` | ✅ 1800 s para 30 min | |
+
+## 2026-11-30 · Lote 1 validado en QA (PR #113, `51f63a8`)
+
+| Comando | Resultado | Observaciones |
+|---|---|---|
+| CI del PR #113 | ✅ 6/6 | Incluye la prueba con detector de carreras |
+| `release-qa` (`51f63a8`) | ✅ success | Migración 00047; Caddyfile nuevo |
+| `scripts/e2e-qa.sh` desde `origin/qa` contra QA | ✅ **389/389 PASS, 0 fallos** | Ventana web del cliente 561600 s (12 h / 7 días), del dueño 41400 s (30 min / 12 h); foto de 3 MB → 400 `UNSUPPORTED_IMAGE` de la API (antes, 413 vacío del proxy) |
+
+## 2026-12-01 · Propuestas del frontend, lote 2 (P-1, P-3, P-8, P-4)
+
+Rama `feature/lot2-contract-gaps`, en local (Windows):
+
+| Comando | Resultado |
+|---|---|
+| `task check` (build, vet, lint, test, vuln) | ✅ exit 0; golangci-lint `0 issues`; govulncheck `No vulnerabilities found` |
+| `task test:integration` (PostgreSQL real, testcontainers) | ✅ exit 0, 50 paquetes `ok` |
+| `task sqlc:check` | ✅ sin diferencias (consulta nueva `UpdateUserFullName`) |
+| `task shellcheck` | ✅ exit 0 |
+
+- Primera corrida de `task check`: falló `tests/security` (`TestSelfServiceOnboardingRules`, 500 en
+  `/me/memberships`) porque la suite arma los módulos a mano y no conectaba el puerto nuevo de P-1;
+  se agregó `app.LinkMembershipBusinesses` a la suite y pasó.
+- Pruebas nuevas: `TestRename` (dominio), `TestUpdateMe` (aplicación), membresías con negocio y
+  uno inexistente omitido (HTTP de identity), `Status` en `BusinessSummaries`; contrato:
+  `serviceId` en mis citas, detalle de la cita como dueño, profesional (403 ajena), cliente (404) e
+  inexistente, ficha del cliente, membresías con el negocio real, `PATCH /me` (nombre, en blanco,
+  `email`, cuerpo vacío).
+- La expresión `jq` del E2E de P-1 se probó en `alpine:3.22` con un JSON de ejemplo.
+- E2E en QA: ver la entrada siguiente.
+
+## 2026-12-01 · Lote 2 validado en QA (PR #115, `fa07931`)
+
+| Comando | Resultado |
+|---|---|
+| CI del PR #115 | ✅ 6/6 (build + race, contenedor, govulncheck, integración, lint, gitleaks) |
+| `release-qa` (run 46693267688) | ✅ success |
+| E2E desde `origin/qa` (`scripts/e2e-qa.sh`, con `PLATFORM_ADMIN`, `SKIP_RATE_LIMIT=1`) | ✅ **399 PASS, 0 fallos** |
+
+Comprobaciones nuevas (10): renombrar la cuenta (`200 QA E2E Nuevo`), `email` → 400, volver al
+nombre; membresía con su negocio (`OWNER true ACTIVE true America/Bogota`); `serviceId` en mi
+cita; el dueño abre la cita (`200`, su `serviceId`, `version >= 1`), el barbero también (`200
+Barbero E2E`), cita inexistente 404; el barbero abre la ficha (`200 Cliente Mostrador`), cliente
+inexistente 404.
+
+## 2026-12-01 · Propuestas del frontend, lote 3 (P-2, P-16)
+
+Rama `feature/lot3-admin-reads`, en local (Windows):
+
+| Comando | Resultado |
+|---|---|
+| `task check` (build, vet, lint, test, vuln) | ✅ build, vet, test; golangci-lint `0 issues`. `govulncheck` falló por el DNS intermitente (`lookup vuln.go.dev: no such host`); reintentado con `task vuln`: `No vulnerabilities found` |
+| `task test:integration` (PostgreSQL real, testcontainers) | ✅ exit 0, 50 paquetes `ok` |
+| `task shellcheck` | ⚠️ no ejecutado en local: Docker Desktop apagado (`dockerDesktopLinuxEngine` no encontrado); lo cubre el job de lint de la CI. `bash -n scripts/e2e-qa.sh` ✅ |
+| `task sqlc:check` | ✅ sin diferencias (consultas `ListCountries`, `ListDivisionsByCountry`, `ListCitiesByDivision` con `with_inactive`; `BusinessReviews` con `only_hidden`) |
+
+- Pruebas nuevas: `TestAdminReadsIncludeInactive` (geografía: inactivos, 404 del padre, 403);
+  en `TestReviews`, la lista del administrador (solo ocultas, solo visibles, todas, `hidden=yes`,
+  dos campos inválidos a la vez, negocio inexistente, el dueño → 403); en integración, el filtro
+  de visibilidad contra PostgreSQL; en contrato, las rutas nuevas (401, 403, 404, 400) y que el
+  dueño no reciba `hiddenBy`.
+- E2E en QA: pendiente de autorización (7 comprobaciones nuevas).
+
+## 2026-12-02 · Lote 3 validado en QA (PR #117, `a0781c6`)
+
+| Comando | Resultado |
+|---|---|
+| CI del PR #117 | ✅ 6/6 (build + race, contenedor, govulncheck, integración, lint con shellcheck, gitleaks) |
+| `release-qa` (run 46913790530) | ❌ primer intento: `push to GHCR` falló con `EOF` (transitorio); ✅ success al reintentar los jobs fallidos |
+| E2E desde `origin/qa` (`scripts/e2e-qa.sh`, con `PLATFORM_ADMIN`, `SKIP_RATE_LIMIT=1`) | ✅ **406 PASS, 0 fallos** |
+
+Comprobaciones nuevas (7): un usuario normal recibe 403 en las tres lecturas de geografía del
+administrador y en la lista de reseñas; el administrador lista las reseñas del negocio suspendido
+de la corrida (`200 0`), las ocultas de otro (`200`) y `hidden=yes` da 400; un negocio inexistente
+da 404; el administrador ve los países (`CO`), las divisiones (`CO-VAC`) y las ciudades (`Cali`);
+un país inexistente da 404.
+
+## 2026-12-02 · Propuestas del frontend, lote 4 (P-18, P-23)
+
+Rama `feature/lot4-city-center-field-errors`, en local (Windows):
+
+| Comando | Resultado |
+|---|---|
+| `task check` (build, vet, lint, test, vuln) | ✅ build, vet, test; golangci-lint `0 issues`. `govulncheck` falló por el DNS intermitente (`lookup vuln.go.dev: no such host`); reintentado con `task vuln`: `No vulnerabilities found` |
+| `task test:integration` (PostgreSQL real, testcontainers) | ✅ exit 0, 50 paquetes `ok` (incluye la migración 00048) |
+| `task sqlc:check` | ✅ sin diferencias |
+| `task shellcheck` | ✅ exit 0 |
+
+- Pruebas nuevas, P-18: `TestCityCenter` (crear con centro, rangos y NaN → `INVALID_COORDINATES`,
+  el mismo centro no audita, mover, conservar sin `center`, quitar); `TestCityCenterOnPostgres`
+  (ida y vuelta por el store); los centros sembrados dentro de una caja alrededor de cada
+  municipio; restricciones (`center` sin longitud, latitud 91). Contrato: `center` en la lectura
+  pública, fuera de rango, incompleto, con un campo extra, `"x"` → 400, `null` lo quita, un usuario
+  normal → 403.
+- Pruebas nuevas, P-23: promociones (el ejemplo de la propuesta, `name` y `percent`; cinco campos a
+  la vez; fecha ilegible sin error de periodo encima), direcciones (`kind` faltante con la dirección
+  larga; `kind` desconocido con los demás campos), registro (contraseña común con nombre inválido);
+  contrato: el ejemplo por HTTP con los dos errores.
+- Las expresiones `jq` de las 2 comprobaciones nuevas del E2E se probaron en `alpine:3.20`.
+- E2E en QA: pendiente de autorización.
+
+## 2026-12-02 · Lote 4 validado en QA (PR #119, `1113af1`)
+
+| Comando | Resultado |
+|---|---|
+| CI del PR #119 (commit `c6be315`) | ✅ 6/6 (build + race, contenedor, govulncheck, integración, lint con shellcheck, gitleaks). El primer `ci` (`019d59e`) llegó tarde y quedó cancelado por el nuevo |
+| `release-qa` (`1113af1`) | ✅ success, por el push y por el lanzamiento manual (run 46931241688), el mismo commit |
+| `GET /divisions/{Valle}/cities` en QA | ✅ `center` de Cali `{3.4516, -76.532}` (migración 00048) |
+| E2E desde `origin/qa` (`scripts/e2e-qa.sh`, con `PLATFORM_ADMIN`, `SKIP_RATE_LIMIT=1`) | ✅ **408 PASS, 0 fallos** |
+
+Comprobaciones nuevas (2): las ciudades del Valle con su centro (`3.4516 -76.532 true`); una
+promoción con `name` de 1 letra y 95 % → `400 INVALID_NAME INVALID_PERCENT`.
+
+## 2026-12-02 · Lote 5, G-17: versión mínima de las apps
+
+Rama `feature/g17-app-min-version`, en local (Windows):
+
+| Comando | Resultado |
+|---|---|
+| `task check` (build, vet, lint, test, vuln) | ✅ build, vet, test; golangci-lint `0 issues`. `govulncheck` falló por el DNS intermitente (`lookup vuln.go.dev: no such host`); reintentado con `task vuln`: `No vulnerabilities found` |
+| `task test:integration` (PostgreSQL real, testcontainers) | ✅ exit 0 (incluye la migración 00049) |
+| `task sqlc:check` | ✅ sin diferencias |
+| `task shellcheck` | ✅ exit 0 |
+
+- **Dominio:**
+  - Formato de versión: ceros a la izquierda, sufijos y espacios se rechazan.
+  - Comparación numérica: `1.10.0 > 1.9.9`.
+  - `StatusOf`, apps y plataformas.
+  - Enlaces de tienda: otra tienda, dominio parecido, credenciales, puerto, http, demasiado largo.
+- **Aplicación:**
+  - Obligatoria por defecto.
+  - Opcional que conserva la mínima.
+  - Bajar una versión: 409 sin `allowDowngrade`, auditado con él.
+  - Sin cambios no se audita.
+  - Todos los errores de campo a la vez.
+  - 404 por ruta y 403 para un no administrador.
+  - Caché de 30 s y aplicación inmediata en el mismo proceso.
+  - Base caída: sin caché deja pasar; con caché sigue bloqueando.
+  - Respuesta pública con `status`.
+  - Esta prueba encontró un error: con la base caída, `Check` ignoraba la caché. Se corrigió.
+- **Integración (PostgreSQL):**
+  - Ida y vuelta por el store, con auditoría en la misma transacción.
+  - 10 registros concurrentes de la misma app terminan en la versión mayor.
+  - `CHECK` de formato, mínima mayor que la última, plataforma, app y https.
+- **Contrato:**
+  - Las tres operaciones.
+  - El 426 validado contra `UpgradeRequiredProblem`, con una prueba negativa del esquema.
+  - Rutas exentas, sin cabeceras y otra plataforma pasan.
+  - Cabeceras inválidas: 400 que nombra la cabecera.
+- **Seguridad (`tests/security`):**
+  - Rutas del administrador con credenciales inválidas → 401.
+  - Un no administrador → 403, auditado como `authz.denied`, sin cambios.
+  - Sin asignación masiva (`minVersion`, `updatedBy`, enlaces falsos).
+  - El bloqueo no se salta con credenciales, mayúsculas en las cabeceras ni versiones raras.
+- Las expresiones `jq` y la restauración de las 9 comprobaciones nuevas del E2E se probaron en
+  `alpine:3.20`.
+- E2E en QA: pendiente de autorización.
+
+## 2026-12-02 · G-17 validado en QA (PR #121, `9fc48ea`)
+
+| Comando | Resultado |
+|---|---|
+| CI del PR #121 (tras un commit vacío que la disparó) | ✅ 6/6 (build + race, contenedor, govulncheck, integración, lint con shellcheck, gitleaks) |
+| `release-qa` (run 46953014542, `9fc48ea`) | ✅ imagen, despliegue a QA y limpieza |
+| `GET /api/v1/app-versions?app=customer&platform=android&version=1.0.0` en QA | ✅ `minVersion: null`, `status: UP_TO_DATE` (migración 00049, tabla vacía) |
+| E2E desde `origin/qa` (`scripts/e2e-qa.sh`, con `PLATFORM_ADMIN`, `SKIP_RATE_LIMIT=1`) | ✅ **417 PASS, 0 fallos** |
+
+Las 9 comprobaciones nuevas:
+- Sin administrador:
+  - La consulta pública responde `200 customer android`.
+  - Con parámetros inválidos → `400 INVALID_APP INVALID_APP_VERSION`.
+  - Un usuario normal → `403 403`.
+  - Cabeceras inválidas → `400 X-App-Version`.
+- Con administrador:
+  - Registrar la versión obligatoria 9.0.0 → `200 9.0.0 9.0.0`.
+  - Una app 8.9.9 → `426 UPGRADE_REQUIRED` con el enlace de la tienda.
+  - La misma versión, la web y Android pasan → `200 200 200`.
+  - Bajarla sin `allowDowngrade` → `409 VERSION_DOWNGRADE`.
+  - Restaurada en `0.0.0`, la app vieja vuelve a pasar → `200 0.0.0 0.0.0 200`.

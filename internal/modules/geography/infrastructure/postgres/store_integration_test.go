@@ -101,6 +101,20 @@ func TestSeedDataIsPresent(t *testing.T) {
 			}
 		}
 	}
+	// P-18: every seeded city has its center inside its municipality (a box around its urban area).
+	boxes := map[string][4]float64{ // min lat, max lat, min lng, max lng
+		"Cali": {3.33, 3.50, -76.60, -76.46}, "Yumbo": {3.54, 3.62, -76.53, -76.47},
+		"Medellín": {6.17, 6.32, -75.65, -75.53}, "Itagüí": {6.15, 6.19, -75.64, -75.59},
+	}
+	for _, div := range []uuid.UUID{geotest.ValleID, geotest.AntioquiaID} {
+		cities, _ := svc.ListCities(ctx, div)
+		for _, c := range cities {
+			b := boxes[c.Name]
+			if c.Center == nil || c.Center.Latitude < b[0] || c.Center.Latitude > b[1] || c.Center.Longitude < b[2] || c.Center.Longitude > b[3] {
+				t.Errorf("center of %s = %+v, want inside %v", c.Name, c.Center, b)
+			}
+		}
+	}
 }
 
 func TestWritesConflictsAndAuditOnPostgres(t *testing.T) {
@@ -194,9 +208,36 @@ func TestSchemaConstraintsBackTheDomain(t *testing.T) {
 		"unknown division type":       `INSERT INTO administrative_divisions VALUES (gen_random_uuid(), 'CO', NULL, 'x', 'COUNTY', true, now(), now())`,
 		"city of unknown division":    `INSERT INTO cities VALUES (gen_random_uuid(), gen_random_uuid(), 'x', 'UTC', true, now(), now())`,
 		"empty city name":             `INSERT INTO cities VALUES (gen_random_uuid(), '01a20aae-7e56-796c-9de9-5409ce51e7d4', '', 'UTC', true, now(), now())`,
+		"center without longitude":    `UPDATE cities SET center_longitude = NULL WHERE name = 'Cali'`,
+		"center out of range":         `UPDATE cities SET center_latitude = 91 WHERE name = 'Cali'`,
 	} {
 		if _, err := pool.Exec(ctx, q); err == nil {
 			t.Errorf("%s: accepted by the schema", name)
 		}
+	}
+}
+
+// P-18: the center goes through the store (set, read back, removed).
+func TestCityCenterOnPostgres(t *testing.T) {
+	ctx := t.Context()
+	svc := newService()
+	d, err := svc.CreateDivision(ctx, admin, application.DivisionInput{CountryCode: "CO", Name: "Cauca " + uuid.NewString()[:8], Type: "DEPARTMENT"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	center := &domain.Point{Latitude: 2.4448, Longitude: -76.6147}
+	c, err := svc.CreateCity(ctx, admin, application.CityInput{DivisionID: d.ID, Name: "Popayán", TimeZone: "America/Bogota", Center: center})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cities, err := svc.AdminListCities(ctx, admin, d.ID)
+	if err != nil || len(cities) != 1 || cities[0].Center == nil || *cities[0].Center != *center {
+		t.Fatalf("read back = %+v, %v", cities, err)
+	}
+	if _, err := svc.UpdateCity(ctx, admin, c.ID, application.CityPatch{SetCenter: true}); err != nil {
+		t.Fatal(err)
+	}
+	if cities, _ := svc.AdminListCities(ctx, admin, d.ID); len(cities) != 1 || cities[0].Center != nil {
+		t.Errorf("after removing = %+v", cities)
 	}
 }

@@ -17,6 +17,13 @@ info:
       /64): over the limit it answers 429 `RATE_LIMITED` with `Retry-After` (seconds). This
       general limit is not listed per operation; the stricter limit of the credential and email
       endpoints (and the login backoff) is.
+    - The mobile apps send `X-App-Name` (`customer`, `specialist`), `X-App-Platform`
+      (`android`, `ios`) and `X-App-Version` (`MAJOR.MINOR.PATCH`) on every request (G-17). Below
+      the minimum version registered for that app and platform any operation answers 426
+      `UPGRADE_REQUIRED` (schema `UpgradeRequiredProblem`, with `storeUrl`); with headers that
+      are present but invalid it answers 400 `INVALID_REQUEST` naming the header in `errors[]`.
+      Requests without these headers (the web) are never blocked, nor are `/healthz`, `/readyz`,
+      `/app`, `/media/*` and `GET /api/v1/app-versions`. Not listed per operation.
 servers:
   - url: http://localhost:8080
     description: DEV (Docker Compose)
@@ -45,6 +52,12 @@ tags:
       return active records only; writes under `/api/v1/admin` require `PLATFORM_ADMIN`
       (403 `FORBIDDEN` otherwise) and are audited. An area with active businesses cannot be
       deactivated (409 `IN_USE`).
+  - name: App versions
+    description: |
+      Minimum and latest version of each mobile app per platform (G-17). The administrator
+      registers each store release (mandatory by default: the minimum becomes that version); the
+      apps ask what to do when they open and the API answers 426 to the versions below the
+      minimum.
   - name: Businesses
     description: |
       Businesses (tenants). The normal flow is self-service (ADR-0018): a verified account
@@ -494,7 +507,9 @@ paths:
         body. `WEB` clients receive it only in the `__Host-session` cookie (HttpOnly, Secure,
         SameSite=Lax) and never in the body. Unknown email, wrong password and suspended
         accounts all return `INVALID_CREDENTIALS` with comparable timing. `EMAIL_NOT_VERIFIED` is
-        returned only after a correct password.
+        returned only after a correct password, and so are 403 `ACCOUNT_DEACTIVATED` (ADR-0029:
+        the owner deactivated the account) and 403 `ACCOUNT_DELETION_PENDING` (the owner asked to
+        delete it; within 30 days). `POST /api/v1/auth/reactivate` brings both back.
       security: []
       requestBody:
         required: true
@@ -505,6 +520,50 @@ paths:
       responses:
         "200":
           description: Session opened.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+            Set-Cookie:
+              description: "`__Host-session` for WEB clients only."
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /api/v1/auth/reactivate:
+    post:
+      tags: [Auth]
+      operationId: reactivate
+      summary: Reactivate a deactivated account and sign in (ADR-0029)
+      description: |
+        Same request, response and rules as `login`, but a deactivated account (403
+        `ACCOUNT_DEACTIVATED` at login) or one whose deletion is pending (403
+        `ACCOUNT_DELETION_PENDING`, within its 30 days) comes back `ACTIVE` and the session opens. An active
+        account just signs in. The businesses it paused stay paused (its owner reactivates them,
+        `POST /business/{id}/reactivate`) and its professional profiles stay inactive (the OWNER
+        of each business activates them). Audited. Strict per-client limit.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Account active again; session opened.
           headers:
             X-Request-ID:
               $ref: "#/components/headers/XRequestID"
@@ -587,6 +646,49 @@ paths:
                 $ref: "#/components/schemas/MeResponse"
         "401":
           $ref: "#/components/responses/Unauthorized"
+    patch:
+      tags: [Auth]
+      operationId: updateMe
+      summary: Change the current account
+      description: |
+        P-3: only the display name. The email (it needs a new verification) and the phone
+        (`PUT /me/phone`) do not change here. The customer cards of the businesses keep the name
+        they have. Audited as `account.updated`, without the name.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [fullName]
+              properties:
+                fullName:
+                  type: string
+                  minLength: 1
+                  maxLength: 120
+                  description: Spaces are collapsed; INVALID_FULL_NAME when empty or with control characters.
+      responses:
+        "200":
+          description: The account, changed.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MeResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
 
   /api/v1/me/memberships:
     get:
@@ -594,7 +696,8 @@ paths:
       operationId: listMyMemberships
       summary: Businesses and roles of the current account
       description: |
-        Active memberships only, sorted by `businessId`. Customers have none (empty list).
+        Active memberships only, sorted by `businessId`, each with its business (P-1). Customers
+        have none (empty list).
         Roles are read from the database on every request, so a revoked membership disappears
         immediately. Not paginated (a user belongs to a handful of businesses at most).
       security:
@@ -714,6 +817,171 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "415":
           $ref: "#/components/responses/UnsupportedMediaType"
+
+  /api/v1/me/addresses:
+    get:
+      tags: [Auth]
+      operationId: listMyAddresses
+      summary: Addresses of the current account (ADR-0030)
+      description: |
+        The default first, then by creation. Only the account sees them: businesses never do.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The addresses (empty without any).
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 10
+                    items:
+                      $ref: "#/components/schemas/Address"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [Auth]
+      operationId: createMyAddress
+      summary: Add an address to the current account (ADR-0030)
+      description: |
+        Up to 10 per account (409 `ADDRESS_LIMIT`); one `HOME` and one `WORK` (409
+        `ADDRESS_KIND_TAKEN`), any number of `OTHER`. The first address is the default. The
+        coordinates are the pin the customer confirms on the map; `placeId` is Google's. Field
+        codes: `INVALID_KIND`, `INVALID_LABEL` (`OTHER` needs 1–40 characters; ignored otherwise),
+        `INVALID_ADDRESS`, `INVALID_DETAILS`, `INVALID_COORDINATES`, `INVALID_PLACE_ID`,
+        `REQUIRED`. Audited without its content.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddressRequest"
+      responses:
+        "201":
+          description: The new address.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Address"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+
+  /api/v1/me/addresses/{addressId}:
+    parameters:
+      - name: addressId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      tags: [Auth]
+      operationId: updateMyAddress
+      summary: Change an address of the current account (ADR-0030)
+      description: |
+        Only the fields sent change (absent or null = unchanged; send `""` to clear `details` or
+        `placeId`). Same rules and codes as creating it. Another account's address is 404.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddressRequest"
+      responses:
+        "200":
+          description: The address.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Address"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+    delete:
+      tags: [Auth]
+      operationId: deleteMyAddress
+      summary: Delete an address of the current account (ADR-0030)
+      description: |
+        When it was the default, the oldest one left becomes the default. Another account's
+        address is 404.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "204":
+          description: Deleted.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/me/addresses/{addressId}/default:
+    parameters:
+      - name: addressId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Auth]
+      operationId: setMyDefaultAddress
+      summary: Make an address the default (ADR-0030)
+      description: The previous default stops being it. Another account's address is 404.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The address, now the default.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Address"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
 
   /api/v1/me/notification-preferences:
     get:
@@ -885,6 +1153,170 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "415": { $ref: "#/components/responses/UnsupportedMediaType" }
 
+  /api/v1/me/favorites:
+    get:
+      tags: [Businesses]
+      operationId: listMyFavorites
+      summary: Favorite businesses of the current account (ADR-0031)
+      description: |
+        Newest first, all of them (up to 100, no pages), each with the business as the directory
+        shows it. A business that cannot be booked now (paused, suspended, or its demo or paid
+        period ended) stays in the list with `available: false`; a deleted one leaves it. Only the
+        account sees its favorites: a business only learns how many accounts marked it
+        (`ManagedBusiness.favoritesCount`, its OWNERs).
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The favorites (empty without any).
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 100
+                    items:
+                      $ref: "#/components/schemas/Favorite"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/me/favorites/{businessId}:
+    parameters:
+      - name: businessId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      tags: [Businesses]
+      operationId: addMyFavorite
+      summary: Mark a business as a favorite (ADR-0031)
+      description: |
+        Idempotent. Only a business customers can see (the rules of
+        `GET /api/v1/businesses/{slug}`); any other is 404. Up to 100 per account (409
+        `FAVORITE_LIMIT`). Not audited.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "204":
+          description: It is a favorite.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    delete:
+      tags: [Businesses]
+      operationId: removeMyFavorite
+      summary: Unmark a favorite business (ADR-0031)
+      description: Idempotent, whatever the business's state. Not audited.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "204":
+          description: It is not a favorite.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/me/deactivate:
+    post:
+      tags: [Auth]
+      operationId: deactivateMyAccount
+      summary: Deactivate your account (with your password; ADR-0029)
+      description: |
+        A pause of the account, undone by `POST /api/v1/auth/reactivate`. Before it closes: the
+        account's upcoming appointments as a customer are canceled (each business is told, the
+        cut-offs do not apply), its professional profiles become inactive in every business
+        (their appointments are to reassign; each OWNER gets an email) and the businesses where
+        it is the only OWNER are paused like `POST /business/{id}/inactivate`. Then every session
+        is revoked (the cookie is cleared) and an email confirms it. Field codes `password`:
+        `REQUIRED`, `INVALID_PASSWORD`; repeated wrong passwords are 429. Audited.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordConfirmation"
+      responses:
+        "204":
+          description: Account deactivated; every session revoked.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /api/v1/me/delete:
+    post:
+      tags: [Auth]
+      operationId: deleteMyAccount
+      summary: Delete your account (with your password; 30 days to come back; ADR-0029)
+      description: |
+        Everything `POST /api/v1/me/deactivate` does now (appointments canceled, profiles inactive,
+        businesses where it is the only OWNER paused, sessions revoked) and an email with the date
+        of the deletion. Within 30 days, signing in answers 403 `ACCOUNT_DELETION_PENDING` and
+        `POST /api/v1/auth/reactivate` brings the account back. Then it is anonymized: its name,
+        email, phone, password, addresses, photo and messages are deleted; its appointments,
+        customer records and reviews stay for the businesses without its data (the reviews as
+        "Cliente de Booka"); the businesses where it was the only OWNER are deleted. Same field
+        codes as deactivating it. Audited.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordConfirmation"
+      responses:
+        "204":
+          description: Deletion requested; every session revoked.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /api/v1/me/password:
     post:
       tags: [Auth]
@@ -980,6 +1412,28 @@ paths:
           $ref: "#/components/responses/NotFound"
 
   /api/v1/admin/countries:
+    get:
+      tags: [Geography]
+      operationId: adminListCountries
+      summary: Every country, active or not (PLATFORM_ADMIN)
+      description: Sorted by name. Not paginated. The administrator reactivates the inactive ones here (P-2).
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Active and inactive.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CountryList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
     post:
       tags: [Geography]
       operationId: createCountry
@@ -1013,6 +1467,62 @@ paths:
           $ref: "#/components/responses/Conflict"
         "415":
           $ref: "#/components/responses/UnsupportedMediaType"
+
+  /api/v1/admin/countries/{code}/divisions:
+    get:
+      tags: [Geography]
+      operationId: adminListDivisions
+      summary: Every division of a country, active or not (PLATFORM_ADMIN)
+      description: Sorted by name. The country may be inactive; unknown country → 404 (P-2).
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/CountryCode"
+      responses:
+        "200":
+          description: Active and inactive.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DivisionList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/admin/divisions/{id}/cities:
+    get:
+      tags: [Geography]
+      operationId: adminListCities
+      summary: Every city of a division, active or not (PLATFORM_ADMIN)
+      description: Sorted by name. The division may be inactive; unknown division → 404 (P-2).
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/ResourceID"
+      responses:
+        "200":
+          description: Active and inactive.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CityList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
 
   /api/v1/admin/countries/{code}:
     patch:
@@ -1191,6 +1701,121 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/City"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+
+  /api/v1/app-versions:
+    get:
+      tags: [App versions]
+      operationId: getAppVersion
+      summary: What an installed app must do (public)
+      description: |
+        The app calls it when it opens. Without a registered policy the versions are `null` and
+        nothing is blocked. With `version`, `status` says what to do: `UPDATE_REQUIRED` (below
+        the minimum: block and send to `storeUrl`), `UPDATE_AVAILABLE` (optional notice) or
+        `UP_TO_DATE`. Never answers 426. Invalid parameters: 400 `INVALID_REQUEST` (`REQUIRED`,
+        `INVALID_APP`, `INVALID_PLATFORM`, `INVALID_APP_VERSION`).
+      parameters:
+        - name: app
+          in: query
+          required: true
+          schema: { type: string, enum: [customer, specialist] }
+        - name: platform
+          in: query
+          required: true
+          schema: { type: string, enum: [android, ios] }
+        - name: version
+          in: query
+          required: false
+          description: The installed version (`MAJOR.MINOR.PATCH`).
+          schema: { $ref: "#/components/schemas/AppVersionNumber" }
+      responses:
+        "200":
+          description: The policy of the app on that platform.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppVersionLookup"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /api/v1/admin/app-versions:
+    get:
+      tags: [App versions]
+      operationId: adminListAppVersions
+      summary: The registered app versions (PLATFORM_ADMIN)
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "200":
+          description: One item per registered app and platform.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppVersionPolicyList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/v1/admin/app-versions/{app}/{platform}:
+    put:
+      tags: [App versions]
+      operationId: setAppVersion
+      summary: Register a store release (PLATFORM_ADMIN)
+      description: |
+        Register it only once the store has published the version: with `required` (default
+        `true`) the minimum becomes `latestVersion` and every older app is blocked within 30
+        seconds. With `required: false` the minimum stays (the apps only show a notice). Lowering
+        the minimum or the latest version needs `allowDowngrade: true` (409 `VERSION_DOWNGRADE`
+        otherwise), to undo a mistake. `storeUrl` must be an https link to the platform's store
+        (`play.google.com` or `apps.apple.com`). Audited (`admin.app_version_changed`); a request
+        that changes nothing is not. Unknown app or platform: 404.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      parameters:
+        - name: app
+          in: path
+          required: true
+          schema: { type: string, enum: [customer, specialist] }
+        - name: platform
+          in: path
+          required: true
+          schema: { type: string, enum: [android, ios] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetAppVersionRequest"
+      responses:
+        "200":
+          description: The policy after the change.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppVersionPolicy"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -1542,14 +2167,44 @@ paths:
         (ADR-0018) and that have something to book (T5.7: an `ACTIVE` service performed by a
         bookable professional), ordered by name; optional text filter on the name. Keyset pagination with
         `cursor` (opaque). A page may hold fewer than `limit` items and still have `nextCursor`.
+
+        Near search (ADR-0030): with `lat` and `lng` (together), the businesses with coordinates
+        within `radiusKm` of that point, in any city (`cityId` then only narrows it), nearest
+        first, each with `distanceMeters`. The app sends the coordinates of an address of the
+        account (`GET /me/addresses`) or its current location; the endpoint stays public and
+        never receives an address id. Field codes `INVALID_COORDINATES` and `INVALID_RADIUS`;
+        `cityId` is `REQUIRED` only without `lat` and `lng`. A cursor of one mode is
+        `INVALID_CURSOR` in the other.
       security: []
       parameters:
         - name: cityId
           in: query
-          required: true
+          description: Required unless `lat` and `lng` are given.
           schema:
             type: string
             format: uuid
+        - name: lat
+          in: query
+          description: Latitude of the point of a near search (with `lng`).
+          schema:
+            type: number
+            minimum: -90
+            maximum: 90
+        - name: lng
+          in: query
+          description: Longitude of the point of a near search (with `lat`).
+          schema:
+            type: number
+            minimum: -180
+            maximum: 180
+        - name: radiusKm
+          in: query
+          description: Radius of a near search in kilometers (only with `lat` and `lng`).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 10
         - name: q
           in: query
           description: 2–60 characters contained in the name (case-insensitive).
@@ -1964,6 +2619,68 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /api/v1/admin/businesses/{businessId}/reviews:
+    get:
+      tags: [Reviews]
+      operationId: adminListBusinessReviews
+      summary: Reviews of any business (platform administrator)
+      description: |
+        Every review of an existing business, also a suspended one (P-16). `hidden=true` only the
+        hidden ones, `hidden=false` only the visible ones, absent every one. The hidden ones carry
+        `hiddenAt`, `hiddenBy` and `hiddenReason`. Unknown business → 404.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      parameters:
+        - name: businessId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: hidden
+          in: query
+          description: true = only the hidden ones; false = only the visible ones.
+          schema:
+            type: string
+            enum: ["true", "false"]
+        - name: professionalId
+          in: query
+          description: Only the reviews of this professional (the rating is then the professional's).
+          schema:
+            type: string
+            format: uuid
+        - name: cursor
+          in: query
+          description: The `nextCursor` of the previous page.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: 1 to 50 (default 20).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+      responses:
+        "200":
+          description: A page of reviews; the rating counts the visible ones.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /api/v1/admin/reviews/{reviewId}/hide:
     post:
       tags: [Reviews]
@@ -2275,6 +2992,30 @@ paths:
         schema:
           type: string
           format: uuid
+    get:
+      tags: [Appointments]
+      operationId: getCustomer
+      summary: A customer of your business (OWNER, PROFESSIONAL)
+      description: |
+        P-4: opens a customer's card from a link or after a restart. A customer of another
+        business is a 404 identical to a missing one.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The customer.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Customer"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
     patch:
       tags: [Appointments]
       operationId: updateCustomer
@@ -3318,6 +4059,48 @@ paths:
         "415":
           $ref: "#/components/responses/UnsupportedMediaType"
 
+  /api/v1/business/{businessId}/appointments/{appointmentId}:
+    parameters:
+      - name: businessId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: appointmentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Appointments]
+      operationId: getStaffAppointment
+      summary: One appointment of your business (OWNER, PROFESSIONAL)
+      description: |
+        P-4: opens an appointment from a link or a notification. The OWNER sees any of them; a
+        PROFESSIONAL only those of its own agenda (403 otherwise, as in the transitions). One of
+        another business is a 404 identical to a missing one.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The appointment.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffAppointment"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /api/v1/business/{businessId}/appointments/{appointmentId}/history:
     parameters:
       - name: businessId
@@ -4103,7 +4886,7 @@ paths:
       operationId: adminBusinessesMetrics
       summary: Businesses now by status, type and place (PLATFORM_ADMIN)
       description: |
-        Every business by moderation status (`PENDING_REVIEW`, `ACTIVE`, `SUSPENDED`; the subscriptions
+        Every business by status (`PENDING_REVIEW`, `ACTIVE`, `SUSPENDED`, `INACTIVE` — paused by its owner, ADR-0029; the subscriptions
         are in `adminSubscriptionsMetrics`), by type (a business counts in each of its up to 3 types),
         by country and by city (the most businesses first, with the ACTIVE ones).
       security:
@@ -4718,7 +5501,7 @@ paths:
       operationId: issueClinicalToken
       summary: Token for Booka Clínica, scoped to one business (OWNER or PROFESSIONAL)
       description: |
-        Booka Clínica is a separate backend (ADR-0029) that trusts this API for identity. A member
+        Booka Clínica is a separate backend (ADR-0034) that trusts this API for identity. A member
         of the business gets a short-lived JWT (EdDSA, `aud` `booka-clinical`, 5 minutes by
         default) carrying `sub` (user), `bid` (business), `role` and `sid` (session), and sends it
         as a Bearer token to the clinical API, which verifies it with
@@ -4765,6 +5548,122 @@ paths:
                 $ref: "#/components/schemas/JsonWebKeySet"
         "404":
           $ref: "#/components/responses/NotFound"
+
+  /api/v1/business/{businessId}/inactivate:
+    parameters:
+      - name: businessId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Businesses]
+      operationId: inactivateMyBusiness
+      summary: Pause your business (OWNER, with your password; ADR-0029)
+      description: |
+        The business becomes `INACTIVE`: it leaves the directory and the catalog, takes no
+        bookings (its staff cannot book nor move appointments: 409 `BUSINESS_INACTIVE`) and its
+        future appointments are cancelled by the business, each customer told as usual. The
+        subscription is not renewed and there is no refund: the paid period or the demo keeps
+        running. Reactivate it while it lasts; after that it has to pay first, and unpaid the
+        retention of ADR-0025 deletes it. Only an `ACTIVE` business can be paused (409
+        `BUSINESS_NOT_ACTIVE`); repeating it on an `INACTIVE` one cancels what is left. Field codes
+        `password`: `REQUIRED`, `INVALID_PASSWORD`; repeated wrong passwords are 429 (the backoff
+        of changing the password). Audited.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordConfirmation"
+      responses:
+        "200":
+          description: The paused business and how many appointments were cancelled.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [business, canceledAppointments]
+                properties:
+                  business:
+                    $ref: "#/components/schemas/Business"
+                  canceledAppointments:
+                    type: integer
+                    minimum: 0
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /api/v1/business/{businessId}/reactivate:
+    parameters:
+      - name: businessId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Businesses]
+      operationId: reactivateMyBusiness
+      summary: End the pause of your business (OWNER, with your password; ADR-0029)
+      description: |
+        The business becomes `ACTIVE` again while its paid period or demo lasts (409
+        `PAYMENT_REQUIRED` after that: pay the plan, then reactivate) and its location is active
+        (409 `LOCATION_INACTIVE`). The cancelled appointments do not come back. Only an `INACTIVE`
+        business (409 `BUSINESS_NOT_INACTIVE`; `SUSPENDED` is the administrator's); an `ACTIVE`
+        one changes nothing. Same password rules as pausing it. Audited.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordConfirmation"
+      responses:
+        "200":
+          description: The business, active again.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Business"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/business/{businessId}/members:
     parameters:
@@ -5718,6 +6617,184 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /api/v1/business/{businessId}/discounts:
+    parameters:
+      - name: businessId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Catalog]
+      operationId: listDiscounts
+      summary: Discounts of the business (OWNER; ADR-0032)
+      description: Every discount, the latest start first, with its state today.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The discounts (empty without any).
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Discount"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [Catalog]
+      operationId: createDiscount
+      summary: Create a discount (OWNER; ADR-0032)
+      description: |
+        A percentage (1–90) off some services of the business for the appointments whose local
+        date is in [startsOn, endsOn] (at most 366 days), optionally only on some weekdays. A
+        booking takes the discount of its own date and keeps that price. A service can have only
+        one discount per date (409 `DISCOUNT_OVERLAP`). Field codes: `REQUIRED`, `INVALID_NAME`,
+        `INVALID_PERCENT`, `INVALID_DATE`, `INVALID_PERIOD`, `INVALID_WEEKDAYS`,
+        `INVALID_SERVICES` (none, more than 50 or repeated), `SERVICE_NOT_FOUND`. Audited.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DiscountRequest"
+      responses:
+        "201":
+          description: Created.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Discount"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+
+  /api/v1/business/{businessId}/discounts/{discountId}:
+    parameters:
+      - name: businessId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: discountId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      tags: [Catalog]
+      operationId: updateDiscount
+      summary: Change a discount (OWNER; ADR-0032)
+      description: |
+        Only the fields sent. Appointments already booked keep their price. An ended discount
+        cannot change (409 `DISCOUNT_ENDED`). Same rules and codes as creating it. Audited.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DiscountRequest"
+      responses:
+        "200":
+          description: The discount.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Discount"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+
+  /api/v1/business/{businessId}/discounts/{discountId}/end:
+    parameters:
+      - name: businessId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: discountId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Catalog]
+      operationId: endDiscount
+      summary: End a discount now (OWNER; ADR-0032)
+      description: |
+        It stops applying to new bookings; appointments already booked keep their price. Ending it
+        again is 409 `DISCOUNT_ENDED`. Audited.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The ended discount.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Discount"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
   /api/v1/business/{businessId}/services:
     parameters:
       - name: businessId
@@ -6465,11 +7542,12 @@ components:
         byStatus:
           type: object
           additionalProperties: false
-          required: [PENDING_REVIEW, ACTIVE, SUSPENDED]
+          required: [PENDING_REVIEW, ACTIVE, SUSPENDED, INACTIVE]
           properties:
             PENDING_REVIEW: { type: integer }
             ACTIVE: { type: integer }
             SUSPENDED: { type: integer }
+            INACTIVE: { type: integer }
         byType:
           type: array
           items:
@@ -6765,6 +7843,93 @@ components:
               status:
                 type: string
 
+    AppVersionNumber:
+      type: string
+      description: "`MAJOR.MINOR.PATCH`, each part 0-9999 without leading zeros. Compared numerically (1.10.0 > 1.9.9)."
+      pattern: "^(0|[1-9][0-9]{0,3})\\.(0|[1-9][0-9]{0,3})\\.(0|[1-9][0-9]{0,3})$"
+      examples: ["1.4.2"]
+    AppVersionLookup:
+      type: object
+      additionalProperties: false
+      required: [app, platform, minVersion, latestVersion, storeUrl, status]
+      properties:
+        app: { type: string, enum: [customer, specialist] }
+        platform: { type: string, enum: [android, ios] }
+        minVersion:
+          description: Below it the API answers 426. `null` when no policy is registered.
+          oneOf:
+            - $ref: "#/components/schemas/AppVersionNumber"
+            - type: "null"
+        latestVersion:
+          description: The version published in the store. `null` when no policy is registered.
+          oneOf:
+            - $ref: "#/components/schemas/AppVersionNumber"
+            - type: "null"
+        storeUrl:
+          type: [string, "null"]
+          format: uri
+        status:
+          description: What the app at `version` must do; `null` without `version`.
+          type: [string, "null"]
+          enum: [UP_TO_DATE, UPDATE_AVAILABLE, UPDATE_REQUIRED, null]
+    AppVersionPolicy:
+      type: object
+      additionalProperties: false
+      required: [app, platform, minVersion, latestVersion, storeUrl, updatedAt, updatedBy]
+      properties:
+        app: { type: string, enum: [customer, specialist] }
+        platform: { type: string, enum: [android, ios] }
+        minVersion: { $ref: "#/components/schemas/AppVersionNumber" }
+        latestVersion: { $ref: "#/components/schemas/AppVersionNumber" }
+        storeUrl: { type: string, format: uri }
+        updatedAt: { type: string, format: date-time }
+        updatedBy:
+          description: The administrator who made the last change.
+          type: [string, "null"]
+          format: uuid
+    AppVersionPolicyList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AppVersionPolicy"
+    SetAppVersionRequest:
+      type: object
+      additionalProperties: false
+      required: [latestVersion, storeUrl]
+      properties:
+        latestVersion: { $ref: "#/components/schemas/AppVersionNumber" }
+        storeUrl:
+          type: string
+          format: uri
+          maxLength: 500
+          examples: ["https://play.google.com/store/apps/details?id=com.booka.customer"]
+        required:
+          type: boolean
+          default: true
+          description: Mandatory release (the minimum becomes `latestVersion`).
+        allowDowngrade:
+          type: boolean
+          default: false
+          description: Allow lowering the minimum or the latest version.
+    UpgradeRequiredProblem:
+      description: |
+        426 `UPGRADE_REQUIRED` (G-17): the app is below the minimum version of its platform. The
+        app shows its "update" screen with a button to `storeUrl`.
+      allOf:
+        - $ref: "#/components/schemas/Problem"
+        - type: object
+          required: [minVersion, latestVersion, storeUrl]
+          properties:
+            status: { const: 426 }
+            code: { const: UPGRADE_REQUIRED }
+            minVersion: { $ref: "#/components/schemas/AppVersionNumber" }
+            latestVersion: { $ref: "#/components/schemas/AppVersionNumber" }
+            storeUrl: { type: string, format: uri }
+
     FieldError:
       type: object
       additionalProperties: false
@@ -6903,7 +8068,7 @@ components:
           pattern: "^\\+[1-9][0-9]{6,14}$"
         status:
           type: string
-          enum: [PENDING_VERIFICATION, ACTIVE, SUSPENDED]
+          enum: [PENDING_VERIFICATION, ACTIVE, SUSPENDED, DEACTIVATED, PENDING_DELETION]
         isPlatformAdmin:
           type: boolean
         emailVerifiedAt:
@@ -6971,7 +8136,7 @@ components:
     Membership:
       type: object
       additionalProperties: false
-      required: [businessId, role]
+      required: [businessId, role, business]
       properties:
         businessId:
           type: string
@@ -6979,6 +8144,26 @@ components:
         role:
           type: string
           enum: [OWNER, PROFESSIONAL]
+        business:
+          description: |
+            P-1: the business, for the selector of the portal and of Booka Profesionales without
+            one request per membership. A suspended or paused business is still listed.
+          type: object
+          additionalProperties: false
+          required: [name, slug, status, timeZone, entitled]
+          properties:
+            name:
+              type: string
+            slug:
+              type: string
+            status:
+              $ref: "#/components/schemas/BusinessStatus"
+            timeZone:
+              type: string
+              description: IANA time zone.
+            entitled:
+              type: boolean
+              description: Its subscription lets it operate now (demo running or paid).
 
     ForgotPasswordRequest:
       type: object
@@ -7095,7 +8280,7 @@ components:
     City:
       type: object
       additionalProperties: false
-      required: [id, divisionId, name, timeZone, active]
+      required: [id, divisionId, name, timeZone, active, center]
       properties:
         id:
           type: string
@@ -7110,6 +8295,11 @@ components:
           description: IANA time zone (e.g. `America/Bogota`); default for businesses in the city.
         active:
           type: boolean
+        center:
+          description: Approximate center of the city (for maps and address search, P-18); null if unknown.
+          oneOf:
+            - $ref: "#/components/schemas/Coordinates"
+            - type: "null"
 
     CityList:
       type: object
@@ -7205,6 +8395,9 @@ components:
         active:
           type: boolean
           default: true
+        center:
+          description: Approximate center of the city (P-18). Out of range → INVALID_COORDINATES.
+          $ref: "#/components/schemas/Coordinates"
 
     UpdateCityRequest:
       type: object
@@ -7217,10 +8410,28 @@ components:
           type: string
         active:
           type: boolean
+        center:
+          description: The city's center (P-18); null removes it. Out of range → INVALID_COORDINATES.
+          oneOf:
+            - $ref: "#/components/schemas/Coordinates"
+            - type: "null"
+
+    PasswordConfirmation:
+      description: The password of the signed-in account, to confirm a sensitive change.
+      type: object
+      additionalProperties: false
+      required: [password]
+      properties:
+        password:
+          type: string
+          maxLength: 1024
 
     BusinessStatus:
+      description: |
+        `SUSPENDED` is the administrator's moderation; `INACTIVE` the owner's pause (ADR-0029):
+        hidden, not bookable, its staff cannot book nor move appointments, not renewed.
       type: string
-      enum: [PENDING_REVIEW, ACTIVE, SUSPENDED]
+      enum: [PENDING_REVIEW, ACTIVE, SUSPENDED, INACTIVE]
 
     Coordinates:
       type: object
@@ -7682,12 +8893,18 @@ components:
     ManagedBusiness:
       type: object
       additionalProperties: false
-      required: [business, subscription]
+      required: [business, subscription, favoritesCount]
       properties:
         business:
           $ref: "#/components/schemas/Business"
         subscription:
           $ref: "#/components/schemas/SubscriptionSummary"
+        favoritesCount:
+          description: |
+            How many accounts marked the business as a favorite (ADR-0031), for its OWNERs; null
+            for a PROFESSIONAL. Never which accounts.
+          type: [integer, "null"]
+          minimum: 0
 
     UpdateBusinessRequest:
       type: object
@@ -7813,11 +9030,189 @@ components:
         role:
           $ref: "#/components/schemas/MemberRole"
 
+    Address:
+      description: An address of the account (ADR-0030). Personal data, never shown to businesses.
+      type: object
+      additionalProperties: false
+      required: [id, kind, label, addressLine, details, latitude, longitude, placeId, isDefault, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [HOME, WORK, OTHER]
+        label:
+          description: Its own name (`OTHER` only); null for `HOME` and `WORK`.
+          type: [string, "null"]
+          maxLength: 40
+        addressLine:
+          type: string
+          maxLength: 200
+        details:
+          description: Apartment, tower, floor ("" without them).
+          type: string
+          maxLength: 100
+        latitude:
+          type: number
+          minimum: -90
+          maximum: 90
+        longitude:
+          type: number
+          minimum: -180
+          maximum: 180
+        placeId:
+          description: Google's place id; null without one.
+          type: [string, "null"]
+          maxLength: 255
+        isDefault:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    AddressRequest:
+      description: |
+        A new address (kind, addressLine, latitude and longitude required) or the changes to one
+        (only the fields sent).
+      type: object
+      additionalProperties: false
+      properties:
+        kind:
+          type: [string, "null"]
+          enum: [HOME, WORK, OTHER, null]
+        label:
+          description: Required (1–40) for `OTHER`; ignored for `HOME` and `WORK`.
+          type: [string, "null"]
+          maxLength: 40
+        addressLine:
+          type: [string, "null"]
+          maxLength: 200
+        details:
+          type: [string, "null"]
+          maxLength: 100
+        latitude:
+          type: [number, "null"]
+        longitude:
+          type: [number, "null"]
+        placeId:
+          type: [string, "null"]
+          maxLength: 255
+
+    Favorite:
+      description: A favorite business of the account (ADR-0031).
+      type: object
+      additionalProperties: false
+      required: [business, favoritedAt, available]
+      properties:
+        business:
+          $ref: "#/components/schemas/PublicBusiness"
+        favoritedAt:
+          type: string
+          format: date-time
+        available:
+          description: Whether it can be booked now; false while paused, suspended or unpaid.
+          type: boolean
+
+    Discount:
+      description: |
+        A promotion of the business (ADR-0032): `percent` off its `serviceIds` for the appointments
+        whose local date is in [startsOn, endsOn] and on one of `weekdays`. `state` today:
+        SCHEDULED, ACTIVE, FINISHED (its last day passed) or ENDED (its OWNER ended it).
+      type: object
+      additionalProperties: false
+      required: [id, name, percent, startsOn, endsOn, weekdays, serviceIds, state, endedAt, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 2
+          maxLength: 60
+        percent:
+          type: integer
+          minimum: 1
+          maximum: 90
+        startsOn:
+          type: string
+          format: date
+        endsOn:
+          type: string
+          format: date
+        weekdays:
+          description: The days it applies, Monday first (all seven when it applies every day).
+          type: array
+          minItems: 1
+          maxItems: 7
+          items:
+            $ref: "#/components/schemas/DiscountWeekday"
+        serviceIds:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: string
+            format: uuid
+        state:
+          type: string
+          enum: [SCHEDULED, ACTIVE, FINISHED, ENDED]
+        endedAt:
+          type: [string, "null"]
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    DiscountWeekday:
+      type: string
+      enum: [MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY]
+
+    DiscountRequest:
+      description: |
+        A new discount (name, percent, startsOn, endsOn and serviceIds required; weekdays empty or
+        absent = every day) or the changes to one (only the fields sent).
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+        percent:
+          type: integer
+        startsOn:
+          type: string
+          format: date
+        endsOn:
+          type: string
+          format: date
+        weekdays:
+          type: array
+          items:
+            $ref: "#/components/schemas/DiscountWeekday"
+        serviceIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+
     PublicBusiness:
       type: object
       additionalProperties: false
-      required: [id, name, slug, description, contactPhone, location, timeZone, currency, bookingPolicy, logoUrl, coverUrl, types, rating]
+      required: [id, name, slug, description, contactPhone, location, timeZone, currency, bookingPolicy, logoUrl, coverUrl, types, rating, distanceMeters, hasDiscount]
       properties:
+        distanceMeters:
+          description: Meters from the point of a near search (`lat`, `lng`; ADR-0030); null otherwise.
+          type: [integer, "null"]
+        hasDiscount:
+          description: A bookable service is on discount today in the business ("Con descuento", ADR-0032).
+          type: boolean
+          minimum: 0
         types:
           description: Active types of the business, the main one first (none for a business created before 2026-11-28 until its owner picks them).
           type: array
@@ -8393,8 +9788,9 @@ components:
         first COMPLETED appointment in the business is in the period; `bookedMinutes` duration
         of PENDING_CONFIRMATION, CONFIRMED, IN_PROGRESS and COMPLETED; `availableMinutes`
         working hours minus breaks and absences; `occupancyPercent` = booked / available × 100,
-        rounded, at most 100, null without working hours.
-      required: [appointments, completed, cancelled, noShow, revenueMinor, averageTicketMinor, customersServed,
+        rounded, at most 100, null without working hours. `discountsMinor` (ADR-0032) adds what the
+        discounts took off the COMPLETED ones (list price minus price paid).
+      required: [appointments, completed, cancelled, noShow, revenueMinor, discountsMinor, averageTicketMinor, customersServed,
                  newCustomers, bookedMinutes, availableMinutes, occupancyPercent]
       properties:
         appointments:
@@ -8406,6 +9802,9 @@ components:
         noShow:
           type: integer
         revenueMinor:
+          type: integer
+          format: int64
+        discountsMinor:
           type: integer
           format: int64
         averageTicketMinor:
@@ -8440,7 +9839,7 @@ components:
       type: object
       additionalProperties: false
       required: [id, professionalId, professionalName, professionalPhotoUrl, serviceId, serviceName,
-                 durationMinutes, priceMinor, currency, startAt, endAt, startLocal, status, customer,
+                 durationMinutes, priceMinor, listPriceMinor, discountPercent, currency, startAt, endAt, startLocal, status, customer,
                  needsReassignment, createdAt]
       properties:
         id:
@@ -8465,8 +9864,18 @@ components:
         durationMinutes:
           type: integer
         priceMinor:
+          description: What the customer pays (after the discount, ADR-0032). Snapshot when booked.
           type: integer
           format: int64
+        listPriceMinor:
+          description: The price before the discount (equal to priceMinor without one; ADR-0032).
+          type: integer
+          format: int64
+        discountPercent:
+          description: Percentage of the discount applied when booked; 0 without one (ADR-0032).
+          type: integer
+          minimum: 0
+          maximum: 90
         currency:
           type: string
         startAt:
@@ -8503,11 +9912,107 @@ components:
         createdAt:
           type: string
           format: date-time
+    StaffAppointment:
+      description: An appointment as its staff sees it (P-4), the agenda item plus what the transitions use.
+      type: object
+      additionalProperties: false
+      required: [id, professionalId, professionalName, professionalPhotoUrl, serviceId, serviceName,
+                 durationMinutes, priceMinor, listPriceMinor, discountPercent, currency, startAt, endAt, startLocal, status, customer,
+                 needsReassignment, createdAt, timeZone, version, customerReschedules, cancelledAt, cancelReason,
+                 cancelledBy]
+      properties:
+        id:
+          type: string
+          format: uuid
+        professionalId:
+          type: string
+          format: uuid
+        professionalName:
+          type: string
+        professionalPhotoUrl:
+          description: |
+            Profile photo of the professional (M2, P-17), the same URL the catalog gives; it changes
+            when the photo is replaced. Null without one or when the professional is no longer
+            bookable (inactive, or no longer an active member).
+          type: [string, "null"]
+        serviceId:
+          type: string
+          format: uuid
+        serviceName:
+          type: string
+        durationMinutes:
+          type: integer
+        priceMinor:
+          description: What the customer pays (after the discount, ADR-0032). Snapshot when booked.
+          type: integer
+          format: int64
+        listPriceMinor:
+          description: The price before the discount (equal to priceMinor without one; ADR-0032).
+          type: integer
+          format: int64
+        discountPercent:
+          description: Percentage of the discount applied when booked; 0 without one (ADR-0032).
+          type: integer
+          minimum: 0
+          maximum: 90
+        currency:
+          type: string
+        startAt:
+          type: string
+          format: date-time
+        endAt:
+          type: string
+          format: date-time
+        startLocal:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [PENDING_CONFIRMATION, CONFIRMED, IN_PROGRESS, COMPLETED, CANCELLED, NO_SHOW]
+        customer:
+          type: object
+          additionalProperties: false
+          required: [id, name, phone, hasAccount]
+          properties:
+            id:
+              type: [string, "null"]
+              format: uuid
+            name:
+              type: string
+            phone:
+              type: string
+            hasAccount:
+              type: boolean
+        needsReassignment:
+          type: boolean
+          description: |
+            Active and not finished, but its professional is no longer bookable (inactive or
+            left the business): the OWNER should move it to another professional (T6.7).
+        createdAt:
+          type: string
+          format: date-time
+        timeZone:
+          type: string
+          description: IANA time zone of the business (startLocal is in it).
+        version:
+          type: integer
+          description: Changes with every transition.
+        customerReschedules:
+          type: integer
+          description: Times the customer moved it (T7.8).
+        cancelledAt:
+          type: [string, "null"]
+          format: date-time
+        cancelReason:
+          type: [string, "null"]
+        cancelledBy:
+          type: [string, "null"]
+          enum: [CUSTOMER, BUSINESS, null]
     MyAppointment:
       type: object
       additionalProperties: false
-      required: [id, business, professional, serviceName, durationMinutes, priceMinor, currency, startAt,
-                 endAt, startLocal, status, customerReschedules, createdAt, review, reviewableUntil]
+      required: [id, business, professional, serviceId, serviceName, durationMinutes, priceMinor, listPriceMinor, discountPercent, currency,
+                 startAt, endAt, startLocal, status, customerReschedules, createdAt, review, reviewableUntil]
       properties:
         review:
           description: Your review of it; null without one.
@@ -8551,13 +10056,30 @@ components:
                 changes when the photo is replaced. Null without one or when the professional is no
                 longer bookable (inactive, or no longer an active member).
               type: [string, "null"]
+        serviceId:
+          description: |
+            The service booked (P-8), to ask for its availability when rescheduling. It may no
+            longer be in the public catalog (removed or unpublished).
+          type: string
+          format: uuid
         serviceName:
           type: string
+          description: Snapshot when booked.
         durationMinutes:
           type: integer
         priceMinor:
+          description: What the customer pays (after the discount, ADR-0032). Snapshot when booked.
           type: integer
           format: int64
+        listPriceMinor:
+          description: The price before the discount (equal to priceMinor without one; ADR-0032).
+          type: integer
+          format: int64
+        discountPercent:
+          description: Percentage of the discount applied when booked; 0 without one (ADR-0032).
+          type: integer
+          minimum: 0
+          maximum: 90
         currency:
           type: string
         startAt:
@@ -8629,7 +10151,7 @@ components:
     Appointment:
       type: object
       additionalProperties: false
-      required: [id, businessId, professionalId, serviceId, serviceName, durationMinutes, priceMinor,
+      required: [id, businessId, professionalId, serviceId, serviceName, durationMinutes, priceMinor, listPriceMinor, discountPercent,
                  currency, startAt, endAt, status, customerName, version, customerReschedules,
                  cancelledAt, cancelReason, cancelledBy, createdAt]
       properties:
@@ -8651,8 +10173,18 @@ components:
         durationMinutes:
           type: integer
         priceMinor:
+          description: What the customer pays (after the discount, ADR-0032). Snapshot when booked.
           type: integer
           format: int64
+        listPriceMinor:
+          description: The price before the discount (equal to priceMinor without one; ADR-0032).
+          type: integer
+          format: int64
+        discountPercent:
+          description: Percentage of the discount applied when booked; 0 without one (ADR-0032).
+          type: integer
+          minimum: 0
+          maximum: 90
         currency:
           type: string
           pattern: "^[A-Z]{3}$"
@@ -8837,7 +10369,7 @@ components:
     Availability:
       type: object
       additionalProperties: false
-      required: [date, timeZone, serviceId, professionalId, durationMinutes, slots]
+      required: [date, timeZone, serviceId, professionalId, durationMinutes, slots, price]
       properties:
         date:
           type: string
@@ -8853,6 +10385,36 @@ components:
           format: uuid
         durationMinutes:
           type: integer
+        price:
+          description: Price of the service on that date, with the discount that applies (ADR-0032).
+          type: object
+          additionalProperties: false
+          required: [listPriceMinor, discountPercent, priceMinor, discount]
+          properties:
+            listPriceMinor:
+              type: integer
+              format: int64
+            discountPercent:
+              type: integer
+              minimum: 0
+              maximum: 90
+            priceMinor:
+              description: What a booking on that date pays.
+              type: integer
+              format: int64
+            discount:
+              description: The discount that applies; null without one.
+              oneOf:
+                - type: "null"
+                - type: object
+                  additionalProperties: false
+                  required: [name, endsOn]
+                  properties:
+                    name:
+                      type: string
+                    endsOn:
+                      type: string
+                      format: date
         slots:
           type: array
           items:
@@ -9003,6 +10565,14 @@ components:
         hiddenReason:
           description: Staff and administrators only; null unless hidden.
           type: [string, "null"]
+        hiddenAt:
+          description: Administrators only (P-16), and only when hidden.
+          type: string
+          format: date-time
+        hiddenBy:
+          description: Administrators only (P-16), and only when hidden. The user id of the administrator.
+          type: string
+          format: uuid
     ReviewPage:
       type: object
       additionalProperties: false
@@ -9110,7 +10680,7 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [id, categoryId, name, description, durationMinutes, priceMinor, currency, professionalIds]
+            required: [id, categoryId, name, description, durationMinutes, priceMinor, currency, professionalIds, discount]
             properties:
               id:
                 type: string
@@ -9125,10 +10695,33 @@ components:
               durationMinutes:
                 type: integer
               priceMinor:
+                description: List price; a discount today is in `discount`.
                 type: integer
                 format: int64
               currency:
                 type: string
+              discount:
+                description: |
+                  The discount of the service today in the business (ADR-0032); null without one. A
+                  booking pays the price of its own date: see `price` in the availability.
+                oneOf:
+                  - type: "null"
+                  - type: object
+                    additionalProperties: false
+                    required: [name, percent, discountedPriceMinor, endsOn]
+                    properties:
+                      name:
+                        type: string
+                      percent:
+                        type: integer
+                        minimum: 1
+                        maximum: 90
+                      discountedPriceMinor:
+                        type: integer
+                        format: int64
+                      endsOn:
+                        type: string
+                        format: date
               professionalIds:
                 type: array
                 items:

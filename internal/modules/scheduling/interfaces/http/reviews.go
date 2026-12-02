@@ -31,6 +31,7 @@ type ReviewService interface {
 	ReplyToReview(ctx context.Context, p contract.Principal, businessID, reviewID uuid.UUID, reply string) (domain.Review, error)
 	RemoveReviewReply(ctx context.Context, p contract.Principal, businessID, reviewID uuid.UUID) (domain.Review, error)
 	SetReviewHidden(ctx context.Context, p contract.Principal, reviewID uuid.UUID, hidden bool, reason string) (domain.Review, error)
+	AdminBusinessReviews(ctx context.Context, p contract.Principal, businessID uuid.UUID, q application.AdminReviewsQuery) (application.ReviewPage, error)
 }
 
 func (h *Handler) reviewRoutes(rt *httpx.Router) {
@@ -42,6 +43,7 @@ func (h *Handler) reviewRoutes(rt *httpx.Router) {
 	rt.Handle("GET /api/v1/business/{businessId}/reviews", auth(h.businessReviews))
 	rt.Handle("PUT /api/v1/business/{businessId}/reviews/{reviewId}/reply", auth(h.replyToReview))
 	rt.Handle("DELETE /api/v1/business/{businessId}/reviews/{reviewId}/reply", auth(h.removeReply))
+	rt.Handle("GET /api/v1/admin/businesses/{businessId}/reviews", auth(h.adminBusinessReviews))
 	rt.Handle("POST /api/v1/admin/reviews/{reviewId}/hide", auth(h.hideReview))
 	rt.Handle("POST /api/v1/admin/reviews/{reviewId}/unhide", auth(h.unhideReview))
 }
@@ -67,7 +69,17 @@ func toReplyDTO(r domain.Review) *replyDTO {
 	return &replyDTO{Text: r.Reply, RepliedAt: r.RepliedAt}
 }
 
-// reviewDTO is a review as the public sees it; the staff also get the hidden ones, marked.
+// reviewView is who reads a review: the public, the business's staff or the platform administrator.
+type reviewView int
+
+const (
+	publicView reviewView = iota
+	staffView
+	adminView
+)
+
+// reviewDTO is a review as the public sees it; the staff also get the hidden ones, marked, and the
+// administrator when and by whom (P-16).
 type reviewDTO struct {
 	ID                 uuid.UUID `json:"id"`
 	AuthorName         string    `json:"authorName"`
@@ -83,6 +95,9 @@ type reviewDTO struct {
 	AppointmentID *uuid.UUID `json:"appointmentId,omitempty"`
 	Hidden        *bool      `json:"hidden,omitempty"`
 	HiddenReason  *string    `json:"hiddenReason,omitempty"`
+	// Administrator only (P-16).
+	HiddenAt *time.Time `json:"hiddenAt,omitempty"`
+	HiddenBy *uuid.UUID `json:"hiddenBy,omitempty"`
 }
 
 type reviewPageDTO struct {
@@ -91,24 +106,29 @@ type reviewPageDTO struct {
 	NextCursor *string     `json:"nextCursor"`
 }
 
-func toReviewDTO(r domain.Review, names map[uuid.UUID]string, staff bool) reviewDTO {
+func toReviewDTO(r domain.Review, names map[uuid.UUID]string, view reviewView) reviewDTO {
 	out := reviewDTO{
 		ID: r.ID, AuthorName: r.AuthorName, ServiceName: r.ServiceName,
 		Professional: refDTO{ID: r.ProfessionalID, Name: names[r.ProfessionalID]}, BusinessRating: r.BusinessRating,
 		ProfessionalRating: r.ProfessionalRating, Comment: optional(r.Comment), Reply: toReplyDTO(r),
 		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}
-	if staff {
-		id, hidden := r.AppointmentID, r.Hidden()
-		out.AppointmentID, out.Hidden, out.HiddenReason = &id, &hidden, optional(r.HiddenReason)
+	if view == publicView {
+		return out
+	}
+	id, hidden := r.AppointmentID, r.Hidden()
+	out.AppointmentID, out.Hidden, out.HiddenReason = &id, &hidden, optional(r.HiddenReason)
+	if view == adminView && hidden {
+		at, by := r.HiddenAt, r.HiddenBy
+		out.HiddenAt, out.HiddenBy = &at, &by
 	}
 	return out
 }
 
-func toReviewPageDTO(p application.ReviewPage, staff bool) reviewPageDTO {
+func toReviewPageDTO(p application.ReviewPage, view reviewView) reviewPageDTO {
 	out := reviewPageDTO{Rating: toRatingDTO(p.Rating), Items: make([]reviewDTO, 0, len(p.Items)), NextCursor: optionalCursor(p.NextCursor)}
 	for _, r := range p.Items {
-		out.Items = append(out.Items, toReviewDTO(r, p.Names, staff))
+		out.Items = append(out.Items, toReviewDTO(r, p.Names, view))
 	}
 	return out
 }
@@ -156,7 +176,7 @@ func (h *Handler) publicReviews(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, toReviewPageDTO(page, false))
+	httpx.WriteJSON(w, http.StatusOK, toReviewPageDTO(page, publicView))
 }
 
 func (h *Handler) businessReviews(w http.ResponseWriter, r *http.Request) {
@@ -170,7 +190,7 @@ func (h *Handler) businessReviews(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, toReviewPageDTO(page, true))
+	httpx.WriteJSON(w, http.StatusOK, toReviewPageDTO(page, staffView))
 }
 
 func (h *Handler) myReview(w http.ResponseWriter, r *http.Request) {
@@ -252,7 +272,7 @@ func (h *Handler) reply(w http.ResponseWriter, r *http.Request, text *string) {
 		h.fail(w, r, err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, toReviewDTO(rev, nil, true))
+	httpx.WriteJSON(w, http.StatusOK, toReviewDTO(rev, nil, staffView))
 }
 
 type replyRequest struct {
@@ -285,7 +305,25 @@ func (h *Handler) setHidden(w http.ResponseWriter, r *http.Request, hidden bool,
 		h.fail(w, r, err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, toReviewDTO(rev, nil, true))
+	httpx.WriteJSON(w, http.StatusOK, toReviewDTO(rev, nil, adminView))
+}
+
+// adminBusinessReviews serves GET /api/v1/admin/businesses/{businessId}/reviews (platform
+// administrator, P-16): ?hidden=true|false&professionalId=&cursor=&limit=.
+func (h *Handler) adminBusinessReviews(w http.ResponseWriter, r *http.Request) {
+	businessID, ok := h.pathID(w, r, "businessId")
+	if !ok {
+		return
+	}
+	p, _ := contract.PrincipalFrom(r.Context())
+	page, err := h.reviews.AdminBusinessReviews(r.Context(), p, businessID, application.AdminReviewsQuery{
+		ReviewsQuery: reviewsQuery(r), Hidden: r.URL.Query().Get("hidden"),
+	})
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, toReviewPageDTO(page, adminView))
 }
 
 // hideReview serves POST /api/v1/admin/reviews/{reviewId}/hide (platform administrator).

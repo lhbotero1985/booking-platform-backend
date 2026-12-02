@@ -112,10 +112,10 @@ type tx struct {
 	audit     []audit.Entry
 }
 
-func (t *tx) ListActiveCountries(context.Context) ([]domain.Country, error) {
+func (t *tx) ListCountries(_ context.Context, withInactive bool) ([]domain.Country, error) {
 	var out []domain.Country
 	for _, c := range t.countries {
-		if c.Active {
+		if c.Active || withInactive {
 			out = append(out, c)
 		}
 	}
@@ -144,10 +144,10 @@ func (t *tx) UpdateCountry(_ context.Context, c domain.Country, _ time.Time) err
 	return nil
 }
 
-func (t *tx) ListActiveDivisions(_ context.Context, country domain.CountryCode) ([]domain.Division, error) {
+func (t *tx) ListDivisions(_ context.Context, country domain.CountryCode, withInactive bool) ([]domain.Division, error) {
 	var out []domain.Division
 	for _, d := range t.divisions {
-		if d.CountryCode == country && d.Active {
+		if d.CountryCode == country && (d.Active || withInactive) {
 			out = append(out, d)
 		}
 	}
@@ -191,10 +191,10 @@ func (t *tx) UpdateDivision(_ context.Context, d domain.Division, _ time.Time) e
 	return nil
 }
 
-func (t *tx) ListActiveCities(_ context.Context, divisionID uuid.UUID) ([]domain.City, error) {
+func (t *tx) ListCities(_ context.Context, divisionID uuid.UUID, withInactive bool) ([]domain.City, error) {
 	var out []domain.City
 	for _, c := range t.cities {
-		if c.DivisionID == divisionID && c.Active {
+		if c.DivisionID == divisionID && (c.Active || withInactive) {
 			out = append(out, c)
 		}
 	}

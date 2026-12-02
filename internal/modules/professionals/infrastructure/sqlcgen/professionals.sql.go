@@ -132,6 +132,44 @@ func (q *Queries) CountActiveProfessionals(ctx context.Context, businessID uuid.
 	return column_1, err
 }
 
+const deactivateProfessionalsOfUser = `-- name: DeactivateProfessionalsOfUser :many
+UPDATE professionals SET status = 'INACTIVE', updated_at = $2
+WHERE user_id = $1 AND status = 'ACTIVE'
+RETURNING id, business_id
+`
+
+type DeactivateProfessionalsOfUserParams struct {
+	UserID    uuid.UUID
+	UpdatedAt time.Time
+}
+
+type DeactivateProfessionalsOfUserRow struct {
+	ID         uuid.UUID
+	BusinessID uuid.UUID
+}
+
+// The account deactivated itself (ADR-0029): every ACTIVE profile of it becomes INACTIVE (its
+// appointments are to reassign; the OWNER reactivates it).
+func (q *Queries) DeactivateProfessionalsOfUser(ctx context.Context, arg DeactivateProfessionalsOfUserParams) ([]DeactivateProfessionalsOfUserRow, error) {
+	rows, err := q.db.Query(ctx, deactivateProfessionalsOfUser, arg.UserID, arg.UpdatedAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []DeactivateProfessionalsOfUserRow{}
+	for rows.Next() {
+		var i DeactivateProfessionalsOfUserRow
+		if err := rows.Scan(&i.ID, &i.BusinessID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteAbsence = `-- name: DeleteAbsence :exec
 DELETE FROM professional_absences WHERE business_id = $1 AND professional_id = $2 AND id = $3
 `

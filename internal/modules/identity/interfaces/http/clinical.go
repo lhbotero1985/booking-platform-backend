@@ -14,7 +14,7 @@ import (
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/httpx"
 )
 
-// ClinicalTokenIssuer is the use case behind the clinical token endpoint (ADR-0029).
+// ClinicalTokenIssuer is the use case behind the clinical token endpoint (ADR-0034).
 type ClinicalTokenIssuer interface {
 	IssueClinicalToken(ctx context.Context, p contract.Principal, businessID uuid.UUID) (application.ClinicalToken, error)
 }

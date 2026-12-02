@@ -1,13 +1,18 @@
 package app
 
 import (
+	"context"
 	"log/slog"
+
+	"github.com/google/uuid"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	bizcontract "github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/application"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/infrastructure/argon2"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/infrastructure/postgres"
+	subcontract "github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/clock"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/config"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/mail"
@@ -31,13 +36,75 @@ func NewIdentityService(cfg config.Config, pool *pgxpool.Pool, inserter postgres
 	if err != nil {
 		return nil, err
 	}
-	return application.NewService(application.Deps{
-		Store:    postgres.NewStore(pool, inserter),
+	store := postgres.NewStore(pool, inserter)
+	svc := application.NewService(application.Deps{
+		Store:    store,
 		Hasher:   hasher,
 		Mailer:   mailer,
 		Clock:    clock.System{},
 		Config:   application.Config{PublicAppURL: cfg.PublicAppURL},
 		Logger:   logger,
 		Throttle: throttle,
-	}), nil
+	})
+	svc.SetAddresses(store) // ADR-0030
+	return svc, nil
+}
+
+// accountDeactivation is the other modules' side of an account that deactivates itself
+// (ADR-0029, T2): its appointments as a customer are canceled, its professional profiles become
+// inactive and the businesses where it is the only OWNER are paused.
+type accountDeactivation struct {
+	appointments interface {
+		CancelCustomerFutureAppointments(ctx context.Context, userID uuid.UUID) (int, error)
+	}
+	professionals interface {
+		DeactivateProfilesOf(ctx context.Context, userID uuid.UUID) (int, error)
+	}
+	businesses interface {
+		PauseOwnedBy(ctx context.Context, actorUserID uuid.UUID, businessIDs []uuid.UUID) error
+	}
+}
+
+// AccountDeactivating implements application.DeactivationEffects.
+func (a accountDeactivation) AccountDeactivating(ctx context.Context, userID uuid.UUID, soleOwnerOf []uuid.UUID) error {
+	if _, err := a.appointments.CancelCustomerFutureAppointments(ctx, userID); err != nil {
+		return err
+	}
+	if _, err := a.professionals.DeactivateProfilesOf(ctx, userID); err != nil {
+		return err
+	}
+	return a.businesses.PauseOwnedBy(ctx, userID, soleOwnerOf)
+}
+
+// LinkAccountDeactivation connects the account's pause to the modules it affects (ADR-0029).
+// Call after LinkNotifications (the cancellations tell the businesses) and LinkPause.
+func LinkAccountDeactivation(identity *application.Service, appointments interface {
+	CancelCustomerFutureAppointments(ctx context.Context, userID uuid.UUID) (int, error)
+}, professionals interface {
+	DeactivateProfilesOf(ctx context.Context, userID uuid.UUID) (int, error)
+}, businesses interface {
+	PauseOwnedBy(ctx context.Context, actorUserID uuid.UUID, businessIDs []uuid.UUID) error
+},
+) {
+	identity.SetDeactivationEffects(accountDeactivation{appointments: appointments, professionals: professionals, businesses: businesses})
+}
+
+// LinkMembershipBusinesses gives the caller's memberships their businesses (P-1): name, slug,
+// status and time zone from the businesses module, and whether the subscription lets it operate.
+func LinkMembershipBusinesses(identity *application.Service, businesses bizcontract.PublicBooking, entitlements subcontract.Entitlements) {
+	identity.SetMembershipBusinesses(func(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]application.MembershipBusiness, error) {
+		sums, err := businesses.BusinessSummaries(ctx, ids)
+		if err != nil {
+			return nil, err
+		}
+		entitled, err := entitlements.EntitledAmong(ctx, ids)
+		if err != nil {
+			return nil, err
+		}
+		out := make(map[uuid.UUID]application.MembershipBusiness, len(sums))
+		for id, s := range sums {
+			out[id] = application.MembershipBusiness{Name: s.Name, Slug: s.Slug, TimeZone: s.TimeZone, Status: s.Status, Entitled: entitled[id]}
+		}
+		return out, nil
+	})
 }

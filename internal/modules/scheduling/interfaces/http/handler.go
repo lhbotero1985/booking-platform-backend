@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 
+	catalog "github.com/lhbotero1985/booking-platform-backend/internal/modules/catalog/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/application"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/domain"
@@ -22,6 +23,7 @@ import (
 const (
 	CodeOutsideBookingWindow = "DATE_OUTSIDE_BOOKING_WINDOW"
 	CodeSlotUnavailable      = "SLOT_UNAVAILABLE"
+	CodeBusinessInactive     = "BUSINESS_INACTIVE" // ADR-0029: the owner paused the business
 	CodePhoneRequired        = "PHONE_REQUIRED"
 	CodeIdempotencyKeyReused = "IDEMPOTENCY_KEY_REUSED"
 	CodeBusy                 = "AGENDA_BUSY"
@@ -78,6 +80,30 @@ type availabilityDTO struct {
 	ProfessionalID  uuid.UUID `json:"professionalId"`
 	DurationMinutes int       `json:"durationMinutes"`
 	Slots           []slotDTO `json:"slots"`
+	// Price of the service that day (ADR-0032).
+	Price priceDTO `json:"price"`
+}
+
+// priceDTO is the price of a service on a day: before and after its discount, if any.
+type priceDTO struct {
+	ListPriceMinor  int64        `json:"listPriceMinor"`
+	DiscountPercent int          `json:"discountPercent"`
+	PriceMinor      int64        `json:"priceMinor"`
+	Discount        *discountDTO `json:"discount"`
+}
+
+// discountDTO names the discount that applies (ADR-0032).
+type discountDTO struct {
+	Name   string `json:"name"`
+	EndsOn string `json:"endsOn"`
+}
+
+func toPriceDTO(p catalog.Price) priceDTO {
+	out := priceDTO{ListPriceMinor: p.ListPriceMinor, DiscountPercent: p.DiscountPercent, PriceMinor: p.PriceMinor}
+	if p.DiscountPercent > 0 {
+		out.Discount = &discountDTO{Name: p.DiscountName, EndsOn: p.DiscountEndsOn.Format(time.DateOnly)}
+	}
+	return out
 }
 
 // publicAvailability serves GET /api/v1/businesses/{slug}/availability?serviceId=&professionalId=&date=
@@ -115,7 +141,7 @@ func (h *Handler) publicAvailability(w http.ResponseWriter, r *http.Request) {
 func toAvailabilityDTO(a application.Availability, serviceID, professionalID uuid.UUID) availabilityDTO {
 	out := availabilityDTO{
 		Date: a.Date.String(), TimeZone: a.Location.String(), ServiceID: serviceID, ProfessionalID: professionalID,
-		DurationMinutes: a.DurationMinutes, Slots: make([]slotDTO, 0, len(a.Slots)),
+		DurationMinutes: a.DurationMinutes, Slots: make([]slotDTO, 0, len(a.Slots)), Price: toPriceDTO(a.Price),
 	}
 	for _, s := range a.Slots {
 		out.Slots = append(out.Slots, slotDTO{StartAt: s.Start, EndAt: s.End, StartLocal: s.Start.In(a.Location).Format(time.RFC3339)})
@@ -139,6 +165,9 @@ type appointmentDTO struct {
 	ServiceName     string    `json:"serviceName"`
 	DurationMinutes int       `json:"durationMinutes"`
 	PriceMinor      int64     `json:"priceMinor"`
+	// ListPriceMinor before the discount and its DiscountPercent (0 without one; ADR-0032).
+	ListPriceMinor  int64     `json:"listPriceMinor"`
+	DiscountPercent int       `json:"discountPercent"`
 	Currency        string    `json:"currency"`
 	StartAt         time.Time `json:"startAt"`
 	EndAt           time.Time `json:"endAt"`
@@ -157,7 +186,7 @@ type appointmentDTO struct {
 func toAppointmentDTO(a domain.Appointment) appointmentDTO {
 	out := appointmentDTO{
 		ID: a.ID, BusinessID: a.BusinessID, ProfessionalID: a.ProfessionalID, ServiceID: a.Service.ServiceID,
-		ServiceName: a.Service.Name, DurationMinutes: a.Service.DurationMinutes, PriceMinor: a.Service.PriceMinor,
+		ServiceName: a.Service.Name, DurationMinutes: a.Service.DurationMinutes, PriceMinor: a.Service.PriceMinor, ListPriceMinor: a.Service.ListPrice(), DiscountPercent: a.Service.DiscountPercent,
 		Currency: a.Service.Currency, StartAt: a.Start, EndAt: a.End, Status: string(a.Status),
 		CustomerName: a.Customer.Name, Version: a.Version, CustomerReschedules: a.CustomerReschedules, CancelReason: optional(a.CancelReason),
 		CancelledBy: optional(string(a.CancelledBy)), CreatedAt: a.CreatedAt,
@@ -234,6 +263,8 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		p := httpx.NewProblem(http.StatusBadRequest, httpx.CodeInvalidRequest, "the Idempotency-Key header is required (8-100 characters: letters, digits, - and _)")
 		p.Errors = []httpx.FieldError{{Field: "Idempotency-Key", Message: "INVALID"}}
 		httpx.WriteProblem(w, r, p)
+	case errors.Is(err, application.ErrBusinessInactive):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeBusinessInactive, "the business is paused: reactivate it first"))
 	case errors.Is(err, application.ErrSlotUnavailable):
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeSlotUnavailable, "that start time is not available; ask for the availability again"))
 	case errors.Is(err, application.ErrPhoneRequired):

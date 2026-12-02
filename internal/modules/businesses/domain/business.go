@@ -10,18 +10,19 @@ import (
 type Status string
 
 // Statuses. Every new business starts ACTIVE with a 7-day demo (ADR-0018), whether its owner or
-// an administrator creates it; SUSPENDED is the administrator's moderation. PENDING_REVIEW is
-// kept in the schema but no flow uses it today.
+// an administrator creates it; SUSPENDED is the administrator's moderation and INACTIVE the
+// owner's pause (ADR-0029). PENDING_REVIEW is kept in the schema but no flow uses it today.
 const (
 	StatusPendingReview Status = "PENDING_REVIEW"
 	StatusActive        Status = "ACTIVE"
 	StatusSuspended     Status = "SUSPENDED"
+	StatusInactive      Status = "INACTIVE"
 )
 
 // ParseStatus validates a stored or requested status.
 func ParseStatus(s string) (Status, error) {
 	switch st := Status(s); st {
-	case StatusPendingReview, StatusActive, StatusSuspended:
+	case StatusPendingReview, StatusActive, StatusSuspended, StatusInactive:
 		return st, nil
 	default:
 		return "", ErrInvalidStatus
@@ -228,6 +229,34 @@ func (b *Business) Suspend(now time.Time) {
 func (b *Business) Activate(now time.Time) {
 	if b.status != StatusActive {
 		b.status, b.updatedAt = StatusActive, now
+	}
+}
+
+// Inactivate pauses an ACTIVE business by its owner (ADR-0029): hidden and not bookable. Only an
+// ACTIVE business can be paused (ErrNotActive otherwise; already INACTIVE changes nothing).
+func (b *Business) Inactivate(now time.Time) (changed bool, err error) {
+	switch b.status {
+	case StatusInactive:
+		return false, nil
+	case StatusActive:
+		b.status, b.updatedAt = StatusInactive, now
+		return true, nil
+	default:
+		return false, ErrNotActive
+	}
+}
+
+// Reactivate ends the owner's pause (ADR-0029). Only an INACTIVE business can be reactivated by
+// its owner (ErrNotInactive otherwise; already ACTIVE changes nothing).
+func (b *Business) Reactivate(now time.Time) (changed bool, err error) {
+	switch b.status {
+	case StatusActive:
+		return false, nil
+	case StatusInactive:
+		b.status, b.updatedAt = StatusActive, now
+		return true, nil
+	default:
+		return false, ErrNotInactive
 	}
 }
 

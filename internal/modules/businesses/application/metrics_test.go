@@ -34,7 +34,7 @@ func TestBusinessesMetrics(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m.Total != 0 || len(m.ByStatus) != 3 || len(m.ByCity) != 0 || len(m.ByCountry) != 0 || len(m.ByType) == 0 {
+	if m.Total != 0 || len(m.ByStatus) != 4 || len(m.ByCity) != 0 || len(m.ByCountry) != 0 || len(m.ByType) == 0 {
 		t.Fatalf("empty %+v", m)
 	}
 	e.svc.SetCityNames(cityNames{cali: {City: "Cali", Division: "Valle del Cauca", CountryCode: "CO", Country: "Colombia"}})

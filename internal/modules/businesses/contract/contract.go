@@ -40,6 +40,15 @@ type BookingPolicy struct {
 	// Reminder before each appointment (T7.4): on/off and how many hours before (1–72).
 	RemindersEnabled    bool
 	ReminderHoursBefore int
+	// Inactive: the owner paused the business (ADR-0029); its staff cannot book nor move
+	// appointments until it is reactivated.
+	Inactive bool
+}
+
+// Pauses tells whether the owner paused a business (ADR-0029): the renewal does not charge it.
+// An unknown business is not paused. No authorization (background jobs).
+type Pauses interface {
+	Inactive(ctx context.Context, businessID uuid.UUID) (bool, error)
 }
 
 // PublicBooking resolves the slug of a business customers can see (same rules as
@@ -63,6 +72,8 @@ type BusinessSummary struct {
 	Name     string
 	Slug     string
 	TimeZone string
+	// Status of the business (ACTIVE, SUSPENDED…; P-1: the selector of its staff).
+	Status string
 	// Contact shown in the appointment emails (T7.6).
 	AddressLine  string
 	ContactPhone string   // E.164

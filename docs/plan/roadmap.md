@@ -21,9 +21,13 @@ Orden obligatorio. **No se avanza de fase sin aprobación explícita del usuario
 | M2 | Foto de perfil del profesional (tarea aparte, aprobada 2026-11-28) | Subirla y quitarla el profesional o el dueño; `photoUrl` en el catálogo y la lista | ✅ En `qa` (PR #94) y validada en QA: E2E 302/302 |
 | M3 | Indicadores de adquisición y configuración (tarea aparte, aprobada 2026-11-29) | Semana, configuración completa, primera reserva real, MRR histórico, CAC por canal y gasto de adquisición (ADR-0028) | ✅ En `qa` (PR #96) y validada en QA: E2E 334/334 con el bloque de administrador |
 | P-17 | Foto del profesional en las citas (propuesta del frontend, aprobada 2026-11-29) | `professional.photoUrl` en «Mis citas» y `professionalPhotoUrl` en la agenda y las citas de un cliente | ✅ En `qa` (PR #100) y validada en QA: E2E 338/338 |
+| Direcciones | Varias direcciones del cliente y búsqueda de negocios cercanos (pedido del usuario, aprobado 2026-11-29) | `/me/addresses` (hasta 10: una Casa, un Trabajo, varias Otro; principal) y `GET /businesses?lat=&lng=&radiusKm=` con `distanceMeters` (ADR-0030) | ✅ En `qa` (PR #104) y validada en QA: E2E 351/351 (PR #105 corrigió la fecha de Bogotá del script) |
+| Bajas | Desactivar y eliminar la cuenta; inactivar el negocio (requisito de Apple y Google, Ley 1581) | Cliente, profesional y dueño: desactivar (reversible) o eliminar (30 días y anonimizar); negocio `INACTIVE` (ADR-0029) | ✅ T1–T4 en `qa` (PR #107, `20de93d`) y validadas en QA: E2E 373/373 |
+| Favoritos | Negocios favoritos del cliente en la página de inicio (pedido del usuario, aprobado 2026-11-30) | `/me/favorites` (hasta 100, `available` si se puede reservar) y `favoritesCount` para el dueño (ADR-0031) | ✅ En `qa` (PR #110, `11aec9a`) y validada en QA: E2E 386/386 |
+| Descuentos | Descuentos en los servicios (pedido del usuario, aprobado 2026-11-30) | Promociones por porcentaje con fechas y días de la semana; la cita guarda lista, porcentaje y precio pagado; `hasDiscount` (ADR-0032) | ✅ En `qa` (PR #111, `63f3fda`) y validada en QA: E2E 386/386 |
 | 12 | Pruebas integrales y piloto | Seguridad, endurecimiento, carga, operación y piloto (desglose abajo) | 📋 Plan registrado 2026-11-29; se ejecuta antes de pasar a productivo, sin iniciar hasta aprobación |
 | 13 | DigitalOcean PROD | Infra productiva independiente | ⏳ |
-| C0–C13 | Booka Clínica (producto aparte, **repositorio `clinical-platform-backend`**, ADR-0029) | Historia clínica, ficha estética, fórmula, órdenes, adjuntos, RIPS, RDA/IHCE (`clinical-records-plan.md`) | 🚧 C1.0 esqueleto técnico ✅ (2026-11-29) · C0 (asesoría legal) pendiente · resto sin aprobar |
+| C0–C13 | Booka Clínica (producto aparte, **repositorio `clinical-platform-backend`**, ADR-0034) | Historia clínica, ficha estética, fórmula, órdenes, adjuntos, RIPS, RDA/IHCE (`clinical-records-plan.md`) | 🚧 C1.0 esqueleto técnico ✅ (2026-11-29) · C0 (asesoría legal) pendiente · resto sin aprobar |
 
 ## Fase 0 — Arquitectura (tareas)
 
@@ -201,6 +205,25 @@ Junta lo que fases anteriores dejaron para la fase 12.
   - La pasarela real y la facturación DIAN (P47). Sin ellas, los negocios del piloto usan demo o
     cortesía.
 
+## Propuestas pendientes del frontend (plan aprobado 2026-11-30)
+
+Revisión de `docs/BACKEND_CONTRACT_PROPOSALS.md` del frontend (`origin/qa`) contra el código de
+`qa`. Cada lote va en su PR, con E2E en QA y la autorización del usuario para el PR, el merge y el
+despliegue.
+
+| Lote | Propuestas | Estado |
+|---|---|---|
+| 1. Seguridad rápida | P-14 slugs `cliente`, `reportes`, `pagos`, `eliminar-cuenta`; P-7 sesiones web del personal 30 min / 12 h; P-13 subidas de fotos hasta 6 MiB en el proxy | ✅ en `qa` (PR #113, `51f63a8`), E2E 389/389 |
+| 2. Uso diario | P-1 negocio en las membresías; P-3 `PATCH /me` (solo el nombre); P-8 `serviceId` en las citas del cliente; P-4 detalle de una cita y ficha del cliente para el personal | ✅ en `qa` (PR #115, `fa07931`), E2E 399/399 |
+| 3. Administrador | P-2 geografía inactiva; P-16 reseñas ocultas; P-5 usuarios y auditoría (**después de A1, MFA**) | ✅ P-2 y P-16 en `qa` (PR #117, `a0781c6`), E2E 406/406; P-5 espera A1 |
+| 4. Menores | P-18 centro de cada ciudad; P-23 todos los errores de campo en una respuesta | ✅ en `qa` (PR #119, `1113af1`), migración 00048, E2E 408/408 |
+| 5. Tiendas | G-17 versión mínima de la app (`426`, ADR-0033, plan aprobado 2026-12-02); G-02 registro de dispositivos para push | ✅ G-17 en `qa` (PR #121, `9fc48ea`), migración 00049, E2E 417/417; G-02 ⏳ |
+
+Decisiones del usuario (2026-11-30): los 30 min aplican solo a cuentas con membresía en algún
+negocio (los clientes web siguen 12 h / 7 días); `PATCH /me` cambia solo el nombre y la ficha del
+cliente en cada negocio no lo sigue; P-5 va después del MFA; el cambio del proxy de QA viaja con el
+lote 1.
+
 ## Fuera de fase (pedidos del usuario, ya en QA)
 
 | Fecha | Funcionalidad | Referencia | QA |
@@ -221,7 +244,7 @@ Junta lo que fases anteriores dejaron para la fase 12.
 | R5 | Costos de WhatsApp crecen sin control | Media | Medio | Topes por negocio, solo mensajes utility, kill switch, métricas |
 | R6 | PostgreSQL autogestionado: pérdida de datos | Baja | Crítico | Backups cifrados diarios fuera del Droplet, pruebas de restauración, evaluar Managed PG en PROD |
 | R7 | Secretos filtrados en Git | Baja | Alto | gitleaks pre-commit + CI, push protection, `.gitignore`, rotación inmediata |
-| R8 | Alcance del MVP crece (pagos, reseñas…) | Alta | Medio | Roadmap estricto; pagos aceptados en la Fase 11B (ADR-0018); reseñas aceptadas fuera de fase por el usuario el 2026-11-28 (ADR-0021); favoritos y otros fuera del MVP |
+| R8 | Alcance del MVP crece (pagos, reseñas…) | Alta | Medio | Roadmap estricto; pagos aceptados en la Fase 11B (ADR-0018); reseñas aceptadas fuera de fase por el usuario el 2026-11-28 (ADR-0021); favoritos aceptados el 2026-11-30 (ADR-0031); otros fuera del MVP |
 | R9 | Notificaciones obsoletas (recordatorio de cita cancelada) | Media | Medio | Verificación de versión al ejecutar job + cancelación de jobs |
 | R10 | Cumplimiento legal de datos personales por país | Media | Alto | Consentimiento registrado, minimización, definir países del piloto |
 | R11 | Entorno local Windows sin Go/herramientas | Alta | Bajo | T1.1 instala toolchain; todo reproducible también en Docker/CI |

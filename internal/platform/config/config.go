@@ -161,11 +161,11 @@ type Config struct {
 	MediaDir string
 	// Payments of the plans (11B.2, ADR-0024).
 	Payments Payments
-	// ClinicalToken signs the tokens of Booka Clínica (ADR-0029).
+	// ClinicalToken signs the tokens of Booka Clínica (ADR-0034).
 	ClinicalToken ClinicalToken
 }
 
-// ClinicalToken configures the Ed25519 key that signs the tokens of Booka Clínica (ADR-0029).
+// ClinicalToken configures the Ed25519 key that signs the tokens of Booka Clínica (ADR-0034).
 // Without a key the tokens are disabled, except in development and test, where cmd/api uses a
 // random key per process.
 type ClinicalToken struct {

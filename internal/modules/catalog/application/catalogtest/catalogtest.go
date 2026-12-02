@@ -4,9 +4,11 @@ package catalogtest
 import (
 	"context"
 	"maps"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -24,12 +26,14 @@ type Store struct {
 	categories map[uuid.UUID]domain.Category
 	services   map[uuid.UUID]domain.Service
 	assigned   map[uuid.UUID][]uuid.UUID // professional → services
+	discounts  map[uuid.UUID]domain.Discount
 	Audit      []audit.Entry
 }
 
 // NewStore returns an empty store.
 func NewStore() *Store {
-	return &Store{categories: map[uuid.UUID]domain.Category{}, services: map[uuid.UUID]domain.Service{}, assigned: map[uuid.UUID][]uuid.UUID{}}
+	return &Store{categories: map[uuid.UUID]domain.Category{}, services: map[uuid.UUID]domain.Service{}, assigned: map[uuid.UUID][]uuid.UUID{},
+		discounts: map[uuid.UUID]domain.Discount{}}
 }
 
 // AuditActions lists the audited actions in order.
@@ -47,11 +51,12 @@ func (s *Store) AuditActions() []string {
 func (s *Store) WithinTx(ctx context.Context, fn func(context.Context, application.Tx) error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	t := &tx{categories: maps.Clone(s.categories), services: maps.Clone(s.services), assigned: maps.Clone(s.assigned)}
+	t := &tx{categories: maps.Clone(s.categories), services: maps.Clone(s.services), assigned: maps.Clone(s.assigned),
+		discounts: maps.Clone(s.discounts)}
 	if err := fn(ctx, t); err != nil {
 		return err
 	}
-	s.categories, s.services, s.assigned = t.categories, t.services, t.assigned
+	s.categories, s.services, s.assigned, s.discounts = t.categories, t.services, t.assigned, t.discounts
 	s.Audit = append(s.Audit, t.audit...)
 	return nil
 }
@@ -60,7 +65,98 @@ type tx struct {
 	categories map[uuid.UUID]domain.Category
 	services   map[uuid.UUID]domain.Service
 	assigned   map[uuid.UUID][]uuid.UUID
+	discounts  map[uuid.UUID]domain.Discount
 	audit      []audit.Entry
+}
+
+// InsertDiscount implements application.Tx: no two discounts not ended share a service and a day
+// (the exclusion constraint).
+func (t *tx) InsertDiscount(_ context.Context, d domain.Discount) error {
+	if t.overlaps(d) {
+		return application.ErrDiscountOverlap
+	}
+	d.ServiceIDs = slices.Clone(d.ServiceIDs)
+	t.discounts[d.ID] = d
+	return nil
+}
+
+// UpdateDiscount implements application.Tx.
+func (t *tx) UpdateDiscount(ctx context.Context, d domain.Discount) error {
+	if old, ok := t.discounts[d.ID]; !ok || old.BusinessID != d.BusinessID {
+		return application.ErrNotFound
+	}
+	return t.InsertDiscount(ctx, d)
+}
+
+func (t *tx) overlaps(d domain.Discount) bool {
+	if d.EndedAt != nil {
+		return false
+	}
+	for _, o := range t.discounts {
+		if o.ID == d.ID || o.EndedAt != nil || o.EndsOn.Before(d.StartsOn) || d.EndsOn.Before(o.StartsOn) {
+			continue
+		}
+		for _, id := range d.ServiceIDs {
+			if slices.Contains(o.ServiceIDs, id) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// DiscountByID implements application.Tx.
+func (t *tx) DiscountByID(_ context.Context, businessID, id uuid.UUID) (domain.Discount, error) {
+	d, ok := t.discounts[id]
+	if !ok || d.BusinessID != businessID {
+		return domain.Discount{}, application.ErrNotFound
+	}
+	d.ServiceIDs = slices.Clone(d.ServiceIDs)
+	return d, nil
+}
+
+// ListDiscounts implements application.Tx: the latest start first.
+func (t *tx) ListDiscounts(_ context.Context, businessID uuid.UUID) ([]domain.Discount, error) {
+	out := []domain.Discount{}
+	for _, d := range t.discounts {
+		if d.BusinessID == businessID {
+			out = append(out, d)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].StartsOn.Equal(out[j].StartsOn) {
+			return out[i].StartsOn.After(out[j].StartsOn)
+		}
+		return out[i].CreatedAt.After(out[j].CreatedAt)
+	})
+	return out, nil
+}
+
+// DiscountsOn implements application.Tx.
+func (t *tx) DiscountsOn(_ context.Context, businessID uuid.UUID, day time.Time) ([]domain.Discount, error) {
+	var out []domain.Discount
+	for _, d := range t.discounts {
+		if d.BusinessID == businessID && d.EndedAt == nil && !day.Before(d.StartsOn) && !day.After(d.EndsOn) && d.Weekdays.Has(day.Weekday()) {
+			out = append(out, d)
+		}
+	}
+	return out, nil
+}
+
+// DiscountedAmong implements application.Tx.
+func (t *tx) DiscountedAmong(ctx context.Context, days map[uuid.UUID]time.Time) (map[uuid.UUID]bool, error) {
+	out := map[uuid.UUID]bool{}
+	for businessID, day := range days {
+		ds, _ := t.DiscountsOn(ctx, businessID, day)
+		for _, d := range ds {
+			for _, id := range d.ServiceIDs {
+				if s, ok := t.services[id]; ok && s.Status == domain.StatusActive {
+					out[businessID] = true
+				}
+			}
+		}
+	}
+	return out, nil
 }
 
 func (t *tx) ServicesOfProfessional(_ context.Context, businessID, professionalID uuid.UUID) ([]domain.Service, error) {
@@ -271,6 +367,11 @@ func (d Professionals) IsProfessionalOf(_ context.Context, businessID, professio
 type Public struct {
 	Slugs    map[string]uuid.UUID
 	Bookable map[uuid.UUID][]professionals.PublicProfessional
+}
+
+// BookingPolicyOf implements application.TimeZones: every business is in Bogotá.
+func (p *Public) BookingPolicyOf(_ context.Context, businessID uuid.UUID) (businesses.BookingPolicy, error) {
+	return businesses.BookingPolicy{BusinessID: businessID, TimeZone: "America/Bogota"}, nil
 }
 
 // PublicBusinessID implements businesses.PublicDirectory.

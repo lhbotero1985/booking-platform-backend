@@ -13,6 +13,12 @@ import (
 type Querier interface {
 	ActiveMembersAmong(ctx context.Context, arg ActiveMembersAmongParams) ([]uuid.UUID, error)
 	ActiveMembershipRole(ctx context.Context, arg ActiveMembershipRoleParams) (string, error)
+	AddressByID(ctx context.Context, arg AddressByIDParams) (AddressByIDRow, error)
+	// No name, email, phone nor usable password: the row stays for the history (appointments,
+	// reviews and audit point to it). The email is freed: the person may create a new account.
+	AnonymizeUser(ctx context.Context, arg AnonymizeUserParams) error
+	// First half of changing the default (the partial unique index allows one per account).
+	ClearDefaultAddress(ctx context.Context, arg ClearDefaultAddressParams) error
 	// Atomically marks a valid token as used and returns its user (single use).
 	ConsumeEmailVerificationToken(ctx context.Context, arg ConsumeEmailVerificationTokenParams) (uuid.UUID, error)
 	// Atomically marks a valid token as used and returns its user (single use).
@@ -22,12 +28,23 @@ type Querier interface {
 	CreatePasswordResetToken(ctx context.Context, arg CreatePasswordResetTokenParams) error
 	CreateSession(ctx context.Context, arg CreateSessionParams) (Session, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
+	// The owner's pause of the account (ADR-0029, T2): only from ACTIVE.
+	DeactivateUser(ctx context.Context, arg DeactivateUserParams) (int64, error)
+	DeleteAddress(ctx context.Context, arg DeleteAddressParams) (int64, error)
+	DeleteAddressesOfUser(ctx context.Context, userID uuid.UUID) error
+	DeletePasswordResetTokensOfUser(ctx context.Context, userID uuid.UUID) error
+	DeleteSessionsOfUser(ctx context.Context, userID uuid.UUID) error
+	DeleteVerificationTokensOfUser(ctx context.Context, userID uuid.UUID) error
+	// Anonymization of an account whose deletion is due (ADR-0029, T3), inside the caller's
+	// transaction (the other modules anonymize their rows in the same one).
+	DeletionsDue(ctx context.Context, arg DeletionsDueParams) ([]uuid.UUID, error)
 	// Resolves a presented token to its session and user. Expiry is evaluated against $2 (now)
 	// so the application clock stays authoritative and testable.
 	GetActiveSessionByTokenHash(ctx context.Context, arg GetActiveSessionByTokenHashParams) (GetActiveSessionByTokenHashRow, error)
 	// citext: comparison is case-insensitive.
 	GetUserByEmail(ctx context.Context, email string) (User, error)
 	GetUserByID(ctx context.Context, id uuid.UUID) (User, error)
+	InsertAddress(ctx context.Context, arg InsertAddressParams) error
 	// occurred_at comes from the application clock (ADR-0005), not from now().
 	InsertAuditEntry(ctx context.Context, arg InsertAuditEntryParams) error
 	// Issuing a new token invalidates the previous unused ones.
@@ -38,9 +55,13 @@ type Querier interface {
 	// Loaded per request for authorization (no cached claims, ADR-0007).
 	ListActiveMembershipsByUser(ctx context.Context, userID uuid.UUID) ([]ListActiveMembershipsByUserRow, error)
 	ListActiveUserSessions(ctx context.Context, arg ListActiveUserSessionsParams) ([]ListActiveUserSessionsRow, error)
+	// Addresses of an account (ADR-0030). Every query filters by the owner (user_id).
+	ListAddresses(ctx context.Context, userID uuid.UUID) ([]ListAddressesRow, error)
 	// Locks the OWNER rows of a business: removing or demoting an OWNER is serialized so the
 	// business can never end up without one.
 	LockActiveOwners(ctx context.Context, businessID uuid.UUID) ([]uuid.UUID, error)
+	// The account, locked, if its deletion is still due (a reactivation in between skips it).
+	LockPendingDeletion(ctx context.Context, arg LockPendingDeletionParams) (uuid.UUID, error)
 	// Serializes per-user decisions (one self-service demo per account) inside a transaction.
 	LockUser(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	MarkUserEmailVerified(ctx context.Context, arg MarkUserEmailVerifiedParams) error
@@ -48,16 +69,27 @@ type Querier interface {
 	// Deletion of a business whose retention ended (ADR-0025): this module's rows, inside the
 	// caller's transaction.
 	PurgeMemberships(ctx context.Context, businessID uuid.UUID) error
+	// Back from the pause or from a deletion not done yet (ADR-0029, T2 and T3).
+	ReopenUser(ctx context.Context, arg ReopenUserParams) (int64, error)
+	// The owner asks to delete the account (ADR-0029, T3): only from ACTIVE; 30 days to come back.
+	RequestUserDeletion(ctx context.Context, arg RequestUserDeletionParams) (int64, error)
 	RevokeAllUserSessions(ctx context.Context, arg RevokeAllUserSessionsParams) (int64, error)
 	RevokeMembership(ctx context.Context, arg RevokeMembershipParams) error
+	RevokeMembershipsOfUser(ctx context.Context, arg RevokeMembershipsOfUserParams) error
 	// Used after an authenticated password change: keeps the current session.
 	RevokeOtherUserSessions(ctx context.Context, arg RevokeOtherUserSessionsParams) (int64, error)
 	RevokeSession(ctx context.Context, arg RevokeSessionParams) (int64, error)
+	// Accounts deactivated at or before cutoff (24 months, T4): their 30 days before the deletion
+	// start now, like a deletion the owner asked for.
+	ScheduleDeletionOfInactive(ctx context.Context, arg ScheduleDeletionOfInactiveParams) ([]uuid.UUID, error)
+	SetDefaultAddress(ctx context.Context, arg SetDefaultAddressParams) (int64, error)
 	// Only through the operator command "api admin" (no HTTP endpoint grants this flag).
 	SetUserPlatformAdmin(ctx context.Context, arg SetUserPlatformAdminParams) error
 	// Sliding idle expiry, never beyond the absolute expiry.
 	TouchSession(ctx context.Context, arg TouchSessionParams) error
+	UpdateAddress(ctx context.Context, arg UpdateAddressParams) (int64, error)
 	UpdateMembershipRole(ctx context.Context, arg UpdateMembershipRoleParams) error
+	UpdateUserFullName(ctx context.Context, arg UpdateUserFullNameParams) error
 	UpdateUserPasswordHash(ctx context.Context, arg UpdateUserPasswordHashParams) error
 	UpdateUserPhone(ctx context.Context, arg UpdateUserPhoneParams) error
 	UpdateUserStatus(ctx context.Context, arg UpdateUserStatusParams) error

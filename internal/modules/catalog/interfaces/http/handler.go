@@ -41,6 +41,7 @@ type Service interface {
 	UpdateService(ctx context.Context, p contract.Principal, businessID, id uuid.UUID, in application.ServicePatch) (domain.Service, error)
 	ProfessionalServices
 	PublicCatalogService
+	DiscountsService
 }
 
 // Handler serves the catalog endpoints.
@@ -70,6 +71,7 @@ func (h *Handler) Routes(rt *httpx.Router) {
 	rt.HandleFunc("GET /api/v1/businesses/{slug}/catalog", h.publicCatalog)
 	rt.Handle("GET /api/v1/business/{businessId}/professionals/{professionalId}/services", auth(h.listProfessionalServices))
 	rt.Handle("PUT /api/v1/business/{businessId}/professionals/{professionalId}/services", auth(h.replaceProfessionalServices))
+	h.discountRoutes(rt)
 }
 
 // --- DTOs ---------------------------------------------------------------------------------------
@@ -348,6 +350,10 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		httpx.WriteProblem(w, r, p)
 	case errors.Is(err, application.ErrNotFound):
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusNotFound, httpx.CodeNotFound, ""))
+	case errors.Is(err, application.ErrDiscountOverlap):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeDiscountOverlap, "a service already has another discount on some of those dates"))
+	case errors.Is(err, application.ErrDiscountEnded):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeDiscountEnded, "the discount was ended"))
 	case errors.Is(err, application.ErrNameTaken):
 		code, detail := CodeServiceNameTaken, "another service of this business already has that name"
 		if strings.Contains(r.URL.Path, "/service-categories") {

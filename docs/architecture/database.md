@@ -24,7 +24,11 @@ correspondientes. Lo siguiente es un **boceto de diseño**, no una migración.
 ```sql
 users(id uuid pk, email citext unique not null, phone text, password_hash text not null,
       full_name text not null, status text not null, is_platform_admin bool not null default false,
-      locale text not null default 'es', created_at, updated_at)
+      locale text not null default 'es', deactivated_at timestamptz, created_at, updated_at)
+  -- (ADR-0029, migración 00042) estado DEACTIVATED, la pausa del dueño de la cuenta;
+  -- deactivated_at va con él (CHECK) y cuenta los 24 meses de T4
+  -- (migración 00043) PENDING_DELETION con deletion_requested_at (CHECK; 30 días para volver) y
+  -- DELETED: la fila anonimizada se conserva para el historial
 sessions(id uuid pk, user_id uuid fk, token_hash bytea unique not null, client_type text,
          created_at, last_seen_at, idle_expires_at timestamptz, absolute_expires_at timestamptz,
          revoked_at timestamptz, ip inet, user_agent text)
@@ -34,6 +38,11 @@ memberships(id uuid pk, user_id fk, business_id fk, role text, status text,
   -- (T4.5, migración 00008) varios OWNER por negocio; "al menos uno" se garantiza en los casos de uso
 audit_log(id uuid pk, occurred_at, actor_user_id, business_id null, action text,
           resource_type text, resource_id uuid, ip inet, outcome text, metadata jsonb)
+customer_addresses(id uuid pk, user_id fk on delete cascade, kind text, label text,
+          address_line text, details text, latitude, longitude, location geography(Point) generated,
+          place_id text null, is_default bool, created_at, updated_at)
+  -- (ADR-0030, migración 00040) hasta 10 por cuenta; índices únicos parciales: una HOME, una WORK
+  -- y una principal por cuenta; dato personal: nunca visible para los negocios
 ```
 
 ### Geography
@@ -42,11 +51,13 @@ audit_log(id uuid pk, occurred_at, actor_user_id, business_id null, action text,
 -- (lower(name)), código ISO 3166-2 único y del mismo país, created_at/updated_at.
 countries(code char(2) pk, name, phone_code, default_currency char(3), active)
 administrative_divisions(id uuid pk, country_code fk, code text null, name, type, active)
-cities(id uuid pk, division_id fk, name, time_zone text not null, active)
+cities(id uuid pk, division_id fk, name, time_zone text not null, active,
+       center_latitude, center_longitude)  -- P-18: ambos o ninguno, con rango (00048)
 ```
 
 ### Businesses
-Implementado en `00006_businesses.sql` (T4.2): estados `PENDING_REVIEW`/`ACTIVE`/`SUSPENDED`,
+Implementado en `00006_businesses.sql` (T4.2): estados `PENDING_REVIEW`/`ACTIVE`/`SUSPENDED`
+(`INACTIVE`, la pausa del dueño, desde la migración 00041, ADR-0029),
 `latitude`/`longitude` + `location` generada, FK compuestas de ubicación, CHECK de todos los
 rangos de la política, recordatorios (`reminders_enabled`, `reminder_hours_before` 1–72), FK
 `memberships.business_id → businesses` (RESTRICT). Diseño original:
@@ -62,6 +73,28 @@ businesses(id uuid pk, name, slug citext unique, status text, contact_phone, des
            created_at, updated_at)
   -- GIST sobre location para búsquedas por cercanía (futuro); búsqueda MVP por city_id.
 ```
+
+Favoritos del cliente (migración 00045, ADR-0031):
+```sql
+business_favorites(user_id fk users on delete cascade,
+                   business_id fk businesses on delete cascade,
+                   created_at timestamptz, primary key (user_id, business_id))
+  -- índices (user_id, created_at desc) y (business_id); límite de 100 por cuenta con
+  -- pg_advisory_xact_lock; se borran al anonimizar la cuenta (ADR-0029).
+```
+
+Descuentos en los servicios (migración 00046, ADR-0032, módulo `catalog`):
+```sql
+service_discounts(id, business_id fk, name, percent smallint 1..90, starts_on date, ends_on date,
+                  weekdays smallint 1..127 (bit n = día n, domingo 0), ended_at, created_at, updated_at)
+service_discount_services(business_id, discount_id fk, service_id fk, period daterange, ended bool,
+  EXCLUDE USING gist (service_id WITH =, period WITH &&) WHERE (NOT ended))
+appointments + list_price_minor bigint, discount_percent smallint
+  -- CHECK list_price_minor >= price_minor; 0% si no hay rebaja
+```
+
+Slugs reservados del portal (migración 00047, P-14): un negocio que ya tuviera `cliente`,
+`reportes`, `pagos` o `eliminar-cuenta` pasa a `<palabra>-<12 primeros hex de su id>`.
 
 ### Professionals
 ```sql
@@ -236,6 +269,14 @@ appointment_action_tokens(token_hash bytea pk, appointment_id, appointment_versi
                           phone, expires_at, used_at)
 webhook_events(provider text, event_id text, received_at, processed_at, payload_hash bytea,
                primary key(provider, event_id))
+```
+
+### App versions (G-17, ADR-0033)
+```sql
+-- 00049: una fila por app y plataforma; sin fila no se bloquea nada (la tabla nace vacía).
+app_versions(app ∈ customer|specialist, platform ∈ android|ios, min_version, latest_version
+             (MAJOR.MINOR.PATCH, CHECK min <= latest comparado numéricamente), store_url (https),
+             updated_at, updated_by, primary key(app, platform))
 ```
 
 ## 3. Garantía contra doble reserva

@@ -308,7 +308,9 @@ func TestPublicSearchExposesOnlyBookableBusinesses(t *testing.T) {
 	}
 	for k := range page.Items[0] {
 		switch k {
-		case "id", "name", "slug", "description", "contactPhone", "location", "timeZone", "currency", "bookingPolicy", "logoUrl", "coverUrl", "types", "rating":
+		case "id", "name", "slug", "description", "contactPhone", "location", "timeZone", "currency", "bookingPolicy", "logoUrl", "coverUrl", "types", "rating",
+			"distanceMeters", // ADR-0030: null outside a near search
+			"hasDiscount":    // ADR-0032: a service on discount today
 		default:
 			t.Errorf("internal field %q exposed publicly", k)
 		}
@@ -325,7 +327,8 @@ func TestPublicSearchExposesOnlyBookableBusinesses(t *testing.T) {
 	for _, item := range append(pc.Services, pc.Professionals...) {
 		for k := range item {
 			switch k {
-			case "id", "categoryId", "name", "description", "durationMinutes", "priceMinor", "currency", "professionalIds", "displayName", "bio", "serviceIds", "portfolio", "photoUrl", "rating":
+			case "id", "categoryId", "name", "description", "durationMinutes", "priceMinor", "currency", "professionalIds", "displayName", "bio", "serviceIds", "portfolio", "photoUrl", "rating",
+				"discount": // ADR-0032: the service's discount today
 			default:
 				t.Errorf("internal field %q exposed in the public catalog", k)
 			}
@@ -348,7 +351,8 @@ func TestPublicSearchExposesOnlyBookableBusinesses(t *testing.T) {
 	}
 	for k := range a {
 		switch k {
-		case "date", "timeZone", "serviceId", "professionalId", "durationMinutes", "slots":
+		case "date", "timeZone", "serviceId", "professionalId", "durationMinutes", "slots",
+			"price": // ADR-0032: the price that day, with its discount
 		default:
 			t.Errorf("internal field %q exposed in the public availability", k)
 		}

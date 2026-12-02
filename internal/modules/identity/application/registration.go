@@ -37,7 +37,15 @@ type Service struct {
 	logger *slog.Logger
 	// throttle applies progressive backoff to password checks (login, change password).
 	throttle AttemptThrottle
-	// clinicalSigner signs the tokens of Booka Clínica (ADR-0029); nil disables them.
+	// addresses stores the accounts' addresses (ADR-0030); nil until SetAddresses.
+	addresses AddressStore
+	// deactivation: the other modules' side of the account's pause (ADR-0029).
+	deactivation DeactivationEffects
+	// purger: what a deleted account leaves (ADR-0029 T3), see SetAccountPurger.
+	purger AccountPurger
+	// businesses describes the businesses of the memberships (P-1), see SetMembershipBusinesses.
+	businesses MembershipBusinesses
+	// clinicalSigner signs the tokens of Booka Clínica (ADR-0034); nil disables them.
 	clinicalSigner ClinicalTokenSigner
 	clinicalTTL    time.Duration
 }
@@ -96,8 +104,11 @@ func (s *Service) Register(ctx context.Context, in RegisterInput) error {
 	if err != nil {
 		verr.add("password", passwordCode(err))
 	}
-	if strings.TrimSpace(in.FullName) == "" {
+	switch {
+	case strings.TrimSpace(in.FullName) == "":
 		verr.add("fullName", CodeRequired)
+	case !domain.ValidFullName(in.FullName): // with the other fields (P-23)
+		verr.add("fullName", CodeInvalidFullName)
 	}
 	phone, err := domain.ParsePhone(in.Phone)
 	switch {

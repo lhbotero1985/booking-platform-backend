@@ -48,17 +48,18 @@ type Store interface {
 // Tx is the persistence available inside a transaction. Lookups return ErrNotFound when
 // absent; writes return ErrConflict on a duplicate code or name.
 type Tx interface {
-	ListActiveCountries(ctx context.Context) ([]domain.Country, error)
+	// The List methods return only the active rows unless withInactive (P-2: the administrator).
+	ListCountries(ctx context.Context, withInactive bool) ([]domain.Country, error)
 	CountryByCode(ctx context.Context, code domain.CountryCode) (domain.Country, error)
 	InsertCountry(ctx context.Context, c domain.Country, now time.Time) error
 	UpdateCountry(ctx context.Context, c domain.Country, now time.Time) error
 
-	ListActiveDivisions(ctx context.Context, country domain.CountryCode) ([]domain.Division, error)
+	ListDivisions(ctx context.Context, country domain.CountryCode, withInactive bool) ([]domain.Division, error)
 	DivisionByID(ctx context.Context, id uuid.UUID) (domain.Division, error)
 	InsertDivision(ctx context.Context, d domain.Division, now time.Time) error
 	UpdateDivision(ctx context.Context, d domain.Division, now time.Time) error
 
-	ListActiveCities(ctx context.Context, divisionID uuid.UUID) ([]domain.City, error)
+	ListCities(ctx context.Context, divisionID uuid.UUID, withInactive bool) ([]domain.City, error)
 	CityByID(ctx context.Context, id uuid.UUID) (domain.City, error)
 	InsertCity(ctx context.Context, c domain.City, now time.Time) error
 	UpdateCity(ctx context.Context, c domain.City, now time.Time) error
@@ -78,6 +79,7 @@ const (
 	CodeInvalidTimeZone     = "INVALID_TIME_ZONE"
 	CodeUnknownCountry      = "UNKNOWN_COUNTRY"
 	CodeUnknownDivision     = "UNKNOWN_DIVISION"
+	CodeInvalidCoordinates  = "INVALID_COORDINATES"
 )
 
 // FieldError is a validation failure on one input field.

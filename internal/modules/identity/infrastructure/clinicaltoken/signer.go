@@ -1,4 +1,4 @@
-// Package clinicaltoken signs the tokens of Booka Clínica (ADR-0029) as Ed25519 JWTs (alg EdDSA)
+// Package clinicaltoken signs the tokens of Booka Clínica (ADR-0034) as Ed25519 JWTs (alg EdDSA)
 // and publishes the public key as a JWKS document.
 package clinicaltoken
 

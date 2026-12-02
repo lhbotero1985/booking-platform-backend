@@ -2,13 +2,16 @@ package httpapi
 
 import (
 	"context"
+	"math"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/application"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/domain"
+	catalog "github.com/lhbotero1985/booking-platform-backend/internal/modules/catalog/contract"
 	scheduling "github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/httpx"
 )
@@ -44,6 +47,10 @@ type publicBusinessDTO struct {
 	Types         []typeRefDTO    `json:"types"`
 	// Rating of the business from its customers' reviews (2026-11-28).
 	Rating ratingDTO `json:"rating"`
+	// DistanceMeters from the point of a near search (ADR-0030); null otherwise.
+	DistanceMeters *int `json:"distanceMeters"`
+	// HasDiscount: a service is on discount today in the business (ADR-0032).
+	HasDiscount bool `json:"hasDiscount"`
 }
 
 // ratingDTO is the average of the visible reviews (one decimal, null without reviews) and how
@@ -58,6 +65,32 @@ type ratingDTO struct {
 func (h *Handler) WithRatings(r scheduling.Ratings) *Handler {
 	h.ratings = r
 	return h
+}
+
+// WithDiscounts makes the public views tell which businesses have a service on discount today
+// (the catalog module's discounts, ADR-0032). Call once, before serving.
+func (h *Handler) WithDiscounts(d catalog.Discounts) *Handler {
+	h.discounts = d
+	return h
+}
+
+// discountedAmong tells which businesses have a service on discount on their local day; without
+// a source, none.
+func (h *Handler) discountedAmong(ctx context.Context, bs []*domain.Business) (map[uuid.UUID]bool, error) {
+	if h.discounts == nil || len(bs) == 0 {
+		return map[uuid.UUID]bool{}, nil
+	}
+	now := h.svc.Now()
+	today := make(map[uuid.UUID]time.Time, len(bs))
+	for _, b := range bs {
+		loc, err := time.LoadLocation(b.TimeZone())
+		if err != nil {
+			return nil, err
+		}
+		y, m, d := now.In(loc).Date()
+		today[b.ID()] = time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+	}
+	return h.discounts.DiscountedAmong(ctx, today)
 }
 
 // ratingsOf reads the ratings of some businesses; without a source they all have none.
@@ -90,6 +123,25 @@ func toPublicDTO(b *domain.Business, rating scheduling.Rating) publicBusinessDTO
 func (h *Handler) search(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	in := application.SearchQuery{Text: q.Get("q"), Cursor: q.Get("cursor"), Type: q.Get("type")}
+	// Near search (ADR-0030): lat and lng (validated together by the application) and radiusKm.
+	for name, dst := range map[string]**float64{"lat": &in.Latitude, "lng": &in.Longitude} {
+		if v := q.Get(name); v != "" {
+			f, err := strconv.ParseFloat(v, 64)
+			if err != nil {
+				h.fail(w, r, &application.ValidationError{Fields: []application.FieldError{{Field: "coordinates", Code: application.CodeInvalidCoordinates}}})
+				return
+			}
+			*dst = &f
+		}
+	}
+	if v := q.Get("radiusKm"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 {
+			h.fail(w, r, &application.ValidationError{Fields: []application.FieldError{{Field: "radiusKm", Code: application.CodeInvalidRadius}}})
+			return
+		}
+		in.RadiusKm = n
+	}
 	if v := q.Get("cityId"); v != "" {
 		id, err := uuid.Parse(v)
 		if err != nil {
@@ -106,23 +158,39 @@ func (h *Handler) search(w http.ResponseWriter, r *http.Request) {
 		}
 		in.Limit = n
 	}
-	items, next, err := h.svc.SearchPublic(r.Context(), in)
+	hits, next, err := h.svc.SearchHits(r.Context(), in)
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
-	ids := make([]uuid.UUID, 0, len(items))
-	for _, b := range items {
-		ids = append(ids, b.ID())
+	ids := make([]uuid.UUID, 0, len(hits))
+	for _, hit := range hits {
+		ids = append(ids, hit.Business.ID())
 	}
 	ratings, err := h.ratingsOf(r.Context(), ids)
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
-	out := publicListDTO{Items: make([]publicBusinessDTO, 0, len(items))}
-	for _, b := range items {
-		out.Items = append(out.Items, toPublicDTO(b, ratings[b.ID()]))
+	bs := make([]*domain.Business, len(hits))
+	for i, hit := range hits {
+		bs[i] = hit.Business
+	}
+	discounted, err := h.discountedAmong(r.Context(), bs)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	out := publicListDTO{Items: make([]publicBusinessDTO, 0, len(hits))}
+	near := in.Latitude != nil
+	for _, hit := range hits {
+		dto := toPublicDTO(hit.Business, ratings[hit.Business.ID()])
+		dto.HasDiscount = discounted[hit.Business.ID()]
+		if near {
+			m := int(math.Round(hit.Distance))
+			dto.DistanceMeters = &m
+		}
+		out.Items = append(out.Items, dto)
 	}
 	if next != "" {
 		out.NextCursor = &next
@@ -141,5 +209,12 @@ func (h *Handler) publicDetail(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, toPublicDTO(b, ratings[b.ID()]))
+	discounted, err := h.discountedAmong(r.Context(), []*domain.Business{b})
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	dto := toPublicDTO(b, ratings[b.ID()])
+	dto.HasDiscount = discounted[b.ID()]
+	httpx.WriteJSON(w, http.StatusOK, dto)
 }

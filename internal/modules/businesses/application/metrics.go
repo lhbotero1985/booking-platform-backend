@@ -81,7 +81,7 @@ func (s *Service) BusinessesMetrics(ctx context.Context, p identity.Principal) (
 	if out.ByType == nil {
 		out.ByType = []TypeCount{}
 	}
-	for _, st := range []domain.Status{domain.StatusPendingReview, domain.StatusActive, domain.StatusSuspended} {
+	for _, st := range []domain.Status{domain.StatusPendingReview, domain.StatusActive, domain.StatusSuspended, domain.StatusInactive} {
 		out.ByStatus[st] = c.ByStatus[st]
 		out.Total += c.ByStatus[st]
 	}

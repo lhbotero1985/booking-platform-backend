@@ -10,7 +10,7 @@ import (
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/contract"
 )
 
-// Booka Clínica (ADR-0029) is a separate backend. It trusts this one for identity: a member of a
+// Booka Clínica (ADR-0034) is a separate backend. It trusts this one for identity: a member of a
 // business asks for a short-lived token scoped to that business and presents it to the clinical
 // API, which verifies the signature with the public key of GET /.well-known/jwks.json.
 
@@ -60,7 +60,7 @@ func (s *Service) SetClinicalSigner(signer ClinicalTokenSigner, ttl time.Duratio
 // IssueClinicalToken returns a token for the caller's active membership in businessID.
 //
 // Only real memberships count (OWNER or PROFESSIONAL): PLATFORM_ADMIN gets no implicit role here,
-// because the platform administrator must not read clinical records (ADR-0029). Without a
+// because the platform administrator must not read clinical records (ADR-0034). Without a
 // membership the business "does not exist" for the caller (ErrNotFound), as everywhere else.
 // Roles are read from the database on every call, so a revoked member gets no new token; a token
 // already issued lives at most the TTL.

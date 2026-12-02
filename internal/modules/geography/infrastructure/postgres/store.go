@@ -56,8 +56,8 @@ func mapErr(err error) error {
 	}
 }
 
-func (t *txStore) ListActiveCountries(ctx context.Context) ([]domain.Country, error) {
-	rows, err := t.q.ListActiveCountries(ctx)
+func (t *txStore) ListCountries(ctx context.Context, withInactive bool) ([]domain.Country, error) {
+	rows, err := t.q.ListCountries(ctx, withInactive)
 	if err != nil {
 		return nil, err
 	}
@@ -108,8 +108,8 @@ func toDivision(id uuid.UUID, country string, code *string, name, typ string, ac
 	return d, nil
 }
 
-func (t *txStore) ListActiveDivisions(ctx context.Context, country domain.CountryCode) ([]domain.Division, error) {
-	rows, err := t.q.ListActiveDivisionsByCountry(ctx, string(country))
+func (t *txStore) ListDivisions(ctx context.Context, country domain.CountryCode, withInactive bool) ([]domain.Division, error) {
+	rows, err := t.q.ListDivisionsByCountry(ctx, sqlcgen.ListDivisionsByCountryParams{CountryCode: string(country), WithInactive: withInactive})
 	if err != nil {
 		return nil, err
 	}
@@ -145,14 +145,17 @@ func (t *txStore) UpdateDivision(ctx context.Context, d domain.Division, now tim
 	}))
 }
 
-func (t *txStore) ListActiveCities(ctx context.Context, divisionID uuid.UUID) ([]domain.City, error) {
-	rows, err := t.q.ListActiveCitiesByDivision(ctx, divisionID)
+func (t *txStore) ListCities(ctx context.Context, divisionID uuid.UUID, withInactive bool) ([]domain.City, error) {
+	rows, err := t.q.ListCitiesByDivision(ctx, sqlcgen.ListCitiesByDivisionParams{DivisionID: divisionID, WithInactive: withInactive})
 	if err != nil {
 		return nil, err
 	}
 	out := make([]domain.City, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, domain.City{ID: r.ID, DivisionID: r.DivisionID, Name: r.Name, TimeZone: r.TimeZone, Active: r.Active})
+		out = append(out, domain.City{
+			ID: r.ID, DivisionID: r.DivisionID, Name: r.Name, TimeZone: r.TimeZone, Active: r.Active,
+			Center: toPoint(r.CenterLatitude, r.CenterLongitude),
+		})
 	}
 	return out, nil
 }
@@ -162,18 +165,40 @@ func (t *txStore) CityByID(ctx context.Context, id uuid.UUID) (domain.City, erro
 	if err != nil {
 		return domain.City{}, mapErr(err)
 	}
-	return domain.City{ID: r.ID, DivisionID: r.DivisionID, Name: r.Name, TimeZone: r.TimeZone, Active: r.Active}, nil
+	return domain.City{
+		ID: r.ID, DivisionID: r.DivisionID, Name: r.Name, TimeZone: r.TimeZone, Active: r.Active,
+		Center: toPoint(r.CenterLatitude, r.CenterLongitude),
+	}, nil
+}
+
+// toPoint and pointArgs map the nullable center columns (both or neither, by constraint).
+func toPoint(lat, lng *float64) *domain.Point {
+	if lat == nil || lng == nil {
+		return nil
+	}
+	return &domain.Point{Latitude: *lat, Longitude: *lng}
+}
+
+func pointArgs(p *domain.Point) (lat, lng *float64) {
+	if p == nil {
+		return nil, nil
+	}
+	return &p.Latitude, &p.Longitude
 }
 
 func (t *txStore) InsertCity(ctx context.Context, c domain.City, now time.Time) error {
+	lat, lng := pointArgs(c.Center)
 	return mapErr(t.q.InsertCity(ctx, sqlcgen.InsertCityParams{
-		ID: c.ID, DivisionID: c.DivisionID, Name: c.Name, TimeZone: c.TimeZone, Active: c.Active, CreatedAt: now,
+		ID: c.ID, DivisionID: c.DivisionID, Name: c.Name, TimeZone: c.TimeZone, Active: c.Active,
+		CenterLatitude: lat, CenterLongitude: lng, CreatedAt: now,
 	}))
 }
 
 func (t *txStore) UpdateCity(ctx context.Context, c domain.City, now time.Time) error {
+	lat, lng := pointArgs(c.Center)
 	return mapErr(t.q.UpdateCity(ctx, sqlcgen.UpdateCityParams{
-		ID: c.ID, Name: c.Name, TimeZone: c.TimeZone, Active: c.Active, UpdatedAt: now,
+		ID: c.ID, Name: c.Name, TimeZone: c.TimeZone, Active: c.Active,
+		CenterLatitude: lat, CenterLongitude: lng, UpdatedAt: now,
 	}))
 }
 

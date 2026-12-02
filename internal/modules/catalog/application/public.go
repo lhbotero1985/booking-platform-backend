@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"sort"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -32,6 +33,13 @@ type PublicDeps struct {
 	Professionals professionals.Bookable
 	// Scheduled tells which professionals have working hours (ReadyAmong, task M3; optional).
 	Scheduled professionals.Scheduled
+	// Zones gives each business's time zone: discounts apply on its local days (ADR-0032).
+	Zones TimeZones
+}
+
+// TimeZones is what the discounts need from the businesses contract PublicBooking.
+type TimeZones interface {
+	BookingPolicyOf(ctx context.Context, businessID uuid.UUID) (businesses.BookingPolicy, error)
 }
 
 // errNotConfigured: SetPublicDeps was not called by the composition root.
@@ -40,10 +48,12 @@ var errNotConfigured = errors.New("catalog: public view not configured")
 // SetPublicDeps plugs the public view's contracts (composition root only, before serving).
 func (s *Service) SetPublicDeps(d PublicDeps) { s.public = d }
 
-// PublicService is a bookable service with the professionals who perform it.
+// PublicService is a bookable service with the professionals who perform it and its price today
+// in the business (ADR-0032: with the discount that applies, if any).
 type PublicService struct {
 	domain.Service
 	ProfessionalIDs []uuid.UUID
+	Today           catalog.Price
 }
 
 // PublicProfessional is a bookable professional with the services it performs.
@@ -132,6 +142,10 @@ func (s *Service) PublicCatalog(ctx context.Context, slug string) (PublicCatalog
 	if err != nil {
 		return PublicCatalog{}, err
 	}
+	today, err := s.today(ctx, businessID)
+	if err != nil {
+		return PublicCatalog{}, err
+	}
 	pros := bookable[businessID]
 	okPro := bookableSet(bookable)
 
@@ -139,12 +153,16 @@ func (s *Service) PublicCatalog(ctx context.Context, slug string) (PublicCatalog
 		services   []domain.Service
 		categories []domain.Category
 		as         []Assignment
+		discounts  []domain.Discount
 	)
 	err = s.store.WithinTx(ctx, func(ctx context.Context, tx Tx) (err error) {
 		if services, err = tx.ListServices(ctx, businessID); err != nil {
 			return err
 		}
 		if categories, err = tx.ListCategories(ctx, businessID); err != nil {
+			return err
+		}
+		if discounts, err = tx.DiscountsOn(ctx, businessID, today); err != nil {
 			return err
 		}
 		as, err = tx.ActiveAssignmentsIn(ctx, []uuid.UUID{businessID})
@@ -179,7 +197,8 @@ func (s *Service) PublicCatalog(ctx context.Context, slug string) (PublicCatalog
 			used[svc.CategoryID] = true
 		}
 		listed[svc.ID] = true
-		out.Services = append(out.Services, PublicService{Service: svc, ProfessionalIDs: ordered(byService[svc.ID], pros)})
+		out.Services = append(out.Services, PublicService{Service: svc, ProfessionalIDs: ordered(byService[svc.ID], pros),
+			Today: priceWith(svc, discounts, today)})
 	}
 	for _, c := range categories {
 		if used[c.ID] {
@@ -246,7 +265,7 @@ func ordered(ids []uuid.UUID, pros []professionals.PublicProfessional) []uuid.UU
 // BookableService implements the catalog contract Booking (T6.2): the duration of an ACTIVE
 // service the professional performs, if that professional is bookable; catalog.ErrNotBookable
 // otherwise.
-func (s *Service) BookableService(ctx context.Context, businessID, serviceID, professionalID uuid.UUID) (catalog.BookableService, error) {
+func (s *Service) BookableService(ctx context.Context, businessID, serviceID, professionalID uuid.UUID, day time.Time) (catalog.BookableService, error) {
 	var none catalog.BookableService
 	if s.public.Professionals == nil {
 		return none, errNotConfigured
@@ -254,9 +273,13 @@ func (s *Service) BookableService(ctx context.Context, businessID, serviceID, pr
 	var (
 		svc      domain.Service
 		performs bool
+		price    catalog.Price
 	)
 	err := s.store.WithinTx(ctx, func(ctx context.Context, tx Tx) (err error) {
 		if svc, err = tx.ServiceByID(ctx, businessID, serviceID); err != nil {
+			return err
+		}
+		if price, err = priceOn(ctx, tx, svc, day); err != nil {
 			return err
 		}
 		assigned, err := tx.ServicesOfProfessional(ctx, businessID, professionalID)
@@ -281,5 +304,5 @@ func (s *Service) BookableService(ctx context.Context, businessID, serviceID, pr
 	if !bookableSet(bookable)[professionalID] {
 		return none, catalog.ErrNotBookable
 	}
-	return catalog.BookableService{Name: svc.Name, DurationMinutes: svc.DurationMinutes, PriceMinor: svc.PriceMinor, Currency: svc.Currency}, nil
+	return catalog.BookableService{Name: svc.Name, DurationMinutes: svc.DurationMinutes, Currency: svc.Currency, Price: price}, nil
 }

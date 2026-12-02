@@ -64,6 +64,19 @@ status() {
 }
 
 json() { jq -r "$1" "$tmp/b" 2>/dev/null; }
+# as_app PATH NAME PLATFORM VERSION [TOKEN] -> HTTP status of a GET sent as a mobile app (G-17).
+as_app() {
+  local args=(-s "${X[@]}" "$B$1" -D "$tmp/h" -o "$tmp/b" -w '%{http_code}'
+    -H "X-App-Name: $2" -H "X-App-Platform: $3" -H "X-App-Version: $4")
+  [[ -n ${5:-} ]] && args+=(-H "Authorization: Bearer $5")
+  curl "${args[@]}"
+}
+# web_window EMAIL PASSWORD -> seconds between the idle and the absolute expiry of a WEB login
+# (the cookie is not kept: the session just expires).
+web_window() {
+  status POST /api/v1/auth/login "{\"email\":\"$1\",\"password\":\"$2\",\"clientType\":\"WEB\"}" >/dev/null
+  json '[.expiresAt, .idleExpiresAt] | map(.[0:19] + "Z" | fromdate) | .[0] - .[1]'
+}
 hdrs() { tr -d '\r' <"$tmp/h"; }
 token() { json '.token // empty'; }
 
@@ -127,6 +140,10 @@ check "GET /me without token" 401 "$(status GET /api/v1/me)"
 check "GET /me forged token" 401 "$(status GET /api/v1/me "" "bp_s_forged-token-value")"
 check "GET /me/memberships" 200 "$(status GET /api/v1/me/memberships "" "$T1")"
 check "  no memberships yet" 0 "$(json '.items | length')"
+# P-3: the account changes its name (and back, the rest of the run expects "QA E2E").
+check "rename the account (P-3)" "200 QA E2E Nuevo" "$(status PATCH /api/v1/me '{"fullName":"  QA  E2E Nuevo "}' "$T1") $(json .fullName)"
+check "  the email does not change here" 400 "$(status PATCH /api/v1/me "{\"email\":\"x$EMAIL\"}" "$T1")"
+check "  back to the old name" "200 QA E2E" "$(status PATCH /api/v1/me '{"fullName":"QA E2E"}' "$T1") $(json .fullName)"
 
 # --- geography (Phase 4): public reference data, writes only for PLATFORM_ADMIN ------------
 check "GET /countries" 200 "$(status GET /api/v1/countries)"
@@ -137,23 +154,36 @@ valle=$(json '.items[] | select(.code=="CO-VAC") | .id')
 antioquia=$(json '.items[] | select(.code=="CO-ANT") | .id')
 check "GET Valle del Cauca cities" 200 "$(status GET "/api/v1/divisions/$valle/cities")"
 check "  Cali, Yumbo (America/Bogota)" "Cali,Yumbo America/Bogota" "$(json '[.items[].name] | join(",")') $(json '[.items[].timeZone] | unique | join(",")')"
+check "  each with its center (P-18)" "3.4516 -76.532 true" "$(json '.items[] | select(.name == "Cali") | "\(.center.latitude) \(.center.longitude)"') $(json 'all(.items[]; .center != null)')"
 check "GET Antioquia cities" 200 "$(status GET "/api/v1/divisions/$antioquia/cities")"
 check "  Itagüí, Medellín" "Itagüí,Medellín" "$(json '[.items[].name] | join(",")')"
 check "unknown country -> 404" 404 "$(status GET /api/v1/countries/ZZ/divisions)"
 check "admin write without token" 401 "$(status POST /api/v1/admin/cities "{\"divisionId\":\"$valle\",\"name\":\"Palmira\",\"timeZone\":\"America/Bogota\"}")"
 check "admin write as normal user" 403 "$(status POST /api/v1/admin/cities "{\"divisionId\":\"$valle\",\"name\":\"Palmira\",\"timeZone\":\"America/Bogota\"}" "$T1")"
+check "admin geography reads as normal user (P-2)" "403 403 403" "$(status GET /api/v1/admin/countries "" "$T1") $(status GET /api/v1/admin/countries/CO/divisions "" "$T1") $(status GET "/api/v1/admin/divisions/$valle/cities" "" "$T1")"
+
+# --- app versions (G-17): public lookup; changes only for PLATFORM_ADMIN ----------------------
+check "app version lookup (G-17)" "200 customer android" "$(status GET '/api/v1/app-versions?app=customer&platform=android&version=1.0.0') $(json '"\(.app) \(.platform)"')"
+check "  invalid parameters -> 400" "400 INVALID_APP INVALID_APP_VERSION" "$(status GET '/api/v1/app-versions?app=web&platform=android&version=1.0') $(json '[.errors[].message] | join(" ")')"
+check "  app versions as normal user -> 403" "403 403" "$(status GET /api/v1/admin/app-versions "" "$T1") $(status PUT /api/v1/admin/app-versions/specialist/ios '{"latestVersion":"99.0.0","storeUrl":"https://apps.apple.com/co/app/x/id1"}' "$T1")"
+check "  invalid app headers -> 400 naming them" "400 X-App-Version" "$(as_app /api/v1/countries customer android v1) $(json '.errors[0].field')"
 
 # --- business onboarding (Phase 4, PLATFORM_ADMIN; optional: needs ADMIN_EMAIL/ADMIN_PASSWORD) --
 cali=$(curl -s "${X[@]}" "$B/api/v1/divisions/$valle/cities" | jq -r '.items[] | select(.name=="Cali") | .id')
 check "business list as normal user" 403 "$(status GET /api/v1/admin/businesses "" "$T1")"
 
 # --- self-service onboarding (ADR-0018): ACTIVE business + 7-day demo, one per account --------
+check "web session of a customer: 12 h idle, 7 days" 561600 "$(web_window "$EMAIL" "$PW1")"
 own="{\"types\":[\"barberia\",\"unas\"],\"name\":\"QA E2E propia $(date +%s)\",\"contactPhone\":\"3001234567\",\"cityId\":\"$cali\",\"addressLine\":\"Calle 1\",\"acquisitionChannel\":\"INSTAGRAM\"}"
 check "self-service business" 201 "$(status POST /api/v1/businesses "$own" "$T1")"
 check "  ACTIVE at once (demo)" ACTIVE "$(json .status)"
 mine=$(json .id)
 myslug=$(json .slug)
 myname=$(json .name)
+# P-7: on the web, staff get 30 minutes idle and 12 hours in all (12 h - 30 min = 41400 s);
+# a customer keeps 12 hours idle and 7 days (7 d - 12 h = 561600 s).
+check "web session of an owner: 30 min idle, 12 h in all" 41400 "$(web_window "$EMAIL" "$PW1")"
+check "my membership with its business (P-1)" "OWNER true ACTIVE true America/Bogota" "$(status GET /api/v1/me/memberships "" "$T1" >/dev/null; json ".items[] | select(.businessId == \"$mine\") | \"\(.role) \(.business.slug == \"$myslug\") \(.business.status) \(.business.entitled) \(.business.timeZone)\"")"
 
 # --- public search (T4.6, T5.7): listed only once it has something to book ------------------
 search_mine() { status GET "/api/v1/businesses?cityId=$cali&q=$(jq -rn --arg v "$myname" '$v|@uri')" >/dev/null; json "[.items[] | select(.id==\"$mine\")] | length"; }
@@ -258,12 +288,28 @@ av="/api/v1/businesses/$myslug/availability?serviceId=$svc&professionalId=$pbarb
 check "availability next Tuesday (no auth)" 200 "$(status GET "$av&date=$tue")"
 check "  45 min every 15: 10:00-12:15 and 14:00-19:15" "32 ${tue}T10:00:00-05:00 ${tue}T19:15:00-05:00" "$(json '"\(.slots | length) \(.slots[0].startLocal) \(.slots[-1].startLocal)"')"
 slot=$(json '.slots[0].startAt')
-check "  no internal fields" 0 "$(json '[keys[] | select(. != "date" and . != "timeZone" and . != "serviceId" and . != "professionalId" and . != "durationMinutes" and . != "slots")] | length')"
+check "  no internal fields" 0 "$(json '[keys[] | select(. != "date" and . != "timeZone" and . != "serviceId" and . != "professionalId" and . != "durationMinutes" and . != "slots" and . != "price")] | length')"
 check "a day he does not work" 0 "$(status GET "$av&date=$wed" >/dev/null; json '.slots | length')"
 check "date in the past" 400 "$(status GET "$av&date=2020-01-01")"
 check "  code DATE_OUTSIDE_BOOKING_WINDOW" DATE_OUTSIDE_BOOKING_WINDOW "$(json .code)"
 check "owner does not perform the service -> 404" 404 "$(status GET "/api/v1/businesses/$myslug/availability?serviceId=$svc&professionalId=$powner&date=$tue")"
 check "invalid date -> 400" 400 "$(status GET "$av&date=manana")"
+
+# --- discounts (ADR-0032): a promotion of every day from today, ended before the bookings -------
+dsc="/api/v1/business/$mine/discounts"
+d_from=$(date -u -d "@$(($(date +%s) - 5 * 3600))" +%F) # today in Bogotá (alpine has no tzdata)
+d_to=$(date -u -d "@$(($(date +%s) - 5 * 3600 + 30 * 86400))" +%F)
+promo="{\"name\":\"Promo E2E\",\"percent\":20,\"startsOn\":\"$d_from\",\"endsOn\":\"$d_to\",\"serviceIds\":[\"$svc\"]}"
+check "barber cannot create discounts" 403 "$(status POST "$dsc" "$promo" "$TS")"
+check "every invalid field at once (P-23)" "400 INVALID_NAME INVALID_PERCENT" "$(status POST "$dsc" "{\"name\":\"P\",\"percent\":95,\"startsOn\":\"$d_from\",\"endsOn\":\"$d_to\",\"serviceIds\":[\"$svc\"]}" "$T1") $(json '[.errors[] | select(.field == "name" or .field == "percent") | .message] | sort | join(" ")')"
+check "owner creates a 20% discount" "201 ACTIVE" "$(status POST "$dsc" "$promo" "$T1") $(json .state)"
+d_id=$(json .id)
+check "  the same service and dates -> 409 DISCOUNT_OVERLAP" "409 DISCOUNT_OVERLAP" "$(status POST "$dsc" "$promo" "$T1") $(json .code)"
+check "  public catalog: 40.000 -> 32.000 today" "4000000 20 3200000" "$(status GET "/api/v1/businesses/$myslug/catalog" >/dev/null; json '.services[0] | "\(.priceMinor) \(.discount.percent) \(.discount.discountedPriceMinor)"')"
+check "  the business card says it" true "$(status GET "/api/v1/businesses/$myslug" >/dev/null; json .hasDiscount)"
+check "  Tuesday's availability has the price" "4000000 20 3200000" "$(status GET "$av&date=$tue" >/dev/null; json '.price | "\(.listPriceMinor) \(.discountPercent) \(.priceMinor)"')"
+check "  ended (bookings below pay the list price)" "200 ENDED" "$(status POST "$dsc/$d_id/end" "" "$T1") $(json .state)"
+check "  no discount any more" "null false" "$(status GET "/api/v1/businesses/$myslug/catalog" >/dev/null; json '.services[0].discount') $(status GET "/api/v1/businesses/$myslug" >/dev/null; json .hasDiscount)"
 
 # --- booking (T6.3): the owner books the barber's first Tuesday slot as a customer ------------
 book() { # start idempotency-key token
@@ -314,6 +360,41 @@ check "agenda paginated" true "$(status GET "$ag&limit=1" "" "$T1" >/dev/null; j
 check "my appointments (customer, every business)" "1 $myname" "$(status GET /api/v1/me/appointments "" "$T1" >/dev/null; json '"\(.items | length) \(.items[0].business.name)"')"
 check "my appointment detail" 200 "$(status GET "/api/v1/me/appointments/$appt" "" "$T1")"
 check "someone else's appointment -> 404" 404 "$(status GET "/api/v1/me/appointments/$appt" "" "$TS")"
+check "  with the service booked (P-8)" "$svc" "$(status GET "/api/v1/me/appointments/$appt" "" "$T1" >/dev/null; json .serviceId)"
+# P-4: the staff opens one appointment or one customer from a link.
+check "owner opens the appointment (P-4)" "200 $svc true" "$(status GET "/api/v1/business/$mine/appointments/$appt" "" "$T1") $(json .serviceId) $(json '.version >= 1')"
+check "  the barber too (his agenda)" "200 Barbero E2E" "$(status GET "/api/v1/business/$mine/appointments/$appt" "" "$TS") $(json .professionalName)"
+check "  unknown appointment -> 404" 404 "$(status GET "/api/v1/business/$mine/appointments/01a20aae-0000-7000-8000-000000000000" "" "$T1")"
+check "the barber opens a customer (P-4)" "200 Cliente Mostrador" "$(status GET "$cust/$walkin" "" "$TS") $(json .fullName)"
+check "  unknown customer -> 404" 404 "$(status GET "$cust/01a20aae-0000-7000-8000-000000000000" "" "$T1")"
+
+# --- addresses and the search near one of them (ADR-0030) -------------------------------------
+adr=/api/v1/me/addresses
+check "my addresses (none yet)" "200 0" "$(status GET "$adr" "" "$T1") $(json '.items | length')"
+check "add HOME (the first is the default)" "201 true" "$(status POST "$adr" '{"kind":"HOME","addressLine":"Calle 5 # 38-25, Cali","details":"Apto 301","latitude":3.4516,"longitude":-76.532,"placeId":"ChIJ-e2e"}' "$T1") $(json .isDefault)"
+a_home=$(json .id)
+check "  a second HOME -> 409 ADDRESS_KIND_TAKEN" "409 ADDRESS_KIND_TAKEN" "$(status POST "$adr" '{"kind":"HOME","addressLine":"Otra","latitude":3.45,"longitude":-76.53}' "$T1") $(json .code)"
+check "  OTHER without a label -> 400 INVALID_LABEL" "400 INVALID_LABEL" "$(status POST "$adr" '{"kind":"OTHER","addressLine":"x","latitude":3.45,"longitude":-76.53}' "$T1") $(json '.errors[0].message')"
+check "add OTHER" "201 false" "$(status POST "$adr" '{"kind":"OTHER","label":"Casa de mi mamá","addressLine":"Carrera 100","latitude":3.40,"longitude":-76.54}' "$T1") $(json .isDefault)"
+a_other=$(json .id)
+check "  make it the default" "200 true" "$(status POST "$adr/$a_other/default" "" "$T1") $(json .isDefault)"
+check "  another account cannot touch it -> 404" 404 "$(status PATCH "$adr/$a_other" '{"details":"x"}' "$TS")"
+check "  deleted, the HOME is the default again" "204 true" "$(status DELETE "$adr/$a_other" "" "$T1") $(status GET "$adr" "" "$T1" >/dev/null; json "[.items[] | select(.isDefault) | .id] == [\"$a_home\"]")"
+# The business gets a location (a random point near Cali, so runs do not crowd each other).
+nlat=$(awk -v r="$RANDOM" 'BEGIN { printf "%.6f", 3.30 + r / 32767 * 0.2 }')
+check "the business gets its location" 200 "$(status PATCH "/api/v1/business/$mine" "{\"coordinates\":{\"latitude\":$nlat,\"longitude\":-76.6}}" "$T1")"
+check "near search finds it at 0 m" 0 "$(status GET "/api/v1/businesses?lat=$nlat&lng=-76.6&radiusKm=1&limit=50" >/dev/null; json ".items[] | select(.id == \"$mine\") | .distanceMeters")"
+check "  by city, no distance" null "$(status GET "/api/v1/businesses?cityId=$cali&q=$(jq -rn --arg v "$myname" '$v|@uri')" >/dev/null; json ".items[] | select(.id == \"$mine\") | .distanceMeters")"
+check "  radius 51 -> 400 INVALID_RADIUS" "400 INVALID_RADIUS" "$(status GET "/api/v1/businesses?lat=$nlat&lng=-76.6&radiusKm=51") $(json '.errors[0].message')"
+check "  delete the HOME" 204 "$(status DELETE "$adr/$a_home" "" "$T1")"
+
+# --- favorite businesses (ADR-0031): the barber, as a customer, marks the business ----------------
+fav=/api/v1/me/favorites
+check "mark the business as a favorite (twice)" "204 204" "$(status PUT "$fav/$mine" "" "$TS") $(status PUT "$fav/$mine" "" "$TS")"
+check "  in my favorites, available" "200 1 true" "$(status GET "$fav" "" "$TS") $(json "[.items[] | select(.business.id == \"$mine\")] | length") $(json ".items[] | select(.business.id == \"$mine\") | .available")"
+check "  the owner sees how many, the barber does not" "1 null" "$(status GET "/api/v1/business/$mine" "" "$T1" >/dev/null; json .favoritesCount) $(status GET "/api/v1/business/$mine" "" "$TS" >/dev/null; json .favoritesCount)"
+check "  unknown business -> 404" 404 "$(status PUT "$fav/01a20aae-0000-7000-8000-000000000000" "" "$TS")"
+check "  unmarked" "204 0" "$(status DELETE "$fav/$mine" "" "$TS") $(status GET "$fav" "" "$TS" >/dev/null; json "[.items[] | select(.business.id == \"$mine\")] | length")"
 
 # --- staff views (P-9, P-10): free times for the staff and a customer's appointments ----------
 sav="/api/v1/business/$mine/availability?serviceId=$svc&professionalId=$pbarber&date=$tue"
@@ -354,6 +435,8 @@ check "  it is served, cross-origin" "200 cross-origin" "$(curl -s "${X[@]}" -o 
 check "  the barber cannot change it" 403 "$(upload PUT "/api/v1/business/$mine/logo" "$TS" "$tmp/pic.png")"
 check "  a PDF named .png -> 400 UNSUPPORTED_IMAGE" "400 UNSUPPORTED_IMAGE" "$(upload PUT "/api/v1/business/$mine/cover" "$T1" "$tmp/fake.png") $(json '.errors[0].message')"
 port="/api/v1/business/$mine/professionals/$pbarber/portfolio"
+head -c 3000000 /dev/zero >"$tmp/big.png"
+check "  3 MB reach the API (the proxy takes up to 6 MiB)" "400 UNSUPPORTED_IMAGE" "$(upload PUT "/api/v1/business/$mine/cover" "$T1" "$tmp/big.png") $(json '.errors[0].message')"
 check "barber adds to his portfolio" 201 "$(upload POST "$port" "$TS" "$tmp/pic.png" "Degradado")"
 pimg=$(json .id)
 check "  ... but not to the owner's" 403 "$(upload POST "/api/v1/business/$mine/professionals/$powner/portfolio" "$TS" "$tmp/pic.png")"
@@ -384,6 +467,7 @@ check "  rating of each professional in the catalog" true "$(status GET "/api/v1
 check "staff reviews: owner and barber" "200 200" "$(status GET "/api/v1/business/$mine/reviews" "" "$T1") $(status GET "/api/v1/business/$mine/reviews" "" "$TS")"
 check "  the barber cannot read the owner's" 403 "$(status GET "/api/v1/business/$mine/reviews?professionalId=$powner" "" "$TS")"
 check "only an administrator hides a review" 403 "$(status POST /api/v1/admin/reviews/01a20aae-0000-7000-8000-000000000000/hide '{"reason":"x"}' "$T1")"
+check "  or lists them (P-16)" 403 "$(status GET "/api/v1/admin/businesses/$mine/reviews" "" "$T1")"
 
 # --- business types (2026-11-28): the list, the business's types and the search filter ----------
 check "types of business (public list)" "200 true" "$(status GET /api/v1/business-types) $(json '(.items | length) >= 10 and any(.items[]; .key == "barberia")')"
@@ -618,6 +702,13 @@ if [[ -n ${ADMIN_EMAIL:-} && -n ${ADMIN_PASSWORD:-} ]]; then
   check "suspend business (moderation)" SUSPENDED "$(status POST "/api/v1/admin/businesses/$biz/suspend" "" "$TA" >/dev/null; json .status)"
   check "reactivate business" ACTIVE "$(status POST "/api/v1/admin/businesses/$biz/activate" "" "$TA" >/dev/null; json .status)"
   check "suspend again (left suspended)" SUSPENDED "$(status POST "/api/v1/admin/businesses/$biz/suspend" "" "$TA" >/dev/null; json .status)"
+  # P-16: the administrator lists the reviews of any business, a suspended one too.
+  check "reviews of the suspended business (P-16)" "200 0 200 400" "$(status GET "/api/v1/admin/businesses/$biz/reviews" "" "$TA") $(json '.items | length') $(status GET "/api/v1/admin/businesses/$mine/reviews?hidden=true" "" "$TA") $(status GET "/api/v1/admin/businesses/$mine/reviews?hidden=yes" "" "$TA")"
+  check "  unknown business -> 404" 404 "$(status GET /api/v1/admin/businesses/01a20aae-0000-7000-8000-000000000000/reviews "" "$TA")"
+  # P-2: the administrator's geography reads (active and inactive).
+  check "admin countries (P-2)" "200 true" "$(status GET /api/v1/admin/countries "" "$TA") $(json 'any(.items[]; .code == "CO")')"
+  check "  divisions and cities" "200 true 200 true" "$(status GET /api/v1/admin/countries/CO/divisions "" "$TA") $(json 'any(.items[]; .code == "CO-VAC")') $(status GET "/api/v1/admin/divisions/$valle/cities" "" "$TA") $(json 'any(.items[]; .name == "Cali")')"
+  check "  unknown country -> 404" 404 "$(status GET /api/v1/admin/countries/ZZ/divisions "" "$TA")"
   check "unverified owner rejected" 400 "$(status POST /api/v1/admin/businesses "{\"types\":[\"spa\"],\"name\":\"QA E2E bad\",\"contactPhone\":\"3001234567\",\"cityId\":\"$cali\",\"addressLine\":\"Calle 1\",\"ownerEmail\":\"nobody-$EMAIL\"}" "$TA")"
   # T7.9: the WhatsApp cap of a business (the platform pays): the default, then its own.
   check "WhatsApp cap of a business (default)" "200 true" "$(status GET "/api/v1/admin/businesses/$mine/whatsapp-limit" "" "$TA") $(json .isDefault)"
@@ -631,7 +722,10 @@ if [[ -n ${ADMIN_EMAIL:-} && -n ${ADMIN_PASSWORD:-} ]]; then
   check "  Booka Solo does not fit $actives active professionals" "409 PLAN_TOO_SMALL" "$(status PUT "/api/v1/admin/businesses/$mine/subscription/plan" '{"plan":"solo"}' "$TA") $(json .code)"
   check "  unknown plan -> 404" 404 "$(status PUT "/api/v1/admin/businesses/$mine/subscription/plan" '{"plan":"gold"}' "$TA")"
   # Metrics of the administrator (ADR-0027): today in Bogotá counts this run's businesses.
-  today=$(TZ=America/Bogota date +%F)
+  # Bogotá is UTC-5 all year; the alpine runner has no time zone data (TZ= would be ignored and
+  # give the UTC date after 19:00 in Bogotá), so the offset is applied by hand.
+  bogota_now=$(($(date +%s) - 5 * 3600))
+  today=$(date -u -d "@$bogota_now" +%F)
   mq="?from=$today&to=$today"
   check "metrics: subscriptions now" "200 true true" "$(status GET /api/v1/admin/metrics/subscriptions "" "$TA") $(json '.total >= 3') $(json '.byStatus.PENDING_PAYMENT >= 1')"
   check "metrics: revenue of today in COP" "200 true America/Bogota" "$(status GET "/api/v1/admin/metrics/revenue$mq" "" "$TA") $(json '[.currencies[].currency] | index("COP") != null') $(json .timeZone)"
@@ -645,7 +739,7 @@ if [[ -n ${ADMIN_EMAIL:-} && -n ${ADMIN_PASSWORD:-} ]]; then
   check "metrics: revenue by week with its MRR" "200 week true" "$(status GET "/api/v1/admin/metrics/revenue$mq&groupBy=week" "" "$TA") $(json .groupBy) $(json '[.currencies[] | .mrrSeries | length == 1] | all')"
   check "metrics: activity booked and first bookings" "200 true" "$(status GET "/api/v1/admin/metrics/activity$mq&groupBy=week" "" "$TA") $(json '.totals.booked >= 0 and .totals.firstBookings >= 0 and .businessesWithBookings >= 0')"
   check "metrics: setup of the businesses" "200 true" "$(status GET "/api/v1/admin/metrics/setup$mq" "" "$TA") $(json '.total == .completed + .pending and .totals.registered >= 1')"
-  month=$(TZ=America/Bogota date +%Y-%m)
+  month=$(date -u -d "@$bogota_now" +%Y-%m)
   # XTS is the ISO 4217 code for tests: it never replaces a spend recorded by the administrator.
   check "acquisition spend: record (QA E2E, then deleted)" "200 OTHER" "$(status PUT /api/v1/admin/acquisition-spend "{\"month\":\"$month\",\"channel\":\"OTHER\",\"currency\":\"XTS\",\"amountMinor\":100,\"note\":\"QA E2E\"}" "$TA") $(json .channel)"
   spend=$(json .id)
@@ -653,10 +747,57 @@ if [[ -n ${ADMIN_EMAIL:-} && -n ${ADMIN_PASSWORD:-} ]]; then
   check "metrics: CAC by month, channels of this run" "200 true true" "$(status GET "/api/v1/admin/metrics/acquisition$mq&groupBy=month" "" "$TA") $(json '[.currencies[] | select(.currency == "XTS") | .totals.spendMinor == 100 and .totals.cacMinor == null] | length == 1') $(json '[.channels[].channel] | index("INSTAGRAM") != null')"
   check "  by day -> 400 INVALID_GROUP_BY" "400 INVALID_GROUP_BY" "$(status GET "/api/v1/admin/metrics/acquisition$mq" "" "$TA") $(json '.errors[0].message')"
   check "  delete the spend of this run" "204 404" "$(status DELETE "/api/v1/admin/acquisition-spend/$spend" "" "$TA") $(status DELETE "/api/v1/admin/acquisition-spend/$spend" "" "$TA")"
+  # G-17: a mandatory release blocks the older apps with 426. It uses specialist/ios (no QA
+  # build in the stores yet) and puts back what was there, so no real app stays blocked.
+  ios_url="https://apps.apple.com/co/app/booka-qa-e2e/id1"
+  status GET /api/v1/admin/app-versions "" "$TA" >/dev/null
+  prev=$(json '.items[] | select(.app == "specialist" and .platform == "ios") | "\(.minVersion) \(.latestVersion) \(.storeUrl)"')
+  check "register a mandatory release (G-17)" "200 9.0.0 9.0.0" "$(status PUT /api/v1/admin/app-versions/specialist/ios "{\"latestVersion\":\"9.0.0\",\"storeUrl\":\"$ios_url\",\"allowDowngrade\":true}" "$TA") $(json '"\(.minVersion) \(.latestVersion)"')"
+  check "  an older app gets 426 with the store link" "426 UPGRADE_REQUIRED $ios_url" "$(as_app /api/v1/countries specialist ios 8.9.9) $(json '"\(.code) \(.storeUrl)"')"
+  check "  the same version, the web and android pass" "200 200 200" "$(as_app /api/v1/countries specialist ios 9.0.0) $(status GET /api/v1/countries) $(as_app /api/v1/countries specialist android 1.0.0)"
+  check "  lowering it needs allowDowngrade -> 409" "409 VERSION_DOWNGRADE" "$(status PUT /api/v1/admin/app-versions/specialist/ios "{\"latestVersion\":\"1.0.0\",\"storeUrl\":\"$ios_url\"}" "$TA") $(json .code)"
+  # Restore: the previous minimum and latest exactly (two steps), or 0.0.0 when there was none.
+  read -r pmin plat purl <<<"${prev:-0.0.0 0.0.0 $ios_url}"
+  status PUT /api/v1/admin/app-versions/specialist/ios "{\"latestVersion\":\"$pmin\",\"storeUrl\":\"$purl\",\"allowDowngrade\":true}" "$TA" >/dev/null
+  check "  restored: the older app passes again" "200 $pmin $plat 200" "$(status PUT /api/v1/admin/app-versions/specialist/ios "{\"latestVersion\":\"$plat\",\"storeUrl\":\"$purl\",\"required\":false}" "$TA") $(json '"\(.minVersion) \(.latestVersion)"') $(as_app /api/v1/countries specialist ios "$pmin")"
   status POST /api/v1/auth/logout "" "$TA" >/dev/null
 else
   echo "SKIP  business onboarding (set ADMIN_EMAIL and ADMIN_PASSWORD)"
 fi
+
+# --- the owner's pause of the business (ADR-0029, T1): after the admin block, which uses it ------
+pause() { status POST "/api/v1/business/$mine/$1" "{\"password\":\"$2\"}" "$3"; }
+login "$STAFF" "$PW1" >/dev/null # the coherence block logged the barber out
+TS=$(token)
+check "pause: wrong password -> 400 INVALID_PASSWORD" "400 INVALID_PASSWORD" "$(pause inactivate "no es la clave" "$T1") $(json '.errors[0].message')"
+check "pause: the barber cannot -> 403" 403 "$(pause inactivate "$PW1" "$TS")"
+check "pause the business (its future appointments canceled)" "200 INACTIVE true" "$(pause inactivate "$PW1" "$T1") $(json .business.status) $(json '.canceledAppointments >= 0')"
+check "  hidden from customers -> 404" 404 "$(status GET "/api/v1/businesses/$myslug")"
+check "  its staff cannot book -> 409 BUSINESS_INACTIVE" "409 BUSINESS_INACTIVE" "$(manual "$T1" "$pbarber" "$slot3" "e2e-$(date +%s)-p1" "$walkin_json") $(json .code)"
+check "  no appointment ahead in its agenda" 0 "$(status GET "/api/v1/business/$mine/agenda?view=month&date=$tue" "" "$T1" >/dev/null; json '[.items[] | select(.status == "PENDING_CONFIRMATION" or .status == "CONFIRMED")] | length')"
+check "reactivate it (plan running)" "200 ACTIVE" "$(pause reactivate "$PW1" "$T1") $(json .status)"
+check "  visible again" 200 "$(status GET "/api/v1/businesses/$myslug")"
+
+# --- the account's pause (ADR-0029, T2): the barber deactivates his account and comes back --------
+deact_before=$(mail_total "$STAFF")
+check "deactivate: wrong password -> 400 INVALID_PASSWORD" "400 INVALID_PASSWORD" "$(status POST /api/v1/me/deactivate '{"password":"no es la clave"}' "$TS") $(json '.errors[0].message')"
+check "the barber deactivates his account" 204 "$(status POST /api/v1/me/deactivate "{\"password\":\"$PW1\"}" "$TS")"
+check "  his session ended" 401 "$(status GET /api/v1/me "" "$TS")"
+check "  his profile is inactive" INACTIVE "$(status GET "/api/v1/business/$mine/professionals" "" "$T1" >/dev/null; json ".items[] | select(.id == \"$pbarber\") | .status")"
+check "  an email confirms it" true "$([[ $(mail_text_with "$STAFF" "$deact_before" "Reactivar mi cuenta") == *"Reactivar mi cuenta"* ]] && echo true || echo false)"
+check "  login -> 403 ACCOUNT_DEACTIVATED" "403 ACCOUNT_DEACTIVATED" "$(login "$STAFF" "$PW1") $(json .code)"
+check "he reactivates his account (session opened)" "200 true" "$(status POST /api/v1/auth/reactivate "{\"email\":\"$STAFF\",\"password\":\"$PW1\",\"clientType\":\"MOBILE\"}") $(json '.token != null')"
+TS=$(json .token)
+check "  his profile stays inactive until the owner" INACTIVE "$(status GET "/api/v1/business/$mine/professionals" "" "$T1" >/dev/null; json ".items[] | select(.id == \"$pbarber\") | .status")"
+check "  the owner reactivates his profile" 200 "$(status PATCH "/api/v1/business/$mine/professionals/$pbarber" '{"status":"ACTIVE"}' "$T1")"
+# --- deleting the account (ADR-0029, T3): 30 days to come back (the anonymization after them is
+# covered by the integration tests) -------------------------------------------------------------
+del_before=$(mail_total "$STAFF")
+check "the barber asks to delete his account" 204 "$(status POST /api/v1/me/delete "{\"password\":\"$PW1\"}" "$TS")"
+check "  an email gives the date" true "$([[ $(mail_text_with "$STAFF" "$del_before" "borraremos tus datos") == *"borraremos tus datos"* ]] && echo true || echo false)"
+check "  login -> 403 ACCOUNT_DELETION_PENDING" "403 ACCOUNT_DELETION_PENDING" "$(login "$STAFF" "$PW1") $(json .code)"
+check "he comes back within the 30 days" 200 "$(status POST /api/v1/auth/reactivate "{\"email\":\"$STAFF\",\"password\":\"$PW1\",\"clientType\":\"MOBILE\"}")"
+check "  the owner reactivates his profile again" 200 "$(status PATCH "/api/v1/business/$mine/professionals/$pbarber" '{"status":"ACTIVE"}' "$T1")"
 
 # --- change password (current session stays, others revoked) -------------------------------
 login "$EMAIL" "$PW1" >/dev/null

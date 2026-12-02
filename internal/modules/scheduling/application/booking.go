@@ -124,11 +124,11 @@ func (s *Service) Book(ctx context.Context, p identity.Principal, in BookingInpu
 		if err := s.d.Professionals.LockAgenda(ctx, pol.BusinessID, in.ProfessionalID); err != nil {
 			return mapNotFound(err)
 		}
-		svc, err := s.bookableService(ctx, pol.BusinessID, in.ServiceID, in.ProfessionalID)
+		date := domain.LocalDateOf(in.Start, loc)
+		svc, err := s.bookableService(ctx, pol.BusinessID, in.ServiceID, in.ProfessionalID, date)
 		if err != nil {
 			return err
 		}
-		date := domain.LocalDateOf(in.Start, loc)
 		slots, err := s.slots(ctx, tx, pol, loc, svc.DurationMinutes, in.ProfessionalID, date)
 		if err != nil {
 			return err
@@ -141,7 +141,8 @@ func (s *Service) Book(ctx context.Context, p identity.Principal, in BookingInpu
 			return err
 		}
 		a, err := domain.NewAppointment(uuid.Must(uuid.NewV7()), pol.BusinessID, in.ProfessionalID,
-			domain.ServiceSnapshot{ServiceID: in.ServiceID, Name: svc.Name, DurationMinutes: svc.DurationMinutes, PriceMinor: svc.PriceMinor, Currency: svc.Currency},
+			domain.ServiceSnapshot{ServiceID: in.ServiceID, Name: svc.Name, DurationMinutes: svc.DurationMinutes, PriceMinor: svc.PriceMinor, Currency: svc.Currency,
+				ListPriceMinor: svc.ListPriceMinor, DiscountPercent: svc.DiscountPercent},
 			domain.Customer{CustomerID: record, UserID: p.UserID, Name: customer.FullName, Phone: customer.Phone},
 			in.Start, time.Duration(pol.BufferMinutes)*time.Minute, p.UserID, now)
 		if err != nil {

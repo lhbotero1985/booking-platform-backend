@@ -12,6 +12,9 @@ import (
 	"testing"
 	"time"
 
+	avapp "github.com/lhbotero1985/booking-platform-backend/internal/modules/appversions/application"
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/appversions/application/appversionstest"
+	appversionshttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/appversions/interfaces/http"
 	bizapp "github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/application"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/application/biztest"
 	businesseshttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/interfaces/http"
@@ -54,6 +57,7 @@ type geoEnv struct {
 	clock    *clock.Fixed
 	notif    *notifapp.Service
 	outbox   *notiftest.Store
+	versions *appversionstest.Store
 }
 
 // newGeoServer wires identity (authentication, authorizer) and geography like cmd/api does.
@@ -72,6 +76,7 @@ func newGeoServer(t *testing.T) geoEnv {
 		Store: e.users, Hasher: &apptest.Hasher{}, Mailer: e.mailer, Clock: clk, Random: &apptest.FixedRandom{},
 		Config: application.Config{PublicAppURL: "https://app.example.test"}, Logger: logger,
 	})
+	e.identity.SetAddresses(e.users)
 	idh := identityhttp.New(e.identity, logger, identityhttp.Options{})
 	geo := geoapp.NewService(e.geo, e.identity, e.geo, clk)
 	e.biz, e.subs = biztest.NewStore(), subtest.NewStore()
@@ -85,6 +90,7 @@ func newGeoServer(t *testing.T) geoEnv {
 	LinkAgendaGuard(profs, sched)
 	LinkPlanLimits(subs, profs)
 	LinkSubscriptionMetrics(subs, biz)
+	LinkMembershipBusinesses(e.identity, biz, subs)
 	biz.SetCityNames(geo)
 	if e.media, err = media.NewLocal(t.TempDir()); err != nil {
 		t.Fatal(err)
@@ -96,12 +102,17 @@ func newGeoServer(t *testing.T) geoEnv {
 	})
 	e.notif, e.outbox = notif, outbox
 	LinkNotifications(sched, notif)
+	LinkPause(biz, e.identity, sched)
+	LinkAccountDeactivation(e.identity, sched, profs, biz)
+	subs.SetPauses(biz)
+	e.versions = appversionstest.NewStore()
+	versions := appversionshttp.New(avapp.NewService(e.versions, e.identity, clk), logger, idh.RequireAuth)
 	clinicalTokens, err := NewClinicalTokens(cfg, e.identity, idh.RequireAuth, logger)
 	if err != nil {
 		t.Fatal(err)
 	}
 	e.modules = []RouteRegistrar{
-		idh, clinicalTokens, geographyhttp.New(geo, logger, idh.RequireAuth), businesseshttp.New(biz, logger, idh.RequireAuth, nil).WithRatings(sched),
+		idh, clinicalTokens, geographyhttp.New(geo, logger, idh.RequireAuth), versions, businesseshttp.New(biz, logger, idh.RequireAuth, nil).WithRatings(sched).WithDiscounts(cat),
 		subscriptionshttp.New(subs, logger, idh.RequireAuth),
 		NewPaymentsHandler(cfg, subs, logger, idh.RequireAuth),
 		professionalshttp.New(profs, logger, idh.RequireAuth),
@@ -111,7 +122,7 @@ func newGeoServer(t *testing.T) geoEnv {
 		notificationshttp.NewWebhook(notif, notificationshttp.WebhookConfig{AppSecret: testWebhookSecret, VerifyToken: testWebhookVerifyToken}, logger),
 		notificationshttp.NewLinks(notif, notificationshttp.LinksConfig{}, nil, logger),
 	}
-	e.srv = httptest.NewServer(NewHTTPHandler(cfg, logger, Deps{Modules: e.modules, Media: e.media.Handler()}))
+	e.srv = httptest.NewServer(NewHTTPHandler(cfg, logger, Deps{Modules: e.modules, Media: e.media.Handler(), AppVersionGate: versions.Gate}))
 	t.Cleanup(e.srv.Close)
 	return e
 }
@@ -162,6 +173,18 @@ func TestContractGeographyEndpoints(t *testing.T) {
 	c.callAuth(t, e.srv, http.MethodPatch, "/api/v1/admin/countries/US", `{"active":false}`, adminTok, http.StatusOK)
 	c.callAuth(t, e.srv, http.MethodPatch, "/api/v1/admin/countries/PE", `{"active":false}`, adminTok, http.StatusNotFound)
 
+	// P-2: the administrator still sees the inactive country (the public list does not).
+	if body := c.callAuth(t, e.srv, http.MethodGet, "/api/v1/admin/countries", "", adminTok, http.StatusOK); !strings.Contains(body, `"code":"US"`) {
+		t.Errorf("admin countries = %s, want the inactive US", body)
+	}
+	if body := c.callAuth(t, e.srv, http.MethodGet, "/api/v1/countries", "", "", http.StatusOK); strings.Contains(body, `"code":"US"`) {
+		t.Errorf("public countries = %s, must not list the inactive US", body)
+	}
+	c.callAuth(t, e.srv, http.MethodGet, "/api/v1/admin/countries/US/divisions", "", adminTok, http.StatusOK)
+	c.callAuth(t, e.srv, http.MethodGet, "/api/v1/admin/countries/PE/divisions", "", adminTok, http.StatusNotFound)
+	c.callAuth(t, e.srv, http.MethodGet, "/api/v1/admin/divisions/"+valle+"/cities", "", adminTok, http.StatusOK)
+	c.callAuth(t, e.srv, http.MethodGet, "/api/v1/admin/divisions/"+cali+"/cities", "", adminTok, http.StatusNotFound)
+
 	body := c.callAuth(t, e.srv, http.MethodPost, "/api/v1/admin/divisions", `{"countryCode":"CO","code":"CO-CAU","name":"Cauca","type":"DEPARTMENT"}`, adminTok, http.StatusCreated)
 	div := regexp.MustCompile(`"id":"([^"]+)"`).FindStringSubmatch(body)[1]
 	c.callAuth(t, e.srv, http.MethodPatch, "/api/v1/admin/divisions/"+div, `{"code":""}`, adminTok, http.StatusOK)
@@ -172,6 +195,22 @@ func TestContractGeographyEndpoints(t *testing.T) {
 		t.Errorf("city body = %s", body)
 	}
 	c.callAuth(t, e.srv, http.MethodPatch, "/api/v1/admin/cities/"+cali, `{"timeZone":"Mars/Olympus"}`, adminTok, http.StatusBadRequest)
+	// P-18: the center of a city (set, kept, removed; out of range or incomplete → 400).
+	if body := c.callAuth(t, e.srv, http.MethodPatch, "/api/v1/admin/cities/"+cali, `{"center":{"latitude":3.4516,"longitude":-76.532}}`, adminTok, http.StatusOK); !strings.Contains(body, `"center":{"latitude":3.4516,"longitude":-76.532}`) {
+		t.Errorf("city with center = %s", body)
+	}
+	if body := c.callAuth(t, e.srv, http.MethodGet, "/api/v1/divisions/"+valle+"/cities", "", "", http.StatusOK); !strings.Contains(body, `"center":{"latitude":3.4516`) {
+		t.Errorf("public cities = %s", body)
+	}
+	for _, bad := range []string{`{"center":{"latitude":95,"longitude":0}}`, `{"center":{"latitude":3}}`, `{"center":{"latitude":3,"longitude":1,"x":1}}`, `{"center":"x"}`} {
+		if body := c.callAuth(t, e.srv, http.MethodPatch, "/api/v1/admin/cities/"+cali, bad, adminTok, http.StatusBadRequest); !strings.Contains(body, "INVALID_COORDINATES") {
+			t.Errorf("%s -> %s", bad, body)
+		}
+	}
+	if body := c.callAuth(t, e.srv, http.MethodPatch, "/api/v1/admin/cities/"+cali, `{"center":null}`, adminTok, http.StatusOK); !strings.Contains(body, `"center":null`) {
+		t.Errorf("center removed = %s", body)
+	}
+	c.callAuth(t, e.srv, http.MethodPatch, "/api/v1/admin/cities/"+cali, `{"center":{"latitude":1,"longitude":1}}`, userTok, http.StatusForbidden)
 	c.callAuth(t, e.srv, http.MethodPatch, "/api/v1/admin/cities/"+cali, `{"name":"Santiago de Cali"}`, adminTok, http.StatusOK)
 	e.geo.ActiveBusinesses[cali] = 1
 	e.geo.ActiveBusinesses["CO"] = 1
@@ -183,10 +222,14 @@ func TestContractGeographyEndpoints(t *testing.T) {
 	// Authentication and authorization.
 	c.callAuth(t, e.srv, http.MethodPost, "/api/v1/admin/cities", `{"divisionId":"`+valle+`","name":"Palmira","timeZone":"America/Bogota"}`, "", http.StatusUnauthorized)
 	c.callAuth(t, e.srv, http.MethodPost, "/api/v1/admin/cities", `{"divisionId":"`+valle+`","name":"Palmira","timeZone":"America/Bogota"}`, userTok, http.StatusForbidden)
+	c.callAuth(t, e.srv, http.MethodGet, "/api/v1/admin/countries", "", "", http.StatusUnauthorized)
+	c.callAuth(t, e.srv, http.MethodGet, "/api/v1/admin/countries", "", userTok, http.StatusForbidden)
+	c.callAuth(t, e.srv, http.MethodGet, "/api/v1/admin/countries/CO/divisions", "", userTok, http.StatusForbidden)
+	c.callAuth(t, e.srv, http.MethodGet, "/api/v1/admin/divisions/"+valle+"/cities", "", userTok, http.StatusForbidden)
 	c.callAuth(t, e.srv, http.MethodPatch, "/api/v1/admin/countries/CO", `{"active":false}`, userTok, http.StatusForbidden)
 
-	if got := len(e.geo.Audit); got != 6 {
-		t.Errorf("geography audit entries = %d (%v), want 6 successful writes", got, e.geo.AuditActions())
+	if got := len(e.geo.Audit); got != 8 {
+		t.Errorf("geography audit entries = %d (%v), want 8 successful writes", got, e.geo.AuditActions())
 	}
 	if n := len(e.users.AuditActions()); n == 0 || e.users.AuditActions()[n-1] != application.AuditAuthzDenied+":DENIED" {
 		t.Errorf("denied admin attempts must be audited by identity: %v", e.users.AuditActions())

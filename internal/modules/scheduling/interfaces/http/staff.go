@@ -25,6 +25,7 @@ type StaffService interface {
 	ListCustomers(ctx context.Context, p contract.Principal, businessID uuid.UUID, q string) ([]domain.BusinessCustomer, error)
 	CreateCustomer(ctx context.Context, p contract.Principal, businessID uuid.UUID, in application.CustomerInput) (domain.BusinessCustomer, error)
 	UpdateCustomer(ctx context.Context, p contract.Principal, businessID, id uuid.UUID, patch application.CustomerPatch) (domain.BusinessCustomer, error)
+	Customer(ctx context.Context, p contract.Principal, businessID, id uuid.UUID) (domain.BusinessCustomer, error)
 	BookManual(ctx context.Context, p contract.Principal, businessID uuid.UUID, in application.ManualInput) (domain.Appointment, error)
 }
 
@@ -76,6 +77,7 @@ func (h *Handler) staffRoutes(rt *httpx.Router) {
 	auth := func(f http.HandlerFunc) http.Handler { return h.requireAuth(f) }
 	rt.Handle("GET /api/v1/business/{businessId}/customers", auth(h.listCustomers))
 	rt.Handle("POST /api/v1/business/{businessId}/customers", auth(h.createCustomer))
+	rt.Handle("GET /api/v1/business/{businessId}/customers/{customerId}", auth(h.customer))
 	rt.Handle("PATCH /api/v1/business/{businessId}/customers/{customerId}", auth(h.updateCustomer))
 	rt.Handle("POST /api/v1/business/{businessId}/appointments", auth(h.bookManual))
 }
@@ -128,6 +130,21 @@ func (h *Handler) createCustomer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusCreated, toCustomerDTO(c))
+}
+
+// customer serves GET /api/v1/business/{businessId}/customers/{customerId} (P-4).
+func (h *Handler) customer(w http.ResponseWriter, r *http.Request) {
+	ids, ok := h.pathIDs(w, r, "businessId", "customerId")
+	if !ok {
+		return
+	}
+	p, _ := contract.PrincipalFrom(r.Context())
+	c, err := h.staff.Customer(r.Context(), p, ids[0], ids[1])
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, toCustomerDTO(c))
 }
 
 func (h *Handler) updateCustomer(w http.ResponseWriter, r *http.Request) {

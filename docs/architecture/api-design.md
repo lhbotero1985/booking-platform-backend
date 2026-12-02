@@ -11,7 +11,8 @@ Estado: **Propuesta — Fase 0.** ADR-0011.
 - Pruebas de contrato: las respuestas de los tests de integración se validan contra el spec.
 - Errores RFC 9457 (`application/problem+json`) con `type`, `title`, `status`, `detail`,
   `code` (estable, para el frontend: `SLOT_UNAVAILABLE`, `INVALID_TRANSITION`, …) y `errors[]`
-  por campo en validaciones.
+  por campo en validaciones. `errors[]` reúne todos los campos inválidos del cuerpo, no solo el
+  primero (P-23, lote 4), y no repite un campo.
 - Fechas ISO 8601 con offset; instantes devueltos en UTC (`Z`) más campo local cuando aplica.
 - Dinero: `{ "amountMinor": 2500000, "currency": "COP" }`.
 - Paginación por cursor: `?limit=&cursor=` → `{ items, nextCursor }`.
@@ -19,6 +20,12 @@ Estado: **Propuesta — Fase 0.** ADR-0011.
 - `If-Match`/`version` opcional en transiciones de cita para detectar ediciones concurrentes.
 - Health: `GET /healthz` (vivo), `GET /readyz` (BD accesible, migraciones al día) — sin auth, sin
   datos internos.
+- Apps móviles (G-17, ADR-0033): envían `X-App-Name` (`customer`, `specialist`),
+  `X-App-Platform` (`android`, `ios`) y `X-App-Version` (`MAJOR.MINOR.PATCH`) en cada petición.
+  Por debajo de la versión mínima registrada, cualquier operación responde **426
+  `UPGRADE_REQUIRED`** con `minVersion`, `latestVersion` y `storeUrl`. Si las cabeceras están pero
+  son inválidas, responde 400 `INVALID_REQUEST` y nombra la cabecera en `errors[]`. Sin cabeceras
+  (la web) nunca se bloquea.
 
 ## 2. Endpoints principales (MVP)
 
@@ -38,7 +45,26 @@ Estado: **Propuesta — Fase 0.** ADR-0011.
 `GET /countries`, `GET /countries/{code}/divisions`, `GET /divisions/{id}/cities`;
 `POST /admin/countries|divisions|cities`, `PATCH /admin/countries/{code}`,
 `PATCH /admin/divisions/{id}`, `PATCH /admin/cities/{id}` (implementado en T4.1; detalle en
-`api/openapi.yaml`).
+`api/openapi.yaml`). Lecturas del administrador con activos e inactivos, para reactivarlos (P-2,
+lote 3): `GET /admin/countries`, `GET /admin/countries/{code}/divisions` y
+`GET /admin/divisions/{id}/cities`. Usan los mismos esquemas que las públicas y no tienen
+paginación. El padre puede estar inactivo; si no existe, la respuesta es 404. Cada `City` trae
+`center` (`{latitude, longitude}` o `null`), el centro aproximado de la ciudad para el mapa y las
+sugerencias de dirección (P-18, lote 4). Las ciudades sembradas lo traen cargado. El administrador
+lo fija en `POST /admin/cities` y lo cambia o lo quita con `null` en `PATCH /admin/cities/{id}`.
+Un centro fuera de rango o incompleto da `INVALID_COORDINATES`.
+
+### Versiones de las apps (G-17, ADR-0033)
+- `GET /app-versions?app=&platform=&version=` (público): la app lo consulta al abrir. Responde
+  `minVersion`, `latestVersion` y `storeUrl` (`null` sin política registrada) y, con `version`,
+  `status` (`UP_TO_DATE`, `UPDATE_AVAILABLE`, `UPDATE_REQUIRED`). Nunca responde 426.
+- `GET /admin/app-versions` y `PUT /admin/app-versions/{app}/{platform}` (`PLATFORM_ADMIN`,
+  auditado):
+  - El cuerpo lleva `latestVersion` y `storeUrl` (https a `play.google.com` o `apps.apple.com`).
+  - `required` vale `true` por defecto: la mínima pasa a ser esa versión y las apps anteriores
+    quedan bloqueadas en menos de 30 s.
+  - Bajar una versión exige `allowDowngrade: true` (si no, 409 `VERSION_DOWNGRADE`).
+  - **Se registra cuando la tienda ya publicó la versión.**
 
 ### Alta de negocios por el administrador (opción de soporte, T4.3)
 `POST /admin/businesses` (con `ownerEmail`; nace `ACTIVE` con demo, igual que el autoservicio), `GET /admin/businesses`
@@ -108,7 +134,12 @@ días después; el primer PUT crea, 201, los siguientes cambian, 200; 409 `NOT_R
 (`professionalId`, `cursor`, `limit` 1–50; trae `rating` del negocio o del profesional filtrado).
 Personal: `GET /business/{id}/reviews` (con las ocultas, marcadas; un PROFESSIONAL solo las suyas) y
 `PUT|DELETE /business/{id}/reviews/{reviewId}/reply` (OWNER). Administrador:
-`POST /admin/reviews/{reviewId}/hide` (`reason` obligatorio) y `/unhide`. `PublicBusiness` (detalle
+`POST /admin/reviews/{reviewId}/hide` (`reason` obligatorio) y `/unhide`, más
+`GET /admin/businesses/{id}/reviews` (P-16, lote 3). Esta lista sirve para cualquier negocio que
+exista, también uno suspendido; un negocio inexistente da 404. Acepta `hidden=true|false`
+(`INVALID_VALUE` con otro valor) y los mismos `professionalId`, `cursor` y `limit` que las demás.
+Solo en las rutas del administrador, una reseña oculta trae además `hiddenAt` y `hiddenBy` (el id
+del administrador). `PublicBusiness` (detalle
 y búsqueda) y cada profesional del catálogo traen `rating: {average, count}` (`average` con un
 decimal, null sin reseñas).
 
@@ -217,6 +248,22 @@ negocio y barbero) y `GET /api/v1/me/appointments/{appointmentId}`.
 cita. 404 único; 400 `DATE_OUTSIDE_BOOKING_WINDOW`; 409 `SLOT_UNAVAILABLE`; 422 `PHONE_REQUIRED`
 / `IDEMPOTENCY_KEY_REUSED`; 503 `AGENDA_BUSY` (reintentar tras `Retry-After`).
 
+### Cuenta, membresías y vistas del personal (propuestas del frontend, lote 2)
+- `PATCH /api/v1/me` (P-3): solo `fullName` (obligatorio, espacios colapsados; 400
+  `INVALID_FULL_NAME`). Cualquier otro campo es 400. Auditado como `account.updated`, sin el
+  nombre. La ficha del cliente en cada negocio conserva su propio nombre.
+- `GET /api/v1/me/memberships` (P-1): cada membresía trae `business` con `name`, `slug`,
+  `status`, `timeZone` y `entitled` (la suscripción le permite operar ahora). Un negocio suspendido
+  o pausado sigue en la lista.
+- `GET /api/v1/me/appointments[/{id}]` (P-8): incluye `serviceId`, para pedir la disponibilidad al
+  reprogramar.
+- `GET /api/v1/business/{businessId}/appointments/{appointmentId}` (P-4): esquema
+  `StaffAppointment` (el de la agenda más `timeZone`, `version`, `customerReschedules` y los datos
+  de cancelación). El OWNER ve cualquiera; el PROFESSIONAL solo las de su agenda (403 como en las
+  transiciones); otro negocio, 404 igual a inexistente.
+- `GET /api/v1/business/{businessId}/customers/{customerId}` (P-4): la ficha `Customer`, para
+  OWNER y PROFESSIONAL; otro negocio, 404.
+
 ### Disponibilidad pública (T6.2)
 `GET /api/v1/businesses/{slug}/availability?serviceId=&professionalId=&date=YYYY-MM-DD` (sin
 autenticación, límite general): `date`, `timeZone`, `serviceId`, `professionalId`,
@@ -239,11 +286,52 @@ solo negocios `ACTIVE` con demo vigente o pagada; vista reducida sin datos inter
 ### Descubrimiento (cliente)
 | Método | Ruta |
 |---|---|
-| GET | `/businesses?cityId=&q=&cursor=` |
+| GET | `/businesses?cityId=&q=&cursor=` · `?lat=&lng=&radiusKm=` (cerca de un punto, ADR-0030) |
 | GET | `/businesses/{slug}` |
 | GET | `/businesses/{id}/services` |
 | GET | `/businesses/{id}/professionals?serviceId=` |
 | GET | `/businesses/{id}/availability?serviceId=&professionalId=&date=YYYY-MM-DD` |
+
+### Direcciones de la cuenta (ADR-0030)
+| Método | Ruta |
+|---|---|
+| GET · POST | `/me/addresses` |
+| PATCH · DELETE | `/me/addresses/{id}` |
+| POST | `/me/addresses/{id}/default` |
+
+- Hasta 10 por cuenta (409 `ADDRESS_LIMIT`): una `HOME`, una `WORK` (409 `ADDRESS_KIND_TAKEN`) y
+  varias `OTHER`, con nombre propio.
+- La primera dirección es la principal. Si se borra la principal, pasa a serlo la más antigua.
+- La dirección de otra cuenta responde 404.
+- La búsqueda cercana recibe las coordenadas, nunca el id de la dirección, y devuelve
+  `distanceMeters`, ordenando por distancia.
+
+### Negocios favoritos (ADR-0031)
+| Método | Ruta |
+|---|---|
+| GET | `/me/favorites` |
+| PUT · DELETE | `/me/favorites/{businessId}` |
+
+- Hasta 100 por cuenta (409 `FAVORITE_LIMIT`), del más reciente al más antiguo, sin páginas.
+- Marcar y quitar son idempotentes (204). Solo se marca un negocio visible; otro responde 404.
+- Cada favorito trae el `PublicBusiness`, `favoritedAt` y `available` (se puede reservar ahora).
+- El OWNER ve `favoritesCount` en `GET /business/{id}`; nunca quiénes.
+
+### Descuentos en los servicios (ADR-0032)
+| Método | Ruta |
+|---|---|
+| GET · POST | `/business/{id}/discounts` (OWNER) |
+| PATCH | `/business/{id}/discounts/{discountId}` |
+| POST | `/business/{id}/discounts/{discountId}/end` |
+
+- Porcentaje 1–90 sobre uno o varios servicios, del día `startsOn` al `endsOn` (fechas locales,
+  hasta 366 días) y opcionalmente solo ciertos `weekdays`.
+- Cuenta la fecha de la cita; el precio queda fijo al reservar.
+- Un servicio tiene una sola promoción por fecha: 409 `DISCOUNT_OVERLAP`. Una terminada no
+  cambia: 409 `DISCOUNT_ENDED`.
+- Las citas traen `priceMinor` (lo pagado), `listPriceMinor` y `discountPercent`; la
+  disponibilidad, `price` del día; el catálogo público, `discount` de hoy; `PublicBusiness`,
+  `hasDiscount`; las estadísticas, `discountsMinor`.
 
 ### Citas del cliente
 | Método | Ruta |
@@ -276,6 +364,31 @@ membresías del principal en cada request.
 
 ### Enlaces compartidos
 `GET /shared/{token}` — solo lectura, datos mínimos.
+
+### Desactivar y reactivar la cuenta (ADR-0029, T2)
+- `POST /me/deactivate` con `{"password"}` responde 204.
+  - Antes de cerrar la cuenta: cancela sus citas como cliente, deja inactivos sus perfiles de
+    profesional y pausa los negocios donde es el único OWNER.
+  - Después: revoca las sesiones y envía los correos.
+- Al iniciar sesión, la cuenta desactivada recibe 403 `ACCOUNT_DEACTIVATED`.
+- `POST /auth/reactivate`, igual que el inicio de sesión, la reactiva y abre la sesión.
+
+### Eliminar la cuenta (ADR-0029, T3)
+`POST /me/delete` con `{"password"}` responde 204.
+- Tiene los mismos efectos que desactivar, y llega un correo con la fecha.
+- Durante 30 días, al iniciar sesión responde 403 `ACCOUNT_DELETION_PENDING`; `POST /auth/reactivate`
+  la recupera.
+- Después, la cuenta se anonimiza en todos los módulos y se borran los negocios donde era el único
+  dueño.
+
+### Pausa del negocio (ADR-0029, T1)
+`POST /business/{id}/inactivate` y `POST /business/{id}/reactivate`, con `{"password"}`; solo el
+OWNER.
+- **Al inactivar:** el negocio queda `INACTIVE`, sale del directorio, se cancelan sus citas futuras
+  (con aviso a cada cliente; la respuesta trae `canceledAppointments`), no se renueva el plan y no
+  hay reembolso.
+- **Mientras está pausado:** el personal recibe 409 `BUSINESS_INACTIVE` al agendar o mover citas.
+- **Al reactivar:** solo con plan o demo vigente (409 `PAYMENT_REQUIRED`).
 
 ### Administración de plataforma
 `/admin/users`, `/admin/businesses` (activar / suspender), `/admin/audit-log`, `/admin/settings`.

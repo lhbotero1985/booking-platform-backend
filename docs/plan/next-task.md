@@ -32,7 +32,81 @@ script).
 citas» y `professionalPhotoUrl` en la agenda, y quitar las consultas al catálogo y a la lista del
 equipo.
 
-**Siguiente:** fase 12, pruebas integrales y piloto. El plan está en `roadmap.md` y se ejecuta
+**Después:** Direcciones del cliente y búsqueda cercana (ADR-0030, aprobada 2026-11-29), en
+`qa` (PR #104, `cbb5bdc`) y validada en QA: E2E 351/351. El PR #105 corrigió la fecha de Bogotá
+del script. **Para el frontend:**
+- Pantallas de direcciones con Google Maps (`/me/addresses`).
+- Búsqueda «Cerca de» con `lat`, `lng` y `radiusKm`, mostrando `distanceMeters`.
+
+**Después:** Bajas (ADR-0029), en un solo PR desde `feature/business-inactivation` (decisión del
+usuario): en `qa` (PR #107, `20de93d`), migraciones 00041–00044 aplicadas en QA, E2E 373/373.
+
+**Para el frontend, T3:**
+- «Eliminar mi cuenta» con la contraseña, explicando los 30 días.
+- Ante el 403 `ACCOUNT_DELETION_PENDING`, la pantalla «Tu cuenta se eliminará: ¿reactivarla?».
+- La página web de eliminación que pide Google, con este mismo endpoint.
+
+**Para el frontend, T2:**
+- «Desactivar mi cuenta» con la contraseña.
+- Ante el 403 `ACCOUNT_DEACTIVATED` al iniciar sesión, la pantalla «¿Reactivar tu cuenta?», que
+  llama a `POST /auth/reactivate`.
+
+**Para el frontend, T1:**
+- Opción «Pausar negocio» con la contraseña, que muestre cuántas citas se cancelaron.
+- Mostrar el estado `INACTIVE` y la opción «Reactivar» (o pagar si sale `PAYMENT_REQUIRED`).
+- El 409 `BUSINESS_INACTIVE` en la agenda.
+
+**Después:** Favoritos del cliente (ADR-0031, aprobado 2026-11-30): en `qa` (PR #110, `11aec9a`) y
+validada en QA, E2E 386/386. **Para el frontend** (P-21):
+- «Mis favoritos» en la página de inicio de la web y de la app (`GET /me/favorites`), con los no
+  disponibles marcados.
+- El corazón en la búsqueda y en la página del negocio (`PUT`/`DELETE /me/favorites/{businessId}`),
+  y el aviso de `FAVORITE_LIMIT`.
+- El número `favoritesCount` en el panel del dueño.
+
+**Después:** Descuentos en los servicios (ADR-0032, aprobado 2026-11-30): en `qa` (PR #111,
+`63f3fda`), migraciones 00045 y 00046 aplicadas en QA, E2E 386/386. **Para el frontend** (P-22):
+- Portal del dueño: «Promociones» (`/business/{id}/discounts`): crear, cambiar, terminar; estados.
+- Catálogo: precio tachado y nombre de la promoción (`discount`); «Con descuento» (`hasDiscount`).
+- Reserva: el precio del día elegido (`price` de la disponibilidad).
+- Citas: `listPriceMinor`, `discountPercent` y lo pagado; estadísticas: `discountsMinor`.
+
+**Después:** Propuestas del frontend, lote 1 (P-14, P-7, P-13; plan de 5 lotes aprobado
+2026-11-30, ver `roadmap.md`), en `qa` (PR #113, `51f63a8`), migración 00047 y Caddyfile aplicados, E2E 389/389. **Para el frontend:** marcar P-7,
+P-13 y P-14 como implementadas; el personal web verá vencer la sesión a los 30 min sin uso.
+
+**Después:** Propuestas del frontend, lote 2 (P-1, P-3, P-8, P-4; plan aprobado 2026-12-01) en
+`qa` (PR #115, `fa07931`), E2E 399/399.
+**Para el frontend:**
+- Selector de negocio con `business` de `GET /me/memberships` (sin una llamada por negocio).
+- «Editar mi nombre» con `PATCH /me`.
+- Reprogramar con `serviceId` de la cita, no por el nombre del servicio.
+- Abrir una cita (`GET /business/{id}/appointments/{appointmentId}`) y la ficha del cliente
+  (`GET /business/{id}/customers/{customerId}`) desde un enlace.
+
+**Después:** lote 3, P-2 y P-16 (plan aprobado 2026-12-01), en `qa` (PR #117, `a0781c6`),
+E2E 406/406. **Para el frontend:**
+- Geografía del administrador con `GET /admin/countries`, `…/countries/{code}/divisions` y
+  `…/divisions/{id}/cities`, que incluyen los inactivos para reactivarlos.
+- Moderación de reseñas con `GET /admin/businesses/{id}/reviews?hidden=true`, también para negocios
+  suspendidos. Esa lista trae `hiddenAt` y `hiddenBy`.
+
+**Después:** lote 4, P-18 y P-23 (plan aprobado 2026-12-02), en `qa` (PR #119, `1113af1`),
+migración 00048 aplicada en QA, E2E 408/408. **Para el frontend:**
+- Usar `City.center` para centrar el mapa y sesgar las sugerencias, y quitar la consulta a Google
+  Places.
+- Marcar todos los campos de `errors[]` de un 400, no solo el primero.
+
+**Después:** G-17, versión mínima de las apps (lote 5, ADR-0033, plan aprobado 2026-12-02), en
+`qa` (PR #121, `9fc48ea`), migración 00049 aplicada en QA, E2E 417/417. **Para el frontend:**
+- Enviar `X-App-Name`, `X-App-Platform` y `X-App-Version` desde las apps móviles.
+- Mostrar la pantalla de bloqueo ante un 426 `UPGRADE_REQUIRED` (botón a `storeUrl`) y al abrir con
+  `GET /app-versions`; mostrar un aviso con `UPDATE_AVAILABLE`.
+- En el portal del administrador, la pantalla «Versiones de las apps» (`GET`/`PUT
+  /admin/app-versions`). La versión se registra cuando la tienda ya la publicó.
+
+**Siguiente:** P-5 después de A1 (MFA); G-02 cuando el frontend escriba su propuesta.
+Después, fase 12, pruebas integrales y piloto. El plan está en `roadmap.md` y se ejecuta
 antes de salir a productivo (decisión del usuario, 2026-11-29). **No iniciar sin aprobación
 explícita.** Al aprobarse, se empieza por A1 (MFA de administradores) presentando su plan antes de
 implementar. Opciones abiertas: P50 (piloto) y P51 (endurecimiento).

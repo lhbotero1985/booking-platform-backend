@@ -25,13 +25,21 @@ Estado: **Propuesta — Fase 0.** ADR-0006 y ADR-0007.
 
 | Cliente | Inactividad | Absoluta |
 |---|---|---|
-| Móvil (cliente / profesional) | 30 días | 90 días |
-| Web (negocio / admin) | 12 horas | 7 días |
-| Admin plataforma | 1 hora | 12 horas |
+| Móvil (cualquier cuenta que no sea admin) | 30 días | 90 días |
+| Web, cuenta con membresía activa en algún negocio (dueño o profesional) | 30 minutos | 12 horas |
+| Web, cliente (sin membresías) | 12 horas | 7 días |
+| Admin plataforma (cualquier cliente) | 1 hora | 12 horas |
 
-- `last_seen_at` se actualiza como máximo cada 5 min (evita una escritura por request).
-- Revocación: logout (sesión actual), "cerrar todas las sesiones", cambio/restablecimiento de
-  contraseña (revoca todas), suspensión de usuario (revoca todas).
+- La fila del personal web sigue OWASP ASVS 4.0.3, requisito 3.3.2 nivel 2 (propuesta P-7 del
+  frontend, decisión del usuario 2026-11-30). La membresía se evalúa al iniciar sesión y al
+  deslizar la inactividad: si un cliente pasa a ser personal, su sesión web abierta queda bajo la
+  regla estricta en la siguiente solicitud (su vencimiento total pasa a 12 h desde el login).
+- La actividad desliza la inactividad, nunca más allá del vencimiento total. `last_seen_at` se
+  escribe como máximo una vez cada 1/30 de la ventana de inactividad, con tope de 5 min (1 min para
+  el personal web): una persona activa no pierde la sesión.
+- Revocación: logout (sesión actual), "cerrar todas las sesiones", restablecimiento de contraseña
+  por correo (revoca todas), cambio de contraseña con sesión iniciada (revoca las **otras** y
+  conserva la actual), suspensión de usuario (revoca todas).
 - Transporte: móvil → `Authorization: Bearer`; web → cookie `__Host-session` `HttpOnly; Secure;
   SameSite=Lax` + protección CSRF (token double-submit o verificación de `Origin`) en métodos
   mutantes. (❓ confirmar si los portales Next.js llamarán a la API directamente o vía BFF.)
@@ -40,7 +48,7 @@ Estado: **Propuesta — Fase 0.** ADR-0006 y ADR-0007.
 - Token aleatorio de un solo uso, hasheado, válido 30 min, enviado por email (proveedor a definir
   ❓) — la respuesta del endpoint es siempre 202, exista o no el email.
 
-### 1.x Tokens de Booka Clínica (C1.1, ADR-0029)
+### 1.x Tokens de Booka Clínica (C1.1, ADR-0034)
 
 - `POST /api/v1/business/{businessId}/clinical-token` (sesión de Booka) emite un JWT **EdDSA**
   (Ed25519) para el backend clínico: `iss` = `PUBLIC_API_URL`, `aud` `booka-clinical`, `sub`,
@@ -88,7 +96,11 @@ Estado: **Propuesta — Fase 0.** ADR-0006 y ADR-0007.
   auditada con el administrador como actor. El rol solo se otorga en el servidor (`api admin`).
 - Errores compartidos en `internal/platform/authz`; `httpx.WriteAuthzProblem` los traduce. El
   404 es idéntico al de una ruta inexistente (sin `detail`).
-- `GET /api/v1/me/memberships` lista los negocios y roles activos del usuario.
+- `GET /api/v1/me/memberships` lista los negocios y roles activos del usuario, con el nombre,
+  slug, estado, zona y `entitled` de cada negocio (P-1). Los describe el composition root con los
+  contratos de `businesses` y `subscriptions` (identity no importa otros módulos).
+- `PATCH /api/v1/me` (P-3) cambia solo el nombre de la cuenta; se audita `account.updated` sin el
+  valor. El correo (requeriría reverificación) y el teléfono (`PUT /me/phone`) no cambian aquí.
 
 ### Matriz de políticas (conjuntos de roles)
 
@@ -122,7 +134,7 @@ servicio).
 | Webhooks | Verificación HMAC-SHA256 (`X-Hub-Signature-256`) sobre el cuerpo crudo con el App Secret de Meta, comparación en tiempo constante, rechazo si falla; deduplicación por ID de evento. |
 | Secretos | Variables de entorno inyectadas en el servidor; nunca en Git; `.env.example` sin valores; gitleaks en pre-commit y CI. |
 | Logs | Sin contraseñas, tokens, cuerpos de webhooks ni teléfonos completos (enmascarados `+57******4567`). |
-| Auditoría | Tabla `audit_log` (T2.8). Eventos: `auth.registered`, `auth.email_verified`, `auth.login` (SUCCESS / FAILURE / DENIED por backoff o email sin verificar), `auth.logout`, `auth.logout_all`, `auth.password_reset_requested`, `auth.password_reset`, `auth.password_changed`, `authz.denied` (403 y 404 entre negocios). Cambios de membresía/rol, configuración del negocio, suspensiones y acciones admin se agregan en sus fases. Los eventos que acompañan un cambio de datos se escriben **en la misma transacción** (sin cambio sin rastro); los demás, en transacción propia y *best-effort* (un fallo de auditoría se registra en logs y no bloquea la autenticación). Cada fila lleva `request_id`, IP, actor y `reason`; nunca contraseñas, tokens, emails (para cuentas inexistentes, huella SHA-256 truncada `email_fp`), nombres ni user agents. `occurred_at` usa el reloj de la aplicación. Retención y consulta: Fase 12 (P30). |
+| Auditoría | Tabla `audit_log` (T2.8). Eventos: `auth.registered`, `auth.email_verified`, `auth.login` (SUCCESS / FAILURE / DENIED por backoff o email sin verificar), `auth.logout`, `auth.logout_all`, `auth.password_reset_requested`, `auth.password_reset`, `auth.password_changed`, `authz.denied` (403 y 404 entre negocios). Cambios de membresía/rol, configuración del negocio, suspensiones y acciones admin se agregan en sus fases (por ejemplo `admin.app_version_changed`, G-17, con las versiones nueva y anterior y `downgrade` cuando se bajó una). Los eventos que acompañan un cambio de datos se escriben **en la misma transacción** (sin cambio sin rastro); los demás, en transacción propia y *best-effort* (un fallo de auditoría se registra en logs y no bloquea la autenticación). Cada fila lleva `request_id`, IP, actor y `reason`; nunca contraseñas, tokens, emails (para cuentas inexistentes, huella SHA-256 truncada `email_fp`), nombres ni user agents. `occurred_at` usa el reloj de la aplicación. Retención y consulta: Fase 12 (P30). |
 | Errores | RFC 9457 sin stack traces ni mensajes internos hacia el cliente. |
 | Dependencias | govulncheck, Dependabot, Trivy (ver `devsecops.md`). |
 
@@ -130,7 +142,9 @@ servicio).
 Solo el cliente de la cita (otra cuenta: 404, igual que una cita inexistente); la autorización va
 antes de validar el cuerpo y la consulta. En público el cliente aparece como nombre e inicial, sin
 cuenta, correo ni teléfono, y sin el id de la cita. El negocio no oculta ni borra reseñas; solo un
-administrador de la plataforma las oculta, con motivo, y la fila guarda quién y cuándo.
+administrador de la plataforma las oculta, con motivo, y la fila guarda quién y cuándo. Ese dato
+(`hiddenAt` y `hiddenBy`) solo sale en las rutas del administrador; el negocio ve la marca y el
+motivo (P-16).
 
 ### Subida de imágenes (ADR-0020)
 Autorización antes de leer el archivo; `multipart/form-data` con tope de 5 MiB (el resto de la API

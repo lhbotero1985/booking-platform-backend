@@ -1,7 +1,7 @@
 # ADR-0016: Repositorios separados para backend y frontend
 
 - Estado: Aceptado (decisión del usuario, 2026-11-18) · Fecha: 2026-11-18 · Reemplaza a ADR-0014
-- Enmienda (2026-11-29, ADR-0029): se agrega un tercer repositorio privado, `clinical-platform-backend` (Booka Clínica).
+- Enmienda (2026-11-29, ADR-0034): se agrega un tercer repositorio privado, `clinical-platform-backend` (Booka Clínica).
 
 ## Contexto
 El usuario aclaró que el workspace local es uno solo (`booking-platform/`), pero en GitHub

@@ -20,6 +20,15 @@ type Querier interface {
 	// Agenda of a business in [from_at, to_at) (T6.5), every status, by start; optionally only some
 	// professionals; keyset pagination after (after_start, after_id).
 	AgendaAppointments(ctx context.Context, arg AgendaAppointmentsParams) ([]Appointment, error)
+	AnonymizeAppointmentsOfAccount(ctx context.Context, customerUserID *uuid.UUID) error
+	// Decision C: the records of the person in every business, whoever created them.
+	AnonymizeCustomersOfAccount(ctx context.Context, arg AnonymizeCustomersOfAccountParams) error
+	// Anonymization of a deleted account (ADR-0029, T3), inside the caller's transaction. The
+	// businesses keep the history (dates, services, prices, statuses) without the person: the name
+	// becomes "Cliente eliminado" and the phone a fictitious number of the reserved +999 code (the
+	// column is mandatory and unique per business), never a real one.
+	// Decision A: the rating and the text stay, the author is "Cliente de Booka".
+	AnonymizeReviewsOfAccount(ctx context.Context, customerUserID uuid.UUID) error
 	// The review whatever its business (platform administrator).
 	AnyReviewByID(ctx context.Context, id uuid.UUID) (AppointmentReview, error)
 	AppointmentByID(ctx context.Context, id uuid.UUID) (Appointment, error)
@@ -37,7 +46,8 @@ type Querier interface {
 	BusinessCustomerUpcomingAppointments(ctx context.Context, arg BusinessCustomerUpcomingAppointmentsParams) ([]Appointment, error)
 	// Visible reviews of some businesses: how many and the sum of the stars for the business.
 	BusinessRatings(ctx context.Context, businessIds []uuid.UUID) ([]BusinessRatingsRow, error)
-	// Reviews of a business, newest first, optionally of some professionals and with the hidden ones.
+	// Reviews of a business, newest first, optionally of some professionals, with the hidden ones or
+	// only them (P-16: the platform administrator).
 	BusinessReviews(ctx context.Context, arg BusinessReviewsParams) ([]AppointmentReview, error)
 	BusinessesWithBookings(ctx context.Context) (int64, error)
 	// Waits for a concurrent transaction holding the same key; returns no row if it already exists.

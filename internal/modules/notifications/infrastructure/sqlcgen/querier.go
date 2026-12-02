@@ -21,6 +21,11 @@ type Querier interface {
 	CountWhatsAppSentByBusiness(ctx context.Context, arg CountWhatsAppSentByBusinessParams) (int64, error)
 	// T7.9: preferences and the WhatsApp cap.
 	CustomerPreferences(ctx context.Context, userID uuid.UUID) (CustomerPreferencesRow, error)
+	// Anonymization of a deleted account (ADR-0029, T3), inside the caller's transaction: the
+	// messages addressed to it (its phone or email) and its links; its preferences.
+	DeleteActionTokensOfAccount(ctx context.Context, userID *uuid.UUID) error
+	DeleteCustomerPreferencesOfAccount(ctx context.Context, userID uuid.UUID) error
+	DeleteMessagesOfAccount(ctx context.Context, userID *uuid.UUID) error
 	// Records the outcome of one delivery attempt and the recipient it went to (an email address is
 	// resolved when sent); a message that is no longer pending is left alone.
 	FinishMessage(ctx context.Context, arg FinishMessageParams) error

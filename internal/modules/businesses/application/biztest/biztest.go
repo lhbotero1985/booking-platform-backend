@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"maps"
+	"math"
 	"slices"
 	"sort"
 	"strings"
@@ -30,9 +31,12 @@ type Store struct {
 	keys       map[creationKey]keyRow
 	typeKeys   map[uuid.UUID][]string
 	types      map[string]domain.BusinessType
-	setups     map[uuid.UUID]time.Time // the stamped setups (task M3)
+	setups     map[uuid.UUID]time.Time   // the stamped setups (task M3)
+	favorites  map[favoriteKey]time.Time // ADR-0031
 	Audit      []audit.Entry
 }
+
+type favoriteKey struct{ user, business uuid.UUID }
 
 type creationKey struct {
 	user uuid.UUID
@@ -47,7 +51,7 @@ type keyRow struct {
 // NewStore returns an empty store.
 func NewStore() *Store {
 	return &Store{businesses: map[uuid.UUID]domain.Business{}, keys: map[creationKey]keyRow{}, typeKeys: map[uuid.UUID][]string{}, types: SeedTypes(),
-		setups: map[uuid.UUID]time.Time{}}
+		setups: map[uuid.UUID]time.Time{}, favorites: map[favoriteKey]time.Time{}}
 }
 
 // Count returns the number of stored businesses.
@@ -73,11 +77,12 @@ func (s *Store) WithinTx(ctx context.Context, fn func(context.Context, applicati
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	t := &tx{businesses: maps.Clone(s.businesses), keys: maps.Clone(s.keys), typeKeys: maps.Clone(s.typeKeys), types: maps.Clone(s.types),
-		setups: maps.Clone(s.setups)}
+		setups: maps.Clone(s.setups), favorites: maps.Clone(s.favorites)}
 	if err := fn(ctx, t); err != nil {
 		return err
 	}
 	s.businesses, s.keys, s.typeKeys, s.types, s.setups = t.businesses, t.keys, t.typeKeys, t.types, t.setups
+	s.favorites = t.favorites
 	s.Audit = append(s.Audit, t.audit...)
 	return nil
 }
@@ -88,7 +93,76 @@ type tx struct {
 	typeKeys   map[uuid.UUID][]string
 	types      map[string]domain.BusinessType
 	setups     map[uuid.UUID]time.Time
+	favorites  map[favoriteKey]time.Time
 	audit      []audit.Entry
+}
+
+// LockFavorites implements application.Tx (the store's mutex already serializes).
+func (t *tx) LockFavorites(context.Context, uuid.UUID) error { return nil }
+
+// IsFavorite implements application.Tx.
+func (t *tx) IsFavorite(_ context.Context, userID, businessID uuid.UUID) (bool, error) {
+	_, ok := t.favorites[favoriteKey{userID, businessID}]
+	return ok, nil
+}
+
+// CountFavorites implements application.Tx.
+func (t *tx) CountFavorites(_ context.Context, userID uuid.UUID) (int, error) {
+	n := 0
+	for k := range t.favorites {
+		if k.user == userID {
+			n++
+		}
+	}
+	return n, nil
+}
+
+// InsertFavorite implements application.Tx.
+func (t *tx) InsertFavorite(_ context.Context, userID, businessID uuid.UUID, now time.Time) error {
+	if _, ok := t.businesses[businessID]; !ok {
+		return application.ErrNotFound // the foreign key
+	}
+	if _, ok := t.favorites[favoriteKey{userID, businessID}]; !ok {
+		t.favorites[favoriteKey{userID, businessID}] = now
+	}
+	return nil
+}
+
+// DeleteFavorite implements application.Tx.
+func (t *tx) DeleteFavorite(_ context.Context, userID, businessID uuid.UUID) error {
+	delete(t.favorites, favoriteKey{userID, businessID})
+	return nil
+}
+
+// Favorites implements application.Tx: newest first, then by business id.
+func (t *tx) Favorites(_ context.Context, userID uuid.UUID, limit int) ([]application.FavoriteRow, error) {
+	var out []application.FavoriteRow
+	for k, at := range t.favorites {
+		if b, ok := t.businesses[k.business]; ok && k.user == userID {
+			out = append(out, application.FavoriteRow{Business: t.view(b), FavoritedAt: at})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].FavoritedAt.Equal(out[j].FavoritedAt) {
+			return out[i].FavoritedAt.After(out[j].FavoritedAt)
+		}
+		return less(out[i].Business.ID(), out[j].Business.ID())
+	})
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
+}
+
+// CountFavoritesOfBusiness implements application.Tx.
+func (t *tx) CountFavoritesOfBusiness(_ context.Context, businessID uuid.UUID) (int, error) {
+	n := 0
+	for k := range t.favorites {
+		if k.business == businessID {
+			n++
+		}
+	}
+	return n, nil
 }
 
 func (t *tx) LockImages(_ context.Context, id uuid.UUID) (domain.Images, error) {
@@ -189,6 +263,9 @@ func (t *tx) ListBusinesses(_ context.Context, f application.ListFilter) ([]*dom
 }
 
 func (t *tx) SearchActive(_ context.Context, f application.SearchFilter) ([]application.SearchHit, error) {
+	if f.Near {
+		return t.searchNear(f), nil
+	}
 	var out []application.SearchHit
 	for _, b := range t.businesses {
 		key := strings.ToLower(b.Name())
@@ -216,6 +293,51 @@ func (t *tx) SearchActive(_ context.Context, f application.SearchFilter) ([]appl
 		out = out[:f.Limit]
 	}
 	return out, nil
+}
+
+// searchNear is the near search (ADR-0030) with the haversine distance (PostGIS uses the
+// spheroid: close enough for the fake).
+func (t *tx) searchNear(f application.SearchFilter) []application.SearchHit {
+	var out []application.SearchHit
+	for _, b := range t.businesses {
+		c := b.Location().Coordinates
+		if b.Status() != domain.StatusActive || c == nil || (f.CityID != uuid.Nil && b.Location().CityID != f.CityID) {
+			continue
+		}
+		if f.NameLike != "" && !strings.Contains(strings.ToLower(b.Name()), strings.ToLower(unescapeLike(strings.Trim(f.NameLike, "%")))) {
+			continue
+		}
+		if f.TypeKey != "" && (!slices.Contains(t.typeKeys[b.ID()], f.TypeKey) || !t.types[f.TypeKey].Active) {
+			continue
+		}
+		d := Haversine(f.Latitude, f.Longitude, c.Lat, c.Lng)
+		if d > f.RadiusMeters {
+			continue
+		}
+		if f.AfterID != uuid.Nil && (d < f.AfterDistance || (d == f.AfterDistance && !less(f.AfterID, b.ID()))) {
+			continue
+		}
+		out = append(out, application.SearchHit{Business: t.view(b), SortName: strings.ToLower(b.Name()), Distance: d})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Distance != out[j].Distance {
+			return out[i].Distance < out[j].Distance
+		}
+		return less(out[i].Business.ID(), out[j].Business.ID())
+	})
+	if len(out) > f.Limit {
+		out = out[:f.Limit]
+	}
+	return out
+}
+
+// Haversine is the great-circle distance in meters between two points.
+func Haversine(lat1, lng1, lat2, lng2 float64) float64 {
+	const earth = 6371008.8
+	rad := math.Pi / 180
+	dLat, dLng := (lat2-lat1)*rad, (lng2-lng1)*rad
+	a := math.Sin(dLat/2)*math.Sin(dLat/2) + math.Cos(lat1*rad)*math.Cos(lat2*rad)*math.Sin(dLng/2)*math.Sin(dLng/2)
+	return 2 * earth * math.Asin(math.Sqrt(a))
 }
 
 func unescapeLike(s string) string {

@@ -112,8 +112,13 @@ func TestRegisterValidation(t *testing.T) {
 	if !errors.As(err, &verr) {
 		t.Fatalf("err = %v", err)
 	}
-	if verr.Fields[0].Code != application.CodePasswordTooCommon {
-		t.Errorf("common password code = %v", verr.Fields)
+	// P-23: the invalid name comes with the other fields, not after them.
+	got = map[string]string{}
+	for _, f := range verr.Fields {
+		got[f.Field] = f.Code
+	}
+	if len(got) != 2 || got["password"] != application.CodePasswordTooCommon || got["fullName"] != application.CodeInvalidFullName {
+		t.Errorf("common password and invalid name = %v", verr.Fields)
 	}
 }
 

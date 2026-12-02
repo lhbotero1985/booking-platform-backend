@@ -140,3 +140,10 @@ DELETE FROM professional_portfolio_images WHERE business_id = @business_id AND i
 -- The professionals of several businesses with working hours (task M3: the setup is complete).
 SELECT DISTINCT professional_id FROM professional_working_hours
 WHERE business_id = ANY(sqlc.arg(business_ids)::uuid[]);
+
+-- name: DeactivateProfessionalsOfUser :many
+-- The account deactivated itself (ADR-0029): every ACTIVE profile of it becomes INACTIVE (its
+-- appointments are to reassign; the OWNER reactivates it).
+UPDATE professionals SET status = 'INACTIVE', updated_at = $2
+WHERE user_id = $1 AND status = 'ACTIVE'
+RETURNING id, business_id;

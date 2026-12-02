@@ -34,6 +34,8 @@ const (
 
 // Service is the subset of the application used by these handlers.
 type Service interface {
+	// Now is the service's clock, so "entitled" is evaluated at the same instant as its rules.
+	Now() time.Time
 	Get(ctx context.Context, p contract.Principal, businessID uuid.UUID) (domain.Subscription, error)
 	ExtendTrial(ctx context.Context, p contract.Principal, businessID uuid.UUID, days int) (domain.Subscription, error)
 	ActivateCourtesy(ctx context.Context, p contract.Principal, businessID uuid.UUID) (domain.Subscription, error)
@@ -55,12 +57,11 @@ type Handler struct {
 	svc         Service
 	logger      *slog.Logger
 	requireAuth httpx.Middleware
-	clock       func() time.Time
 }
 
 // New builds the handler; requireAuth is the identity module's authentication middleware.
 func New(svc Service, logger *slog.Logger, requireAuth httpx.Middleware) *Handler {
-	return &Handler{svc: svc, logger: logger, requireAuth: requireAuth, clock: time.Now}
+	return &Handler{svc: svc, logger: logger, requireAuth: requireAuth}
 }
 
 // Routes registers the endpoints.
@@ -259,7 +260,7 @@ func (h *Handler) byID(w http.ResponseWriter, r *http.Request, f func(context.Co
 		h.fail(w, r, err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, ToDTO(s, h.clock()))
+	httpx.WriteJSON(w, http.StatusOK, ToDTO(s, h.svc.Now()))
 }
 
 func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {

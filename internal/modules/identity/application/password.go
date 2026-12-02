@@ -258,3 +258,39 @@ func (s *Service) SendPasswordChangedEmail(ctx context.Context, userID uuid.UUID
 	}
 	return nil
 }
+
+// AuditPasswordConfirmed is audited when a sensitive change asks for the password (ADR-0029);
+// a wrong one is a FAILURE.
+const AuditPasswordConfirmed = "auth.password_confirmed"
+
+// ConfirmPassword implements contract.Passwords: the password of the signed-in account before a
+// sensitive change of another module. It shares the backoff of changing the password.
+func (s *Service) ConfirmPassword(ctx context.Context, p contract.Principal, password string) error {
+	key := changePasswordThrottleKey(p.UserID)
+	if err := s.checkThrottle(key); err != nil {
+		var retry *RetryAfterError
+		if errors.As(err, &retry) {
+			return &contract.ThrottledError{RetryAfter: retry.RetryAfter}
+		}
+		return err
+	}
+	pw, err := domain.PasswordForVerification(password)
+	if err != nil || password == "" {
+		return contract.ErrWrongPassword
+	}
+	u, err := s.Me(ctx, p)
+	if err != nil {
+		return err
+	}
+	ok, _, err := s.hasher.Verify(ctx, pw, u.PasswordHash())
+	if err != nil {
+		return fmt.Errorf("confirm password: verify: %w", err)
+	}
+	if !ok {
+		s.throttle.Failure(key)
+		s.auditDetached(ctx, s.newAudit(ctx, AuditPasswordConfirmed, OutcomeFailure).actor(p.UserID).meta("reason", reasonWrongPassword))
+		return contract.ErrWrongPassword
+	}
+	s.throttle.Success(key)
+	return nil
+}

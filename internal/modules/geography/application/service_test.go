@@ -3,6 +3,7 @@ package application_test
 import (
 	"context"
 	"errors"
+	"math"
 	"reflect"
 	"testing"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/geography/application"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/geography/application/geotest"
 	geocontract "github.com/lhbotero1985/booking-platform-backend/internal/modules/geography/contract"
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/geography/domain"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/authz"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/clock"
@@ -298,5 +300,94 @@ func TestPlaceOfCity(t *testing.T) {
 	}
 	if _, err := svc.PlaceOfCity(ctx, uuid.Must(uuid.NewV7())); !errors.Is(err, geocontract.ErrCityNotFound) {
 		t.Errorf("unknown city: err = %v", err)
+	}
+}
+
+// P-2: the administrator sees the inactive records to reactivate them.
+func TestAdminReadsIncludeInactive(t *testing.T) {
+	ctx := context.Background()
+	svc, _ := newService()
+	if _, err := svc.UpdateDivision(ctx, admin, geotest.ValleID, application.DivisionPatch{Active: ptr(false)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateCountry(ctx, admin, application.CountryInput{
+		Code: "MX", Name: "México", PhoneCode: "+52", DefaultCurrency: "COP", Active: ptr(false),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	cs, err := svc.AdminListCountries(ctx, admin)
+	public, _ := svc.ListCountries(ctx)
+	if err != nil || len(cs) <= len(public) {
+		t.Fatalf("AdminListCountries = %+v, %v (public %d): want the inactive ones too", cs, err, len(public))
+	}
+	ds, err := svc.AdminListDivisions(ctx, admin, "CO")
+	if err != nil || len(ds) != 2 {
+		t.Fatalf("AdminListDivisions = %+v, %v: want the inactive Valle too", ds, err)
+	}
+	cities, err := svc.AdminListCities(ctx, admin, geotest.ValleID)
+	if err != nil || len(cities) == 0 {
+		t.Fatalf("AdminListCities(inactive division) = %+v, %v", cities, err)
+	}
+
+	// Unknown parents: 404; not an administrator: forbidden.
+	for _, code := range []string{"AR", "co", "../x"} {
+		if _, err := svc.AdminListDivisions(ctx, admin, code); !errors.Is(err, application.ErrNotFound) {
+			t.Errorf("AdminListDivisions(%q) err = %v, want ErrNotFound", code, err)
+		}
+	}
+	if _, err := svc.AdminListCities(ctx, admin, uuid.Must(uuid.NewV7())); !errors.Is(err, application.ErrNotFound) {
+		t.Errorf("AdminListCities(unknown) err = %v", err)
+	}
+	if _, err := svc.AdminListCountries(ctx, user); !errors.Is(err, authz.ErrForbidden) {
+		t.Errorf("AdminListCountries(user) err = %v", err)
+	}
+	if _, err := svc.AdminListDivisions(ctx, user, "CO"); !errors.Is(err, authz.ErrForbidden) {
+		t.Errorf("AdminListDivisions(user) err = %v", err)
+	}
+	if _, err := svc.AdminListCities(ctx, user, geotest.ValleID); !errors.Is(err, authz.ErrForbidden) {
+		t.Errorf("AdminListCities(user) err = %v", err)
+	}
+}
+
+// P-18: the administrator sets, changes and removes the center of a city.
+func TestCityCenter(t *testing.T) {
+	ctx := context.Background()
+	svc, st := newService()
+	cali := &domain.Point{Latitude: 3.4516, Longitude: -76.532}
+
+	c, err := svc.CreateCity(ctx, admin, application.CityInput{DivisionID: geotest.ValleID, Name: "Palmira", TimeZone: "America/Bogota", Center: cali})
+	if err != nil || c.Center == nil || *c.Center != *cali {
+		t.Fatalf("create with center = %+v, %v", c, err)
+	}
+	for name, p := range map[string]domain.Point{
+		"latitude 91": {Latitude: 91, Longitude: 0}, "longitude -181": {Latitude: 0, Longitude: -181}, "NaN": {Latitude: math.NaN(), Longitude: 0},
+	} {
+		_, err := svc.CreateCity(ctx, admin, application.CityInput{DivisionID: geotest.ValleID, Name: "Tuluá " + name, TimeZone: "America/Bogota", Center: &p})
+		if fieldCodes(t, err)["center"] != application.CodeInvalidCoordinates {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+
+	audits := len(st.Audit)
+	if _, err := svc.UpdateCity(ctx, admin, c.ID, application.CityPatch{SetCenter: true, Center: cali}); err != nil || len(st.Audit) != audits {
+		t.Errorf("same center: %v, audits %d -> %d (want no change)", err, audits, len(st.Audit))
+	}
+	moved := &domain.Point{Latitude: 3.53, Longitude: -76.3}
+	if u, err := svc.UpdateCity(ctx, admin, c.ID, application.CityPatch{SetCenter: true, Center: moved}); err != nil || *u.Center != *moved {
+		t.Errorf("move center = %+v, %v", u, err)
+	}
+	if u, err := svc.UpdateCity(ctx, admin, c.ID, application.CityPatch{Name: ptr("Palmira")}); err != nil || u.Center == nil {
+		t.Errorf("a patch without center keeps it: %+v, %v", u, err)
+	}
+	if u, err := svc.UpdateCity(ctx, admin, c.ID, application.CityPatch{SetCenter: true}); err != nil || u.Center != nil {
+		t.Errorf("remove center = %+v, %v", u, err)
+	}
+	bad := domain.Point{Latitude: 0, Longitude: 200}
+	if _, err := svc.UpdateCity(ctx, admin, c.ID, application.CityPatch{SetCenter: true, Center: &bad}); fieldCodes(t, err)["center"] != application.CodeInvalidCoordinates {
+		t.Errorf("update out of range: %v", err)
+	}
+	if cities, _ := svc.ListCities(ctx, geotest.ValleID); len(cities) < 2 {
+		t.Errorf("public list = %+v", cities)
 	}
 }

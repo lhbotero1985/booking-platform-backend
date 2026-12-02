@@ -20,6 +20,7 @@ type slugTx struct {
 	application.TypesTx   // unused by AllocateSlug
 	application.MetricsTx // unused by AllocateSlug
 	application.SetupTx
+	application.FavoritesTx
 }
 
 func (t slugTx) SlugTaken(_ context.Context, s domain.Slug) (bool, error) { return t.taken[s], t.err }
