@@ -1795,3 +1795,27 @@ Las 9 comprobaciones nuevas:
   - La misma versión, la web y Android pasan → `200 200 200`.
   - Bajarla sin `allowDowngrade` → `409 VERSION_DOWNGRADE`.
   - Restaurada en `0.0.0`, la app vieja vuelve a pasar → `200 0.0.0 0.0.0 200`.
+
+## 2026-12-02 · Booka Clínica · C1.5 — Producto Booka Clínica
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `go build ./... && go vet ./... && go test -count=1 ./...` tras integrar `origin/qa` | ✅ | Antes de implementar; 9 conflictos resueltos |
+| `go test -count=1 ./...` | ✅ | `TestClinicalProduct`, `TestClinicalBusinessIsRetained`, `TestClinicalProductLifecycle`, `TestClinicalBusinessIsNeverDeleted`, `TestIssueClinicalTokenNeedsTheProduct`, `TestContractClinicalToken` (403 sin producto, admin activa/termina/reabre, `cst`), `TestEveryRouteIsDocumented`, suite de seguridad |
+| `go test -tags=integration ./...` (1.er intento) | ⚠️ 52 ok, 2 fallos de infraestructura | `rootless Docker is not supported on Windows` (testcontainers); los 2 paquetes repetidos: ✅ |
+| `TestClinicalProductOnPostgres` | ✅ | Guardar/leer; `DELETE`/`TRUNCATE` de `clinical_products` rechazados; la retención borra el negocio vencido sin clínica y conserva el que la tuvo; la eliminación de la cuenta del dueño lo conserva (auditado DENIED) |
+| `golangci-lint run` · `sqlc vet` · `sqlc diff` | ✅ 0 issues (tras 3 avisos de revive) · ✅ · ✅ | |
+
+### Prueba de punta a punta (Booka de esta rama en 127.0.0.1:18080 con base desechable + backend clínico DEV)
+
+| Paso | Resultado |
+|---|---|
+| Negocio sin producto: token clínico | ✅ 403 `CLINICAL_NOT_CONTRACTED`; admin `GET` 404; el dueño `PUT` 403 |
+| Admin activa 30 días | ✅ 200 `ACTIVE`; token `cst=ACTIVE`; clínico `/session` `product: ACTIVE`; inscripción 201; `PATCH` 200 |
+| Admin termina "ahora" (1.er intento) | ❌ 400: la hora en segundos caía antes del inicio (activado en el mismo segundo). **Corregido:** un fin anterior al inicio se guarda como el inicio |
+| Admin termina "ahora" (tras la corrección) | ✅ 200 `READ_ONLY`; token `cst=READ_ONLY`; lecturas 200; `PATCH` provider, `POST` sede, `PUT` ReTHUS → 403 `CLINICAL_READ_ONLY`; un token `ACTIVE` previo sigue sirviendo hasta vencer (≤ 5 min) |
+| Admin reabre | ✅ `ACTIVE`; `PATCH` 200 |
+| Base de Booka | ✅ auditoría `subscription.clinical_product` ×3, `clinical.token_issued` SUCCESS ×3 / DENIED ×1; `DELETE` de `clinical_products` rechazado por el trigger; borrar el negocio tras borrar todo lo demás (transacción deshecha) → violación de `clinical_products_business_id_fkey` |
+
+Limpieza: Booka detenido, base desechable eliminada, `task down` del clínico.
+

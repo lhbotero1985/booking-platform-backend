@@ -116,7 +116,7 @@ func startAuth(t *testing.T) authHarness {
 	h.notif, h.outbox = notif, outbox
 	h.versions = appversionstest.NewStore()
 	versions := appversionshttp.New(avapp.NewService(h.versions, h.svc, h.clock), logger, idh.RequireAuth)
-	clinicalTokens, err := app.NewClinicalTokens(cfg, h.svc, idh.RequireAuth, logger)
+	clinicalTokens, err := app.NewClinicalTokens(cfg, h.svc, subs, idh.RequireAuth, logger)
 	if err != nil {
 		t.Fatal(err)
 	}

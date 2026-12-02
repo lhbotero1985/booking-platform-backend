@@ -26,6 +26,15 @@ const AuditClinicalTokenIssued = "clinical.token_issued"
 // ErrClinicalTokensDisabled means no signing key is configured (the endpoint answers 404).
 var ErrClinicalTokensDisabled = errors.New("identity: clinical tokens are not configured")
 
+// ErrClinicalNotContracted means the business never had Booka Clínica (C1.5): no token.
+var ErrClinicalNotContracted = errors.New("identity: the business does not have Booka Clínica")
+
+// ClinicalProducts reads the status of Booka Clínica of a business (the subscriptions module,
+// plugged by the composition root): "ACTIVE" or "READ_ONLY"; ok false when it never had it.
+type ClinicalProducts interface {
+	ClinicalStatus(ctx context.Context, businessID uuid.UUID) (status string, ok bool, err error)
+}
+
 // ClinicalClaims are the facts a clinical token asserts.
 type ClinicalClaims struct {
 	TokenID    uuid.UUID // jti, for the audit trail of both backends
@@ -33,8 +42,11 @@ type ClinicalClaims struct {
 	SessionID  uuid.UUID // session the token was issued from
 	BusinessID uuid.UUID // the only business the token is valid for
 	Role       contract.Role
-	IssuedAt   time.Time
-	ExpiresAt  time.Time
+	// ClinicalStatus is the status of Booka Clínica of the business when the token was issued:
+	// ACTIVE, or READ_ONLY (the clinical backend refuses every change). C1.5.
+	ClinicalStatus string
+	IssuedAt       time.Time
+	ExpiresAt      time.Time
 }
 
 // ClinicalTokenSigner signs clinical claims (Ed25519 JWT, infrastructure/clinicaltoken).
@@ -57,13 +69,19 @@ func (s *Service) SetClinicalSigner(signer ClinicalTokenSigner, ttl time.Duratio
 	s.clinicalSigner, s.clinicalTTL = signer, ttl
 }
 
+// SetClinicalProducts plugs the status of Booka Clínica (cmd/api). Without it no business has the
+// product, so no token is issued.
+func (s *Service) SetClinicalProducts(p ClinicalProducts) { s.clinicalProducts = p }
+
 // IssueClinicalToken returns a token for the caller's active membership in businessID.
 //
 // Only real memberships count (OWNER or PROFESSIONAL): PLATFORM_ADMIN gets no implicit role here,
 // because the platform administrator must not read clinical records (ADR-0034). Without a
 // membership the business "does not exist" for the caller (ErrNotFound), as everywhere else.
 // Roles are read from the database on every call, so a revoked member gets no new token; a token
-// already issued lives at most the TTL.
+// already issued lives at most the TTL. The business must have Booka Clínica, active or ended
+// (ErrClinicalNotContracted otherwise); the token carries its status, so an ended product reaches
+// the clinical backend within the TTL.
 func (s *Service) IssueClinicalToken(ctx context.Context, p contract.Principal, businessID uuid.UUID) (ClinicalToken, error) {
 	if s.clinicalSigner == nil {
 		return ClinicalToken{}, ErrClinicalTokensDisabled
@@ -85,16 +103,30 @@ func (s *Service) IssueClinicalToken(ctx context.Context, p contract.Principal, 
 			meta("reason", reason))
 		return ClinicalToken{}, err
 	}
+	status, contracted := "", false
+	if s.clinicalProducts != nil {
+		if status, contracted, err = s.clinicalProducts.ClinicalStatus(ctx, businessID); err != nil {
+			return ClinicalToken{}, err
+		}
+	}
+	if !contracted {
+		s.auditDetached(ctx, s.newAudit(ctx, AuditClinicalTokenIssued, OutcomeDenied).actor(p.UserID).business(businessID).
+			meta("reason", reasonClinicalNotContracted))
+		return ClinicalToken{}, ErrClinicalNotContracted
+	}
 	now := s.clock.Now().UTC().Truncate(time.Second)
 	c := ClinicalClaims{
 		TokenID: uuid.Must(uuid.NewV7()), UserID: p.UserID, SessionID: p.SessionID, BusinessID: businessID,
-		Role: role, IssuedAt: now, ExpiresAt: now.Add(s.clinicalTTL),
+		Role: role, ClinicalStatus: status, IssuedAt: now, ExpiresAt: now.Add(s.clinicalTTL),
 	}
 	tok, err := s.clinicalSigner.Sign(c)
 	if err != nil {
 		return ClinicalToken{}, err
 	}
 	s.auditDetached(ctx, s.newAudit(ctx, AuditClinicalTokenIssued, OutcomeSuccess).actor(p.UserID).business(businessID).
-		resource("clinical_token", c.TokenID).meta("role", string(role)))
+		resource("clinical_token", c.TokenID).meta("role", string(role)).meta("clinical_status", status))
 	return ClinicalToken{Token: tok, ExpiresAt: c.ExpiresAt}, nil
 }
+
+// reasonClinicalNotContracted: the business never had Booka Clínica.
+const reasonClinicalNotContracted = "clinical_not_contracted"

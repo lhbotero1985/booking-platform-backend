@@ -1817,3 +1817,20 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - E2E desde `origin/qa` con la cuenta `PLATFORM_ADMIN`: **417/417 PASS, 0 fallos** (408 + 9
   nuevas). La política de `specialist/ios` quedó restaurada en `0.0.0`, así que no bloquea nada.
 - Rama `feature/g17-app-min-version` borrada (autorizado).
+
+## 2026-12-02 · Booka Clínica · C1.5 — Producto Booka Clínica (este repositorio)
+
+- **Estado:** ✅ en `feature/c1.5-clinical-product` (worktree aparte, encadenada sobre
+  `feature/c1.1-clinical-token`, con `origin/qa` integrado). Sin PR: nada de lo clínico va a QA
+  (usuario). Decisiones del usuario: activación manual y no borrar negocios con clínica.
+- **Archivos:** migración `00050_clinical_products.sql`, `db/queries/subscriptions/clinical.sql`
+  (y `DeletionNoticesDue`/`PurgesDue` excluyen negocios con clínica), `subscriptions`: dominio
+  `clinical.go`, `application/clinical.go` (+ purga y métricas), almacén, HTTP
+  (`GET`/`PUT /api/v1/admin/businesses/{id}/clinical-product`), contrato `ClinicalProducts`;
+  `identity`: token solo con producto y claim `cst`; `internal/app/clinical.go`, `cmd/api`;
+  `api/openapi.yaml`; ADR-0034 (enmienda), ADR-0025 (enmienda), `security.md`.
+- **Integración con qa:** renumeración ADR-0029 → ADR-0034 y P52–P56 → P54–P58.
+- **Pruebas:** ver `test-results.md` (incluye la prueba de punta a punta con el backend clínico,
+  que encontró y corrigió un error: terminar el producto en el mismo segundo en que se activó).
+- **Próximos pasos:** C1.6 (repositorio clínico). P59 (dueño custodio que elimina su cuenta).
+

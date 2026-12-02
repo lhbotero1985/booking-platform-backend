@@ -36,3 +36,27 @@ Ministerio y posible alojamiento distinto (Ley 1581, P58).
 - Estado (2026-11-29): esqueleto técnico C1.0 creado en el repositorio nuevo; C0 (asesoría legal)
   sigue pendiente. **C1.1 implementado (punto 1, token clínico):** formato y reglas en
   `security.md` §1.x y en el ADR-0003 del repositorio clínico.
+
+## Enmienda C1.5 (2026-12-02): producto Booka Clínica y conservación (punto 3)
+
+Decisiones del usuario: activación manual mientras no haya precio (P55) y "un negocio con
+clínica no se borra" (P54, opción a).
+
+- **Producto propio**, tabla `clinical_products` (una fila por negocio, módulo `subscriptions`),
+  separado del plan. `PLATFORM_ADMIN` lo activa hasta una fecha (`PUT /api/v1/admin/businesses/
+  {id}/clinical-product`, hasta 366 días; auditado `subscription.clinical_product`) cuando el
+  negocio firmó el contrato de transmisión de datos. Sin cobro por la pasarela hasta definir P55.
+- **Estado:** `ACTIVE` hasta `ends_at`, luego `READ_ONLY`. El administrador renueva, reabre o
+  termina de inmediato moviendo la fecha. La fila **nunca se borra** (trigger) y su llave foránea
+  (`ON DELETE RESTRICT`) impide borrar el negocio.
+- **Token clínico:** solo para negocios que tienen o tuvieron el producto (si no, 403
+  `CLINICAL_NOT_CONTRACTED`); lleva el claim `cst` (`ACTIVE`/`READ_ONLY`). El backend clínico
+  rechaza toda escritura en `READ_ONLY` (su ADR-0007). Un cambio de estado llega en a lo sumo la
+  vida del token (5 min).
+- **Conservación (enmienda ADR-0025 y ADR-0029):** un negocio que alguna vez tuvo el producto
+  **no se avisa ni se borra** por la retención de 30 días, y tampoco cuando se elimina la cuenta de
+  su dueño (la eliminación se audita como `business.purged` DENIED `clinical_records_kept`). Queda
+  oculto y sin reservas como cualquier negocio vencido, pero sus miembros siguen pidiendo tokens y
+  leyendo las historias. No aparece en "a punto de borrarse" de las métricas.
+- Pendiente: quién custodia el acceso si el dueño elimina su cuenta y era el único miembro (P59) y
+  la tarifa de custodia de P54.

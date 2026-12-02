@@ -13,8 +13,11 @@ import (
 // NewClinicalTokens enables the tokens of Booka Clínica (ADR-0034) on the identity service and
 // returns their HTTP handler. With CLINICAL_TOKEN_SIGNING_KEY the configured key signs; without it
 // development and test use a random key per process (tokens die on restart) and QA/PROD leave the
-// feature off (both routes answer 404).
-func NewClinicalTokens(cfg config.Config, identity *application.Service, requireAuth func(http.Handler) http.Handler, logger *slog.Logger) (*identityhttp.ClinicalTokens, error) {
+// feature off (both routes answer 404). products is the status of Booka Clínica per business (the
+// subscriptions service, C1.5): only a business that has or had the product gets tokens.
+func NewClinicalTokens(cfg config.Config, identity *application.Service, products application.ClinicalProducts,
+	requireAuth func(http.Handler) http.Handler, logger *slog.Logger) (*identityhttp.ClinicalTokens, error) {
+	identity.SetClinicalProducts(products)
 	var (
 		signer *clinicaltoken.Signer
 		err    error

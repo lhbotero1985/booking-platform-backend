@@ -356,8 +356,12 @@ func (s *Service) purge(ctx context.Context, businessID uuid.UUID) error {
 		if err != nil {
 			return err
 		}
+		subs := []domain.Subscription{sub}
+		if err := markClinical(ctx, tx, subs); err != nil {
+			return err
+		}
 		now := s.clock.Now()
-		deadline := sub.RetentionDeadline()
+		deadline := subs[0].RetentionDeadline()
 		if deadline == nil || deadline.After(now) || sub.DeletionNoticeAt == nil || sub.DeletionNoticeAt.Add(domain.DeletionNoticeLead).After(now) {
 			return nil
 		}
@@ -380,7 +384,8 @@ func (s *Service) purge(ctx context.Context, businessID uuid.UUID) error {
 // PurgeOwnedBusiness deletes now a business whose only OWNER's account was deleted (ADR-0029,
 // T3, decision B), with the same deletion as the retention (every module's rows in one
 // transaction, then its images; the billing history stays). Without the purger plugged it does
-// nothing; an unknown business is already gone.
+// nothing; an unknown business is already gone. A business that ever had Booka Clínica is kept
+// (C1.5): the deletion is audited as skipped and its other members keep reading the records.
 func (s *Service) PurgeOwnedBusiness(ctx context.Context, businessID uuid.UUID) error {
 	if s.purger == nil {
 		return nil
@@ -395,6 +400,14 @@ func (s *Service) PurgeOwnedBusiness(ctx context.Context, businessID uuid.UUID) 
 			return err
 		}
 		now := s.clock.Now()
+		kept, err := tx.ClinicalBusinessesAmong(ctx, []uuid.UUID{businessID})
+		if err != nil {
+			return err
+		}
+		if kept[businessID] {
+			return tx.AppendAudit(ctx, audit.New(ctx, now, AuditPurged, audit.Denied).Business(businessID).
+				Resource("business", businessID.String()).Meta("reason", "clinical_records_kept").Meta("source", "job"))
+		}
 		if err := tx.AppendAudit(ctx, audit.New(ctx, now, AuditPurged, audit.Success).Business(businessID).
 			Resource("business", businessID.String()).Meta("status", string(sub.Status)).Meta("reason", "owner_account_deleted").
 			Meta("source", "job")); err != nil {

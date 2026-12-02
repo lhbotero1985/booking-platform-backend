@@ -81,8 +81,9 @@ la Fase 0, se adopta la propuesta.
 
 | # | Pregunta | Propuesta por defecto |
 |---|---|---|
-| P54 | Historias clínicas de un negocio que deja de pagar: deben conservarse 15 años (Res. 839 de 2017) y hoy se borra todo a los 30 días (ADR-0018, ADR-0025) | (a) pasan a solo lectura y se conservan (el consultorio consulta y exporta; tarifa baja de custodia), recomendada; (b) entrega obligatoria exportada y luego borrado, con validación legal. Modifica ADR-0018/0025 |
+| P54 | ✅ **Resuelta en parte (usuario, 2026-12-02, C1.5):** opción (a): un negocio que tuvo Booka Clínica no se borra y queda en solo lectura (ADR-0034). Falta la tarifa de custodia. — Historias clínicas de un negocio que deja de pagar: deben conservarse 15 años (Res. 839 de 2017) y hoy se borra todo a los 30 días (ADR-0018, ADR-0025) | (a) pasan a solo lectura y se conservan (el consultorio consulta y exporta; tarifa baja de custodia), recomendada; (b) entrega obligatoria exportada y luego borrado, con validación legal. Modifica ADR-0018/0025 |
 | P55 | Cobro de Booka Clínica: ¿por profesional de salud habilitado (ReTHUS) o tarifa fija por negocio? Precio | Por profesional habilitado; precio por definir |
 | P56 | Especialidad del primer piloto clínico (estética médica, medicina general, odontología, psicología…) | Por definir con el usuario |
 | P57 | Asesoría legal en derecho sanitario y datos (fase C0): concepto sobre RDA/IHCE para consultorios pequeños, contrato de transmisión, firma electrónica | Contratarla antes de C1 (tiene costo, decide el usuario) |
 | P58 | Alojamiento de datos de salud: ¿DigitalOcean (EE. UU., transferencia internacional, Ley 1581) o proveedor con centro de datos en Colombia? ¿Construir o integrar con un software de historia clínica existente? | Decidir en C0 con el concepto legal |
+| P59 | Booka Clínica (C1.5): si el dueño elimina su cuenta y era el único miembro, el negocio se conserva pero nadie puede pedir tokens para leer las historias. ¿Se bloquea la eliminación de la cuenta del custodio, se exige otro miembro, o la plataforma entrega una exportación? | Por definir con la asesoría legal (C0) |

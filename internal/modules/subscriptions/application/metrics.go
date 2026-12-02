@@ -104,6 +104,9 @@ func (s *Service) SubscriptionsMetrics(ctx context.Context, p contract.Principal
 		if subs, err = tx.AllSubscriptions(ctx); err != nil {
 			return err
 		}
+		if err = markClinical(ctx, tx, subs); err != nil {
+			return err
+		}
 		plans, err = tx.Plans(ctx, false)
 		return err
 	})

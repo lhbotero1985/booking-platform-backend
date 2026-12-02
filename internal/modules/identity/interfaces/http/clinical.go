@@ -14,6 +14,9 @@ import (
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/httpx"
 )
 
+// CodeClinicalNotContracted means the business never had Booka Clínica (C1.5).
+const CodeClinicalNotContracted = "CLINICAL_NOT_CONTRACTED"
+
 // ClinicalTokenIssuer is the use case behind the clinical token endpoint (ADR-0034).
 type ClinicalTokenIssuer interface {
 	IssueClinicalToken(ctx context.Context, p contract.Principal, businessID uuid.UUID) (application.ClinicalToken, error)
@@ -58,6 +61,9 @@ func (h *ClinicalTokens) issue(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteJSON(w, http.StatusOK, clinicalTokenResponse{Token: tok.Token, TokenType: "Bearer", ExpiresAt: tok.ExpiresAt})
 	case errors.Is(err, application.ErrClinicalTokensDisabled):
 		httpx.WriteAuthzProblem(w, r, contract.ErrNotFound)
+	case errors.Is(err, application.ErrClinicalNotContracted):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusForbidden, CodeClinicalNotContracted,
+			"the business does not have Booka Clínica"))
 	case httpx.WriteAuthzProblem(w, r, err):
 	default:
 		h.logger.ErrorContext(r.Context(), "clinical token failed",

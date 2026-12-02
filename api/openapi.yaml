@@ -5124,6 +5124,84 @@ paths:
         "415":
           $ref: "#/components/responses/UnsupportedMediaType"
 
+  /api/v1/admin/businesses/{id}/clinical-product:
+    parameters:
+      - $ref: "#/components/parameters/ResourceID"
+    get:
+      tags: [Subscriptions]
+      operationId: getClinicalProduct
+      summary: Booka Clínica product of a business (PLATFORM_ADMIN)
+      description: |
+        Booka Clínica (C1.5, ADR-0034) is a product of its own, separate from the plan. 404 when
+        the business never had it.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The product.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClinicalProduct"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      tags: [Subscriptions]
+      operationId: setClinicalProduct
+      summary: Turn Booka Clínica on until a date, or move its end (PLATFORM_ADMIN)
+      description: |
+        There is no payment yet (P55): the administrator turns the product on once the business
+        signed the data processing agreement. A new product needs `endsAt` after now; on an
+        existing one a later `endsAt` renews or reopens it and one at or before now ends it at
+        once (`READ_ONLY`: the clinical backend only reads, nothing is deleted; an instant before
+        it started is stored as its start). At most 366 days ahead (`endsAt`: `REQUIRED`,
+        `INVALID_END`). The product is
+        never removed, and a business that ever had it is no longer deleted by the retention
+        (ADR-0025) nor when its owner deletes the account. Audited
+        (`subscription.clinical_product`).
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                endsAt:
+                  type: string
+                  format: date-time
+      responses:
+        "200":
+          description: The product.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClinicalProduct"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+
   /api/v1/admin/businesses/{id}/subscription/plan:
     put:
       tags: [Subscriptions]
@@ -5503,11 +5581,13 @@ paths:
       description: |
         Booka Clínica is a separate backend (ADR-0034) that trusts this API for identity. A member
         of the business gets a short-lived JWT (EdDSA, `aud` `booka-clinical`, 5 minutes by
-        default) carrying `sub` (user), `bid` (business), `role` and `sid` (session), and sends it
+        default) carrying `sub` (user), `bid` (business), `role`, `sid` (session) and `cst` (status
+        of Booka Clínica: `ACTIVE` or `READ_ONLY`, C1.5), and sends it
         as a Bearer token to the clinical API, which verifies it with
         `GET /.well-known/jwks.json`. Only real memberships count: `PLATFORM_ADMIN` gets no
-        implicit role here. Another business, or clinical tokens not configured, answers 404.
-        Audited (`clinical.token_issued`).
+        implicit role here. Another business, or clinical tokens not configured, answers 404. A
+        business that never had Booka Clínica answers 403 `CLINICAL_NOT_CONTRACTED`; an ended
+        product still gives tokens, marked `READ_ONLY`. Audited (`clinical.token_issued`).
       security:
         - bearerAuth: []
         - sessionCookie: []
@@ -5523,6 +5603,8 @@ paths:
                 $ref: "#/components/schemas/ClinicalTokenResponse"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
 
@@ -8078,6 +8160,27 @@ components:
           type: string
           format: date-time
 
+    ClinicalProduct:
+      type: object
+      additionalProperties: false
+      required: [businessId, status, since, endsAt, updatedAt]
+      properties:
+        businessId:
+          type: string
+          format: uuid
+        status:
+          description: "`ACTIVE` until `endsAt`, then `READ_ONLY` (the records are kept and only read)."
+          type: string
+          enum: [ACTIVE, READ_ONLY]
+        since:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
     ClinicalTokenResponse:
       type: object
       additionalProperties: false

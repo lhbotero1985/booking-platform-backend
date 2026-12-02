@@ -9,8 +9,10 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/google/uuid"
 
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/geography/application/geotest"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/infrastructure/clinicaltoken"
@@ -33,6 +35,24 @@ func TestContractClinicalToken(t *testing.T) {
 		owner, http.StatusCreated)
 	bizID := regexp.MustCompile(`"id":"([^"]+)"`).FindStringSubmatch(created)[1]
 	path := "/api/v1/business/" + bizID + "/clinical-token"
+
+	// C1.5: no token until the platform administrator turns Booka Clínica on.
+	if got := c.callAuth(t, e.srv, http.MethodPost, path, "", owner, http.StatusForbidden); !strings.Contains(got, "CLINICAL_NOT_CONTRACTED") {
+		t.Fatalf("not contracted = %s", got)
+	}
+	product := "/api/v1/admin/businesses/" + bizID + "/clinical-product"
+	c.callAuth(t, e.srv, http.MethodGet, product, "", admin, http.StatusNotFound)
+	endsAt := func(d time.Duration) string {
+		return `{"endsAt":"` + e.clock.Now().Add(d).UTC().Format(time.RFC3339) + `"}`
+	}
+	if got := c.callAuth(t, e.srv, http.MethodPut, product, endsAt(30*24*time.Hour), admin, http.StatusOK); !strings.Contains(got, `"status":"ACTIVE"`) {
+		t.Fatalf("activate = %s", got)
+	}
+	c.callAuth(t, e.srv, http.MethodGet, product, "", admin, http.StatusOK)
+	c.callAuth(t, e.srv, http.MethodPut, product, endsAt(30*24*time.Hour), owner, http.StatusForbidden)
+	c.callAuth(t, e.srv, http.MethodPut, product, endsAt(400*24*time.Hour), admin, http.StatusBadRequest)
+	c.callAuth(t, e.srv, http.MethodPut, product, `{}`, admin, http.StatusBadRequest)
+	c.callAuth(t, e.srv, http.MethodPut, "/api/v1/admin/businesses/"+uuid.NewString()+"/clinical-product", endsAt(time.Hour), admin, http.StatusNotFound)
 
 	got := c.callAuth(t, e.srv, http.MethodPost, path, "", owner, http.StatusOK)
 	var resp struct {
@@ -68,11 +88,22 @@ func TestContractClinicalToken(t *testing.T) {
 		jwt.WithTimeFunc(e.clock.Now)); err != nil { // the server runs on a fixed clock
 		t.Fatalf("token does not verify: %v", err)
 	}
-	if claims.BusinessID != bizID || claims.Role != "OWNER" || claims.Subject == "" || claims.SessionID == "" {
+	if claims.BusinessID != bizID || claims.Role != "OWNER" || claims.Subject == "" || claims.SessionID == "" || claims.ClinicalStatus != "ACTIVE" {
 		t.Errorf("claims = %+v", claims)
 	}
 	if d := claims.ExpiresAt.Sub(claims.IssuedAt.Time); d.Minutes() != 5 {
 		t.Errorf("ttl = %v", d)
+	}
+
+	// Ended (end moved to now): still a token, READ_ONLY; the records stay.
+	if got := c.callAuth(t, e.srv, http.MethodPut, product, endsAt(0), admin, http.StatusOK); !strings.Contains(got, `"status":"READ_ONLY"`) {
+		t.Fatalf("end = %s", got)
+	}
+	got = c.callAuth(t, e.srv, http.MethodPost, path, "", owner, http.StatusOK)
+	_ = json.Unmarshal([]byte(got), &resp)
+	var ro clinicaltoken.Claims
+	if _, _, err := jwt.NewParser().ParseUnverified(resp.Token, &ro); err != nil || ro.ClinicalStatus != "READ_ONLY" {
+		t.Fatalf("read-only claims = %+v, %v", ro, err)
 	}
 
 	// Not a member: the business does not exist for the caller (also for PLATFORM_ADMIN).

@@ -3,6 +3,8 @@
 - Estado: Aceptado (decisiones del usuario, 2026-11-28) · Fecha: 2026-11-28
 - Fase 11B, tarea 11B.3. Completa ADR-0018 (vencimiento y retención), ADR-0023 (planes) y
   ADR-0024 (pagos).
+- Enmienda (2026-12-02, C1.5, ADR-0034): un negocio que alguna vez tuvo Booka Clínica no se avisa
+  ni se borra: sus historias clínicas se conservan 15 años (P54).
 
 ## Contexto
 Con la 11B.2 el dueño paga un plan y la pasarela guarda la tarjeta. Falta cobrar cada período,

@@ -60,6 +60,9 @@ Estado: **Propuesta — Fase 0.** ADR-0006 y ADR-0007.
 - Llave: `CLINICAL_TOKEN_SIGNING_KEY` (semilla de 32 bytes, base64url, secreto) y
   `CLINICAL_TOKEN_KEY_ID`. Sin llave: aleatoria por proceso en development/test; **apagado (404) en
   QA/PROD**. El backend clínico valida firma, `iss`, `aud`, `exp` y una vida máxima de 15 minutos.
+- **C1.5:** solo negocios con el producto Booka Clínica (activo o terminado); sin él, 403
+  `CLINICAL_NOT_CONTRACTED` (auditado DENIED `clinical_not_contracted`). El claim `cst` lleva su
+  estado (`ACTIVE`/`READ_ONLY`); en `READ_ONLY` el backend clínico solo lee.
 
 ## 2. Autorización
 

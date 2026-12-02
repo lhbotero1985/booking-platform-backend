@@ -103,3 +103,15 @@ func ValidChannel(c string) bool {
 type Acquisitions interface {
 	RecordAcquisition(ctx context.Context, businessID uuid.UUID, channel string) error
 }
+
+// Booka Clínica (C1.5, ADR-0034): the status of the product of a business.
+const (
+	ClinicalActive   = "ACTIVE"    // the clinical backend serves the business normally
+	ClinicalReadOnly = "READ_ONLY" // the product ended: its records are kept and only read
+)
+
+// ClinicalProducts tells the identity module the status of Booka Clínica of a business when it
+// issues a clinical token. ok is false when the business never had the product.
+type ClinicalProducts interface {
+	ClinicalStatus(ctx context.Context, businessID uuid.UUID) (status string, ok bool, err error)
+}

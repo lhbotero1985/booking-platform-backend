@@ -48,6 +48,8 @@ type Service struct {
 	// clinicalSigner signs the tokens of Booka Clínica (ADR-0034); nil disables them.
 	clinicalSigner ClinicalTokenSigner
 	clinicalTTL    time.Duration
+	// clinicalProducts: the status of Booka Clínica (C1.5); nil: no business has it.
+	clinicalProducts ClinicalProducts
 }
 
 // Deps are the Service collaborators. Random defaults to crypto/rand, Clock to the system clock

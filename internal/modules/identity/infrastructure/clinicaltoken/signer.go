@@ -16,12 +16,14 @@ import (
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/application"
 )
 
-// Claims is the JWT payload. Business claims use short names (bid, role, sid).
+// Claims is the JWT payload. Business claims use short names (bid, role, sid, cst).
 type Claims struct {
 	jwt.RegisteredClaims
 	BusinessID string `json:"bid"`
 	Role       string `json:"role"`
 	SessionID  string `json:"sid"`
+	// ClinicalStatus is the status of Booka Clínica of the business: ACTIVE or READ_ONLY (C1.5).
+	ClinicalStatus string `json:"cst"`
 }
 
 var keyID = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
@@ -85,9 +87,10 @@ func (s *Signer) Sign(c application.ClinicalClaims) (string, error) {
 			IssuedAt:  jwt.NewNumericDate(c.IssuedAt),
 			ID:        c.TokenID.String(),
 		},
-		BusinessID: c.BusinessID.String(),
-		Role:       string(c.Role),
-		SessionID:  c.SessionID.String(),
+		BusinessID:     c.BusinessID.String(),
+		Role:           string(c.Role),
+		SessionID:      c.SessionID.String(),
+		ClinicalStatus: c.ClinicalStatus,
 	}
 	t := jwt.NewWithClaims(jwt.SigningMethodEdDSA, claims)
 	t.Header["kid"] = s.kid

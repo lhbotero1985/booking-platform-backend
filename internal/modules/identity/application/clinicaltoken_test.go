@@ -17,26 +17,37 @@ import (
 
 type recordingSigner struct{ got []application.ClinicalClaims }
 
+// products is the status of Booka Clínica per business (C1.5); absent: never had it.
+type products map[uuid.UUID]string
+
+func (p products) ClinicalStatus(_ context.Context, id uuid.UUID) (string, bool, error) {
+	s, ok := p[id]
+	return s, ok, nil
+}
+
 func (s *recordingSigner) Sign(c application.ClinicalClaims) (string, error) {
 	s.got = append(s.got, c)
 	return "signed", nil
 }
 
-func newClinicalService(t *testing.T) (*application.Service, *apptest.Store, *recordingSigner) {
+func newClinicalService(t *testing.T) (*application.Service, *apptest.Store, *recordingSigner, products) {
 	t.Helper()
 	store := apptest.NewStore()
 	svc := application.NewService(application.Deps{Store: store, Hasher: &apptest.Hasher{}, Mailer: &apptest.Mailer{},
 		Clock: clock.NewFixed(time.Date(2026, 11, 29, 12, 0, 0, 500, time.UTC))})
 	signer := &recordingSigner{}
 	svc.SetClinicalSigner(signer, 0)
-	return svc, store, signer
+	prods := products{}
+	svc.SetClinicalProducts(prods)
+	return svc, store, signer, prods
 }
 
 func TestIssueClinicalTokenForAMember(t *testing.T) {
-	svc, store, signer := newClinicalService(t)
+	svc, store, signer, prods := newClinicalService(t)
 	p := contract.Principal{UserID: uuid.New(), SessionID: uuid.New()}
 	biz := uuid.New()
 	store.GrantMembership(p.UserID, biz, contract.RoleProfessional)
+	prods[biz] = "ACTIVE"
 
 	tok, err := svc.IssueClinicalToken(context.Background(), p, biz)
 	if err != nil || tok.Token != "signed" {
@@ -44,7 +55,7 @@ func TestIssueClinicalTokenForAMember(t *testing.T) {
 	}
 	c := signer.got[0]
 	want := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC) // whole seconds (JWT NumericDate)
-	if c.UserID != p.UserID || c.SessionID != p.SessionID || c.BusinessID != biz || c.Role != contract.RoleProfessional ||
+	if c.UserID != p.UserID || c.SessionID != p.SessionID || c.BusinessID != biz || c.Role != contract.RoleProfessional || c.ClinicalStatus != "ACTIVE" ||
 		!c.IssuedAt.Equal(want) || !c.ExpiresAt.Equal(want.Add(application.DefaultClinicalTokenTTL)) || c.TokenID == uuid.Nil {
 		t.Fatalf("claims = %+v", c)
 	}
@@ -54,12 +65,39 @@ func TestIssueClinicalTokenForAMember(t *testing.T) {
 	if !slices.Contains(store.AuditActions(), "clinical.token_issued:SUCCESS") {
 		t.Errorf("audit = %v", store.AuditActions())
 	}
+
+	// An ended product still gives tokens, marked READ_ONLY (the records are only read).
+	prods[biz] = "READ_ONLY"
+	if _, err := svc.IssueClinicalToken(context.Background(), p, biz); err != nil || signer.got[1].ClinicalStatus != "READ_ONLY" {
+		t.Fatalf("read-only = %v, %+v", err, signer.got)
+	}
+}
+
+// TestIssueClinicalTokenNeedsTheProduct (C1.5): a member of a business that never had Booka
+// Clínica gets no token, and the refusal is audited; without the products plugged no business
+// has it.
+func TestIssueClinicalTokenNeedsTheProduct(t *testing.T) {
+	svc, store, signer, _ := newClinicalService(t)
+	p := contract.Principal{UserID: uuid.New()}
+	biz := uuid.New()
+	store.GrantMembership(p.UserID, biz, contract.RoleOwner)
+	if _, err := svc.IssueClinicalToken(context.Background(), p, biz); !errors.Is(err, application.ErrClinicalNotContracted) {
+		t.Fatalf("not contracted = %v", err)
+	}
+	svc.SetClinicalProducts(nil)
+	if _, err := svc.IssueClinicalToken(context.Background(), p, biz); !errors.Is(err, application.ErrClinicalNotContracted) {
+		t.Fatalf("no products = %v", err)
+	}
+	if len(signer.got) != 0 || !slices.Contains(store.AuditActions(), "clinical.token_issued:DENIED") {
+		t.Errorf("signed = %d, audit = %v", len(signer.got), store.AuditActions())
+	}
 }
 
 func TestIssueClinicalTokenRefusals(t *testing.T) {
-	svc, store, signer := newClinicalService(t)
+	svc, store, signer, prods := newClinicalService(t)
 	ctx := context.Background()
 	biz := uuid.New()
+	prods[biz] = "ACTIVE"
 	member := contract.Principal{UserID: uuid.New()}
 	store.GrantMembership(member.UserID, biz, contract.RoleOwner)
 
