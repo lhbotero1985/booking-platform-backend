@@ -48,6 +48,7 @@ flowchart LR
 | 6 | **Scheduling** (`scheduling`) | Disponibilidad, citas, bloqueos, clientes del negocio, historial, enlaces compartidos, reseñas y calificaciones (ADR-0021) | `Appointment`, `TimeBlock`, `BusinessClient`, `Review` |
 | 7b | **Subscriptions** (`subscriptions`) | Demo, planes, estado de la suscripción de cada negocio, límite de profesionales, pagos con la pasarela (simulada por ahora) y prorrateo (ADR-0018, ADR-0023, ADR-0024) | `Subscription`, `Plan` (referencia), `Payment` |
 | 7 | **Notifications** (`notifications`) | WhatsApp, push, dispositivos, consentimientos, preferencias, plantillas, webhooks | `Device`, `Consent`, `NotificationMessage` |
+| 8 | **App versions** (`appversions`) | Versión mínima y última de cada app móvil por plataforma; responde 426 a las apps viejas (G-17, ADR-0033) | `Policy` |
 
 Relaciones (context map):
 
@@ -107,7 +108,8 @@ booking-platform-backend/
 │   │   ├── config/  db/  logging/  httpx/  clock/  ids/  jobs/  audit/  ratelimit/
 │   └── modules/
 │       ├── identity/  geography/  businesses/  professionals/
-│       └── catalog/   scheduling/  notifications/
+│       ├── catalog/   scheduling/  notifications/
+│       └── subscriptions/  appversions/
 ├── db/
 │   ├── migrations/            # Goose (SQL), embebidas en el binario
 │   └── queries/<modulo>/*.sql # SQLC

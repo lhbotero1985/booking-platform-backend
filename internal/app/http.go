@@ -37,10 +37,17 @@ type Deps struct {
 	APILimiter httpx.Allower
 	// Media serves the stored images at GET /media/{key...}; nil serves none.
 	Media http.Handler
+	// AppVersionGate answers 426 to the mobile apps below the minimum version (G-17); nil
+	// blocks none.
+	AppVersionGate httpx.Middleware
 }
 
 // NewHTTPHandler builds the complete API handler with its middleware chain.
 func NewHTTPHandler(cfg config.Config, logger *slog.Logger, deps Deps) http.Handler {
+	gate := deps.AppVersionGate
+	if gate == nil {
+		gate = func(next http.Handler) http.Handler { return next }
+	}
 	return httpx.Chain(newRouter(logger, deps, cfg.AppDownloadURL),
 		// First: every later middleware (request ID, rate limit, audit) sees the real client.
 		httpx.RealIP(cfg.HTTP.TrustedProxies),
@@ -51,6 +58,8 @@ func NewHTTPHandler(cfg config.Config, logger *slog.Logger, deps Deps) http.Hand
 		exemptProbes(httpx.RateLimit(deps.APILimiter)),
 		httpx.CORS(cfg.HTTP.CORSAllowedOrigins),
 		httpx.LimitBody(cfg.HTTP.MaxBodyBytes),
+		// Last: an outdated app is told to update before any route runs (G-17).
+		gate,
 	)
 }
 

@@ -1715,3 +1715,48 @@ Rama `feature/lot4-city-center-field-errors`, en local (Windows):
 
 Comprobaciones nuevas (2): las ciudades del Valle con su centro (`3.4516 -76.532 true`); una
 promoción con `name` de 1 letra y 95 % → `400 INVALID_NAME INVALID_PERCENT`.
+
+## 2026-12-02 · Lote 5, G-17: versión mínima de las apps
+
+Rama `feature/g17-app-min-version`, en local (Windows):
+
+| Comando | Resultado |
+|---|---|
+| `task check` (build, vet, lint, test, vuln) | ✅ build, vet, test; golangci-lint `0 issues`. `govulncheck` falló por el DNS intermitente (`lookup vuln.go.dev: no such host`); reintentado con `task vuln`: `No vulnerabilities found` |
+| `task test:integration` (PostgreSQL real, testcontainers) | ✅ exit 0 (incluye la migración 00049) |
+| `task sqlc:check` | ✅ sin diferencias |
+| `task shellcheck` | ✅ exit 0 |
+
+- **Dominio:**
+  - Formato de versión: ceros a la izquierda, sufijos y espacios se rechazan.
+  - Comparación numérica: `1.10.0 > 1.9.9`.
+  - `StatusOf`, apps y plataformas.
+  - Enlaces de tienda: otra tienda, dominio parecido, credenciales, puerto, http, demasiado largo.
+- **Aplicación:**
+  - Obligatoria por defecto.
+  - Opcional que conserva la mínima.
+  - Bajar una versión: 409 sin `allowDowngrade`, auditado con él.
+  - Sin cambios no se audita.
+  - Todos los errores de campo a la vez.
+  - 404 por ruta y 403 para un no administrador.
+  - Caché de 30 s y aplicación inmediata en el mismo proceso.
+  - Base caída: sin caché deja pasar; con caché sigue bloqueando.
+  - Respuesta pública con `status`.
+  - Esta prueba encontró un error: con la base caída, `Check` ignoraba la caché. Se corrigió.
+- **Integración (PostgreSQL):**
+  - Ida y vuelta por el store, con auditoría en la misma transacción.
+  - 10 registros concurrentes de la misma app terminan en la versión mayor.
+  - `CHECK` de formato, mínima mayor que la última, plataforma, app y https.
+- **Contrato:**
+  - Las tres operaciones.
+  - El 426 validado contra `UpgradeRequiredProblem`, con una prueba negativa del esquema.
+  - Rutas exentas, sin cabeceras y otra plataforma pasan.
+  - Cabeceras inválidas: 400 que nombra la cabecera.
+- **Seguridad (`tests/security`):**
+  - Rutas del administrador con credenciales inválidas → 401.
+  - Un no administrador → 403, auditado como `authz.denied`, sin cambios.
+  - Sin asignación masiva (`minVersion`, `updatedBy`, enlaces falsos).
+  - El bloqueo no se salta con credenciales, mayúsculas en las cabeceras ni versiones raras.
+- Las expresiones `jq` y la restauración de las 10 comprobaciones nuevas del E2E se probaron en
+  `alpine:3.20`.
+- E2E en QA: pendiente de autorización.

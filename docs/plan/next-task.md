@@ -97,8 +97,16 @@ migración 00048 aplicada en QA, E2E 408/408. **Para el frontend:**
   Places.
 - Marcar todos los campos de `errors[]` de un 400, no solo el primero.
 
-**Siguiente:** P-5 después de A1 (MFA); lote 5 (G-17, G-02) cuando el frontend escriba sus
-propuestas.
+**En curso:** G-17, versión mínima de las apps (lote 5, ADR-0033, plan aprobado 2026-12-02), en
+`feature/g17-app-min-version`, con la migración 00049. Falta la autorización del PR, el merge, el
+despliegue y el E2E en QA. **Para el frontend:**
+- Enviar `X-App-Name`, `X-App-Platform` y `X-App-Version` desde las apps móviles.
+- Mostrar la pantalla de bloqueo ante un 426 `UPGRADE_REQUIRED` (botón a `storeUrl`) y al abrir con
+  `GET /app-versions`; mostrar un aviso con `UPDATE_AVAILABLE`.
+- En el portal del administrador, la pantalla «Versiones de las apps» (`GET`/`PUT
+  /admin/app-versions`). La versión se registra cuando la tienda ya la publicó.
+
+**Siguiente:** P-5 después de A1 (MFA); G-02 cuando el frontend escriba su propuesta.
 Después, fase 12, pruebas integrales y piloto. El plan está en `roadmap.md` y se ejecuta
 antes de salir a productivo (decisión del usuario, 2026-11-29). **No iniciar sin aprobación
 explícita.** Al aprobarse, se empieza por A1 (MFA de administradores) presentando su plan antes de

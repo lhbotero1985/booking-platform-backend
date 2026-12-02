@@ -64,6 +64,13 @@ status() {
 }
 
 json() { jq -r "$1" "$tmp/b" 2>/dev/null; }
+# as_app PATH NAME PLATFORM VERSION [TOKEN] -> HTTP status of a GET sent as a mobile app (G-17).
+as_app() {
+  local args=(-s "${X[@]}" "$B$1" -D "$tmp/h" -o "$tmp/b" -w '%{http_code}'
+    -H "X-App-Name: $2" -H "X-App-Platform: $3" -H "X-App-Version: $4")
+  [[ -n ${5:-} ]] && args+=(-H "Authorization: Bearer $5")
+  curl "${args[@]}"
+}
 # web_window EMAIL PASSWORD -> seconds between the idle and the absolute expiry of a WEB login
 # (the cookie is not kept: the session just expires).
 web_window() {
@@ -154,6 +161,12 @@ check "unknown country -> 404" 404 "$(status GET /api/v1/countries/ZZ/divisions)
 check "admin write without token" 401 "$(status POST /api/v1/admin/cities "{\"divisionId\":\"$valle\",\"name\":\"Palmira\",\"timeZone\":\"America/Bogota\"}")"
 check "admin write as normal user" 403 "$(status POST /api/v1/admin/cities "{\"divisionId\":\"$valle\",\"name\":\"Palmira\",\"timeZone\":\"America/Bogota\"}" "$T1")"
 check "admin geography reads as normal user (P-2)" "403 403 403" "$(status GET /api/v1/admin/countries "" "$T1") $(status GET /api/v1/admin/countries/CO/divisions "" "$T1") $(status GET "/api/v1/admin/divisions/$valle/cities" "" "$T1")"
+
+# --- app versions (G-17): public lookup; changes only for PLATFORM_ADMIN ----------------------
+check "app version lookup (G-17)" "200 customer android" "$(status GET '/api/v1/app-versions?app=customer&platform=android&version=1.0.0') $(json '"\(.app) \(.platform)"')"
+check "  invalid parameters -> 400" "400 INVALID_APP INVALID_APP_VERSION" "$(status GET '/api/v1/app-versions?app=web&platform=android&version=1.0') $(json '[.errors[].message] | join(" ")')"
+check "  app versions as normal user -> 403" "403 403" "$(status GET /api/v1/admin/app-versions "" "$T1") $(status PUT /api/v1/admin/app-versions/specialist/ios '{"latestVersion":"99.0.0","storeUrl":"https://apps.apple.com/co/app/x/id1"}' "$T1")"
+check "  invalid app headers -> 400 naming them" "400 X-App-Version" "$(as_app /api/v1/countries customer android v1) $(json '.errors[0].field')"
 
 # --- business onboarding (Phase 4, PLATFORM_ADMIN; optional: needs ADMIN_EMAIL/ADMIN_PASSWORD) --
 cali=$(curl -s "${X[@]}" "$B/api/v1/divisions/$valle/cities" | jq -r '.items[] | select(.name=="Cali") | .id')
@@ -734,6 +747,19 @@ if [[ -n ${ADMIN_EMAIL:-} && -n ${ADMIN_PASSWORD:-} ]]; then
   check "metrics: CAC by month, channels of this run" "200 true true" "$(status GET "/api/v1/admin/metrics/acquisition$mq&groupBy=month" "" "$TA") $(json '[.currencies[] | select(.currency == "XTS") | .totals.spendMinor == 100 and .totals.cacMinor == null] | length == 1') $(json '[.channels[].channel] | index("INSTAGRAM") != null')"
   check "  by day -> 400 INVALID_GROUP_BY" "400 INVALID_GROUP_BY" "$(status GET "/api/v1/admin/metrics/acquisition$mq" "" "$TA") $(json '.errors[0].message')"
   check "  delete the spend of this run" "204 404" "$(status DELETE "/api/v1/admin/acquisition-spend/$spend" "" "$TA") $(status DELETE "/api/v1/admin/acquisition-spend/$spend" "" "$TA")"
+  # G-17: a mandatory release blocks the older apps with 426. It uses specialist/ios (no QA
+  # build in the stores yet) and puts back what was there, so no real app stays blocked.
+  ios_url="https://apps.apple.com/co/app/booka-qa-e2e/id1"
+  status GET /api/v1/admin/app-versions "" "$TA" >/dev/null
+  prev=$(json '.items[] | select(.app == "specialist" and .platform == "ios") | "\(.minVersion) \(.latestVersion) \(.storeUrl)"')
+  check "register a mandatory release (G-17)" "200 9.0.0 9.0.0" "$(status PUT /api/v1/admin/app-versions/specialist/ios "{\"latestVersion\":\"9.0.0\",\"storeUrl\":\"$ios_url\",\"allowDowngrade\":true}" "$TA") $(json '"\(.minVersion) \(.latestVersion)"')"
+  check "  an older app gets 426 with the store link" "426 UPGRADE_REQUIRED $ios_url" "$(as_app /api/v1/countries specialist ios 8.9.9) $(json '"\(.code) \(.storeUrl)"')"
+  check "  the same version, the web and android pass" "200 200 200" "$(as_app /api/v1/countries specialist ios 9.0.0) $(status GET /api/v1/countries) $(as_app /api/v1/countries specialist android 1.0.0)"
+  check "  lowering it needs allowDowngrade -> 409" "409 VERSION_DOWNGRADE" "$(status PUT /api/v1/admin/app-versions/specialist/ios "{\"latestVersion\":\"1.0.0\",\"storeUrl\":\"$ios_url\"}" "$TA") $(json .code)"
+  # Restore: the previous minimum and latest exactly (two steps), or 0.0.0 when there was none.
+  read -r pmin plat purl <<<"${prev:-0.0.0 0.0.0 $ios_url}"
+  status PUT /api/v1/admin/app-versions/specialist/ios "{\"latestVersion\":\"$pmin\",\"storeUrl\":\"$purl\",\"allowDowngrade\":true}" "$TA" >/dev/null
+  check "  restored: the older app passes again" "200 $pmin $plat 200" "$(status PUT /api/v1/admin/app-versions/specialist/ios "{\"latestVersion\":\"$plat\",\"storeUrl\":\"$purl\",\"required\":false}" "$TA") $(json '"\(.minVersion) \(.latestVersion)"') $(as_app /api/v1/countries specialist ios "$pmin")"
   status POST /api/v1/auth/logout "" "$TA" >/dev/null
 else
   echo "SKIP  business onboarding (set ADMIN_EMAIL and ADMIN_PASSWORD)"

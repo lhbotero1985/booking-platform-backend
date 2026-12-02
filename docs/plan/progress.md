@@ -1759,3 +1759,20 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - E2E desde `origin/qa` con la cuenta `PLATFORM_ADMIN`: **408/408 PASS, 0 fallos** (406 + 2
   nuevas).
 - Rama `feature/lot4-city-center-field-errors` borrada (autorizado).
+
+## 2026-12-02 · Lote 5: versión mínima de las apps (G-17)
+
+- PR #120 (documentación del lote 4) mezclado en `qa` (`c9d63f9`, CI 6/6); rama borrada
+  (autorizado).
+- El usuario pidió que cada versión publicada en las tiendas obligue a actualizar. Aprobó el plan,
+  el módulo nuevo `appversions` y el endpoint del administrador (ADR-0033). Rama
+  `feature/g17-app-min-version` desde `qa`.
+- Migración 00049 (`app_versions`, vacía: no bloquea nada al desplegar).
+- Middleware al final de la cadena: 426 `UPGRADE_REQUIRED` con `storeUrl` a las apps por debajo de
+  la mínima. Sin las cabeceras `X-App-*` no se bloquea nada.
+- `GET /app-versions` (público), `GET /admin/app-versions` y
+  `PUT /admin/app-versions/{app}/{platform}` (auditado como `admin.app_version_changed`).
+- `httpx` gana `CompleteProblem` y `WriteProblemDocument` para problemas con miembros extra.
+- Cambio respecto al plan: el login no queda exento del bloqueo (ver ADR-0033).
+- E2E: 10 comprobaciones nuevas. Usan `specialist/ios`, que aún no tiene build en las tiendas, y
+  restauran lo que había.

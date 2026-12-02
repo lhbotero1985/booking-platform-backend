@@ -20,6 +20,12 @@ Estado: **Propuesta — Fase 0.** ADR-0011.
 - `If-Match`/`version` opcional en transiciones de cita para detectar ediciones concurrentes.
 - Health: `GET /healthz` (vivo), `GET /readyz` (BD accesible, migraciones al día) — sin auth, sin
   datos internos.
+- Apps móviles (G-17, ADR-0033): envían `X-App-Name` (`customer`, `specialist`),
+  `X-App-Platform` (`android`, `ios`) y `X-App-Version` (`MAJOR.MINOR.PATCH`) en cada petición.
+  Por debajo de la versión mínima registrada, cualquier operación responde **426
+  `UPGRADE_REQUIRED`** con `minVersion`, `latestVersion` y `storeUrl`. Si las cabeceras están pero
+  son inválidas, responde 400 `INVALID_REQUEST` y nombra la cabecera en `errors[]`. Sin cabeceras
+  (la web) nunca se bloquea.
 
 ## 2. Endpoints principales (MVP)
 
@@ -47,6 +53,18 @@ paginación. El padre puede estar inactivo; si no existe, la respuesta es 404. C
 sugerencias de dirección (P-18, lote 4). Las ciudades sembradas lo traen cargado. El administrador
 lo fija en `POST /admin/cities` y lo cambia o lo quita con `null` en `PATCH /admin/cities/{id}`.
 Un centro fuera de rango o incompleto da `INVALID_COORDINATES`.
+
+### Versiones de las apps (G-17, ADR-0033)
+- `GET /app-versions?app=&platform=&version=` (público): la app lo consulta al abrir. Responde
+  `minVersion`, `latestVersion` y `storeUrl` (`null` sin política registrada) y, con `version`,
+  `status` (`UP_TO_DATE`, `UPDATE_AVAILABLE`, `UPDATE_REQUIRED`). Nunca responde 426.
+- `GET /admin/app-versions` y `PUT /admin/app-versions/{app}/{platform}` (`PLATFORM_ADMIN`,
+  auditado):
+  - El cuerpo lleva `latestVersion` y `storeUrl` (https a `play.google.com` o `apps.apple.com`).
+  - `required` vale `true` por defecto: la mínima pasa a ser esa versión y las apps anteriores
+    quedan bloqueadas en menos de 30 s.
+  - Bajar una versión exige `allowDowngrade: true` (si no, 409 `VERSION_DOWNGRADE`).
+  - **Se registra cuando la tienda ya publicó la versión.**
 
 ### Alta de negocios por el administrador (opción de soporte, T4.3)
 `POST /admin/businesses` (con `ownerEmail`; nace `ACTIVE` con demo, igual que el autoservicio), `GET /admin/businesses`
