@@ -1647,3 +1647,21 @@ nombre; membresía con su negocio (`OWNER true ACTIVE true America/Bogota`); `se
 cita; el dueño abre la cita (`200`, su `serviceId`, `version >= 1`), el barbero también (`200
 Barbero E2E`), cita inexistente 404; el barbero abre la ficha (`200 Cliente Mostrador`), cliente
 inexistente 404.
+
+## 2026-12-01 · Propuestas del frontend, lote 3 (P-2, P-16)
+
+Rama `feature/lot3-admin-reads`, en local (Windows):
+
+| Comando | Resultado |
+|---|---|
+| `task check` (build, vet, lint, test, vuln) | ✅ build, vet, test; golangci-lint `0 issues`. `govulncheck` falló por el DNS intermitente (`lookup vuln.go.dev: no such host`); reintentado con `task vuln`: `No vulnerabilities found` |
+| `task test:integration` (PostgreSQL real, testcontainers) | ✅ exit 0, 50 paquetes `ok` |
+| `task shellcheck` | ⚠️ no ejecutado en local: Docker Desktop apagado (`dockerDesktopLinuxEngine` no encontrado); lo cubre el job de lint de la CI. `bash -n scripts/e2e-qa.sh` ✅ |
+| `task sqlc:check` | ✅ sin diferencias (consultas `ListCountries`, `ListDivisionsByCountry`, `ListCitiesByDivision` con `with_inactive`; `BusinessReviews` con `only_hidden`) |
+
+- Pruebas nuevas: `TestAdminReadsIncludeInactive` (geografía: inactivos, 404 del padre, 403);
+  en `TestReviews`, la lista del administrador (solo ocultas, solo visibles, todas, `hidden=yes`,
+  dos campos inválidos a la vez, negocio inexistente, el dueño → 403); en integración, el filtro
+  de visibilidad contra PostgreSQL; en contrato, las rutas nuevas (401, 403, 404, 400) y que el
+  dueño no reciba `hiddenBy`.
+- E2E en QA: pendiente de autorización (7 comprobaciones nuevas).

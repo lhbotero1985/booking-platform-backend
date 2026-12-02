@@ -84,7 +84,15 @@ P-13 y P-14 como implementadas; el personal web verá vencer la sesión a los 30
 - Abrir una cita (`GET /business/{id}/appointments/{appointmentId}`) y la ficha del cliente
   (`GET /business/{id}/customers/{customerId}`) desde un enlace.
 
-**Siguiente:** lote 3 (P-2, P-16; P-5 después de A1), presentando su plan antes de implementar.
+**Ahora:** lote 3, P-2 y P-16 (plan aprobado 2026-12-01) en `feature/lot3-admin-reads`. Falta
+el PR a `qa`, el despliegue y el E2E, que requieren autorización. **Para el frontend:**
+- Geografía del administrador con `GET /admin/countries`, `…/countries/{code}/divisions` y
+  `…/divisions/{id}/cities`, que incluyen los inactivos para reactivarlos.
+- Moderación de reseñas con `GET /admin/businesses/{id}/reviews?hidden=true`, también para negocios
+  suspendidos. Esa lista trae `hiddenAt` y `hiddenBy`.
+
+**Siguiente:** P-5 después de A1 (MFA); lote 4 (P-18, P-23), presentando su plan antes de
+implementar.
 Después, fase 12, pruebas integrales y piloto. El plan está en `roadmap.md` y se ejecuta
 antes de salir a productivo (decisión del usuario, 2026-11-29). **No iniciar sin aprobación
 explícita.** Al aprobarse, se empieza por A1 (MFA de administradores) presentando su plan antes de

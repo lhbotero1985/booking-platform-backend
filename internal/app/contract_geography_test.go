@@ -163,6 +163,18 @@ func TestContractGeographyEndpoints(t *testing.T) {
 	c.callAuth(t, e.srv, http.MethodPatch, "/api/v1/admin/countries/US", `{"active":false}`, adminTok, http.StatusOK)
 	c.callAuth(t, e.srv, http.MethodPatch, "/api/v1/admin/countries/PE", `{"active":false}`, adminTok, http.StatusNotFound)
 
+	// P-2: the administrator still sees the inactive country (the public list does not).
+	if body := c.callAuth(t, e.srv, http.MethodGet, "/api/v1/admin/countries", "", adminTok, http.StatusOK); !strings.Contains(body, `"code":"US"`) {
+		t.Errorf("admin countries = %s, want the inactive US", body)
+	}
+	if body := c.callAuth(t, e.srv, http.MethodGet, "/api/v1/countries", "", "", http.StatusOK); strings.Contains(body, `"code":"US"`) {
+		t.Errorf("public countries = %s, must not list the inactive US", body)
+	}
+	c.callAuth(t, e.srv, http.MethodGet, "/api/v1/admin/countries/US/divisions", "", adminTok, http.StatusOK)
+	c.callAuth(t, e.srv, http.MethodGet, "/api/v1/admin/countries/PE/divisions", "", adminTok, http.StatusNotFound)
+	c.callAuth(t, e.srv, http.MethodGet, "/api/v1/admin/divisions/"+valle+"/cities", "", adminTok, http.StatusOK)
+	c.callAuth(t, e.srv, http.MethodGet, "/api/v1/admin/divisions/"+cali+"/cities", "", adminTok, http.StatusNotFound)
+
 	body := c.callAuth(t, e.srv, http.MethodPost, "/api/v1/admin/divisions", `{"countryCode":"CO","code":"CO-CAU","name":"Cauca","type":"DEPARTMENT"}`, adminTok, http.StatusCreated)
 	div := regexp.MustCompile(`"id":"([^"]+)"`).FindStringSubmatch(body)[1]
 	c.callAuth(t, e.srv, http.MethodPatch, "/api/v1/admin/divisions/"+div, `{"code":""}`, adminTok, http.StatusOK)
@@ -184,6 +196,10 @@ func TestContractGeographyEndpoints(t *testing.T) {
 	// Authentication and authorization.
 	c.callAuth(t, e.srv, http.MethodPost, "/api/v1/admin/cities", `{"divisionId":"`+valle+`","name":"Palmira","timeZone":"America/Bogota"}`, "", http.StatusUnauthorized)
 	c.callAuth(t, e.srv, http.MethodPost, "/api/v1/admin/cities", `{"divisionId":"`+valle+`","name":"Palmira","timeZone":"America/Bogota"}`, userTok, http.StatusForbidden)
+	c.callAuth(t, e.srv, http.MethodGet, "/api/v1/admin/countries", "", "", http.StatusUnauthorized)
+	c.callAuth(t, e.srv, http.MethodGet, "/api/v1/admin/countries", "", userTok, http.StatusForbidden)
+	c.callAuth(t, e.srv, http.MethodGet, "/api/v1/admin/countries/CO/divisions", "", userTok, http.StatusForbidden)
+	c.callAuth(t, e.srv, http.MethodGet, "/api/v1/admin/divisions/"+valle+"/cities", "", userTok, http.StatusForbidden)
 	c.callAuth(t, e.srv, http.MethodPatch, "/api/v1/admin/countries/CO", `{"active":false}`, userTok, http.StatusForbidden)
 
 	if got := len(e.geo.Audit); got != 6 {

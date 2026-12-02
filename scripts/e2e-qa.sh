@@ -152,6 +152,7 @@ check "  Itagüí, Medellín" "Itagüí,Medellín" "$(json '[.items[].name] | jo
 check "unknown country -> 404" 404 "$(status GET /api/v1/countries/ZZ/divisions)"
 check "admin write without token" 401 "$(status POST /api/v1/admin/cities "{\"divisionId\":\"$valle\",\"name\":\"Palmira\",\"timeZone\":\"America/Bogota\"}")"
 check "admin write as normal user" 403 "$(status POST /api/v1/admin/cities "{\"divisionId\":\"$valle\",\"name\":\"Palmira\",\"timeZone\":\"America/Bogota\"}" "$T1")"
+check "admin geography reads as normal user (P-2)" "403 403 403" "$(status GET /api/v1/admin/countries "" "$T1") $(status GET /api/v1/admin/countries/CO/divisions "" "$T1") $(status GET "/api/v1/admin/divisions/$valle/cities" "" "$T1")"
 
 # --- business onboarding (Phase 4, PLATFORM_ADMIN; optional: needs ADMIN_EMAIL/ADMIN_PASSWORD) --
 cali=$(curl -s "${X[@]}" "$B/api/v1/divisions/$valle/cities" | jq -r '.items[] | select(.name=="Cali") | .id')
@@ -451,6 +452,7 @@ check "  rating of each professional in the catalog" true "$(status GET "/api/v1
 check "staff reviews: owner and barber" "200 200" "$(status GET "/api/v1/business/$mine/reviews" "" "$T1") $(status GET "/api/v1/business/$mine/reviews" "" "$TS")"
 check "  the barber cannot read the owner's" 403 "$(status GET "/api/v1/business/$mine/reviews?professionalId=$powner" "" "$TS")"
 check "only an administrator hides a review" 403 "$(status POST /api/v1/admin/reviews/01a20aae-0000-7000-8000-000000000000/hide '{"reason":"x"}' "$T1")"
+check "  or lists them (P-16)" 403 "$(status GET "/api/v1/admin/businesses/$mine/reviews" "" "$T1")"
 
 # --- business types (2026-11-28): the list, the business's types and the search filter ----------
 check "types of business (public list)" "200 true" "$(status GET /api/v1/business-types) $(json '(.items | length) >= 10 and any(.items[]; .key == "barberia")')"
@@ -685,6 +687,13 @@ if [[ -n ${ADMIN_EMAIL:-} && -n ${ADMIN_PASSWORD:-} ]]; then
   check "suspend business (moderation)" SUSPENDED "$(status POST "/api/v1/admin/businesses/$biz/suspend" "" "$TA" >/dev/null; json .status)"
   check "reactivate business" ACTIVE "$(status POST "/api/v1/admin/businesses/$biz/activate" "" "$TA" >/dev/null; json .status)"
   check "suspend again (left suspended)" SUSPENDED "$(status POST "/api/v1/admin/businesses/$biz/suspend" "" "$TA" >/dev/null; json .status)"
+  # P-16: the administrator lists the reviews of any business, a suspended one too.
+  check "reviews of the suspended business (P-16)" "200 0 200 400" "$(status GET "/api/v1/admin/businesses/$biz/reviews" "" "$TA") $(json '.items | length') $(status GET "/api/v1/admin/businesses/$mine/reviews?hidden=true" "" "$TA") $(status GET "/api/v1/admin/businesses/$mine/reviews?hidden=yes" "" "$TA")"
+  check "  unknown business -> 404" 404 "$(status GET /api/v1/admin/businesses/01a20aae-0000-7000-8000-000000000000/reviews "" "$TA")"
+  # P-2: the administrator's geography reads (active and inactive).
+  check "admin countries (P-2)" "200 true" "$(status GET /api/v1/admin/countries "" "$TA") $(json 'any(.items[]; .code == "CO")')"
+  check "  divisions and cities" "200 true 200 true" "$(status GET /api/v1/admin/countries/CO/divisions "" "$TA") $(json 'any(.items[]; .code == "CO-VAC")') $(status GET "/api/v1/admin/divisions/$valle/cities" "" "$TA") $(json 'any(.items[]; .name == "Cali")')"
+  check "  unknown country -> 404" 404 "$(status GET /api/v1/admin/countries/ZZ/divisions "" "$TA")"
   check "unverified owner rejected" 400 "$(status POST /api/v1/admin/businesses "{\"types\":[\"spa\"],\"name\":\"QA E2E bad\",\"contactPhone\":\"3001234567\",\"cityId\":\"$cali\",\"addressLine\":\"Calle 1\",\"ownerEmail\":\"nobody-$EMAIL\"}" "$TA")"
   # T7.9: the WhatsApp cap of a business (the platform pays): the default, then its own.
   check "WhatsApp cap of a business (default)" "200 true" "$(status GET "/api/v1/admin/businesses/$mine/whatsapp-limit" "" "$TA") $(json .isDefault)"

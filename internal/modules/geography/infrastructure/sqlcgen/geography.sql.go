@@ -175,14 +175,19 @@ func (q *Queries) InsertDivision(ctx context.Context, arg InsertDivisionParams) 
 	return err
 }
 
-const listActiveCitiesByDivision = `-- name: ListActiveCitiesByDivision :many
+const listCitiesByDivision = `-- name: ListCitiesByDivision :many
 SELECT id, division_id, name, time_zone, active
 FROM cities
-WHERE division_id = $1 AND active
+WHERE division_id = $1 AND (active OR $2::bool)
 ORDER BY name
 `
 
-type ListActiveCitiesByDivisionRow struct {
+type ListCitiesByDivisionParams struct {
+	DivisionID   uuid.UUID
+	WithInactive bool
+}
+
+type ListCitiesByDivisionRow struct {
 	ID         uuid.UUID
 	DivisionID uuid.UUID
 	Name       string
@@ -190,15 +195,15 @@ type ListActiveCitiesByDivisionRow struct {
 	Active     bool
 }
 
-func (q *Queries) ListActiveCitiesByDivision(ctx context.Context, divisionID uuid.UUID) ([]ListActiveCitiesByDivisionRow, error) {
-	rows, err := q.db.Query(ctx, listActiveCitiesByDivision, divisionID)
+func (q *Queries) ListCitiesByDivision(ctx context.Context, arg ListCitiesByDivisionParams) ([]ListCitiesByDivisionRow, error) {
+	rows, err := q.db.Query(ctx, listCitiesByDivision, arg.DivisionID, arg.WithInactive)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListActiveCitiesByDivisionRow{}
+	items := []ListCitiesByDivisionRow{}
 	for rows.Next() {
-		var i ListActiveCitiesByDivisionRow
+		var i ListCitiesByDivisionRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.DivisionID,
@@ -216,15 +221,15 @@ func (q *Queries) ListActiveCitiesByDivision(ctx context.Context, divisionID uui
 	return items, nil
 }
 
-const listActiveCountries = `-- name: ListActiveCountries :many
+const listCountries = `-- name: ListCountries :many
 
 SELECT code, name, phone_code, default_currency, active
 FROM countries
-WHERE active
+WHERE active OR $1::bool
 ORDER BY name
 `
 
-type ListActiveCountriesRow struct {
+type ListCountriesRow struct {
 	Code            string
 	Name            string
 	PhoneCode       string
@@ -234,15 +239,16 @@ type ListActiveCountriesRow struct {
 
 // Geography module (T4.1). Reference data: not scoped by business_id.
 // Uniqueness is enforced by the indexes; the store maps unique violations to ErrConflict.
-func (q *Queries) ListActiveCountries(ctx context.Context) ([]ListActiveCountriesRow, error) {
-	rows, err := q.db.Query(ctx, listActiveCountries)
+// The countries; only the active ones unless with_inactive (P-2: the administrator).
+func (q *Queries) ListCountries(ctx context.Context, withInactive bool) ([]ListCountriesRow, error) {
+	rows, err := q.db.Query(ctx, listCountries, withInactive)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListActiveCountriesRow{}
+	items := []ListCountriesRow{}
 	for rows.Next() {
-		var i ListActiveCountriesRow
+		var i ListCountriesRow
 		if err := rows.Scan(
 			&i.Code,
 			&i.Name,
@@ -260,14 +266,19 @@ func (q *Queries) ListActiveCountries(ctx context.Context) ([]ListActiveCountrie
 	return items, nil
 }
 
-const listActiveDivisionsByCountry = `-- name: ListActiveDivisionsByCountry :many
+const listDivisionsByCountry = `-- name: ListDivisionsByCountry :many
 SELECT id, country_code, code, name, type, active
 FROM administrative_divisions
-WHERE country_code = $1 AND active
+WHERE country_code = $1 AND (active OR $2::bool)
 ORDER BY name
 `
 
-type ListActiveDivisionsByCountryRow struct {
+type ListDivisionsByCountryParams struct {
+	CountryCode  string
+	WithInactive bool
+}
+
+type ListDivisionsByCountryRow struct {
 	ID          uuid.UUID
 	CountryCode string
 	Code        *string
@@ -276,15 +287,15 @@ type ListActiveDivisionsByCountryRow struct {
 	Active      bool
 }
 
-func (q *Queries) ListActiveDivisionsByCountry(ctx context.Context, countryCode string) ([]ListActiveDivisionsByCountryRow, error) {
-	rows, err := q.db.Query(ctx, listActiveDivisionsByCountry, countryCode)
+func (q *Queries) ListDivisionsByCountry(ctx context.Context, arg ListDivisionsByCountryParams) ([]ListDivisionsByCountryRow, error) {
+	rows, err := q.db.Query(ctx, listDivisionsByCountry, arg.CountryCode, arg.WithInactive)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListActiveDivisionsByCountryRow{}
+	items := []ListDivisionsByCountryRow{}
 	for rows.Next() {
-		var i ListActiveDivisionsByCountryRow
+		var i ListDivisionsByCountryRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.CountryCode,

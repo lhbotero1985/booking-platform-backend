@@ -41,6 +41,16 @@ type PlatformAdmins interface {
 	RequirePlatformAdmin(ctx context.Context, p identity.Principal) error
 }
 
+// ReviewVisibility selects reviews by their hiding.
+type ReviewVisibility int
+
+// Visibilities of a page of reviews.
+const (
+	VisibleReviews ReviewVisibility = iota // the public
+	AllReviews                             // the staff and the administrator
+	HiddenReviews                          // the administrator (P-16)
+)
+
 // ReviewTx is the persistence of reviews inside a transaction. The reads return
 // ErrReviewNotFound when there is none.
 type ReviewTx interface {
@@ -57,7 +67,7 @@ type ReviewTx interface {
 	SetReviewHidden(ctx context.Context, r domain.Review) error
 	DeleteReview(ctx context.Context, businessID, id uuid.UUID) error
 	// BusinessReviews returns reviews newest first; professionalIDs nil = every professional.
-	BusinessReviews(ctx context.Context, businessID uuid.UUID, professionalIDs []uuid.UUID, withHidden bool, after *Cursor, limit int) ([]domain.Review, error)
+	BusinessReviews(ctx context.Context, businessID uuid.UUID, professionalIDs []uuid.UUID, visibility ReviewVisibility, after *Cursor, limit int) ([]domain.Review, error)
 	ReviewsOfAppointments(ctx context.Context, userID uuid.UUID, appointmentIDs []uuid.UUID) ([]domain.Review, error)
 	// BusinessRatings and ProfessionalRatings count the visible reviews.
 	BusinessRatings(ctx context.Context, businessIDs []uuid.UUID) (map[uuid.UUID]domain.RatingSummary, error)
@@ -234,7 +244,7 @@ func (s *Service) PublicReviews(ctx context.Context, slug string, q ReviewsQuery
 	if in.professionalID != uuid.Nil {
 		filter = []uuid.UUID{in.professionalID}
 	}
-	return s.reviewPage(ctx, pol.BusinessID, filter, false, in.after, in.limit)
+	return s.reviewPage(ctx, pol.BusinessID, filter, VisibleReviews, in.after, in.limit)
 }
 
 // BusinessReviews returns the reviews of the business to its staff, hidden ones included (marked):
@@ -267,14 +277,53 @@ func (s *Service) BusinessReviews(ctx context.Context, p identity.Principal, bus
 		}
 		filter = append([]uuid.UUID{}, own...) // none → no reviews
 	}
-	return s.reviewPage(ctx, businessID, filter, true, in.after, in.limit)
+	return s.reviewPage(ctx, businessID, filter, AllReviews, in.after, in.limit)
 }
 
-func (s *Service) reviewPage(ctx context.Context, businessID uuid.UUID, filter []uuid.UUID, withHidden bool, after *Cursor, limit int) (ReviewPage, error) {
+// AdminReviewsQuery is ReviewsQuery plus ?hidden=true|false ("" = all).
+type AdminReviewsQuery struct {
+	ReviewsQuery
+	Hidden string
+}
+
+// AdminBusinessReviews returns the reviews of any existing business, suspended included, to the
+// platform administrator (P-16): every one, only the hidden or only the visible. ErrNotFound for
+// an unknown business.
+func (s *Service) AdminBusinessReviews(ctx context.Context, p identity.Principal, businessID uuid.UUID, q AdminReviewsQuery) (ReviewPage, error) {
+	if s.d.Admins == nil {
+		return ReviewPage{}, authz.ErrForbidden
+	}
+	if err := s.d.Admins.RequirePlatformAdmin(ctx, p); err != nil {
+		return ReviewPage{}, err
+	}
+	visibility, known := map[string]ReviewVisibility{"": AllReviews, "true": HiddenReviews, "false": VisibleReviews}[q.Hidden]
+	in, err := q.parse()
+	if !known {
+		verr := &ValidationError{}
+		errors.As(err, &verr)
+		verr.add("hidden", "INVALID_VALUE")
+		err = verr
+	}
+	if err != nil {
+		return ReviewPage{}, err
+	}
+	if _, err := s.d.Businesses.BookingPolicyOf(ctx, businessID); errors.Is(err, businesses.ErrBusinessNotFound) {
+		return ReviewPage{}, ErrNotFound
+	} else if err != nil {
+		return ReviewPage{}, err
+	}
+	var filter []uuid.UUID
+	if in.professionalID != uuid.Nil {
+		filter = []uuid.UUID{in.professionalID}
+	}
+	return s.reviewPage(ctx, businessID, filter, visibility, in.after, in.limit)
+}
+
+func (s *Service) reviewPage(ctx context.Context, businessID uuid.UUID, filter []uuid.UUID, visibility ReviewVisibility, after *Cursor, limit int) (ReviewPage, error) {
 	var out ReviewPage
 	err := s.d.Store.WithinTx(ctx, func(ctx context.Context, tx Tx) error {
 		var err error
-		if out.Items, err = tx.BusinessReviews(ctx, businessID, filter, withHidden, after, limit+1); err != nil {
+		if out.Items, err = tx.BusinessReviews(ctx, businessID, filter, visibility, after, limit+1); err != nil {
 			return err
 		}
 		if len(filter) == 1 {

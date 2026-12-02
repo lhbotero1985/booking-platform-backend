@@ -122,10 +122,11 @@ func (t *txStore) DeleteReview(ctx context.Context, businessID, id uuid.UUID) er
 	return t.q.DeleteReview(ctx, sqlcgen.DeleteReviewParams{BusinessID: businessID, ID: id})
 }
 
-func (t *txStore) BusinessReviews(ctx context.Context, businessID uuid.UUID, professionalIDs []uuid.UUID, withHidden bool, after *application.Cursor, limit int) ([]domain.Review, error) {
+func (t *txStore) BusinessReviews(ctx context.Context, businessID uuid.UUID, professionalIDs []uuid.UUID, visibility application.ReviewVisibility, after *application.Cursor, limit int) ([]domain.Review, error) {
 	has, at, id := cursorArgs(after)
 	return toReviews(t.q.BusinessReviews(ctx, sqlcgen.BusinessReviewsParams{
-		BusinessID: businessID, AllProfessionals: professionalIDs == nil, ProfessionalIds: professionalIDs, WithHidden: withHidden,
+		BusinessID: businessID, AllProfessionals: professionalIDs == nil, ProfessionalIds: professionalIDs,
+		WithHidden: visibility != application.VisibleReviews, OnlyHidden: visibility == application.HiddenReviews,
 		HasCursor: has, AfterAt: at, AfterID: id, MaxRows: int32(limit), //nolint:gosec // bounded by the application
 	}))
 }

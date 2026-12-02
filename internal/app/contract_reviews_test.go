@@ -126,6 +126,21 @@ func TestContractReviews(t *testing.T) {
 	if got := c.callAuth(t, e.srv, http.MethodGet, base+"/reviews", "", owner, http.StatusOK); !strings.Contains(got, `"hiddenReason":"Lenguaje ofensivo"`) {
 		t.Errorf("owner after hiding = %s", got)
 	}
+	// P-16: the administrator lists the reviews of any business, the hidden ones with when and by whom.
+	adminList := strings.Replace(base, "/api/v1/business/", "/api/v1/admin/businesses/", 1) + "/reviews"
+	if got := c.callAuth(t, e.srv, http.MethodGet, adminList+"?hidden=true", "", admin, http.StatusOK); !strings.Contains(got, `"hiddenAt":`) || !strings.Contains(got, `"hiddenBy":`) {
+		t.Errorf("admin hidden reviews = %s", got)
+	}
+	if got := c.callAuth(t, e.srv, http.MethodGet, adminList+"?hidden=false", "", admin, http.StatusOK); !strings.Contains(got, `"items":[]`) {
+		t.Errorf("admin visible reviews = %s", got)
+	}
+	if got := c.callAuth(t, e.srv, http.MethodGet, base+"/reviews", "", owner, http.StatusOK); strings.Contains(got, `"hiddenBy"`) {
+		t.Errorf("the owner must not see who hid it: %s", got)
+	}
+	c.callAuth(t, e.srv, http.MethodGet, adminList+"?hidden=yes", "", admin, http.StatusBadRequest)
+	c.callAuth(t, e.srv, http.MethodGet, adminList, "", owner, http.StatusForbidden)
+	c.callAuth(t, e.srv, http.MethodGet, adminList, "", "", http.StatusUnauthorized)
+	c.callAuth(t, e.srv, http.MethodGet, "/api/v1/admin/businesses/01a20aae-0000-7000-8000-000000000000/reviews", "", admin, http.StatusNotFound)
 	c.callAuth(t, e.srv, http.MethodPost, "/api/v1/admin/reviews/"+rev+"/unhide", "", admin, http.StatusOK)
 
 	c.callAuth(t, e.srv, http.MethodDelete, mine, "", bob, http.StatusNotFound)

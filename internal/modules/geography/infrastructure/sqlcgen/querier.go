@@ -17,11 +17,12 @@ type Querier interface {
 	InsertCity(ctx context.Context, arg InsertCityParams) error
 	InsertCountry(ctx context.Context, arg InsertCountryParams) error
 	InsertDivision(ctx context.Context, arg InsertDivisionParams) error
-	ListActiveCitiesByDivision(ctx context.Context, divisionID uuid.UUID) ([]ListActiveCitiesByDivisionRow, error)
+	ListCitiesByDivision(ctx context.Context, arg ListCitiesByDivisionParams) ([]ListCitiesByDivisionRow, error)
 	// Geography module (T4.1). Reference data: not scoped by business_id.
 	// Uniqueness is enforced by the indexes; the store maps unique violations to ErrConflict.
-	ListActiveCountries(ctx context.Context) ([]ListActiveCountriesRow, error)
-	ListActiveDivisionsByCountry(ctx context.Context, countryCode string) ([]ListActiveDivisionsByCountryRow, error)
+	// The countries; only the active ones unless with_inactive (P-2: the administrator).
+	ListCountries(ctx context.Context, withInactive bool) ([]ListCountriesRow, error)
+	ListDivisionsByCountry(ctx context.Context, arg ListDivisionsByCountryParams) ([]ListDivisionsByCountryRow, error)
 	UpdateCity(ctx context.Context, arg UpdateCityParams) error
 	UpdateCountry(ctx context.Context, arg UpdateCountryParams) error
 	UpdateDivision(ctx context.Context, arg UpdateDivisionParams) error
