@@ -420,17 +420,34 @@ func (s *Service) UpdateDivision(ctx context.Context, p identity.Principal, id u
 	return d, err
 }
 
-// CityInput creates a city. Active defaults to true.
+// CityInput creates a city. Active defaults to true; Center is optional (P-18).
 type CityInput struct {
 	DivisionID     uuid.UUID
 	Name, TimeZone string
 	Active         *bool
+	Center         *domain.Point
 }
 
-// CityPatch changes the given fields of a city (nil = unchanged).
+// CityPatch changes the given fields of a city (nil = unchanged). SetCenter changes the center
+// to Center, which nil removes (P-18).
 type CityPatch struct {
 	Name, TimeZone *string
 	Active         *bool
+	SetCenter      bool
+	Center         *domain.Point
+}
+
+// parseCenter validates an optional center.
+func parseCenter(verr *ValidationError, p *domain.Point) *domain.Point {
+	if p == nil {
+		return nil
+	}
+	v, err := domain.NewPoint(p.Latitude, p.Longitude)
+	if err != nil {
+		verr.add("center", CodeInvalidCoordinates)
+		return nil
+	}
+	return &v
 }
 
 // CreateCity adds a city to an existing division (PLATFORM_ADMIN).
@@ -445,6 +462,7 @@ func (s *Service) CreateCity(ctx context.Context, p identity.Principal, in CityI
 	}
 	c.Name = parseName(&verr, "name", in.Name)
 	c.TimeZone = parseTimeZone(&verr, in.TimeZone)
+	c.Center = parseCenter(&verr, in.Center)
 	if err := verr.orNil(); err != nil {
 		return domain.City{}, err
 	}
@@ -480,6 +498,7 @@ func (s *Service) UpdateCity(ctx context.Context, p identity.Principal, id uuid.
 	if in.TimeZone != nil {
 		tz = parseTimeZone(&verr, *in.TimeZone)
 	}
+	center := parseCenter(&verr, in.Center)
 	if err := verr.orNil(); err != nil {
 		return domain.City{}, err
 	}
@@ -492,6 +511,10 @@ func (s *Service) UpdateCity(ctx context.Context, p identity.Principal, id uuid.
 		var changed []string
 		setIfChanged(&c.Name, in.Name != nil, name, "name", &changed)
 		setIfChanged(&c.TimeZone, in.TimeZone != nil, tz, "timeZone", &changed)
+		if in.SetCenter && !domain.SamePoint(c.Center, center) {
+			c.Center = center
+			changed = append(changed, "center")
+		}
 		if err := s.checkNotInUse(c.Active && in.Active != nil && !*in.Active, func(u BusinessUsage) (int, error) {
 			return u.ActiveBusinessesInCity(ctx, c.ID)
 		}); err != nil {

@@ -71,16 +71,26 @@ func TestAddresses(t *testing.T) {
 		_, err := e.svc.CreateAddress(ctx, ana, application.AddressInput{})
 		return err
 	}())
-	if codes["kind"] != application.CodeRequired || codes["addressLine"] != application.CodeRequired || codes["coordinates"] != application.CodeRequired {
-		t.Errorf("empty: %v", codes)
+	if want := map[string]string{"kind": application.CodeRequired, "addressLine": application.CodeRequired, "coordinates": application.CodeRequired}; fmt.Sprint(codes) != fmt.Sprint(want) {
+		t.Errorf("empty: %v, want %v", codes, want)
+	}
+	// P-23: a missing field and an invalid one in the same response.
+	codes = fieldCodes(t, func() error {
+		_, err := e.svc.CreateAddress(ctx, ana, application.AddressInput{Line: strp(strings.Repeat("a", 201)), Latitude: fp(4), Longitude: fp(-74)})
+		return err
+	}())
+	if want := map[string]string{"kind": application.CodeRequired, "addressLine": application.CodeInvalidAddressLine}; fmt.Sprint(codes) != fmt.Sprint(want) {
+		t.Errorf("missing kind and long line: %v, want %v", codes, want)
 	}
 	codes = fieldCodes(t, func() error {
 		_, err := e.svc.CreateAddress(ctx, ana, application.AddressInput{Kind: strp("CASA"), Line: strp(strings.Repeat("a", 201)),
 			Details: strp("a\nb"), Latitude: fp(91), Longitude: fp(0), PlaceID: strp("con espacio")})
 		return err
 	}())
-	if codes["kind"] != application.CodeInvalidKind {
-		t.Errorf("unknown kind: %v", codes)
+	// P-23: an unknown kind no longer hides the other invalid fields.
+	if want := map[string]string{"kind": application.CodeInvalidKind, "addressLine": application.CodeInvalidAddressLine, "details": application.CodeInvalidDetails,
+		"coordinates": application.CodeInvalidCoordinates, "placeId": application.CodeInvalidPlaceID}; fmt.Sprint(codes) != fmt.Sprint(want) {
+		t.Errorf("unknown kind: %v, want %v", codes, want)
 	}
 	codes = fieldCodes(t, func() error {
 		_, err := e.svc.CreateAddress(ctx, ana, application.AddressInput{Kind: strp("OTHER"), Label: strp(strings.Repeat("l", 41)), Line: strp(strings.Repeat("a", 201)),

@@ -3,9 +3,12 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
+	"math"
 	"net/http"
 
 	"github.com/google/uuid"
@@ -96,6 +99,43 @@ type cityDTO struct {
 	Name       string    `json:"name"`
 	TimeZone   string    `json:"timeZone"`
 	Active     bool      `json:"active"`
+	Center     *pointDTO `json:"center"`
+}
+
+// pointDTO is the Coordinates schema. In requests both fields are required.
+type pointDTO struct {
+	Latitude  *float64 `json:"latitude"`
+	Longitude *float64 `json:"longitude"`
+}
+
+// toPoint converts a request point; an incomplete one becomes an invalid point (NaN) that the
+// application rejects with INVALID_COORDINATES after authorizing.
+func (p *pointDTO) toPoint() *domain.Point {
+	if p == nil {
+		return nil
+	}
+	if p.Latitude == nil || p.Longitude == nil {
+		return &domain.Point{Latitude: math.NaN(), Longitude: math.NaN()}
+	}
+	return &domain.Point{Latitude: *p.Latitude, Longitude: *p.Longitude}
+}
+
+// centerPatch reads PATCH's center: absent keeps it, null removes it, anything else sets it
+// (a malformed value becomes an invalid point, rejected by the application).
+func centerPatch(raw json.RawMessage) (set bool, center *domain.Point) {
+	if raw == nil {
+		return false, nil
+	}
+	if string(raw) == "null" {
+		return true, nil
+	}
+	var p pointDTO
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&p); err != nil {
+		return true, &domain.Point{Latitude: math.NaN(), Longitude: math.NaN()}
+	}
+	return true, p.toPoint()
 }
 
 type list[T any] struct {
@@ -116,7 +156,12 @@ func toDivision(d domain.Division) divisionDTO {
 }
 
 func toCity(c domain.City) cityDTO {
-	return cityDTO{ID: c.ID, DivisionID: c.DivisionID, Name: c.Name, TimeZone: c.TimeZone, Active: c.Active}
+	out := cityDTO{ID: c.ID, DivisionID: c.DivisionID, Name: c.Name, TimeZone: c.TimeZone, Active: c.Active}
+	if c.Center != nil {
+		lat, lng := c.Center.Latitude, c.Center.Longitude
+		out.Center = &pointDTO{Latitude: &lat, Longitude: &lng}
+	}
+	return out
 }
 
 func mapAll[S, D any](in []S, f func(S) D) list[D] {
@@ -303,12 +348,14 @@ type createCityRequest struct {
 	Name       string    `json:"name"`
 	TimeZone   string    `json:"timeZone"`
 	Active     *bool     `json:"active"`
+	Center     *pointDTO `json:"center"`
 }
 
 type updateCityRequest struct {
-	Name     *string `json:"name"`
-	TimeZone *string `json:"timeZone"`
-	Active   *bool   `json:"active"`
+	Name     *string         `json:"name"`
+	TimeZone *string         `json:"timeZone"`
+	Active   *bool           `json:"active"`
+	Center   json.RawMessage `json:"center"` // absent keeps it, null removes it (P-18)
 }
 
 func (h *Handler) createCity(w http.ResponseWriter, r *http.Request) {
@@ -318,7 +365,7 @@ func (h *Handler) createCity(w http.ResponseWriter, r *http.Request) {
 	}
 	p, _ := contract.PrincipalFrom(r.Context())
 	c, err := h.svc.CreateCity(r.Context(), p, application.CityInput{
-		DivisionID: req.DivisionID, Name: req.Name, TimeZone: req.TimeZone, Active: req.Active,
+		DivisionID: req.DivisionID, Name: req.Name, TimeZone: req.TimeZone, Active: req.Active, Center: req.Center.toPoint(),
 	})
 	if err != nil {
 		h.fail(w, r, err)
@@ -338,8 +385,9 @@ func (h *Handler) updateCity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, _ := contract.PrincipalFrom(r.Context())
+	set, center := centerPatch(req.Center)
 	c, err := h.svc.UpdateCity(r.Context(), p, id, application.CityPatch{
-		Name: req.Name, TimeZone: req.TimeZone, Active: req.Active,
+		Name: req.Name, TimeZone: req.TimeZone, Active: req.Active, SetCenter: set, Center: center,
 	})
 	if err != nil {
 		h.fail(w, r, err)

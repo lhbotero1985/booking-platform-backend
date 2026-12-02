@@ -267,16 +267,25 @@ func applyDiscountInput(d *domain.Discount, in DiscountInput) ([]string, error) 
 		changed("serviceIds", !slices.Equal(sorted, current))
 		d.ServiceIDs = ids
 	}
-	if len(verr.Fields) == 0 {
-		d.Validate(func(field string, err error) {
-			code := map[error]string{
-				domain.ErrInvalidDiscountName: CodeInvalidName, domain.ErrInvalidPercent: CodeInvalidPercent,
-				domain.ErrInvalidPeriod: CodeInvalidPeriod, domain.ErrInvalidWeekdays: CodeInvalidWeekdays,
-				domain.ErrInvalidServices: CodeInvalidServices,
-			}[err]
-			verr.add(field, code)
-		})
+	// The domain rules run even after an input error, so the response lists every invalid field
+	// (P-23); a field already reported is not reported twice, and the period is not judged when
+	// one of its dates could not be read.
+	reported := map[string]bool{}
+	for _, f := range verr.Fields {
+		reported[f.Field] = true
 	}
+	badDate := reported["startsOn"] || reported["endsOn"]
+	d.Validate(func(field string, err error) {
+		if reported[field] || (errors.Is(err, domain.ErrInvalidPeriod) && badDate) {
+			return
+		}
+		code := map[error]string{
+			domain.ErrInvalidDiscountName: CodeInvalidName, domain.ErrInvalidPercent: CodeInvalidPercent,
+			domain.ErrInvalidPeriod: CodeInvalidPeriod, domain.ErrInvalidWeekdays: CodeInvalidWeekdays,
+			domain.ErrInvalidServices: CodeInvalidServices,
+		}[err]
+		verr.add(field, code)
+	})
 	return fields, verr.orNil()
 }
 

@@ -152,7 +152,10 @@ func (t *txStore) ListCities(ctx context.Context, divisionID uuid.UUID, withInac
 	}
 	out := make([]domain.City, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, domain.City{ID: r.ID, DivisionID: r.DivisionID, Name: r.Name, TimeZone: r.TimeZone, Active: r.Active})
+		out = append(out, domain.City{
+			ID: r.ID, DivisionID: r.DivisionID, Name: r.Name, TimeZone: r.TimeZone, Active: r.Active,
+			Center: toPoint(r.CenterLatitude, r.CenterLongitude),
+		})
 	}
 	return out, nil
 }
@@ -162,18 +165,40 @@ func (t *txStore) CityByID(ctx context.Context, id uuid.UUID) (domain.City, erro
 	if err != nil {
 		return domain.City{}, mapErr(err)
 	}
-	return domain.City{ID: r.ID, DivisionID: r.DivisionID, Name: r.Name, TimeZone: r.TimeZone, Active: r.Active}, nil
+	return domain.City{
+		ID: r.ID, DivisionID: r.DivisionID, Name: r.Name, TimeZone: r.TimeZone, Active: r.Active,
+		Center: toPoint(r.CenterLatitude, r.CenterLongitude),
+	}, nil
+}
+
+// toPoint and pointArgs map the nullable center columns (both or neither, by constraint).
+func toPoint(lat, lng *float64) *domain.Point {
+	if lat == nil || lng == nil {
+		return nil
+	}
+	return &domain.Point{Latitude: *lat, Longitude: *lng}
+}
+
+func pointArgs(p *domain.Point) (lat, lng *float64) {
+	if p == nil {
+		return nil, nil
+	}
+	return &p.Latitude, &p.Longitude
 }
 
 func (t *txStore) InsertCity(ctx context.Context, c domain.City, now time.Time) error {
+	lat, lng := pointArgs(c.Center)
 	return mapErr(t.q.InsertCity(ctx, sqlcgen.InsertCityParams{
-		ID: c.ID, DivisionID: c.DivisionID, Name: c.Name, TimeZone: c.TimeZone, Active: c.Active, CreatedAt: now,
+		ID: c.ID, DivisionID: c.DivisionID, Name: c.Name, TimeZone: c.TimeZone, Active: c.Active,
+		CenterLatitude: lat, CenterLongitude: lng, CreatedAt: now,
 	}))
 }
 
 func (t *txStore) UpdateCity(ctx context.Context, c domain.City, now time.Time) error {
+	lat, lng := pointArgs(c.Center)
 	return mapErr(t.q.UpdateCity(ctx, sqlcgen.UpdateCityParams{
-		ID: c.ID, Name: c.Name, TimeZone: c.TimeZone, Active: c.Active, UpdatedAt: now,
+		ID: c.ID, Name: c.Name, TimeZone: c.TimeZone, Active: c.Active,
+		CenterLatitude: lat, CenterLongitude: lng, UpdatedAt: now,
 	}))
 }
 

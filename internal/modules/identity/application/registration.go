@@ -101,8 +101,11 @@ func (s *Service) Register(ctx context.Context, in RegisterInput) error {
 	if err != nil {
 		verr.add("password", passwordCode(err))
 	}
-	if strings.TrimSpace(in.FullName) == "" {
+	switch {
+	case strings.TrimSpace(in.FullName) == "":
 		verr.add("fullName", CodeRequired)
+	case !domain.ValidFullName(in.FullName): // with the other fields (P-23)
+		verr.add("fullName", CodeInvalidFullName)
 	}
 	phone, err := domain.ParsePhone(in.Phone)
 	switch {

@@ -51,7 +51,8 @@ customer_addresses(id uuid pk, user_id fk on delete cascade, kind text, label te
 -- (lower(name)), código ISO 3166-2 único y del mismo país, created_at/updated_at.
 countries(code char(2) pk, name, phone_code, default_currency char(3), active)
 administrative_divisions(id uuid pk, country_code fk, code text null, name, type, active)
-cities(id uuid pk, division_id fk, name, time_zone text not null, active)
+cities(id uuid pk, division_id fk, name, time_zone text not null, active,
+       center_latitude, center_longitude)  -- P-18: ambos o ninguno, con rango (00048)
 ```
 
 ### Businesses

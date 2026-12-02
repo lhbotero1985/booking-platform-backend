@@ -91,8 +91,15 @@ E2E 406/406. **Para el frontend:**
 - Moderación de reseñas con `GET /admin/businesses/{id}/reviews?hidden=true`, también para negocios
   suspendidos. Esa lista trae `hiddenAt` y `hiddenBy`.
 
-**Siguiente:** P-5 después de A1 (MFA); lote 4 (P-18, P-23), presentando su plan antes de
-implementar.
+**Ahora:** lote 4, P-18 y P-23 (plan aprobado 2026-12-02), en
+`feature/lot4-city-center-field-errors`. Falta el PR a `qa`, el despliegue (migración 00048) y el
+E2E, que requieren autorización. **Para el frontend:**
+- Usar `City.center` para centrar el mapa y sesgar las sugerencias, y quitar la consulta a Google
+  Places.
+- Marcar todos los campos de `errors[]` de un 400, no solo el primero.
+
+**Siguiente:** P-5 después de A1 (MFA); lote 5 (G-17, G-02) cuando el frontend escriba sus
+propuestas.
 Después, fase 12, pruebas integrales y piloto. El plan está en `roadmap.md` y se ejecuta
 antes de salir a productivo (decisión del usuario, 2026-11-29). **No iniciar sin aprobación
 explícita.** Al aprobarse, se empieza por A1 (MFA de administradores) presentando su plan antes de

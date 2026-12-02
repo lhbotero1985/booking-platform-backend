@@ -43,21 +43,22 @@ SET code = $2, name = $3, type = $4, active = $5, updated_at = $6
 WHERE id = $1;
 
 -- name: ListCitiesByDivision :many
-SELECT id, division_id, name, time_zone, active
+SELECT id, division_id, name, time_zone, active, center_latitude, center_longitude
 FROM cities
 WHERE division_id = @division_id AND (active OR @with_inactive::bool)
 ORDER BY name;
 
 -- name: CityByID :one
-SELECT id, division_id, name, time_zone, active
+SELECT id, division_id, name, time_zone, active, center_latitude, center_longitude
 FROM cities
 WHERE id = $1;
 
 -- name: InsertCity :exec
-INSERT INTO cities (id, division_id, name, time_zone, active, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $6);
+INSERT INTO cities (id, division_id, name, time_zone, active, center_latitude, center_longitude, created_at, updated_at)
+VALUES (@id, @division_id, @name, @time_zone, @active, sqlc.narg('center_latitude'), sqlc.narg('center_longitude'), @created_at, @created_at);
 
 -- name: UpdateCity :exec
 UPDATE cities
-SET name = $2, time_zone = $3, active = $4, updated_at = $5
-WHERE id = $1;
+SET name = @name, time_zone = @time_zone, active = @active, center_latitude = sqlc.narg('center_latitude'),
+    center_longitude = sqlc.narg('center_longitude'), updated_at = @updated_at
+WHERE id = @id;

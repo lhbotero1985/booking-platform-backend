@@ -215,7 +215,7 @@ despliegue.
 | 1. Seguridad rápida | P-14 slugs `cliente`, `reportes`, `pagos`, `eliminar-cuenta`; P-7 sesiones web del personal 30 min / 12 h; P-13 subidas de fotos hasta 6 MiB en el proxy | ✅ en `qa` (PR #113, `51f63a8`), E2E 389/389 |
 | 2. Uso diario | P-1 negocio en las membresías; P-3 `PATCH /me` (solo el nombre); P-8 `serviceId` en las citas del cliente; P-4 detalle de una cita y ficha del cliente para el personal | ✅ en `qa` (PR #115, `fa07931`), E2E 399/399 |
 | 3. Administrador | P-2 geografía inactiva; P-16 reseñas ocultas; P-5 usuarios y auditoría (**después de A1, MFA**) | ✅ P-2 y P-16 en `qa` (PR #117, `a0781c6`), E2E 406/406; P-5 espera A1 |
-| 4. Menores | P-18 centro de cada ciudad; P-23 todos los errores de campo en una respuesta | ⏳ |
+| 4. Menores | P-18 centro de cada ciudad; P-23 todos los errores de campo en una respuesta | 🔄 en `feature/lot4-city-center-field-errors` |
 | 5. Tiendas (sin propuesta aún) | G-17 versión mínima de la app (`426`); G-02 registro de dispositivos para push | ⏳ el frontend escribe la propuesta |
 
 Decisiones del usuario (2026-11-30): los 30 min aplican solo a cuentas con membresía en algún

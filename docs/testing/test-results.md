@@ -1679,3 +1679,27 @@ administrador y en la lista de reseñas; el administrador lista las reseñas del
 de la corrida (`200 0`), las ocultas de otro (`200`) y `hidden=yes` da 400; un negocio inexistente
 da 404; el administrador ve los países (`CO`), las divisiones (`CO-VAC`) y las ciudades (`Cali`);
 un país inexistente da 404.
+
+## 2026-12-02 · Propuestas del frontend, lote 4 (P-18, P-23)
+
+Rama `feature/lot4-city-center-field-errors`, en local (Windows):
+
+| Comando | Resultado |
+|---|---|
+| `task check` (build, vet, lint, test, vuln) | ✅ build, vet, test; golangci-lint `0 issues`. `govulncheck` falló por el DNS intermitente (`lookup vuln.go.dev: no such host`); reintentado con `task vuln`: `No vulnerabilities found` |
+| `task test:integration` (PostgreSQL real, testcontainers) | ✅ exit 0, 50 paquetes `ok` (incluye la migración 00048) |
+| `task sqlc:check` | ✅ sin diferencias |
+| `task shellcheck` | ✅ exit 0 |
+
+- Pruebas nuevas, P-18: `TestCityCenter` (crear con centro, rangos y NaN → `INVALID_COORDINATES`,
+  el mismo centro no audita, mover, conservar sin `center`, quitar); `TestCityCenterOnPostgres`
+  (ida y vuelta por el store); los centros sembrados dentro de una caja alrededor de cada
+  municipio; restricciones (`center` sin longitud, latitud 91). Contrato: `center` en la lectura
+  pública, fuera de rango, incompleto, con un campo extra, `"x"` → 400, `null` lo quita, un usuario
+  normal → 403.
+- Pruebas nuevas, P-23: promociones (el ejemplo de la propuesta, `name` y `percent`; cinco campos a
+  la vez; fecha ilegible sin error de periodo encima), direcciones (`kind` faltante con la dirección
+  larga; `kind` desconocido con los demás campos), registro (contraseña común con nombre inválido);
+  contrato: el ejemplo por HTTP con los dos errores.
+- Las expresiones `jq` de las 2 comprobaciones nuevas del E2E se probaron en `alpine:3.20`.
+- E2E en QA: pendiente de autorización.

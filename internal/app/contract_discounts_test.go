@@ -50,6 +50,10 @@ func TestContractDiscounts(t *testing.T) {
 		t.Errorf("95%%: %s", got)
 	}
 	c.callAuth(t, e.srv, http.MethodPost, base+disc, `{"name":"Mala","percent":10,"extra":1}`, owner, http.StatusBadRequest)
+	// P-23: the proposal's example lists both invalid fields.
+	if got := c.callAuth(t, e.srv, http.MethodPost, base+disc, `{"name":"P","percent":95,"startsOn":"2026-12-01","endsOn":"2026-12-05","serviceIds":["`+corte+`"]}`, owner, http.StatusBadRequest); !strings.Contains(got, `{"field":"name","message":"INVALID_NAME"}`) || !strings.Contains(got, `{"field":"percent","message":"INVALID_PERCENT"}`) {
+		t.Errorf("name and percent = %s", got)
+	}
 	if got := c.callAuth(t, e.srv, http.MethodGet, base+disc, "", owner, http.StatusOK); strings.Count(got, `"id":"`) != 1 {
 		t.Errorf("list: %s", got)
 	}

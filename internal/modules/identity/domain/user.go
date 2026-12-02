@@ -140,6 +140,12 @@ func (u *User) Rename(fullName string, now time.Time) (bool, error) {
 	return true, nil
 }
 
+// ValidFullName tells whether s is an acceptable full name (the rules of NewUser and Rename).
+func ValidFullName(s string) bool {
+	_, err := normalizeFullName(s)
+	return err == nil
+}
+
 func normalizeFullName(s string) (string, error) {
 	name := strings.Join(strings.Fields(s), " ")
 	if name == "" || utf8.RuneCountInString(name) > MaxFullNameLength {

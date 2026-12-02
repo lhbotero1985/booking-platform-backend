@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -107,10 +108,19 @@ func (s *Service) CreateAddress(ctx context.Context, p contract.Principal, in Ad
 	if in.Latitude == nil || in.Longitude == nil {
 		verr.add("coordinates", CodeRequired)
 	}
-	if err := verr.orNil(); err != nil {
-		return domain.Address{}, err
-	}
 	if err := applyAddress(&a, in); err != nil {
+		// Every invalid field at once (P-23); a missing one stays REQUIRED.
+		var more *ValidationError
+		if !errors.As(err, &more) {
+			return domain.Address{}, err
+		}
+		for _, f := range more.Fields {
+			if !slices.ContainsFunc(verr.Fields, func(g FieldError) bool { return g.Field == f.Field }) {
+				verr.Fields = append(verr.Fields, f)
+			}
+		}
+	}
+	if err := verr.orNil(); err != nil {
 		return domain.Address{}, err
 	}
 	err := s.withinAddresses(ctx, func(tx AddressTx) error {
@@ -245,13 +255,15 @@ func applyAddress(a *domain.Address, in AddressInput) error {
 	if in.PlaceID != nil {
 		a.PlaceID = *in.PlaceID
 	}
-	if len(verr.Fields) > 0 {
-		return &verr
-	}
+	// The domain rules run even after an invalid kind, so the response lists every invalid field
+	// (P-23); the kind is not reported twice.
+	badKind := len(verr.Fields) > 0
 	for _, err := range a.Validate() {
 		switch {
 		case errors.Is(err, domain.ErrInvalidAddressKind):
-			verr.add("kind", CodeInvalidKind)
+			if !badKind {
+				verr.add("kind", CodeInvalidKind)
+			}
 		case errors.Is(err, domain.ErrInvalidAddressLabel):
 			verr.add("label", CodeInvalidLabel)
 		case errors.Is(err, domain.ErrInvalidAddressLine):
