@@ -25,6 +25,7 @@ import (
 	"github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/lhbotero1985/booking-platform-backend/internal/app"
+	appversionshttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/appversions/interfaces/http"
 	businesseshttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/interfaces/http"
 	cataloghttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/catalog/interfaces/http"
 	geographyhttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/geography/interfaces/http"
@@ -114,6 +115,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 
 	identityHandler := identityhttp.New(identitySvc, logger, identityhttp.Options{AllowedOrigins: cfg.HTTP.CORSAllowedOrigins, AuthLimiter: limiters.Auth})
 	geographySvc := app.NewGeographyService(pool, identitySvc)
+	appVersionsHandler := appversionshttp.New(app.NewAppVersionsService(pool, identitySvc), logger, identityHandler.RequireAuth)
 	subscriptionsSvc := app.NewSubscriptionsService(pool, identitySvc)
 	businessesSvc := app.NewBusinessesService(pool, identitySvc, geographySvc, subscriptionsSvc)
 	professionalsSvc := app.NewProfessionalsService(pool, identitySvc)
@@ -147,6 +149,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		Modules: []app.RouteRegistrar{
 			identityHandler,
 			geographyhttp.New(geographySvc, logger, identityHandler.RequireAuth),
+			appVersionsHandler,
 			businesseshttp.New(businessesSvc, logger, identityHandler.RequireAuth, limiters.Auth).WithRatings(schedulingSvc).WithDiscounts(catalogSvc),
 			subscriptionshttp.New(subscriptionsSvc, logger, identityHandler.RequireAuth),
 			app.NewPaymentsHandler(cfg, subscriptionsSvc, logger, identityHandler.RequireAuth),
@@ -160,8 +163,9 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 				AppSecret: cfg.Notifications.WhatsAppAppSecret, VerifyToken: cfg.Notifications.WhatsAppWebhookVerifyToken,
 			}, logger),
 		},
-		APILimiter: limiters.API,
-		Media:      mediaStore.Handler(),
+		APILimiter:     limiters.API,
+		Media:          mediaStore.Handler(),
+		AppVersionGate: appVersionsHandler.Gate,
 	})
 	srv := app.NewHTTPServer(ctx, cfg, logger, handler)
 

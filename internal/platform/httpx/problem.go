@@ -57,13 +57,27 @@ func NewProblem(status int, code, detail string) Problem {
 // WriteProblem writes p as application/problem+json, filling the request ID and instance.
 // Detail must never contain internal error messages.
 func WriteProblem(w http.ResponseWriter, r *http.Request, p Problem) {
+	p = CompleteProblem(r, p)
+	writeJSON(w, p.Status, ContentTypeProblem, p)
+}
+
+// CompleteProblem fills the request ID and instance of p, as WriteProblem does. For problems
+// with extension members: a struct embedding the completed Problem, written with
+// WriteProblemDocument.
+func CompleteProblem(r *http.Request, p Problem) Problem {
 	if p.RequestID == "" {
 		p.RequestID = RequestIDFrom(r.Context())
 	}
 	if p.Instance == "" && r.URL != nil {
 		p.Instance = r.URL.Path
 	}
-	writeJSON(w, p.Status, ContentTypeProblem, p)
+	return p
+}
+
+// WriteProblemDocument writes doc, a problem with extension members (see CompleteProblem), as
+// application/problem+json with the given status.
+func WriteProblemDocument(w http.ResponseWriter, status int, doc any) {
+	writeJSON(w, status, ContentTypeProblem, doc)
 }
 
 // WriteJSON writes v as application/json with the given status.

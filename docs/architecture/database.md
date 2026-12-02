@@ -271,6 +271,14 @@ webhook_events(provider text, event_id text, received_at, processed_at, payload_
                primary key(provider, event_id))
 ```
 
+### App versions (G-17, ADR-0033)
+```sql
+-- 00049: una fila por app y plataforma; sin fila no se bloquea nada (la tabla nace vacía).
+app_versions(app ∈ customer|specialist, platform ∈ android|ios, min_version, latest_version
+             (MAJOR.MINOR.PATCH, CHECK min <= latest comparado numéricamente), store_url (https),
+             updated_at, updated_by, primary key(app, platform))
+```
+
 ## 3. Garantía contra doble reserva
 
 `appointments_no_overlap` es la **última línea de defensa**: aunque el código tenga un error,

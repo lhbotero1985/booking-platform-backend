@@ -17,6 +17,13 @@ info:
       /64): over the limit it answers 429 `RATE_LIMITED` with `Retry-After` (seconds). This
       general limit is not listed per operation; the stricter limit of the credential and email
       endpoints (and the login backoff) is.
+    - The mobile apps send `X-App-Name` (`customer`, `specialist`), `X-App-Platform`
+      (`android`, `ios`) and `X-App-Version` (`MAJOR.MINOR.PATCH`) on every request (G-17). Below
+      the minimum version registered for that app and platform any operation answers 426
+      `UPGRADE_REQUIRED` (schema `UpgradeRequiredProblem`, with `storeUrl`); with headers that
+      are present but invalid it answers 400 `INVALID_REQUEST` naming the header in `errors[]`.
+      Requests without these headers (the web) are never blocked, nor are `/healthz`, `/readyz`,
+      `/app`, `/media/*` and `GET /api/v1/app-versions`. Not listed per operation.
 servers:
   - url: http://localhost:8080
     description: DEV (Docker Compose)
@@ -45,6 +52,12 @@ tags:
       return active records only; writes under `/api/v1/admin` require `PLATFORM_ADMIN`
       (403 `FORBIDDEN` otherwise) and are audited. An area with active businesses cannot be
       deactivated (409 `IN_USE`).
+  - name: App versions
+    description: |
+      Minimum and latest version of each mobile app per platform (G-17). The administrator
+      registers each store release (mandatory by default: the minimum becomes that version); the
+      apps ask what to do when they open and the API answers 426 to the versions below the
+      minimum.
   - name: Businesses
     description: |
       Businesses (tenants). The normal flow is self-service (ADR-0018): a verified account
@@ -1688,6 +1701,121 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/City"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+
+  /api/v1/app-versions:
+    get:
+      tags: [App versions]
+      operationId: getAppVersion
+      summary: What an installed app must do (public)
+      description: |
+        The app calls it when it opens. Without a registered policy the versions are `null` and
+        nothing is blocked. With `version`, `status` says what to do: `UPDATE_REQUIRED` (below
+        the minimum: block and send to `storeUrl`), `UPDATE_AVAILABLE` (optional notice) or
+        `UP_TO_DATE`. Never answers 426. Invalid parameters: 400 `INVALID_REQUEST` (`REQUIRED`,
+        `INVALID_APP`, `INVALID_PLATFORM`, `INVALID_APP_VERSION`).
+      parameters:
+        - name: app
+          in: query
+          required: true
+          schema: { type: string, enum: [customer, specialist] }
+        - name: platform
+          in: query
+          required: true
+          schema: { type: string, enum: [android, ios] }
+        - name: version
+          in: query
+          required: false
+          description: The installed version (`MAJOR.MINOR.PATCH`).
+          schema: { $ref: "#/components/schemas/AppVersionNumber" }
+      responses:
+        "200":
+          description: The policy of the app on that platform.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppVersionLookup"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /api/v1/admin/app-versions:
+    get:
+      tags: [App versions]
+      operationId: adminListAppVersions
+      summary: The registered app versions (PLATFORM_ADMIN)
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "200":
+          description: One item per registered app and platform.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppVersionPolicyList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/v1/admin/app-versions/{app}/{platform}:
+    put:
+      tags: [App versions]
+      operationId: setAppVersion
+      summary: Register a store release (PLATFORM_ADMIN)
+      description: |
+        Register it only once the store has published the version: with `required` (default
+        `true`) the minimum becomes `latestVersion` and every older app is blocked within 30
+        seconds. With `required: false` the minimum stays (the apps only show a notice). Lowering
+        the minimum or the latest version needs `allowDowngrade: true` (409 `VERSION_DOWNGRADE`
+        otherwise), to undo a mistake. `storeUrl` must be an https link to the platform's store
+        (`play.google.com` or `apps.apple.com`). Audited (`admin.app_version_changed`); a request
+        that changes nothing is not. Unknown app or platform: 404.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      parameters:
+        - name: app
+          in: path
+          required: true
+          schema: { type: string, enum: [customer, specialist] }
+        - name: platform
+          in: path
+          required: true
+          schema: { type: string, enum: [android, ios] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetAppVersionRequest"
+      responses:
+        "200":
+          description: The policy after the change.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppVersionPolicy"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -7653,6 +7781,93 @@ components:
                 type: string
               status:
                 type: string
+
+    AppVersionNumber:
+      type: string
+      description: "`MAJOR.MINOR.PATCH`, each part 0-9999 without leading zeros. Compared numerically (1.10.0 > 1.9.9)."
+      pattern: "^(0|[1-9][0-9]{0,3})\\.(0|[1-9][0-9]{0,3})\\.(0|[1-9][0-9]{0,3})$"
+      examples: ["1.4.2"]
+    AppVersionLookup:
+      type: object
+      additionalProperties: false
+      required: [app, platform, minVersion, latestVersion, storeUrl, status]
+      properties:
+        app: { type: string, enum: [customer, specialist] }
+        platform: { type: string, enum: [android, ios] }
+        minVersion:
+          description: Below it the API answers 426. `null` when no policy is registered.
+          oneOf:
+            - $ref: "#/components/schemas/AppVersionNumber"
+            - type: "null"
+        latestVersion:
+          description: The version published in the store. `null` when no policy is registered.
+          oneOf:
+            - $ref: "#/components/schemas/AppVersionNumber"
+            - type: "null"
+        storeUrl:
+          type: [string, "null"]
+          format: uri
+        status:
+          description: What the app at `version` must do; `null` without `version`.
+          type: [string, "null"]
+          enum: [UP_TO_DATE, UPDATE_AVAILABLE, UPDATE_REQUIRED, null]
+    AppVersionPolicy:
+      type: object
+      additionalProperties: false
+      required: [app, platform, minVersion, latestVersion, storeUrl, updatedAt, updatedBy]
+      properties:
+        app: { type: string, enum: [customer, specialist] }
+        platform: { type: string, enum: [android, ios] }
+        minVersion: { $ref: "#/components/schemas/AppVersionNumber" }
+        latestVersion: { $ref: "#/components/schemas/AppVersionNumber" }
+        storeUrl: { type: string, format: uri }
+        updatedAt: { type: string, format: date-time }
+        updatedBy:
+          description: The administrator who made the last change.
+          type: [string, "null"]
+          format: uuid
+    AppVersionPolicyList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AppVersionPolicy"
+    SetAppVersionRequest:
+      type: object
+      additionalProperties: false
+      required: [latestVersion, storeUrl]
+      properties:
+        latestVersion: { $ref: "#/components/schemas/AppVersionNumber" }
+        storeUrl:
+          type: string
+          format: uri
+          maxLength: 500
+          examples: ["https://play.google.com/store/apps/details?id=com.booka.customer"]
+        required:
+          type: boolean
+          default: true
+          description: Mandatory release (the minimum becomes `latestVersion`).
+        allowDowngrade:
+          type: boolean
+          default: false
+          description: Allow lowering the minimum or the latest version.
+    UpgradeRequiredProblem:
+      description: |
+        426 `UPGRADE_REQUIRED` (G-17): the app is below the minimum version of its platform. The
+        app shows its "update" screen with a button to `storeUrl`.
+      allOf:
+        - $ref: "#/components/schemas/Problem"
+        - type: object
+          required: [minVersion, latestVersion, storeUrl]
+          properties:
+            status: { const: 426 }
+            code: { const: UPGRADE_REQUIRED }
+            minVersion: { $ref: "#/components/schemas/AppVersionNumber" }
+            latestVersion: { $ref: "#/components/schemas/AppVersionNumber" }
+            storeUrl: { type: string, format: uri }
 
     FieldError:
       type: object

@@ -38,3 +38,4 @@ la fase.
 | [0030](0030-customer-addresses.md) | Direcciones del cliente y búsqueda de negocios cercanos | Aceptado |
 | [0031](0031-business-favorites.md) | Negocios favoritos del cliente | Aceptado |
 | [0032](0032-service-discounts.md) | Descuentos en los servicios | Aceptado |
+| [0033](0033-app-min-version.md) | Versión mínima de las apps móviles (G-17) | Aceptado |

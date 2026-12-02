@@ -12,6 +12,9 @@ import (
 	"testing"
 	"time"
 
+	avapp "github.com/lhbotero1985/booking-platform-backend/internal/modules/appversions/application"
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/appversions/application/appversionstest"
+	appversionshttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/appversions/interfaces/http"
 	bizapp "github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/application"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/application/biztest"
 	businesseshttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/interfaces/http"
@@ -54,6 +57,7 @@ type geoEnv struct {
 	clock    *clock.Fixed
 	notif    *notifapp.Service
 	outbox   *notiftest.Store
+	versions *appversionstest.Store
 }
 
 // newGeoServer wires identity (authentication, authorizer) and geography like cmd/api does.
@@ -101,8 +105,10 @@ func newGeoServer(t *testing.T) geoEnv {
 	LinkPause(biz, e.identity, sched)
 	LinkAccountDeactivation(e.identity, sched, profs, biz)
 	subs.SetPauses(biz)
+	e.versions = appversionstest.NewStore()
+	versions := appversionshttp.New(avapp.NewService(e.versions, e.identity, clk), logger, idh.RequireAuth)
 	e.modules = []RouteRegistrar{
-		idh, geographyhttp.New(geo, logger, idh.RequireAuth), businesseshttp.New(biz, logger, idh.RequireAuth, nil).WithRatings(sched).WithDiscounts(cat),
+		idh, geographyhttp.New(geo, logger, idh.RequireAuth), versions, businesseshttp.New(biz, logger, idh.RequireAuth, nil).WithRatings(sched).WithDiscounts(cat),
 		subscriptionshttp.New(subs, logger, idh.RequireAuth),
 		NewPaymentsHandler(cfg, subs, logger, idh.RequireAuth),
 		professionalshttp.New(profs, logger, idh.RequireAuth),
@@ -112,7 +118,7 @@ func newGeoServer(t *testing.T) geoEnv {
 		notificationshttp.NewWebhook(notif, notificationshttp.WebhookConfig{AppSecret: testWebhookSecret, VerifyToken: testWebhookVerifyToken}, logger),
 		notificationshttp.NewLinks(notif, notificationshttp.LinksConfig{}, nil, logger),
 	}
-	e.srv = httptest.NewServer(NewHTTPHandler(cfg, logger, Deps{Modules: e.modules, Media: e.media.Handler()}))
+	e.srv = httptest.NewServer(NewHTTPHandler(cfg, logger, Deps{Modules: e.modules, Media: e.media.Handler(), AppVersionGate: versions.Gate}))
 	t.Cleanup(e.srv.Close)
 	return e
 }
