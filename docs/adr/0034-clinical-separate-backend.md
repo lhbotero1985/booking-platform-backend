@@ -60,3 +60,14 @@ clínica no se borra" (P54, opción a).
   leyendo las historias. No aparece en "a punto de borrarse" de las métricas.
 - Pendiente: quién custodia el acceso si el dueño elimina su cuenta y era el único miembro (P59) y
   la tarifa de custodia de P54.
+
+## Enmienda C3.0 (2026-12-02): testigo del registro de accesos clínico
+
+- Booka guarda las **anclas** del registro de accesos de Booka Clínica
+  (`clinical_access_anchors`, migración 00051, solo inserción por trigger): el hash de la última
+  entrada de cada cadena, enviado cada hora. Así quien controle la base clínica no puede reescribir
+  una cadena sin que se note (ADR-0014 del repositorio clínico).
+- Rutas `POST /api/v1/clinical/access-anchors` y `GET /api/v1/clinical/access-anchors/{businessId}`,
+  solo para el backend clínico: firma Ed25519 verificada con `CLINICAL_ANCHOR_PUBLIC_KEY` (sin ella,
+  404). Una posición ya anclada con otro hash es un conflicto: se conserva la primera, se responde
+  y se audita `clinical.anchor_conflict`.

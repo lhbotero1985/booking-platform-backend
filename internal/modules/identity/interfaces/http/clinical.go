@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"crypto/ed25519"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -28,6 +29,10 @@ type ClinicalTokens struct {
 	jwks        []byte
 	requireAuth func(http.Handler) http.Handler
 	logger      *slog.Logger
+	// Anchors of the clinical access log (C3.0); see WithAnchors.
+	anchors   ClinicalAnchorService
+	anchorKey ed25519.PublicKey
+	now       func() time.Time
 }
 
 // NewClinicalTokens builds the handler. jwks nil (no signing key) answers 404 on both routes.
@@ -40,6 +45,7 @@ func NewClinicalTokens(svc ClinicalTokenIssuer, jwks []byte, requireAuth func(ht
 func (h *ClinicalTokens) Routes(rt *httpx.Router) {
 	rt.Handle("POST /api/v1/business/{businessId}/clinical-token", h.requireAuth(http.HandlerFunc(h.issue)))
 	rt.HandleFunc("GET /.well-known/jwks.json", h.keys)
+	h.anchorRoutes(rt)
 }
 
 type clinicalTokenResponse struct {

@@ -1,11 +1,16 @@
 package app
 
 import (
+	"crypto/ed25519"
 	"log/slog"
 	"net/http"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/application"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/infrastructure/clinicaltoken"
+	idpg "github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/infrastructure/postgres"
 	identityhttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/interfaces/http"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/config"
 )
@@ -16,7 +21,7 @@ import (
 // feature off (both routes answer 404). products is the status of Booka Clínica per business (the
 // subscriptions service, C1.5): only a business that has or had the product gets tokens.
 func NewClinicalTokens(cfg config.Config, identity *application.Service, products application.ClinicalProducts,
-	requireAuth func(http.Handler) http.Handler, logger *slog.Logger) (*identityhttp.ClinicalTokens, error) {
+	anchors application.ClinicalAnchorStore, requireAuth func(http.Handler) http.Handler, logger *slog.Logger) (*identityhttp.ClinicalTokens, error) {
 	identity.SetClinicalProducts(products)
 	var (
 		signer *clinicaltoken.Signer
@@ -35,8 +40,24 @@ func NewClinicalTokens(cfg config.Config, identity *application.Service, product
 		return nil, err
 	}
 	if signer == nil {
-		return identityhttp.NewClinicalTokens(identity, nil, requireAuth, logger), nil
+		return withAnchors(identityhttp.NewClinicalTokens(identity, nil, requireAuth, logger), cfg, identity, anchors), nil
 	}
 	identity.SetClinicalSigner(signer, cfg.ClinicalToken.TTL)
-	return identityhttp.NewClinicalTokens(identity, signer.JWKS(), requireAuth, logger), nil
+	return withAnchors(identityhttp.NewClinicalTokens(identity, signer.JWKS(), requireAuth, logger), cfg, identity, anchors), nil
+}
+
+// withAnchors enables the anchors of the clinical access log (C3.0) when
+// CLINICAL_ANCHOR_PUBLIC_KEY is set (any environment: without the clinical backend's public key
+// nothing can be verified, so the routes stay 404).
+func withAnchors(h *identityhttp.ClinicalTokens, cfg config.Config, identity *application.Service, store application.ClinicalAnchorStore) *identityhttp.ClinicalTokens {
+	if cfg.ClinicalToken.AnchorPublicKey == nil || store == nil {
+		return h
+	}
+	identity.SetClinicalAnchors(store)
+	return h.WithAnchors(identity, ed25519.PublicKey(cfg.ClinicalToken.AnchorPublicKey), time.Now)
+}
+
+// NewClinicalAnchorStore is the store of the anchors of Booka Clínica's access log (C3.0).
+func NewClinicalAnchorStore(pool *pgxpool.Pool) application.ClinicalAnchorStore {
+	return idpg.NewStore(pool, nil)
 }

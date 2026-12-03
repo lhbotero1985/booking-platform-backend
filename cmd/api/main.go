@@ -142,7 +142,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	app.LinkAccountDeactivation(identitySvc, schedulingSvc, professionalsSvc, businessesSvc)
 
 	// Tokens of Booka Clínica, the clinical backend (ADR-0034).
-	clinicalTokens, err := app.NewClinicalTokens(cfg, identitySvc, subscriptionsSvc, identityHandler.RequireAuth, logger)
+	clinicalTokens, err := app.NewClinicalTokens(cfg, identitySvc, subscriptionsSvc, app.NewClinicalAnchorStore(pool), identityHandler.RequireAuth, logger)
 	if err != nil {
 		return err
 	}

@@ -63,6 +63,9 @@ Estado: **Propuesta — Fase 0.** ADR-0006 y ADR-0007.
 - **C1.5:** solo negocios con el producto Booka Clínica (activo o terminado); sin él, 403
   `CLINICAL_NOT_CONTRACTED` (auditado DENIED `clinical_not_contracted`). El claim `cst` lleva su
   estado (`ACTIVE`/`READ_ONLY`); en `READ_ONLY` el backend clínico solo lee.
+- **C3.0, anclas del registro clínico:** `/api/v1/clinical/access-anchors` no usa sesión: exige la
+  firma Ed25519 del backend clínico (`X-Clinical-Signature`, `X-Clinical-Timestamp`, ventana de 5
+  min) verificada con `CLINICAL_ANCHOR_PUBLIC_KEY`. Tabla solo de inserción.
 
 ## 2. Autorización
 

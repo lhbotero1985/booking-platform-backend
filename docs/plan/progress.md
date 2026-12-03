@@ -1834,3 +1834,12 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   que encontró y corrigió un error: terminar el producto en el mismo segundo en que se activó).
 - **Próximos pasos:** C1.6 (repositorio clínico). P59 (dueño custodio que elimina su cuenta).
 
+## 2026-12-02 · Booka Clínica · C3.0 — Anclas del registro de accesos clínico (este repositorio)
+
+- **Estado:** ✅ en `feature/c3.0-access-anchors` (worktree aparte, sobre
+  `feature/c1.5-clinical-product`). Sin PR: nada de lo clínico va a QA.
+- **Archivos:** migración `00051_clinical_access_anchors.sql`, `db/queries/identity/clinical_anchors.sql`,
+  `identity` (`clinicalanchors.go`, almacén, `interfaces/http/clinical_anchors.go`),
+  `internal/app/clinical.go`, `config` (`CLINICAL_ANCHOR_PUBLIC_KEY`), `api/openapi.yaml`,
+  ADR-0034 (enmienda), `security.md`, `.env.example`.
+- **Pruebas:** ver `test-results.md`.

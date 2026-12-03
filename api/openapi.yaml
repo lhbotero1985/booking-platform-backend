@@ -5608,6 +5608,118 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /api/v1/clinical/access-anchors:
+    post:
+      tags: [Auth]
+      operationId: recordClinicalAccessAnchors
+      summary: Anchors of Booka Clínica's access log (Booka Clínica only)
+      description: |
+        C3.0 (CQ7 of the clinical repository). Booka Clínica sends the hash of the last entry of
+        each business's access log chain, so that its database cannot rewrite a chain unnoticed.
+        Not a user route: the request must carry an Ed25519 signature of Booka Clínica's key
+        (`CLINICAL_ANCHOR_PUBLIC_KEY`) over the lines `booka-clinical-anchor-v1`, method, path,
+        timestamp and hex(SHA-256(body)) joined by newlines, in `X-Clinical-Signature` (base64url) with
+        `X-Clinical-Timestamp` (Unix seconds, at most 5 minutes off); otherwise
+        `401 INVALID_SIGNATURE`. Without the key, 404. Anchors are append-only: a position already
+        anchored with another hash is a conflict (returned and audited as
+        `clinical.anchor_conflict`; the first hash stays).
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/ClinicalSignature"
+        - $ref: "#/components/parameters/ClinicalTimestamp"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [anchors]
+              properties:
+                anchors:
+                  type: array
+                  minItems: 1
+                  maxItems: 1000
+                  items:
+                    $ref: "#/components/schemas/ClinicalAnchor"
+      responses:
+        "200":
+          description: Stored (repetitions of the same hash are harmless).
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [received, conflicts]
+                properties:
+                  received:
+                    type: integer
+                  conflicts:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ClinicalAnchor"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/clinical/access-anchors/{businessId}:
+    get:
+      tags: [Auth]
+      operationId: listClinicalAccessAnchors
+      summary: The anchors of a business (Booka Clínica only)
+      description: |
+        For Booka Clínica's `access verify`; signed like the POST (the body is empty). Up to 10000,
+        by position.
+      security: []
+      parameters:
+        - name: businessId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/ClinicalSignature"
+        - $ref: "#/components/parameters/ClinicalTimestamp"
+      responses:
+        "200":
+          description: The anchors.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [seq, hash, receivedAt]
+                      properties:
+                        seq:
+                          type: integer
+                          minimum: 1
+                        hash:
+                          type: string
+                          pattern: "^[0-9a-f]{64}$"
+                        receivedAt:
+                          type: string
+                          format: date-time
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /.well-known/jwks.json:
     get:
       tags: [Auth]
@@ -7100,6 +7212,20 @@ paths:
 
 components:
   parameters:
+    ClinicalSignature:
+      name: X-Clinical-Signature
+      in: header
+      required: true
+      description: Ed25519 signature of Booka Clínica (base64url) over the anchor message.
+      schema:
+        type: string
+    ClinicalTimestamp:
+      name: X-Clinical-Timestamp
+      in: header
+      required: true
+      description: Unix seconds of the signature (at most 5 minutes off).
+      schema:
+        type: string
     MetricsFrom:
       name: from
       in: query
@@ -8181,6 +8307,20 @@ components:
         updatedAt:
           type: string
           format: date-time
+    ClinicalAnchor:
+      type: object
+      additionalProperties: false
+      required: [businessId, seq, hash]
+      properties:
+        businessId:
+          type: string
+          format: uuid
+        seq:
+          type: integer
+          minimum: 1
+        hash:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
     ClinicalTokenResponse:
       type: object
       additionalProperties: false

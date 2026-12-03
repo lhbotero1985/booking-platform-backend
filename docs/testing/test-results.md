@@ -1819,3 +1819,14 @@ Las 9 comprobaciones nuevas:
 
 Limpieza: Booka detenido, base desechable eliminada, `task down` del clínico.
 
+## 2026-12-02 · Booka Clínica · C3.0 — Anclas del registro de accesos clínico
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `TestClinicalAnchors` | ✅ | Sin firma, otra llave, hora vieja o futura (>5 min), cuerpo alterado → 401 `INVALID_SIGNATURE`; firmada 200; repetida inofensiva; otro hash en la misma posición → conflicto; hash inválido 400; lista firmada; sin llave → 404 |
+| `TestAnchorMessageFormat` | ✅ | Mensaje firmado fijado (la misma prueba en el repositorio clínico) |
+| `TestClinicalAnchorsOnPostgres` | ✅ | Una vez por posición; conflicto auditado (`clinical.anchor_conflict`) y se conserva el primer hash; `UPDATE`/`DELETE`/`TRUNCATE` rechazados aun al dueño |
+| OpenAPI (1.er intento) | ❌ → ✅ | Las secuencias `\n` de una descripción se volvieron saltos de línea reales y rompieron el YAML; reescrita sin escapes |
+| `go test ./...` · lint · `sqlc` | ✅ 47 paquetes · 0 issues · ok | |
+| `go test -tags=integration ./...` | ✅ 54 paquetes (tras repetir 2) | 1.ª corrida: 52 ok; `internal/app` y `platform/jobs` fallaron por infraestructura (`rootless Docker`, 48 contenedores) y `internal/app` llegó al límite de 10 min; repetidos con `-timeout 40m`: ✅ (`internal/app` 254 s) |
+| Prueba real con el backend clínico | ✅ | Detalle en el `test-results.md` del repositorio clínico: anclaje de 3 cadenas, verificación, cola borrada detectada, rutas sin firma 401, tabla inmutable |

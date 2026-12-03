@@ -176,6 +176,10 @@ type ClinicalToken struct {
 	KeyID string
 	// TTL is how long a token is valid (1 to 15 minutes; default 5).
 	TTL time.Duration
+	// AnchorPublicKey is the 32-byte Ed25519 public key of Booka Clínica that signs the anchors
+	// of its access log (CLINICAL_ANCHOR_PUBLIC_KEY, base64url; C3.0, CQ7). Without it the anchor
+	// routes answer 404.
+	AnchorPublicKey []byte
 }
 
 // Payments configures the payment gateway of the plans (ADR-0024).
@@ -342,6 +346,14 @@ func (p *parser) clinicalToken() ClinicalToken {
 	}
 	if ct.TTL < time.Minute || ct.TTL > 15*time.Minute {
 		p.fail("CLINICAL_TOKEN_TTL", "must be between 1m and 15m")
+	}
+	if pub := strings.TrimRight(strings.TrimSpace(p.getenv("CLINICAL_ANCHOR_PUBLIC_KEY")), "="); pub != "" {
+		key, err := base64.RawURLEncoding.DecodeString(pub)
+		if err != nil || len(key) != 32 {
+			p.fail("CLINICAL_ANCHOR_PUBLIC_KEY", "must be a 32-byte Ed25519 public key in base64url")
+		} else {
+			ct.AnchorPublicKey = key
+		}
 	}
 	raw := strings.TrimRight(strings.TrimSpace(p.getenv("CLINICAL_TOKEN_SIGNING_KEY")), "=")
 	if raw == "" {

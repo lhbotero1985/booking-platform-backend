@@ -4,6 +4,7 @@ Decisiones relevantes no arquitectónicas (las arquitectónicas tienen ADR en `d
 
 | Fecha | Decisión | Motivo | Estado |
 |---|---|---|---|
+| 2026-12-02 | C3.0 (Booka Clínica): Booka es testigo del registro de accesos clínico (anclas firmadas con Ed25519, solo inserción) | CQ7 del repositorio clínico; decisión del usuario con la fase C3 | En `feature/c3.0-access-anchors`, sin PR (nada clínico va a QA) |
 | 2026-12-02 | C1.5, producto Booka Clínica (ADR-0034, enmienda): tabla `clinical_products`; activación manual de `PLATFORM_ADMIN` hasta una fecha (sin cobro hasta P55); `ACTIVE` → `READ_ONLY` al vencer; token solo con producto y claim `cst` | Decisión del usuario (activación manual) | En `feature/c1.5-clinical-product`, sin PR (nada clínico va a QA) |
 | 2026-12-02 | C1.5: un negocio que alguna vez tuvo Booka Clínica no se borra (ni por la retención ni por la eliminación de la cuenta del dueño); la fila del producto nunca se borra y bloquea el borrado del negocio | Decisión del usuario (P54 opción a); conservación de 15 años | Enmienda ADR-0025 y ADR-0029 |
 | 2026-12-02 | C1.5: al traer `origin/qa`, el ADR clínico pasó de 0029 a **0034** y las preguntas clínicas de P52–P56 a **P54–P58** (qa ya usaba esos números) | Evitar choques de numeración | — |

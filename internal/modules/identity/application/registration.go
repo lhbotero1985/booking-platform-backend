@@ -50,6 +50,8 @@ type Service struct {
 	clinicalTTL    time.Duration
 	// clinicalProducts: the status of Booka Clínica (C1.5); nil: no business has it.
 	clinicalProducts ClinicalProducts
+	// clinicalAnchors: anchors of the clinical access log (C3.0); nil: disabled.
+	clinicalAnchors ClinicalAnchorStore
 }
 
 // Deps are the Service collaborators. Random defaults to crypto/rand, Clock to the system clock

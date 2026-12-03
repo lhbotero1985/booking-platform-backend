@@ -19,6 +19,8 @@ type Querier interface {
 	AnonymizeUser(ctx context.Context, arg AnonymizeUserParams) error
 	// First half of changing the default (the partial unique index allows one per account).
 	ClearDefaultAddress(ctx context.Context, arg ClearDefaultAddressParams) error
+	ClinicalAnchorHash(ctx context.Context, arg ClinicalAnchorHashParams) ([]byte, error)
+	ClinicalAnchors(ctx context.Context, businessID uuid.UUID) ([]ClinicalAnchorsRow, error)
 	// Atomically marks a valid token as used and returns its user (single use).
 	ConsumeEmailVerificationToken(ctx context.Context, arg ConsumeEmailVerificationTokenParams) (uuid.UUID, error)
 	// Atomically marks a valid token as used and returns its user (single use).
@@ -47,6 +49,9 @@ type Querier interface {
 	InsertAddress(ctx context.Context, arg InsertAddressParams) error
 	// occurred_at comes from the application clock (ADR-0005), not from now().
 	InsertAuditEntry(ctx context.Context, arg InsertAuditEntryParams) error
+	// Anchors of Booka Clínica's access log (C3.0).
+	// Zero rows: that position was already anchored (the caller compares the hash).
+	InsertClinicalAnchor(ctx context.Context, arg InsertClinicalAnchorParams) (int64, error)
 	// Issuing a new token invalidates the previous unused ones.
 	InvalidateEmailVerificationTokens(ctx context.Context, arg InvalidateEmailVerificationTokensParams) error
 	// Issuing a new token (or changing the password) invalidates previous unused ones.

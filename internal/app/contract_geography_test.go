@@ -107,7 +107,7 @@ func newGeoServer(t *testing.T) geoEnv {
 	subs.SetPauses(biz)
 	e.versions = appversionstest.NewStore()
 	versions := appversionshttp.New(avapp.NewService(e.versions, e.identity, clk), logger, idh.RequireAuth)
-	clinicalTokens, err := NewClinicalTokens(cfg, e.identity, subs, idh.RequireAuth, logger)
+	clinicalTokens, err := NewClinicalTokens(cfg, e.identity, subs, nil, idh.RequireAuth, logger)
 	if err != nil {
 		t.Fatal(err)
 	}
