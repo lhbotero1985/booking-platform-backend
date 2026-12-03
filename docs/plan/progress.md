@@ -1447,6 +1447,38 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   catálogo) y `null` después de quitarla.
 - La rama `feature/professional-photo-appointments` se conserva: borrarla requiere autorización.
 
+## 2026-11-29 · Fuera de fase · Booka Clínica en un backend aparte (ADR-0034)
+
+- **Decisión del usuario:** lo clínico vive en `clinical-platform-backend` (repositorio privado
+  nuevo), no como módulo de este backend. Esqueleto técnico C1.0 creado allí (PR a su `qa`).
+- **Archivos de este repo (solo documentación):** ADR-0034 (nuevo), enmienda del ADR-0016,
+  `docs/adr/README.md`, `CLAUDE.md` (sección Repositorio), `roadmap.md` (fila C0–C13),
+  `decisions.md`, `clinical-records-plan.md` §5.
+- Al traer `origin/qa` a `feature/clinical-plan-docs`, las preguntas de Booka Clínica se
+  renumeraron **P50–P54 → P52–P56** (P50 y P51 ya eran de la fase 12) y, al traer `origin/qa` en la C1.5, a **P54–P58** (P52 y P53 ya eran de qa).
+- **Próximos pasos:** C0 (asesoría legal); luego C1.1 (token clínico que emite este backend), con
+  aprobación propia.
+
+## 2026-11-29 · Booka Clínica · C1.1 — Token clínico (ADR-0034)
+
+- **Autorización:** el usuario aprobó la fase C1 de Booka Clínica y sus subfases (2026-11-29).
+- **Estado:** ✅ en `feature/c1.1-clinical-token` (incluye la rama de documentación
+  `feature/clinical-plan-docs`: plan de Booka Clínica y ADR-0034).
+- **Archivos:** `identity/application/clinicaltoken.go` (caso de uso, auditoría
+  `clinical.token_issued`), `identity/infrastructure/clinicaltoken` (firma Ed25519 y JWKS),
+  `identity/interfaces/http/clinical.go` (rutas), `internal/app/clinical.go` (llave configurada,
+  aleatoria en DEV/test o apagado), `cmd/api`, `config` (`CLINICAL_TOKEN_*`), `.env.example`,
+  `api/openapi.yaml` (2 operaciones, 2 esquemas), `security.md` §1.x, dependencia
+  `github.com/golang-jwt/jwt/v5` v5.3.1.
+- **Pruebas:** unitarias del caso de uso, de la firma (verifica con el JWKS publicado; firma
+  alterada rechazada) y de la configuración; contrato `TestContractClinicalToken`; la suite de
+  seguridad cubre la ruta nueva (401 con 12 credenciales inválidas); prueba de punta a punta real
+  con el backend clínico (ver `test-results.md`).
+- **QA:** al desplegar, la función queda **apagada** (404) hasta configurar la llave en el
+  servidor; no cambia nada para los usuarios actuales.
+- **Próximos pasos:** **sin PR a `qa`**: el usuario decidió que nada de Booka Clínica va a QA por
+  ahora (2026-11-29). C1.2 sigue en el repositorio clínico.
+
 ## 2026-11-29 · Bajas: ADR-0029 (conceptual)
 
 - El usuario pidió la baja de cada actor, que exigen Apple y Google Play. Se resolvió primero la
@@ -1785,3 +1817,29 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - E2E desde `origin/qa` con la cuenta `PLATFORM_ADMIN`: **417/417 PASS, 0 fallos** (408 + 9
   nuevas). La política de `specialist/ios` quedó restaurada en `0.0.0`, así que no bloquea nada.
 - Rama `feature/g17-app-min-version` borrada (autorizado).
+
+## 2026-12-02 · Booka Clínica · C1.5 — Producto Booka Clínica (este repositorio)
+
+- **Estado:** ✅ en `feature/c1.5-clinical-product` (worktree aparte, encadenada sobre
+  `feature/c1.1-clinical-token`, con `origin/qa` integrado). Sin PR: nada de lo clínico va a QA
+  (usuario). Decisiones del usuario: activación manual y no borrar negocios con clínica.
+- **Archivos:** migración `00050_clinical_products.sql`, `db/queries/subscriptions/clinical.sql`
+  (y `DeletionNoticesDue`/`PurgesDue` excluyen negocios con clínica), `subscriptions`: dominio
+  `clinical.go`, `application/clinical.go` (+ purga y métricas), almacén, HTTP
+  (`GET`/`PUT /api/v1/admin/businesses/{id}/clinical-product`), contrato `ClinicalProducts`;
+  `identity`: token solo con producto y claim `cst`; `internal/app/clinical.go`, `cmd/api`;
+  `api/openapi.yaml`; ADR-0034 (enmienda), ADR-0025 (enmienda), `security.md`.
+- **Integración con qa:** renumeración ADR-0029 → ADR-0034 y P52–P56 → P54–P58.
+- **Pruebas:** ver `test-results.md` (incluye la prueba de punta a punta con el backend clínico,
+  que encontró y corrigió un error: terminar el producto en el mismo segundo en que se activó).
+- **Próximos pasos:** C1.6 (repositorio clínico). P59 (dueño custodio que elimina su cuenta).
+
+## 2026-12-02 · Booka Clínica · C3.0 — Anclas del registro de accesos clínico (este repositorio)
+
+- **Estado:** ✅ en `feature/c3.0-access-anchors` (worktree aparte, sobre
+  `feature/c1.5-clinical-product`). Sin PR: nada de lo clínico va a QA.
+- **Archivos:** migración `00051_clinical_access_anchors.sql`, `db/queries/identity/clinical_anchors.sql`,
+  `identity` (`clinicalanchors.go`, almacén, `interfaces/http/clinical_anchors.go`),
+  `internal/app/clinical.go`, `config` (`CLINICAL_ANCHOR_PUBLIC_KEY`), `api/openapi.yaml`,
+  ADR-0034 (enmienda), `security.md`, `.env.example`.
+- **Pruebas:** ver `test-results.md`.

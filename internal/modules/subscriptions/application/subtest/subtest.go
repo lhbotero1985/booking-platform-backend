@@ -33,6 +33,7 @@ type Store struct {
 	// Acquisitions are the channels recorded per business; Spend the spend entries (task M3).
 	Acquisitions map[uuid.UUID]string
 	spend        map[string]domain.Spend // by month, channel and currency
+	clinical     map[uuid.UUID]domain.ClinicalProduct
 }
 
 // Metrics are the rows the metrics queries return.
@@ -64,7 +65,7 @@ func NewStore() *Store {
 		plans[p.Key] = p
 	}
 	return &Store{subs: map[uuid.UUID]domain.Subscription{}, plans: plans, payments: map[string]domain.Payment{}, events: map[string]bool{},
-		Acquisitions: map[uuid.UUID]string{}, spend: map[string]domain.Spend{}}
+		Acquisitions: map[uuid.UUID]string{}, spend: map[string]domain.Spend{}, clinical: map[uuid.UUID]domain.ClinicalProduct{}}
 }
 
 // Get returns the stored subscription of a business (test helper).
@@ -91,12 +92,12 @@ func (s *Store) WithinTx(ctx context.Context, fn func(context.Context, applicati
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	t := &tx{subs: maps.Clone(s.subs), plans: maps.Clone(s.plans), payments: maps.Clone(s.payments), events: maps.Clone(s.events), metrics: s.Metrics,
-		acquisitions: maps.Clone(s.Acquisitions), spend: maps.Clone(s.spend)}
+		acquisitions: maps.Clone(s.Acquisitions), spend: maps.Clone(s.spend), clinical: maps.Clone(s.clinical)}
 	if err := fn(ctx, t); err != nil {
 		return err
 	}
 	s.subs, s.plans, s.payments, s.events = t.subs, t.plans, t.payments, t.events
-	s.Acquisitions, s.spend = t.acquisitions, t.spend
+	s.Acquisitions, s.spend, s.clinical = t.acquisitions, t.spend, t.clinical
 	s.Notices = append(s.Notices, t.notices...)
 	s.Audit = append(s.Audit, t.audit...)
 	s.Purges = append(s.Purges, t.purges...)
@@ -114,6 +115,7 @@ type tx struct {
 	notices      []application.Notice
 	metrics      Metrics
 	purges       []application.StatusChangeRow
+	clinical     map[uuid.UUID]domain.ClinicalProduct
 }
 
 func (t *tx) AllSubscriptions(context.Context) ([]domain.Subscription, error) {
@@ -194,15 +196,15 @@ func (t *tx) TrialsEndingBy(_ context.Context, until time.Time, limit int) ([]uu
 
 func (t *tx) DeletionNoticesDue(_ context.Context, since time.Time, limit int) ([]uuid.UUID, error) {
 	return t.ids(func(s domain.Subscription) bool {
-		return s.DeletionNoticeAt == nil && ((s.Status == domain.StatusExpired && s.ExpiredAt != nil && !s.ExpiredAt.After(since)) ||
+		return !t.hasClinical(s.BusinessID) && s.DeletionNoticeAt == nil && ((s.Status == domain.StatusExpired && s.ExpiredAt != nil && !s.ExpiredAt.After(since)) ||
 			(s.Status == domain.StatusPendingPayment && !s.CreatedAt.After(since)))
 	}, func(s domain.Subscription) time.Time { return s.CreatedAt }, limit), nil
 }
 
 func (t *tx) PurgesDue(_ context.Context, cutoff time.Time, limit int) ([]uuid.UUID, error) {
 	return t.ids(func(s domain.Subscription) bool {
-		return (s.Status == domain.StatusExpired && s.ExpiredAt != nil && !s.ExpiredAt.After(cutoff)) ||
-			(s.Status == domain.StatusPendingPayment && !s.CreatedAt.After(cutoff))
+		return !t.hasClinical(s.BusinessID) && ((s.Status == domain.StatusExpired && s.ExpiredAt != nil && !s.ExpiredAt.After(cutoff)) ||
+			(s.Status == domain.StatusPendingPayment && !s.CreatedAt.After(cutoff)))
 	}, func(s domain.Subscription) time.Time { return s.CreatedAt }, limit), nil
 }
 
@@ -443,6 +445,41 @@ func (t *tx) StatusChangesBefore(_ context.Context, end time.Time) ([]applicatio
 	for _, c := range t.metrics.StatusAt {
 		if c.At.Before(end) {
 			out = append(out, c)
+		}
+	}
+	return out, nil
+}
+
+// Booka Clínica (C1.5).
+
+func (t *tx) hasClinical(id uuid.UUID) bool { _, ok := t.clinical[id]; return ok }
+
+// Clinical returns the stored Booka Clínica product of a business (test helper).
+func (s *Store) Clinical(businessID uuid.UUID) (domain.ClinicalProduct, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, ok := s.clinical[businessID]
+	return c, ok
+}
+
+func (t *tx) ClinicalProduct(_ context.Context, id uuid.UUID, _ bool) (domain.ClinicalProduct, error) {
+	c, ok := t.clinical[id]
+	if !ok {
+		return domain.ClinicalProduct{}, application.ErrNotFound
+	}
+	return c, nil
+}
+
+func (t *tx) SaveClinicalProduct(_ context.Context, c domain.ClinicalProduct) error {
+	t.clinical[c.BusinessID] = c
+	return nil
+}
+
+func (t *tx) ClinicalBusinessesAmong(_ context.Context, ids []uuid.UUID) (map[uuid.UUID]bool, error) {
+	out := map[uuid.UUID]bool{}
+	for _, id := range ids {
+		if t.hasClinical(id) {
+			out[id] = true
 		}
 	}
 	return out, nil

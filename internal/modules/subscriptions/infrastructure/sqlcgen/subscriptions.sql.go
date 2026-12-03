@@ -17,6 +17,7 @@ SELECT business_id FROM subscriptions
 WHERE deletion_notice_at IS NULL
   AND ((status = 'EXPIRED' AND expired_at <= $1::timestamptz)
     OR (status = 'PENDING_PAYMENT' AND created_at <= $1::timestamptz))
+  AND NOT EXISTS (SELECT 1 FROM clinical_products c WHERE c.business_id = subscriptions.business_id)
 ORDER BY created_at
 LIMIT $2
 `
@@ -26,7 +27,8 @@ type DeletionNoticesDueParams struct {
 	MaxRows int32
 }
 
-// Businesses whose data is deleted within the notice lead (expired, or never paid).
+// Businesses whose data is deleted within the notice lead (expired, or never paid). A business
+// that ever had Booka Clínica is never deleted (C1.5).
 func (q *Queries) DeletionNoticesDue(ctx context.Context, arg DeletionNoticesDueParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, deletionNoticesDue, arg.Since, arg.MaxRows)
 	if err != nil {
@@ -535,8 +537,9 @@ func (q *Queries) PlanByKeyForUpdate(ctx context.Context, key string) (Plan, err
 
 const purgesDue = `-- name: PurgesDue :many
 SELECT business_id FROM subscriptions
-WHERE (status = 'EXPIRED' AND expired_at <= $1::timestamptz)
-   OR (status = 'PENDING_PAYMENT' AND created_at <= $1::timestamptz)
+WHERE ((status = 'EXPIRED' AND expired_at <= $1::timestamptz)
+    OR (status = 'PENDING_PAYMENT' AND created_at <= $1::timestamptz))
+  AND NOT EXISTS (SELECT 1 FROM clinical_products c WHERE c.business_id = subscriptions.business_id)
 ORDER BY created_at
 LIMIT $2
 `

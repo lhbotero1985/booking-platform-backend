@@ -141,6 +141,12 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	app.LinkPause(businessesSvc, identitySvc, schedulingSvc) // after LinkNotifications: the cancellations tell the customers
 	app.LinkAccountDeactivation(identitySvc, schedulingSvc, professionalsSvc, businessesSvc)
 
+	// Tokens of Booka Clínica, the clinical backend (ADR-0034).
+	clinicalTokens, err := app.NewClinicalTokens(cfg, identitySvc, subscriptionsSvc, app.NewClinicalAnchorStore(pool), identityHandler.RequireAuth, logger)
+	if err != nil {
+		return err
+	}
+
 	handler := app.NewHTTPHandler(cfg, logger, app.Deps{
 		Readiness: []app.Check{
 			{Name: "database", Fn: pool.Ping},
@@ -148,6 +154,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		},
 		Modules: []app.RouteRegistrar{
 			identityHandler,
+			clinicalTokens,
 			geographyhttp.New(geographySvc, logger, identityHandler.RequireAuth),
 			appVersionsHandler,
 			businesseshttp.New(businessesSvc, logger, identityHandler.RequireAuth, limiters.Auth).WithRatings(schedulingSvc).WithDiscounts(catalogSvc),

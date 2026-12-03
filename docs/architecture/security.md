@@ -48,6 +48,25 @@ Estado: **Propuesta — Fase 0.** ADR-0006 y ADR-0007.
 - Token aleatorio de un solo uso, hasheado, válido 30 min, enviado por email (proveedor a definir
   ❓) — la respuesta del endpoint es siempre 202, exista o no el email.
 
+### 1.x Tokens de Booka Clínica (C1.1, ADR-0034)
+
+- `POST /api/v1/business/{businessId}/clinical-token` (sesión de Booka) emite un JWT **EdDSA**
+  (Ed25519) para el backend clínico: `iss` = `PUBLIC_API_URL`, `aud` `booka-clinical`, `sub`,
+  `bid` (un solo negocio), `role`, `sid`, `jti`, 5 minutos (`CLINICAL_TOKEN_TTL`, 1–15 min).
+- Solo miembros reales del negocio (OWNER o PROFESSIONAL). **`PLATFORM_ADMIN` no recibe rol
+  implícito** (excepción deliberada al ADR-0018: el administrador no lee historias clínicas).
+  Sin membresía → 404, como el resto de Booka. Auditado: `clinical.token_issued` (SUCCESS/DENIED).
+- `GET /.well-known/jwks.json` publica solo la llave pública (`kid` para rotación, caché 5 min).
+- Llave: `CLINICAL_TOKEN_SIGNING_KEY` (semilla de 32 bytes, base64url, secreto) y
+  `CLINICAL_TOKEN_KEY_ID`. Sin llave: aleatoria por proceso en development/test; **apagado (404) en
+  QA/PROD**. El backend clínico valida firma, `iss`, `aud`, `exp` y una vida máxima de 15 minutos.
+- **C1.5:** solo negocios con el producto Booka Clínica (activo o terminado); sin él, 403
+  `CLINICAL_NOT_CONTRACTED` (auditado DENIED `clinical_not_contracted`). El claim `cst` lleva su
+  estado (`ACTIVE`/`READ_ONLY`); en `READ_ONLY` el backend clínico solo lee.
+- **C3.0, anclas del registro clínico:** `/api/v1/clinical/access-anchors` no usa sesión: exige la
+  firma Ed25519 del backend clínico (`X-Clinical-Signature`, `X-Clinical-Timestamp`, ventana de 5
+  min) verificada con `CLINICAL_ANCHOR_PUBLIC_KEY`. Tabla solo de inserción.
+
 ## 2. Autorización
 
 ### Roles

@@ -116,8 +116,12 @@ func startAuth(t *testing.T) authHarness {
 	h.notif, h.outbox = notif, outbox
 	h.versions = appversionstest.NewStore()
 	versions := appversionshttp.New(avapp.NewService(h.versions, h.svc, h.clock), logger, idh.RequireAuth)
+	clinicalTokens, err := app.NewClinicalTokens(cfg, h.svc, subs, nil, idh.RequireAuth, logger)
+	if err != nil {
+		t.Fatal(err)
+	}
 	h.srv = httptest.NewServer(app.NewHTTPHandler(cfg, logger, app.Deps{Media: mediaStore.Handler(), AppVersionGate: versions.Gate, Modules: []app.RouteRegistrar{
-		idh, geographyhttp.New(geo, logger, idh.RequireAuth), versions, businesseshttp.New(biz, logger, idh.RequireAuth, nil).WithRatings(sched),
+		idh, clinicalTokens, geographyhttp.New(geo, logger, idh.RequireAuth), versions, businesseshttp.New(biz, logger, idh.RequireAuth, nil).WithRatings(sched),
 		subscriptionshttp.New(subs, logger, idh.RequireAuth),
 		app.NewPaymentsHandler(cfg, subs, logger, idh.RequireAuth),
 		professionalshttp.New(profs, logger, idh.RequireAuth),

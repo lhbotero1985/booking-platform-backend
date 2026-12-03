@@ -27,6 +27,7 @@ Orden obligatorio. **No se avanza de fase sin aprobación explícita del usuario
 | Descuentos | Descuentos en los servicios (pedido del usuario, aprobado 2026-11-30) | Promociones por porcentaje con fechas y días de la semana; la cita guarda lista, porcentaje y precio pagado; `hasDiscount` (ADR-0032) | ✅ En `qa` (PR #111, `63f3fda`) y validada en QA: E2E 386/386 |
 | 12 | Pruebas integrales y piloto | Seguridad, endurecimiento, carga, operación y piloto (desglose abajo) | 📋 Plan registrado 2026-11-29; se ejecuta antes de pasar a productivo, sin iniciar hasta aprobación |
 | 13 | DigitalOcean PROD | Infra productiva independiente | ⏳ |
+| C0–C13 | Booka Clínica (producto aparte, **repositorio `clinical-platform-backend`**, ADR-0034) | Historia clínica, ficha estética, fórmula, órdenes, adjuntos, RIPS, RDA/IHCE (`clinical-records-plan.md`) | 🚧 C1.0 esqueleto técnico ✅ (2026-11-29) · C0 (asesoría legal) pendiente · resto sin aprobar |
 
 ## Fase 0 — Arquitectura (tareas)
 

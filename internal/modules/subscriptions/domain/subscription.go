@@ -79,8 +79,12 @@ type Subscription struct {
 	DeletionNoticeAt *time.Time
 	// CancelAtPeriodEnd: the owner canceled the renewal; the plan ends at PeriodEnd (ADR-0026).
 	CancelAtPeriodEnd bool
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
+	// ClinicalRetained: the business ever had Booka Clínica, so the retention never deletes it
+	// (C1.5). Not stored here: the application sets it from the clinical products where it decides
+	// a deletion.
+	ClinicalRetained bool
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
 }
 
 // NewTrial starts the 7-day demo at now: the one demo of the account ownerID.

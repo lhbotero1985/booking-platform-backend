@@ -246,6 +246,22 @@ ssh deploy@HOST 'cd /opt/booking/qa && docker compose exec api /usr/local/bin/ap
 Queda en `audit_log` (`admin.platform_admin_granted|revoked`, `source=cli`). El cambio aplica en la
 siguiente petición del usuario.
 
+### Booka Clínica (ADR-0034; repositorio `clinical-platform-backend`, C6.5)
+
+Booka Clínica QA corre en su propio servidor (`medical-qa`, https://booka-clinical.duckdns.org) y
+usa este ambiente como identidad y testigo del registro de accesos. En `/opt/booking/qa/.env`:
+
+| Variable | Qué es |
+|---|---|
+| `CLINICAL_TOKEN_KEY_ID` | Identificador de la llave (`clinical-qa1`) |
+| `CLINICAL_TOKEN_SIGNING_KEY` | Semilla Ed25519 en base64url que firma los tokens clínicos; se genera en este servidor y no sale de él: `openssl rand 32 \| base64 \| tr '+/' '-_' \| tr -d '=
+'` |
+| `CLINICAL_ANCHOR_PUBLIC_KEY` | Llave pública de las anclas de Booka Clínica (salida de `api keys anchor-public-key` en `medical-qa`) |
+
+Después de editar `.env`: `docker compose up -d api` (la API recarga su entorno). Verificar que
+`https://booking-platform-col.duckdns.org/.well-known/jwks.json` publica la llave. Vacías: la
+emisión de tokens clínicos responde 404 y las anclas se rechazan.
+
 ### WhatsApp (Meta Cloud API, T7.2)
 
 Las credenciales viven solo en `/opt/booking/qa/.env` (permisos `600`, dueño `deploy`), nunca en

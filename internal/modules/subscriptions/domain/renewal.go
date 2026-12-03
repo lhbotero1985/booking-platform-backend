@@ -70,10 +70,13 @@ func (s *Subscription) ChargeFailed(now time.Time) bool {
 }
 
 // RetentionDeadline is when the data of a business is deleted (nil while it does not apply): 30
-// days after expiring, or after its creation for a business that never paid.
+// days after expiring, or after its creation for a business that never paid. Never for a business
+// that ever had Booka Clínica (C1.5): its records are kept.
 func (s Subscription) RetentionDeadline() *time.Time {
 	var from time.Time
 	switch {
+	case s.ClinicalRetained:
+		return nil
 	case s.Status == StatusExpired && s.ExpiredAt != nil:
 		from = *s.ExpiredAt
 	case s.Status == StatusPendingPayment:

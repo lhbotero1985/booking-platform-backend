@@ -15,8 +15,14 @@ type Querier interface {
 	AllSubscriptions(ctx context.Context) ([]AllSubscriptionsRow, error)
 	// The approved payments decided before an instant, per business in order (the MRR series).
 	ApprovedLedgerBefore(ctx context.Context, endAt time.Time) ([]ApprovedLedgerBeforeRow, error)
+	// The businesses of the list that ever had the product (kept by the retention).
+	ClinicalBusinessesAmong(ctx context.Context, businessIds []uuid.UUID) ([]uuid.UUID, error)
+	// Booka Clínica product (C1.5, ADR-0034). Rows are never deleted.
+	ClinicalProduct(ctx context.Context, businessID uuid.UUID) (ClinicalProduct, error)
+	ClinicalProductForUpdate(ctx context.Context, businessID uuid.UUID) (ClinicalProduct, error)
 	DeleteSpend(ctx context.Context, id uuid.UUID) (int64, error)
-	// Businesses whose data is deleted within the notice lead (expired, or never paid).
+	// Businesses whose data is deleted within the notice lead (expired, or never paid). A business
+	// that ever had Booka Clínica is never deleted (C1.5).
 	DeletionNoticesDue(ctx context.Context, arg DeletionNoticesDueParams) ([]uuid.UUID, error)
 	// Renewals, notices and retention (11B.3, ADR-0025): the hourly job's batches.
 	DueRenewals(ctx context.Context, arg DueRenewalsParams) ([]uuid.UUID, error)
@@ -64,6 +70,7 @@ type Querier interface {
 	PlanByKeyForUpdate(ctx context.Context, key string) (Plan, error)
 	PurgesDue(ctx context.Context, arg PurgesDueParams) ([]uuid.UUID, error)
 	RevenueByPlan(ctx context.Context, arg RevenueByPlanParams) ([]RevenueByPlanRow, error)
+	SaveClinicalProduct(ctx context.Context, arg SaveClinicalProductParams) error
 	// The entries of the months from–to (first days, inclusive).
 	SpendBetween(ctx context.Context, arg SpendBetweenParams) ([]SpendBetweenRow, error)
 	// The changes of status before an instant, per business in order (the MRR series).

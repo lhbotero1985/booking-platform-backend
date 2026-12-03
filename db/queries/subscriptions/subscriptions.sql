@@ -165,17 +165,20 @@ ORDER BY trial_ends_at
 LIMIT sqlc.arg(max_rows);
 
 -- name: DeletionNoticesDue :many
--- Businesses whose data is deleted within the notice lead (expired, or never paid).
+-- Businesses whose data is deleted within the notice lead (expired, or never paid). A business
+-- that ever had Booka Clínica is never deleted (C1.5).
 SELECT business_id FROM subscriptions
 WHERE deletion_notice_at IS NULL
   AND ((status = 'EXPIRED' AND expired_at <= sqlc.arg(since)::timestamptz)
     OR (status = 'PENDING_PAYMENT' AND created_at <= sqlc.arg(since)::timestamptz))
+  AND NOT EXISTS (SELECT 1 FROM clinical_products c WHERE c.business_id = subscriptions.business_id)
 ORDER BY created_at
 LIMIT sqlc.arg(max_rows);
 
 -- name: PurgesDue :many
 SELECT business_id FROM subscriptions
-WHERE (status = 'EXPIRED' AND expired_at <= sqlc.arg(cutoff)::timestamptz)
-   OR (status = 'PENDING_PAYMENT' AND created_at <= sqlc.arg(cutoff)::timestamptz)
+WHERE ((status = 'EXPIRED' AND expired_at <= sqlc.arg(cutoff)::timestamptz)
+    OR (status = 'PENDING_PAYMENT' AND created_at <= sqlc.arg(cutoff)::timestamptz))
+  AND NOT EXISTS (SELECT 1 FROM clinical_products c WHERE c.business_id = subscriptions.business_id)
 ORDER BY created_at
 LIMIT sqlc.arg(max_rows);

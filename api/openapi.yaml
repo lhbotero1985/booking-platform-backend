@@ -5124,6 +5124,84 @@ paths:
         "415":
           $ref: "#/components/responses/UnsupportedMediaType"
 
+  /api/v1/admin/businesses/{id}/clinical-product:
+    parameters:
+      - $ref: "#/components/parameters/ResourceID"
+    get:
+      tags: [Subscriptions]
+      operationId: getClinicalProduct
+      summary: Booka Clínica product of a business (PLATFORM_ADMIN)
+      description: |
+        Booka Clínica (C1.5, ADR-0034) is a product of its own, separate from the plan. 404 when
+        the business never had it.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The product.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClinicalProduct"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      tags: [Subscriptions]
+      operationId: setClinicalProduct
+      summary: Turn Booka Clínica on until a date, or move its end (PLATFORM_ADMIN)
+      description: |
+        There is no payment yet (P55): the administrator turns the product on once the business
+        signed the data processing agreement. A new product needs `endsAt` after now; on an
+        existing one a later `endsAt` renews or reopens it and one at or before now ends it at
+        once (`READ_ONLY`: the clinical backend only reads, nothing is deleted; an instant before
+        it started is stored as its start). At most 366 days ahead (`endsAt`: `REQUIRED`,
+        `INVALID_END`). The product is
+        never removed, and a business that ever had it is no longer deleted by the retention
+        (ADR-0025) nor when its owner deletes the account. Audited
+        (`subscription.clinical_product`).
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                endsAt:
+                  type: string
+                  format: date-time
+      responses:
+        "200":
+          description: The product.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClinicalProduct"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+
   /api/v1/admin/businesses/{id}/subscription/plan:
     put:
       tags: [Subscriptions]
@@ -5487,6 +5565,257 @@ paths:
           $ref: "#/components/responses/NotFound"
         "415":
           $ref: "#/components/responses/UnsupportedMediaType"
+
+  /api/v1/business/{businessId}/clinical-token:
+    parameters:
+      - name: businessId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Auth]
+      operationId: issueClinicalToken
+      summary: Token for Booka Clínica, scoped to one business (OWNER or PROFESSIONAL)
+      description: |
+        Booka Clínica is a separate backend (ADR-0034) that trusts this API for identity. A member
+        of the business gets a short-lived JWT (EdDSA, `aud` `booka-clinical`, 5 minutes by
+        default) carrying `sub` (user), `bid` (business), `role`, `sid` (session) and `cst` (status
+        of Booka Clínica: `ACTIVE` or `READ_ONLY`, C1.5), and sends it
+        as a Bearer token to the clinical API, which verifies it with
+        `GET /.well-known/jwks.json`. Only real memberships count: `PLATFORM_ADMIN` gets no
+        implicit role here. Another business, or clinical tokens not configured, answers 404. A
+        business that never had Booka Clínica answers 403 `CLINICAL_NOT_CONTRACTED`; an ended
+        product still gives tokens, marked `READ_ONLY`. Audited (`clinical.token_issued`).
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "200":
+          description: A signed token.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClinicalTokenResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/platform/clinical-token:
+    post:
+      tags: [Auth]
+      operationId: issuePlatformClinicalToken
+      summary: Token for Booka Clínica's platform templates (PLATFORM_ADMIN)
+      description: |
+        C3B.2 of the clinical repository. A `PLATFORM_ADMIN` gets a short-lived clinical token with
+        `role` `PLATFORM_ADMIN` and **no business** (no `bid`, no `cst`). Booka Clínica accepts it
+        only on its platform routes (the predefined encounter templates every provider copies),
+        never on patient data. Anyone else 403; clinical tokens not configured 404. Audited
+        (`clinical.token_issued`, role `PLATFORM_ADMIN`).
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "200":
+          description: A signed token.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClinicalTokenResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/me/clinical-token:
+    post:
+      tags: [Auth]
+      operationId: issuePatientClinicalToken
+      summary: Patient token for Booka Clínica's patient portal
+      description: |
+        C6.1 of the clinical repository. Any authenticated account gets a short-lived clinical token
+        with `role` `PATIENT` and **no business** (no `bid`, no `cst`). It only asserts who the
+        person is; Booka Clínica opens to it only the records the person linked with a one-time code
+        their provider gave them in person, and never its staff routes. Clinical tokens not
+        configured 404. Audited (`clinical.token_issued`, role `PATIENT`).
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "200":
+          description: A signed token.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClinicalTokenResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/clinical/access-anchors:
+    post:
+      tags: [Auth]
+      operationId: recordClinicalAccessAnchors
+      summary: Anchors of Booka Clínica's access log (Booka Clínica only)
+      description: |
+        C3.0 (CQ7 of the clinical repository). Booka Clínica sends the hash of the last entry of
+        each business's access log chain, so that its database cannot rewrite a chain unnoticed.
+        Not a user route: the request must carry an Ed25519 signature of Booka Clínica's key
+        (`CLINICAL_ANCHOR_PUBLIC_KEY`) over the lines `booka-clinical-anchor-v1`, method, path,
+        timestamp and hex(SHA-256(body)) joined by newlines, in `X-Clinical-Signature` (base64url) with
+        `X-Clinical-Timestamp` (Unix seconds, at most 5 minutes off); otherwise
+        `401 INVALID_SIGNATURE`. Without the key, 404. Anchors are append-only: a position already
+        anchored with another hash is a conflict (returned and audited as
+        `clinical.anchor_conflict`; the first hash stays).
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/ClinicalSignature"
+        - $ref: "#/components/parameters/ClinicalTimestamp"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [anchors]
+              properties:
+                anchors:
+                  type: array
+                  minItems: 1
+                  maxItems: 1000
+                  items:
+                    $ref: "#/components/schemas/ClinicalAnchor"
+      responses:
+        "200":
+          description: Stored (repetitions of the same hash are harmless).
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [received, conflicts, latest]
+                properties:
+                  received:
+                    type: integer
+                  conflicts:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ClinicalAnchor"
+                  latest:
+                    type: array
+                    description: |
+                      Per business of the request, its last anchor before it (C3B.5): Booka
+                      Clínica checks its chain still holds that hash, whatever its own database
+                      says it anchored.
+                    items:
+                      $ref: "#/components/schemas/ClinicalAnchor"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/clinical/access-anchors/{businessId}:
+    get:
+      tags: [Auth]
+      operationId: listClinicalAccessAnchors
+      summary: The anchors of a business (Booka Clínica only)
+      description: |
+        For Booka Clínica's `access verify`; signed like the POST (the body is empty). One page of
+        up to 1000 anchors after `afterSeq` (default 0), by position: read pages until one is shorter.
+      security: []
+      parameters:
+        - name: afterSeq
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Position after which to list (>= 0).
+        - name: businessId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/ClinicalSignature"
+        - $ref: "#/components/parameters/ClinicalTimestamp"
+      responses:
+        "200":
+          description: The anchors.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [seq, hash, receivedAt]
+                      properties:
+                        seq:
+                          type: integer
+                          minimum: 1
+                        hash:
+                          type: string
+                          pattern: "^[0-9a-f]{64}$"
+                        receivedAt:
+                          type: string
+                          format: date-time
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /.well-known/jwks.json:
+    get:
+      tags: [Auth]
+      operationId: getClinicalJwks
+      summary: Public keys that verify the clinical tokens
+      description: |
+        JSON Web Key Set (RFC 7517) with the Ed25519 public key(s) of the clinical tokens
+        (`kty` `OKP`, `crv` `Ed25519`, `alg` `EdDSA`). Public; cacheable for 5 minutes. 404 when
+        clinical tokens are not configured.
+      security: []
+      responses:
+        "200":
+          description: The key set.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JsonWebKeySet"
+        "404":
+          $ref: "#/components/responses/NotFound"
 
   /api/v1/business/{businessId}/inactivate:
     parameters:
@@ -6957,6 +7286,20 @@ paths:
 
 components:
   parameters:
+    ClinicalSignature:
+      name: X-Clinical-Signature
+      in: header
+      required: true
+      description: Ed25519 signature of Booka Clínica (base64url) over the anchor message.
+      schema:
+        type: string
+    ClinicalTimestamp:
+      name: X-Clinical-Timestamp
+      in: header
+      required: true
+      description: Unix seconds of the signature (at most 5 minutes off).
+      schema:
+        type: string
     MetricsFrom:
       name: from
       in: query
@@ -8016,6 +8359,86 @@ components:
         createdAt:
           type: string
           format: date-time
+
+    ClinicalProduct:
+      type: object
+      additionalProperties: false
+      required: [businessId, status, since, endsAt, updatedAt]
+      properties:
+        businessId:
+          type: string
+          format: uuid
+        status:
+          description: "`ACTIVE` until `endsAt`, then `READ_ONLY` (the records are kept and only read)."
+          type: string
+          enum: [ACTIVE, READ_ONLY]
+        since:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    ClinicalAnchor:
+      type: object
+      additionalProperties: false
+      required: [businessId, seq, hash]
+      properties:
+        businessId:
+          type: string
+          format: uuid
+        seq:
+          type: integer
+          minimum: 1
+        hash:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+    ClinicalTokenResponse:
+      type: object
+      additionalProperties: false
+      required: [token, tokenType, expiresAt]
+      properties:
+        token:
+          type: string
+          description: Compact JWS (EdDSA). A credential; never log it.
+        tokenType:
+          type: string
+          enum: [Bearer]
+        expiresAt:
+          type: string
+          format: date-time
+
+    JsonWebKeySet:
+      type: object
+      additionalProperties: false
+      required: [keys]
+      properties:
+        keys:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [kty, crv, alg, use, kid, x]
+            properties:
+              kty:
+                type: string
+                enum: [OKP]
+              crv:
+                type: string
+                enum: [Ed25519]
+              alg:
+                type: string
+                enum: [EdDSA]
+              use:
+                type: string
+                enum: [sig]
+              kid:
+                type: string
+              x:
+                type: string
+                description: Public key, base64url without padding.
 
     MembershipsResponse:
       type: object

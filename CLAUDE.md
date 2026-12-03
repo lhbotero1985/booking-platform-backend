@@ -17,7 +17,9 @@ Repositorio Git **privado e independiente**: `booking-platform-backend/` es la r
 (ADR-0016). El frontend tendrá su propio repositorio (`booking-platform-frontend`). La carpeta
 `booking-platform/` es solo el workspace local (contiene `README.md` y
 `booking-platform.code-workspace`, que no se versionan en ningún repo). Toda la configuración
-Git/DevSecOps (`.github/`, `.gitleaks.toml`, etc.) vive en este repositorio.
+Git/DevSecOps (`.github/`, `.gitleaks.toml`, etc.) vive en este repositorio. **Booka Clínica**
+(historia clínica) vive en otro backend y repositorio, `clinical-platform-backend` (ADR-0034):
+este backend nunca guarda ni lee datos clínicos.
 
 ## Estado actual
 

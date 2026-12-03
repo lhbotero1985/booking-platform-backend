@@ -478,3 +478,33 @@ func TestLoadPayments(t *testing.T) {
 		t.Errorf("production default = %+v %v", c.Payments, g.errs)
 	}
 }
+
+func TestClinicalTokenConfig(t *testing.T) {
+	cfg, err := Load(envFrom(map[string]string{"APP_ENV": "test"}))
+	if err != nil || cfg.ClinicalToken.SigningKey != nil || cfg.ClinicalToken.TTL != 5*time.Minute {
+		t.Fatalf("defaults = %+v, %v", cfg.ClinicalToken, err)
+	}
+	// 32 zero bytes in base64url (synthetic, test only).
+	const seed = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+	cfg, err = Load(envFrom(map[string]string{"APP_ENV": "qa", "PUBLIC_API_URL": "https://api.qa.example.com", "PUBLIC_APP_URL": "https://qa.example.com",
+		"SMTP_TLS": "starttls", "CLINICAL_TOKEN_SIGNING_KEY": seed + "=", "CLINICAL_TOKEN_KEY_ID": "qa-2026-11", "CLINICAL_TOKEN_TTL": "10m"}))
+	if err != nil || len(cfg.ClinicalToken.SigningKey) != 32 || cfg.ClinicalToken.KeyID != "qa-2026-11" || cfg.ClinicalToken.TTL != 10*time.Minute {
+		t.Fatalf("configured = %+v, %v", cfg.ClinicalToken, err)
+	}
+	for name, env := range map[string]map[string]string{
+		"short key":        {"CLINICAL_TOKEN_SIGNING_KEY": "c2hvcnQ", "CLINICAL_TOKEN_KEY_ID": "k1"},
+		"key without kid":  {"CLINICAL_TOKEN_SIGNING_KEY": seed},
+		"kid without key":  {"CLINICAL_TOKEN_KEY_ID": "k1"},
+		"bad kid":          {"CLINICAL_TOKEN_SIGNING_KEY": seed, "CLINICAL_TOKEN_KEY_ID": "bad kid!"},
+		"ttl out of range": {"CLINICAL_TOKEN_TTL": "1h"},
+	} {
+		env["APP_ENV"] = "test"
+		_, err := Load(envFrom(env))
+		if err == nil || !strings.Contains(err.Error(), "CLINICAL_TOKEN") {
+			t.Errorf("%s accepted (err %v)", name, err)
+		}
+		if err != nil && strings.Contains(err.Error(), seed) {
+			t.Errorf("%s: error leaks the key", name)
+		}
+	}
+}

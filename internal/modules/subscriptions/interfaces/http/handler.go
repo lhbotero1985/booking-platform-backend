@@ -50,6 +50,8 @@ type Service interface {
 	ListSpend(ctx context.Context, p contract.Principal, from, to string) ([]domain.Spend, error)
 	RecordSpend(ctx context.Context, p contract.Principal, in application.SpendInput) (domain.Spend, error)
 	DeleteSpend(ctx context.Context, p contract.Principal, id uuid.UUID) error
+	ClinicalProduct(ctx context.Context, p contract.Principal, businessID uuid.UUID) (domain.ClinicalProduct, error)
+	SetClinicalProduct(ctx context.Context, p contract.Principal, businessID uuid.UUID, endsAt time.Time) (domain.ClinicalProduct, error)
 }
 
 // Handler serves the subscriptions endpoints.
@@ -81,6 +83,8 @@ func (h *Handler) Routes(rt *httpx.Router) {
 	rt.Handle("GET /api/v1/admin/acquisition-spend", auth(h.listSpend))
 	rt.Handle("PUT /api/v1/admin/acquisition-spend", auth(h.recordSpend))
 	rt.Handle("DELETE /api/v1/admin/acquisition-spend/{id}", auth(h.deleteSpend))
+	rt.Handle("GET /api/v1/admin/businesses/{id}/clinical-product", auth(h.getClinical))
+	rt.Handle("PUT /api/v1/admin/businesses/{id}/clinical-product", auth(h.setClinical))
 }
 
 // SubscriptionDTO is the representation of a subscription; Entitled tells whether the business
@@ -291,6 +295,10 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, domain.ErrInvalidExtension):
 		p := httpx.NewProblem(http.StatusBadRequest, httpx.CodeInvalidRequest, "one or more fields are invalid")
 		p.Errors = []httpx.FieldError{{Field: "days", Message: "INVALID_DAYS"}}
+		httpx.WriteProblem(w, r, p)
+	case errors.Is(err, domain.ErrInvalidClinicalEnd):
+		p := httpx.NewProblem(http.StatusBadRequest, httpx.CodeInvalidRequest, "one or more fields are invalid")
+		p.Errors = []httpx.FieldError{{Field: "endsAt", Message: CodeInvalidEnd}}
 		httpx.WriteProblem(w, r, p)
 	case errors.Is(err, domain.ErrNotExtendable):
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeNotExtendable, "only demos and businesses pending payment can be extended"))

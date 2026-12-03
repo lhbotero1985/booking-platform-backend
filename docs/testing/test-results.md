@@ -1459,6 +1459,19 @@ PR #9 (`feature/t1.8-ci` → `qa`) y push a `qa` tras el merge (`bbf7626`).
 | `release-qa` (`89bf32f`) | ✅ | `readyz` 200 |
 | E2E en QA (`origin/qa`, `89bf32f`) con `ADMIN_EMAIL` | ✅ 338/338 | 0 fallos. P-17: foto en «Mis citas» y en la agenda igual a la del catálogo; `null` tras quitarla |
 
+## 2026-11-29 · Booka Clínica · C1.1 — Token clínico
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `go test -count=1 ./...` | ✅ 45 paquetes ok | Incluye `TestIssueClinicalToken*`, `clinicaltoken` (firma verificable con el JWKS, firma alterada rechazada, entrada inválida), `TestClinicalTokenConfig`, `TestContractClinicalToken`, `TestEveryRouteIsDocumented` (152 rutas) |
+| `go test ./tests/security/` (1.er intento) | ❌ | La ruta nueva no estaba en la composición de la suite: respondía 404 en vez de 401. Corregido (la ruta se agrega como en `cmd/api`) |
+| `go test ./tests/security/` | ✅ | `TestAuthenticatedRoutesRejectInvalidCredentials`: 119 operaciones autenticadas, 401 con las 12 credenciales inválidas |
+| `golangci-lint run` | ✅ 0 issues | Tras corregir un comentario (revive) |
+| `govulncheck ./...` | ✅ No vulnerabilities found | El 1.er intento falló por DNS (`vuln.go.dev`) |
+| `sqlc diff` | ✅ | |
+| `go test -tags=integration` | ⚠️ No ejecutado localmente | Sin cambios de SQL; corre en CI |
+| Prueba de punta a punta con el backend clínico | ✅ | Booka de esta rama en `127.0.0.1:8080` con base PostGIS desechable (39 migraciones): JWKS, token, `GET /api/v1/session` del clínico 200; sin token, con token de sesión o con rol alterado 401; negocio ajeno 404; auditoría SUCCESS ×2, DENIED ×1. Detalle en el `test-results.md` del repositorio clínico |
+
 ## 2026-11-29 · Direcciones del cliente y búsqueda cercana (ADR-0030, rama)
 
 | Comando / prueba | Resultado | Observaciones |
@@ -1782,3 +1795,38 @@ Las 9 comprobaciones nuevas:
   - La misma versión, la web y Android pasan → `200 200 200`.
   - Bajarla sin `allowDowngrade` → `409 VERSION_DOWNGRADE`.
   - Restaurada en `0.0.0`, la app vieja vuelve a pasar → `200 0.0.0 0.0.0 200`.
+
+## 2026-12-02 · Booka Clínica · C1.5 — Producto Booka Clínica
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `go build ./... && go vet ./... && go test -count=1 ./...` tras integrar `origin/qa` | ✅ | Antes de implementar; 9 conflictos resueltos |
+| `go test -count=1 ./...` | ✅ | `TestClinicalProduct`, `TestClinicalBusinessIsRetained`, `TestClinicalProductLifecycle`, `TestClinicalBusinessIsNeverDeleted`, `TestIssueClinicalTokenNeedsTheProduct`, `TestContractClinicalToken` (403 sin producto, admin activa/termina/reabre, `cst`), `TestEveryRouteIsDocumented`, suite de seguridad |
+| `go test -tags=integration ./...` (1.er intento) | ⚠️ 52 ok, 2 fallos de infraestructura | `rootless Docker is not supported on Windows` (testcontainers); los 2 paquetes repetidos: ✅ |
+| `TestClinicalProductOnPostgres` | ✅ | Guardar/leer; `DELETE`/`TRUNCATE` de `clinical_products` rechazados; la retención borra el negocio vencido sin clínica y conserva el que la tuvo; la eliminación de la cuenta del dueño lo conserva (auditado DENIED) |
+| `golangci-lint run` · `sqlc vet` · `sqlc diff` | ✅ 0 issues (tras 3 avisos de revive) · ✅ · ✅ | |
+
+### Prueba de punta a punta (Booka de esta rama en 127.0.0.1:18080 con base desechable + backend clínico DEV)
+
+| Paso | Resultado |
+|---|---|
+| Negocio sin producto: token clínico | ✅ 403 `CLINICAL_NOT_CONTRACTED`; admin `GET` 404; el dueño `PUT` 403 |
+| Admin activa 30 días | ✅ 200 `ACTIVE`; token `cst=ACTIVE`; clínico `/session` `product: ACTIVE`; inscripción 201; `PATCH` 200 |
+| Admin termina "ahora" (1.er intento) | ❌ 400: la hora en segundos caía antes del inicio (activado en el mismo segundo). **Corregido:** un fin anterior al inicio se guarda como el inicio |
+| Admin termina "ahora" (tras la corrección) | ✅ 200 `READ_ONLY`; token `cst=READ_ONLY`; lecturas 200; `PATCH` provider, `POST` sede, `PUT` ReTHUS → 403 `CLINICAL_READ_ONLY`; un token `ACTIVE` previo sigue sirviendo hasta vencer (≤ 5 min) |
+| Admin reabre | ✅ `ACTIVE`; `PATCH` 200 |
+| Base de Booka | ✅ auditoría `subscription.clinical_product` ×3, `clinical.token_issued` SUCCESS ×3 / DENIED ×1; `DELETE` de `clinical_products` rechazado por el trigger; borrar el negocio tras borrar todo lo demás (transacción deshecha) → violación de `clinical_products_business_id_fkey` |
+
+Limpieza: Booka detenido, base desechable eliminada, `task down` del clínico.
+
+## 2026-12-02 · Booka Clínica · C3.0 — Anclas del registro de accesos clínico
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `TestClinicalAnchors` | ✅ | Sin firma, otra llave, hora vieja o futura (>5 min), cuerpo alterado → 401 `INVALID_SIGNATURE`; firmada 200; repetida inofensiva; otro hash en la misma posición → conflicto; hash inválido 400; lista firmada; sin llave → 404 |
+| `TestAnchorMessageFormat` | ✅ | Mensaje firmado fijado (la misma prueba en el repositorio clínico) |
+| `TestClinicalAnchorsOnPostgres` | ✅ | Una vez por posición; conflicto auditado (`clinical.anchor_conflict`) y se conserva el primer hash; `UPDATE`/`DELETE`/`TRUNCATE` rechazados aun al dueño |
+| OpenAPI (1.er intento) | ❌ → ✅ | Las secuencias `\n` de una descripción se volvieron saltos de línea reales y rompieron el YAML; reescrita sin escapes |
+| `go test ./...` · lint · `sqlc` | ✅ 47 paquetes · 0 issues · ok | |
+| `go test -tags=integration ./...` | ✅ 54 paquetes (tras repetir 2) | 1.ª corrida: 52 ok; `internal/app` y `platform/jobs` fallaron por infraestructura (`rootless Docker`, 48 contenedores) y `internal/app` llegó al límite de 10 min; repetidos con `-timeout 40m`: ✅ (`internal/app` 254 s) |
+| Prueba real con el backend clínico | ✅ | Detalle en el `test-results.md` del repositorio clínico: anclaje de 3 cadenas, verificación, cola borrada detectada, rutas sin firma 401, tabla inmutable |

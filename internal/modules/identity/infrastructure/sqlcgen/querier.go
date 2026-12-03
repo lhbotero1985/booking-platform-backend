@@ -19,6 +19,9 @@ type Querier interface {
 	AnonymizeUser(ctx context.Context, arg AnonymizeUserParams) error
 	// First half of changing the default (the partial unique index allows one per account).
 	ClearDefaultAddress(ctx context.Context, arg ClearDefaultAddressParams) error
+	ClinicalAnchorHash(ctx context.Context, arg ClinicalAnchorHashParams) ([]byte, error)
+	// One page, after a position (security review C3B.5: no silent truncation).
+	ClinicalAnchors(ctx context.Context, arg ClinicalAnchorsParams) ([]ClinicalAnchorsRow, error)
 	// Atomically marks a valid token as used and returns its user (single use).
 	ConsumeEmailVerificationToken(ctx context.Context, arg ConsumeEmailVerificationTokenParams) (uuid.UUID, error)
 	// Atomically marks a valid token as used and returns its user (single use).
@@ -47,10 +50,15 @@ type Querier interface {
 	InsertAddress(ctx context.Context, arg InsertAddressParams) error
 	// occurred_at comes from the application clock (ADR-0005), not from now().
 	InsertAuditEntry(ctx context.Context, arg InsertAuditEntryParams) error
+	// Anchors of Booka Clínica's access log (C3.0).
+	// Zero rows: that position was already anchored (the caller compares the hash).
+	InsertClinicalAnchor(ctx context.Context, arg InsertClinicalAnchorParams) (int64, error)
 	// Issuing a new token invalidates the previous unused ones.
 	InvalidateEmailVerificationTokens(ctx context.Context, arg InvalidateEmailVerificationTokensParams) error
 	// Issuing a new token (or changing the password) invalidates previous unused ones.
 	InvalidatePasswordResetTokens(ctx context.Context, arg InvalidatePasswordResetTokensParams) error
+	// The last anchor of each business (what Booka Clínica must still match).
+	LatestClinicalAnchors(ctx context.Context, businessIds []uuid.UUID) ([]ClinicalAccessAnchor, error)
 	ListActiveMembersOfBusiness(ctx context.Context, businessID uuid.UUID) ([]ListActiveMembersOfBusinessRow, error)
 	// Loaded per request for authorization (no cached claims, ADR-0007).
 	ListActiveMembershipsByUser(ctx context.Context, userID uuid.UUID) ([]ListActiveMembershipsByUserRow, error)

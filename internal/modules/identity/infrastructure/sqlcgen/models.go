@@ -11,6 +11,13 @@ import (
 	"github.com/google/uuid"
 )
 
+type ClinicalAccessAnchor struct {
+	BusinessID uuid.UUID
+	Seq        int64
+	Hash       []byte
+	ReceivedAt time.Time
+}
+
 type Membership struct {
 	ID         uuid.UUID
 	UserID     uuid.UUID

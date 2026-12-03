@@ -39,3 +39,4 @@ la fase.
 | [0031](0031-business-favorites.md) | Negocios favoritos del cliente | Aceptado |
 | [0032](0032-service-discounts.md) | Descuentos en los servicios | Aceptado |
 | [0033](0033-app-min-version.md) | Versión mínima de las apps móviles (G-17) | Aceptado |
+| [0034](0034-clinical-separate-backend.md) | Booka Clínica en un backend aparte (`clinical-platform-backend`) | Aceptado |

@@ -2,6 +2,8 @@
 
 - Estado: Aceptado en lo conceptual (decisiones del usuario, 2026-11-29) · Fecha: 2026-11-29
 - Revisión 2026-11-29: el pago manda sobre el congelamiento (decisión D corregida) y se cierra P52.
+- Enmienda (2026-12-02, C1.5, ADR-0034): un negocio que alguna vez tuvo Booka Clínica no se borra
+  al eliminar la cuenta de su dueño (ni por la retención): sus historias se conservan (P54, P59).
 - Tarea aparte: «Bajas». Se implementa antes de la fase 12. El plan de tareas se presenta después de
   este ADR, y no hay código todavía.
 
