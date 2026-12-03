@@ -95,3 +95,14 @@ clínica no se borra" (P54, opción a).
   la cola borrada también dispara la alarma). En Booka, un ancla repetida (misma posición y hash) no
   crea filas: la carga es una entrada por negocio clínico por hora en el envío. Sin cambios de
   código en Booka.
+
+## Enmienda C6.1 de Booka Clínica (2026-12-03): token de paciente
+
+- `POST /api/v1/me/clinical-token`: cualquier cuenta autenticada recibe un token clínico con rol
+  `PATIENT` y **sin negocio** (sin `bid` ni `cst`). Usa el mismo firmante y la misma duración que
+  los demás tokens clínicos, y queda auditado como `clinical.token_issued` con rol `PATIENT`.
+- El token solo dice quién es la persona en Booka. Qué historias abre lo decide Booka Clínica
+  (ADR-0029 de ese repositorio): solo las que la persona vinculó con un código de un solo uso que
+  el prestador le entregó en persona.
+- Booka Clínica lo acepta solo en sus rutas del portal (`/api/v1/me/...`) y nunca en las del
+  personal; tampoco acepta allí un token de negocio.

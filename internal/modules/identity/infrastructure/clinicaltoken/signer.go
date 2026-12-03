@@ -18,7 +18,8 @@ import (
 )
 
 // Claims is the JWT payload. Business claims use short names (bid, role, sid, cst). A platform
-// token (role PLATFORM_ADMIN, C3B.2) has no bid nor cst.
+// token (role PLATFORM_ADMIN, C3B.2) and a patient token (role PATIENT, clinical C6.1) have no
+// bid nor cst.
 type Claims struct {
 	jwt.RegisteredClaims
 	BusinessID string `json:"bid,omitempty"`

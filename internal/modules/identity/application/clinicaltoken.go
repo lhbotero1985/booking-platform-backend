@@ -162,5 +162,34 @@ func (s *Service) IssuePlatformClinicalToken(ctx context.Context, p contract.Pri
 	return ClinicalToken{Token: tok, ExpiresAt: c.ExpiresAt}, nil
 }
 
+// ClinicalPatientRole is the role of a patient clinical token (C6.1 of the clinical repository): it
+// names no business; Booka Clínica accepts it only on its patient portal routes, for the clinical
+// records the patient linked with a code their provider gave them in person.
+const ClinicalPatientRole contract.Role = "PATIENT"
+
+// IssuePatientClinicalToken returns a patient token for any authenticated account (C6.1). It
+// asserts only who the person is in Booka; which records they may see is decided by Booka Clínica
+// (the links redeemed with a provider's code). Audited like the other clinical tokens.
+func (s *Service) IssuePatientClinicalToken(ctx context.Context, p contract.Principal) (ClinicalToken, error) {
+	if s.clinicalSigner == nil {
+		return ClinicalToken{}, ErrClinicalTokensDisabled
+	}
+	if p.UserID == uuid.Nil {
+		return ClinicalToken{}, ErrUnauthenticated
+	}
+	now := s.clock.Now().UTC().Truncate(time.Second)
+	c := ClinicalClaims{
+		TokenID: uuid.Must(uuid.NewV7()), UserID: p.UserID, SessionID: p.SessionID, Role: ClinicalPatientRole,
+		IssuedAt: now, ExpiresAt: now.Add(s.clinicalTTL),
+	}
+	tok, err := s.clinicalSigner.Sign(c)
+	if err != nil {
+		return ClinicalToken{}, err
+	}
+	s.auditDetached(ctx, s.newAudit(ctx, AuditClinicalTokenIssued, OutcomeSuccess).actor(p.UserID).
+		resource("clinical_token", c.TokenID).meta("role", string(ClinicalPatientRole)))
+	return ClinicalToken{Token: tok, ExpiresAt: c.ExpiresAt}, nil
+}
+
 // reasonClinicalNotContracted: the business never had Booka Clínica.
 const reasonClinicalNotContracted = "clinical_not_contracted"

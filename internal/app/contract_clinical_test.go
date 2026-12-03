@@ -132,6 +132,20 @@ func TestContractClinicalToken(t *testing.T) {
 	c.callAuth(t, e.srv, http.MethodPost, "/api/v1/platform/clinical-token", "", owner, http.StatusForbidden)
 	c.callAuth(t, e.srv, http.MethodPost, "/api/v1/platform/clinical-token", "", "", http.StatusUnauthorized)
 
+	// Clinical C6.1: any account gets a patient token (no business); which records it opens is
+	// Booka Clínica's decision (links redeemed with a provider's code).
+	got = c.callAuth(t, e.srv, http.MethodPost, "/api/v1/me/clinical-token", "", owner, http.StatusOK)
+	_ = json.Unmarshal([]byte(got), &resp)
+	var pt clinicaltoken.Claims
+	if _, err := jwt.ParseWithClaims(resp.Token, &pt, func(*jwt.Token) (any, error) { return ed25519.PublicKey(x), nil },
+		jwt.WithValidMethods([]string{"EdDSA"}), jwt.WithAudience("booka-clinical"), jwt.WithTimeFunc(e.clock.Now)); err != nil {
+		t.Fatalf("patient token does not verify: %v", err)
+	}
+	if pt.Role != "PATIENT" || pt.BusinessID != "" || pt.ClinicalStatus != "" || pt.Subject == "" {
+		t.Errorf("patient claims = %+v", pt)
+	}
+	c.callAuth(t, e.srv, http.MethodPost, "/api/v1/me/clinical-token", "", "", http.StatusUnauthorized)
+
 	if !strings.Contains(strings.Join(e.users.AuditActions(), " "), "clinical.token_issued:SUCCESS") ||
 		!strings.Contains(strings.Join(e.users.AuditActions(), " "), "clinical.token_issued:DENIED") {
 		t.Errorf("audit = %v", e.users.AuditActions())

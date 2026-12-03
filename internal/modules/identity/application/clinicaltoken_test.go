@@ -156,3 +156,20 @@ func TestIssuePlatformClinicalToken(t *testing.T) {
 		t.Errorf("signed %d tokens", len(signer.got))
 	}
 }
+
+func TestIssuePatientClinicalToken(t *testing.T) {
+	svc, _, signer, _ := newClinicalService(t)
+	customer := contract.Principal{UserID: uuid.New(), SessionID: uuid.New()}
+	tok, err := svc.IssuePatientClinicalToken(context.Background(), customer)
+	if err != nil || tok.Token != "signed" {
+		t.Fatalf("token = %+v, %v", tok, err)
+	}
+	c := signer.got[0]
+	if c.UserID != customer.UserID || c.SessionID != customer.SessionID || c.BusinessID != uuid.Nil || c.Role != application.ClinicalPatientRole ||
+		c.ClinicalStatus != "" || c.TokenID == uuid.Nil || !c.ExpiresAt.Equal(c.IssuedAt.Add(application.DefaultClinicalTokenTTL)) {
+		t.Fatalf("claims = %+v", c)
+	}
+	if _, err := svc.IssuePatientClinicalToken(context.Background(), contract.Principal{}); !errors.Is(err, application.ErrUnauthenticated) {
+		t.Errorf("anonymous = %v", err)
+	}
+}

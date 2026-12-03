@@ -22,6 +22,7 @@ const CodeClinicalNotContracted = "CLINICAL_NOT_CONTRACTED"
 type ClinicalTokenIssuer interface {
 	IssueClinicalToken(ctx context.Context, p contract.Principal, businessID uuid.UUID) (application.ClinicalToken, error)
 	IssuePlatformClinicalToken(ctx context.Context, p contract.Principal) (application.ClinicalToken, error)
+	IssuePatientClinicalToken(ctx context.Context, p contract.Principal) (application.ClinicalToken, error)
 }
 
 // ClinicalTokens serves the tokens of Booka Clínica and the public key that verifies them.
@@ -46,6 +47,7 @@ func NewClinicalTokens(svc ClinicalTokenIssuer, jwks []byte, requireAuth func(ht
 func (h *ClinicalTokens) Routes(rt *httpx.Router) {
 	rt.Handle("POST /api/v1/business/{businessId}/clinical-token", h.requireAuth(http.HandlerFunc(h.issue)))
 	rt.Handle("POST /api/v1/platform/clinical-token", h.requireAuth(http.HandlerFunc(h.issuePlatform)))
+	rt.Handle("POST /api/v1/me/clinical-token", h.requireAuth(http.HandlerFunc(h.issuePatient)))
 	rt.HandleFunc("GET /.well-known/jwks.json", h.keys)
 	h.anchorRoutes(rt)
 }
@@ -71,6 +73,13 @@ func (h *ClinicalTokens) issue(w http.ResponseWriter, r *http.Request) {
 func (h *ClinicalTokens) issuePlatform(w http.ResponseWriter, r *http.Request) {
 	p, _ := contract.PrincipalFrom(r.Context())
 	tok, err := h.svc.IssuePlatformClinicalToken(r.Context(), p)
+	h.write(w, r, tok, err)
+}
+
+// issuePatient hands any account a patient token for Booka Clínica's patient portal (C6.1).
+func (h *ClinicalTokens) issuePatient(w http.ResponseWriter, r *http.Request) {
+	p, _ := contract.PrincipalFrom(r.Context())
+	tok, err := h.svc.IssuePatientClinicalToken(r.Context(), p)
 	h.write(w, r, tok, err)
 }
 
