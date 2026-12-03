@@ -195,6 +195,9 @@ services:
       # existing .env keep working; override them in .env when they change.
       APP_DOMAIN: ${APP_DOMAIN:-booka-app-qa.duckdns.org}
       ADMIN_DOMAIN: ${ADMIN_DOMAIN:-booka-admin-qa.duckdns.org}
+      # Booka Clínica portal (frontend ADR-F010): /api/* here only signs in and issues the
+      # clinical token; the browser calls the clinical API (another server) directly.
+      CLINICAL_DOMAIN: ${CLINICAL_DOMAIN:-booka-clinica-qa.duckdns.org}
     ports:
       - "80:80"
       - "443:443"

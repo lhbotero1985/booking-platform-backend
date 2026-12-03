@@ -113,3 +113,9 @@
 {$ADMIN_DOMAIN} {
 	import portal admin-web
 }
+
+# Booka Clínica (frontend ADR-F010): Booka's /api/* signs in and issues the clinical token; the
+# portal never proxies clinical data (the browser calls the clinical API on its own server).
+{$CLINICAL_DOMAIN} {
+	import portal clinical-web
+}

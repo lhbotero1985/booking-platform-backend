@@ -110,7 +110,8 @@ gh auth token | ssh deploy@HOST 'booking-deploy deploy ghcr.io/lhbotero1985/book
 
 ## 3B. Portales web del frontend (Booka; fase F2 del frontend)
 
-Los portales `business-web` y `admin-web` del repositorio `booking-platform-frontend` corren en
+Los portales `business-web`, `admin-web` y `clinical-web` (Booka Clínica, desde la fase FC2 del
+frontend, su ADR-F010) del repositorio `booking-platform-frontend` corren en
 este mismo Droplet (2 GB desde 2026-11-25), en proyectos Compose propios
 (`deploy/compose/qa/web/docker-compose.yml`, que viaja en la imagen del backend como el resto del
 stack) unidos a la red `booking-qa_default` con los alias `business-web` y `admin-web`.
@@ -119,6 +120,11 @@ stack) unidos a la red `booking-qa_default` con los alias `business-web` y `admi
 |---|---|---|
 | `booka-app-qa.duckdns.org` (`APP_DOMAIN`) | `api:8080` | `business-web:3000` |
 | `booka-admin-qa.duckdns.org` (`ADMIN_DOMAIN`) | `api:8080` | `admin-web:3000` |
+| `booka-clinica-qa.duckdns.org` (`CLINICAL_DOMAIN`) | `api:8080` (ingreso y token clínico) | `clinical-web:3000` |
+
+`clinical-web` solo usa `/api/*` de Booka para la sesión y el token clínico; los datos clínicos los
+pide el navegador directamente a la API clínica (`booka-clinical.duckdns.org`, otro servidor), con
+el token como Bearer y el CORS de esa API limitado a este host.
 
 Mismo origen para `/api/*` (ADR-F003 del frontend): la cookie de sesión queda separada por portal
 y no hace falta CORS; el `Origin` de cada portal debe estar en `CORS_ALLOWED_ORIGINS` para el
@@ -149,6 +155,20 @@ ssh deploy@HOST 'sudo install -m 0755 -o root -g root /dev/stdin /usr/local/bin/
 # 4. Desplegar este cambio del backend (Caddy se reinicia solo si cambió el Caddyfile) y
 #    verificar: curl -I https://booka-app-qa.duckdns.org/  → 502 hasta el primer despliegue web.
 ```
+
+**Alta de `clinical-web` (fase FC2 del frontend, 2026-12-03).** Pasos únicos del operador:
+
+```bash
+# 1. Origen del portal clínico en el control CSRF de la API (copia .env.bak-fc2); reiniciar la API
+ssh deploy@HOST 'cd /opt/booking/qa && cp -p .env .env.bak-fc2 &&   sed -i "/^CORS_ALLOWED_ORIGINS=/{/booka-clinica-qa/!s#\$#,https://booka-clinica-qa.duckdns.org#}" .env &&   docker compose up -d api'
+# 2. Script del servidor actualizado (acepta clinical-web)
+ssh deploy@HOST 'sudo install -m 0755 -o root -g root /dev/stdin /usr/local/bin/booka-web-deploy' < deploy/server/web-deploy.sh
+# 3. Desplegar este cambio del backend (Caddy toma CLINICAL_DOMAIN; por defecto booka-clinica-qa)
+#    y verificar: curl -I https://booka-clinica-qa.duckdns.org/  → 502 hasta el primer despliegue web.
+```
+
+En la API clínica (`medical-qa`, `/opt/clinical/qa/.env`):
+`CORS_ALLOWED_ORIGINS=https://booka-clinica-qa.duckdns.org` y reiniciar su API.
 
 `PUBLIC_APP_URL=https://booka-app-qa.duckdns.org` desde el 2026-11-26 (P-6): los enlaces de los
 correos de cuenta abren `/verify-email` y `/reset-password` de business-web. Aplicado con copia
