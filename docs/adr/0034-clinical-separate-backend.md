@@ -90,3 +90,8 @@ clínica no se borra" (P54, opción a).
   pagina (`afterSeq`, 1.000 por página; antes truncaba en 10.000) y `POST` devuelve `latest`, la
   última ancla guardada de cada negocio del envío, para que Booka Clínica compruebe su cadena
   contra lo que Booka guarda y no contra su propia base.
+- Prueba real (2026-12-03): Booka Clínica envía cada hora la cabeza de **todas** sus cadenas, no
+  solo las que avanzaron, para recibir `latest` de todos los negocios (una cadena sin actividad con
+  la cola borrada también dispara la alarma). En Booka, un ancla repetida (misma posición y hash) no
+  crea filas: la carga es una entrada por negocio clínico por hora en el envío. Sin cambios de
+  código en Booka.
