@@ -5684,12 +5684,20 @@ paths:
               schema:
                 type: object
                 additionalProperties: false
-                required: [received, conflicts]
+                required: [received, conflicts, latest]
                 properties:
                   received:
                     type: integer
                   conflicts:
                     type: array
+                    items:
+                      $ref: "#/components/schemas/ClinicalAnchor"
+                  latest:
+                    type: array
+                    description: |
+                      Per business of the request, its last anchor before it (C3B.5): Booka
+                      Clínica checks its chain still holds that hash, whatever its own database
+                      says it anchored.
                     items:
                       $ref: "#/components/schemas/ClinicalAnchor"
         "400":
@@ -5705,10 +5713,16 @@ paths:
       operationId: listClinicalAccessAnchors
       summary: The anchors of a business (Booka Clínica only)
       description: |
-        For Booka Clínica's `access verify`; signed like the POST (the body is empty). Up to 10000,
-        by position.
+        For Booka Clínica's `access verify`; signed like the POST (the body is empty). One page of
+        up to 1000 anchors after `afterSeq` (default 0), by position: read pages until one is shorter.
       security: []
       parameters:
+        - name: afterSeq
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Position after which to list (>= 0).
         - name: businessId
           in: path
           required: true

@@ -20,7 +20,8 @@ type Querier interface {
 	// First half of changing the default (the partial unique index allows one per account).
 	ClearDefaultAddress(ctx context.Context, arg ClearDefaultAddressParams) error
 	ClinicalAnchorHash(ctx context.Context, arg ClinicalAnchorHashParams) ([]byte, error)
-	ClinicalAnchors(ctx context.Context, businessID uuid.UUID) ([]ClinicalAnchorsRow, error)
+	// One page, after a position (security review C3B.5: no silent truncation).
+	ClinicalAnchors(ctx context.Context, arg ClinicalAnchorsParams) ([]ClinicalAnchorsRow, error)
 	// Atomically marks a valid token as used and returns its user (single use).
 	ConsumeEmailVerificationToken(ctx context.Context, arg ConsumeEmailVerificationTokenParams) (uuid.UUID, error)
 	// Atomically marks a valid token as used and returns its user (single use).
@@ -56,6 +57,8 @@ type Querier interface {
 	InvalidateEmailVerificationTokens(ctx context.Context, arg InvalidateEmailVerificationTokensParams) error
 	// Issuing a new token (or changing the password) invalidates previous unused ones.
 	InvalidatePasswordResetTokens(ctx context.Context, arg InvalidatePasswordResetTokensParams) error
+	// The last anchor of each business (what Booka Clínica must still match).
+	LatestClinicalAnchors(ctx context.Context, businessIds []uuid.UUID) ([]ClinicalAccessAnchor, error)
 	ListActiveMembersOfBusiness(ctx context.Context, businessID uuid.UUID) ([]ListActiveMembersOfBusinessRow, error)
 	// Loaded per request for authorization (no cached claims, ADR-0007).
 	ListActiveMembershipsByUser(ctx context.Context, userID uuid.UUID) ([]ListActiveMembershipsByUserRow, error)

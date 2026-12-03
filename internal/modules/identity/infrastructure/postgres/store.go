@@ -436,14 +436,29 @@ func (s *Store) InsertClinicalAnchor(ctx context.Context, a application.Clinical
 }
 
 // ClinicalAnchors implements application.ClinicalAnchorStore (C3.0).
-func (s *Store) ClinicalAnchors(ctx context.Context, businessID uuid.UUID) ([]application.ClinicalAnchor, error) {
-	rows, err := sqlcgen.New(s.pool).ClinicalAnchors(ctx, businessID)
+func (s *Store) ClinicalAnchors(ctx context.Context, businessID uuid.UUID, afterSeq int64) ([]application.ClinicalAnchor, error) {
+	rows, err := sqlcgen.New(s.pool).ClinicalAnchors(ctx, sqlcgen.ClinicalAnchorsParams{
+		BusinessID: businessID, AfterSeq: afterSeq, PageSize: application.ClinicalAnchorsPage,
+	})
 	if err != nil {
 		return nil, err
 	}
 	out := make([]application.ClinicalAnchor, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, application.ClinicalAnchor{BusinessID: businessID, Seq: r.Seq, Hash: r.Hash, ReceivedAt: r.ReceivedAt.UTC()})
+	}
+	return out, nil
+}
+
+// LatestClinicalAnchors implements application.ClinicalAnchorStore (C3B.5).
+func (s *Store) LatestClinicalAnchors(ctx context.Context, businessIDs []uuid.UUID) ([]application.ClinicalAnchor, error) {
+	rows, err := sqlcgen.New(s.pool).LatestClinicalAnchors(ctx, businessIDs)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]application.ClinicalAnchor, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, application.ClinicalAnchor{BusinessID: r.BusinessID, Seq: r.Seq, Hash: r.Hash, ReceivedAt: r.ReceivedAt.UTC()})
 	}
 	return out, nil
 }

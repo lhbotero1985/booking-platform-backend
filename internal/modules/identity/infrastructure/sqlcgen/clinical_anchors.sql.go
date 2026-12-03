@@ -30,10 +30,16 @@ func (q *Queries) ClinicalAnchorHash(ctx context.Context, arg ClinicalAnchorHash
 
 const clinicalAnchors = `-- name: ClinicalAnchors :many
 SELECT seq, hash, received_at FROM clinical_access_anchors
-WHERE business_id = $1
+WHERE business_id = $1 AND seq > $2
 ORDER BY seq
-LIMIT 10000
+LIMIT $3::int
 `
+
+type ClinicalAnchorsParams struct {
+	BusinessID uuid.UUID
+	AfterSeq   int64
+	PageSize   int32
+}
 
 type ClinicalAnchorsRow struct {
 	Seq        int64
@@ -41,8 +47,9 @@ type ClinicalAnchorsRow struct {
 	ReceivedAt time.Time
 }
 
-func (q *Queries) ClinicalAnchors(ctx context.Context, businessID uuid.UUID) ([]ClinicalAnchorsRow, error) {
-	rows, err := q.db.Query(ctx, clinicalAnchors, businessID)
+// One page, after a position (security review C3B.5: no silent truncation).
+func (q *Queries) ClinicalAnchors(ctx context.Context, arg ClinicalAnchorsParams) ([]ClinicalAnchorsRow, error) {
+	rows, err := q.db.Query(ctx, clinicalAnchors, arg.BusinessID, arg.AfterSeq, arg.PageSize)
 	if err != nil {
 		return nil, err
 	}
@@ -88,4 +95,36 @@ func (q *Queries) InsertClinicalAnchor(ctx context.Context, arg InsertClinicalAn
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const latestClinicalAnchors = `-- name: LatestClinicalAnchors :many
+SELECT DISTINCT ON (business_id) business_id, seq, hash, received_at FROM clinical_access_anchors
+WHERE business_id = ANY($1::uuid[])
+ORDER BY business_id, seq DESC
+`
+
+// The last anchor of each business (what Booka Clínica must still match).
+func (q *Queries) LatestClinicalAnchors(ctx context.Context, businessIds []uuid.UUID) ([]ClinicalAccessAnchor, error) {
+	rows, err := q.db.Query(ctx, latestClinicalAnchors, businessIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ClinicalAccessAnchor{}
+	for rows.Next() {
+		var i ClinicalAccessAnchor
+		if err := rows.Scan(
+			&i.BusinessID,
+			&i.Seq,
+			&i.Hash,
+			&i.ReceivedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

@@ -24,13 +24,15 @@ import (
 )
 
 // anchorSvc is an in-memory anchor service: the first hash of a position stays.
-type anchorSvc struct{ stored map[string][]byte }
+type anchorSvc struct {
+	stored   map[string][]byte
+	afterSeq int64
+}
 
-func (s *anchorSvc) RecordClinicalAnchors(_ context.Context, batch []application.ClinicalAnchor) ([]application.ClinicalAnchor, error) {
-	var conflicts []application.ClinicalAnchor
+func (s *anchorSvc) RecordClinicalAnchors(_ context.Context, batch []application.ClinicalAnchor) (conflicts, latest []application.ClinicalAnchor, err error) {
 	for _, a := range batch {
 		if len(a.Hash) != 32 {
-			return nil, application.ErrInvalidAnchors
+			return nil, nil, application.ErrInvalidAnchors
 		}
 		k := a.BusinessID.String() + "/" + strconv.FormatInt(a.Seq, 10)
 		if old, ok := s.stored[k]; ok {
@@ -41,10 +43,12 @@ func (s *anchorSvc) RecordClinicalAnchors(_ context.Context, batch []application
 		}
 		s.stored[k] = a.Hash
 	}
-	return conflicts, nil
+	latest = append(latest, application.ClinicalAnchor{BusinessID: batch[0].BusinessID, Seq: 7, Hash: batch[0].Hash})
+	return conflicts, latest, nil
 }
 
-func (s *anchorSvc) ClinicalAnchorsOf(_ context.Context, businessID uuid.UUID) ([]application.ClinicalAnchor, error) {
+func (s *anchorSvc) ClinicalAnchorsOf(_ context.Context, businessID uuid.UUID, afterSeq int64) ([]application.ClinicalAnchor, error) {
+	s.afterSeq = afterSeq
 	var out []application.ClinicalAnchor
 	for k, h := range s.stored {
 		if strings.HasPrefix(k, businessID.String()+"/") {
@@ -102,7 +106,8 @@ func TestClinicalAnchors(t *testing.T) {
 		t.Errorf("repeated = %s", rec.Body.String())
 	}
 	rewritten := bytes.Replace(body, []byte(hex.EncodeToString(hash)), []byte(strings.Repeat("ab", 32)), 1)
-	if rec := send("POST", post, rewritten, priv, now, rewritten); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"seq":42`) {
+	if rec := send("POST", post, rewritten, priv, now, rewritten); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"seq":42`) ||
+		!strings.Contains(rec.Body.String(), `"latest":[{"businessId":"`+biz.String()+`","seq":7`) {
 		t.Errorf("conflict = %d %s", rec.Code, rec.Body.String())
 	}
 	bad := []byte(`{"anchors":[{"businessId":"` + biz.String() + `","seq":1,"hash":"zz"}]}`)
@@ -113,6 +118,12 @@ func TestClinicalAnchors(t *testing.T) {
 	list := "/api/v1/clinical/access-anchors/" + biz.String()
 	if rec := send("GET", list, nil, priv, now, nil); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), hex.EncodeToString(hash)) {
 		t.Errorf("list = %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := send("GET", list+"?afterSeq=40", nil, priv, now, nil); rec.Code != http.StatusOK || svc.afterSeq != 40 {
+		t.Errorf("page after 40 = %d, after %d", rec.Code, svc.afterSeq)
+	}
+	if rec := send("GET", list+"?afterSeq=-1", nil, priv, now, nil); rec.Code != http.StatusBadRequest {
+		t.Errorf("bad afterSeq = %d", rec.Code)
 	}
 	if rec := send("GET", list, nil, otherPriv, now, nil); rec.Code != http.StatusUnauthorized {
 		t.Errorf("list with another key = %d", rec.Code)

@@ -83,3 +83,10 @@ clínica no se borra" (P54, opción a).
   plataforma (`/api/v1/platform/...`, plantillas predeterminadas); en toda ruta con datos de
   pacientes responde 403 `WRONG_TOKEN_KIND`. El `PLATFORM_ADMIN` sigue sin rol implícito en el token
   de negocio.
+
+## Enmienda C3B.5 (2026-12-02): anclas paginadas y última ancla
+
+- Revisión de seguridad de Booka Clínica (M1, M2): `GET /api/v1/clinical/access-anchors/{businessId}`
+  pagina (`afterSeq`, 1.000 por página; antes truncaba en 10.000) y `POST` devuelve `latest`, la
+  última ancla guardada de cada negocio del envío, para que Booka Clínica compruebe su cadena
+  contra lo que Booka guarda y no contra su propia base.

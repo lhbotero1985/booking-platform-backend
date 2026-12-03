@@ -50,8 +50,8 @@ func AnchorMessage(method, path string, timestamp int64, body []byte) []byte {
 
 // ClinicalAnchorService is the use case behind the anchor routes.
 type ClinicalAnchorService interface {
-	RecordClinicalAnchors(ctx context.Context, batch []application.ClinicalAnchor) ([]application.ClinicalAnchor, error)
-	ClinicalAnchorsOf(ctx context.Context, businessID uuid.UUID) ([]application.ClinicalAnchor, error)
+	RecordClinicalAnchors(ctx context.Context, batch []application.ClinicalAnchor) (conflicts, latest []application.ClinicalAnchor, err error)
+	ClinicalAnchorsOf(ctx context.Context, businessID uuid.UUID, afterSeq int64) ([]application.ClinicalAnchor, error)
 }
 
 // WithAnchors enables the anchor routes with Booka Clínica's public key (nil leaves them 404).
@@ -105,6 +105,9 @@ type recordAnchorsResponse struct {
 	// Conflicts are positions anchored before with another hash: the clinical access log of that
 	// business was rewritten. The first hash stays.
 	Conflicts []anchorJSON `json:"conflicts"`
+	// Latest is, per business of the request, its last anchor before it: Booka Clínica checks its
+	// chain still holds it (C3B.5).
+	Latest []anchorJSON `json:"latest"`
 }
 
 func (h *ClinicalTokens) recordAnchors(w http.ResponseWriter, r *http.Request) {
@@ -127,7 +130,7 @@ func (h *ClinicalTokens) recordAnchors(w http.ResponseWriter, r *http.Request) {
 		}
 		batch = append(batch, application.ClinicalAnchor{BusinessID: a.BusinessID, Seq: a.Seq, Hash: hash})
 	}
-	conflicts, err := h.anchors.RecordClinicalAnchors(r.Context(), batch)
+	conflicts, latest, err := h.anchors.RecordClinicalAnchors(r.Context(), batch)
 	switch {
 	case errors.Is(err, application.ErrInvalidAnchors):
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusBadRequest, httpx.CodeInvalidRequest,
@@ -139,7 +142,10 @@ func (h *ClinicalTokens) recordAnchors(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusInternalServerError, httpx.CodeInternal, ""))
 		return
 	}
-	out := recordAnchorsResponse{Received: len(batch), Conflicts: make([]anchorJSON, 0, len(conflicts))}
+	out := recordAnchorsResponse{Received: len(batch), Conflicts: make([]anchorJSON, 0, len(conflicts)), Latest: make([]anchorJSON, 0, len(latest))}
+	for _, l := range latest {
+		out.Latest = append(out.Latest, anchorJSON{BusinessID: l.BusinessID, Seq: l.Seq, Hash: hex.EncodeToString(l.Hash)})
+	}
 	for _, c := range conflicts {
 		out.Conflicts = append(out.Conflicts, anchorJSON{BusinessID: c.BusinessID, Seq: c.Seq, Hash: hex.EncodeToString(c.Hash)})
 	}
@@ -169,7 +175,14 @@ func (h *ClinicalTokens) listAnchors(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteAuthzProblem(w, r, contract.ErrNotFound)
 		return
 	}
-	as, err := h.anchors.ClinicalAnchorsOf(r.Context(), businessID)
+	var after int64
+	if q := r.URL.Query().Get("afterSeq"); q != "" {
+		if after, err = strconv.ParseInt(q, 10, 64); err != nil || after < 0 {
+			httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusBadRequest, httpx.CodeInvalidRequest, "afterSeq must be a position (>= 0)"))
+			return
+		}
+	}
+	as, err := h.anchors.ClinicalAnchorsOf(r.Context(), businessID, after)
 	if err != nil {
 		h.logger.ErrorContext(r.Context(), "clinical anchors failed",
 			slog.String("request_id", httpx.RequestIDFrom(r.Context())), slog.String("error", err.Error()))
