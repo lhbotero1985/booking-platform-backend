@@ -4,6 +4,7 @@ Decisiones relevantes no arquitectónicas (las arquitectónicas tienen ADR en `d
 
 | Fecha | Decisión | Motivo | Estado |
 |---|---|---|---|
+| 2026-12-03 | Se levanta "nada clínico va a QA": las ramas clínicas de Booka (C1.1, C1.5, C3.0, C3B.2, C3B.5, C6.1) van a `qa` en un PR, y `booking-qa` recibe las variables `CLINICAL_*` para Booka Clínica QA (servidor `medical-qa`, antes `delivery-qa`) | Decisión del usuario (C6.5 del repositorio clínico: despliegue de Booka Clínica a QA por CI) | Rama `feature/c6.5-clinical-qa` |
 | 2026-12-02 | C3.0 (Booka Clínica): Booka es testigo del registro de accesos clínico (anclas firmadas con Ed25519, solo inserción) | CQ7 del repositorio clínico; decisión del usuario con la fase C3 | En `feature/c3.0-access-anchors`, sin PR (nada clínico va a QA) |
 | 2026-12-02 | C1.5, producto Booka Clínica (ADR-0034, enmienda): tabla `clinical_products`; activación manual de `PLATFORM_ADMIN` hasta una fecha (sin cobro hasta P55); `ACTIVE` → `READ_ONLY` al vencer; token solo con producto y claim `cst` | Decisión del usuario (activación manual) | En `feature/c1.5-clinical-product`, sin PR (nada clínico va a QA) |
 | 2026-12-02 | C1.5: un negocio que alguna vez tuvo Booka Clínica no se borra (ni por la retención ni por la eliminación de la cuenta del dueño); la fila del producto nunca se borra y bloquea el borrado del negocio | Decisión del usuario (P54 opción a); conservación de 15 años | Enmienda ADR-0025 y ADR-0029 |
