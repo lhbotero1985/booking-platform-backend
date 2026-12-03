@@ -116,3 +116,30 @@ func TestNewValidatesItsInput(t *testing.T) {
 		t.Error("two ephemeral signers share a key")
 	}
 }
+
+// A platform token (C3B.2) carries no business and no product status.
+func TestSignPlatformToken(t *testing.T) {
+	s, err := New(testSeed(), "k1", "https://api.example.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Truncate(time.Second)
+	raw, err := s.Sign(application.ClinicalClaims{TokenID: uuid.New(), UserID: uuid.New(), SessionID: uuid.New(),
+		Role: application.ClinicalPlatformRole, IssuedAt: now, ExpiresAt: now.Add(5 * time.Minute)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := jwt.MapClaims{}
+	if _, _, err := jwt.NewParser().ParseUnverified(raw, got); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := got["bid"]; ok {
+		t.Errorf("bid in a platform token: %v", got)
+	}
+	if _, ok := got["cst"]; ok {
+		t.Errorf("cst in a platform token: %v", got)
+	}
+	if got["role"] != "PLATFORM_ADMIN" {
+		t.Errorf("role = %v", got["role"])
+	}
+}

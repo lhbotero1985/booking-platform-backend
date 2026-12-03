@@ -5608,6 +5608,37 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /api/v1/platform/clinical-token:
+    post:
+      tags: [Auth]
+      operationId: issuePlatformClinicalToken
+      summary: Token for Booka Clínica's platform templates (PLATFORM_ADMIN)
+      description: |
+        C3B.2 of the clinical repository. A `PLATFORM_ADMIN` gets a short-lived clinical token with
+        `role` `PLATFORM_ADMIN` and **no business** (no `bid`, no `cst`). Booka Clínica accepts it
+        only on its platform routes (the predefined encounter templates every provider copies),
+        never on patient data. Anyone else 403; clinical tokens not configured 404. Audited
+        (`clinical.token_issued`, role `PLATFORM_ADMIN`).
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "200":
+          description: A signed token.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClinicalTokenResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /api/v1/clinical/access-anchors:
     post:
       tags: [Auth]

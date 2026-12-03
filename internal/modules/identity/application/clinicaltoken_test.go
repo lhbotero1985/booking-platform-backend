@@ -130,3 +130,29 @@ func TestIssueClinicalTokenRefusals(t *testing.T) {
 		t.Errorf("disabled: %v", err)
 	}
 }
+
+func TestIssuePlatformClinicalToken(t *testing.T) {
+	svc, store, signer, _ := newClinicalService(t)
+	admin := contract.Principal{UserID: uuid.New(), SessionID: uuid.New(), IsPlatformAdmin: true}
+	tok, err := svc.IssuePlatformClinicalToken(context.Background(), admin)
+	if err != nil || tok.Token != "signed" {
+		t.Fatalf("token = %+v, %v", tok, err)
+	}
+	c := signer.got[0]
+	if c.UserID != admin.UserID || c.SessionID != admin.SessionID || c.BusinessID != uuid.Nil || c.Role != application.ClinicalPlatformRole ||
+		c.ClinicalStatus != "" || c.TokenID == uuid.Nil || !c.ExpiresAt.Equal(c.IssuedAt.Add(application.DefaultClinicalTokenTTL)) {
+		t.Fatalf("claims = %+v", c)
+	}
+	// A member of a business (even an owner) is not a platform administrator.
+	owner := contract.Principal{UserID: uuid.New(), SessionID: uuid.New()}
+	store.GrantMembership(owner.UserID, uuid.New(), contract.RoleOwner)
+	if _, err := svc.IssuePlatformClinicalToken(context.Background(), owner); !errors.Is(err, contract.ErrForbidden) {
+		t.Errorf("owner = %v", err)
+	}
+	if _, err := svc.IssuePlatformClinicalToken(context.Background(), contract.Principal{IsPlatformAdmin: true}); !errors.Is(err, application.ErrUnauthenticated) {
+		t.Errorf("anonymous = %v", err)
+	}
+	if len(signer.got) != 1 {
+		t.Errorf("signed %d tokens", len(signer.got))
+	}
+}

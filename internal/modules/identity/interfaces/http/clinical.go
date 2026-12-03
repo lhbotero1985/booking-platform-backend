@@ -21,6 +21,7 @@ const CodeClinicalNotContracted = "CLINICAL_NOT_CONTRACTED"
 // ClinicalTokenIssuer is the use case behind the clinical token endpoint (ADR-0034).
 type ClinicalTokenIssuer interface {
 	IssueClinicalToken(ctx context.Context, p contract.Principal, businessID uuid.UUID) (application.ClinicalToken, error)
+	IssuePlatformClinicalToken(ctx context.Context, p contract.Principal) (application.ClinicalToken, error)
 }
 
 // ClinicalTokens serves the tokens of Booka Clínica and the public key that verifies them.
@@ -44,6 +45,7 @@ func NewClinicalTokens(svc ClinicalTokenIssuer, jwks []byte, requireAuth func(ht
 // without a key they behave like unknown routes.
 func (h *ClinicalTokens) Routes(rt *httpx.Router) {
 	rt.Handle("POST /api/v1/business/{businessId}/clinical-token", h.requireAuth(http.HandlerFunc(h.issue)))
+	rt.Handle("POST /api/v1/platform/clinical-token", h.requireAuth(http.HandlerFunc(h.issuePlatform)))
 	rt.HandleFunc("GET /.well-known/jwks.json", h.keys)
 	h.anchorRoutes(rt)
 }
@@ -62,6 +64,17 @@ func (h *ClinicalTokens) issue(w http.ResponseWriter, r *http.Request) {
 	}
 	p, _ := contract.PrincipalFrom(r.Context())
 	tok, err := h.svc.IssueClinicalToken(r.Context(), p, businessID)
+	h.write(w, r, tok, err)
+}
+
+// issuePlatform hands a PLATFORM_ADMIN a token for the clinical platform's templates (C3B.2).
+func (h *ClinicalTokens) issuePlatform(w http.ResponseWriter, r *http.Request) {
+	p, _ := contract.PrincipalFrom(r.Context())
+	tok, err := h.svc.IssuePlatformClinicalToken(r.Context(), p)
+	h.write(w, r, tok, err)
+}
+
+func (h *ClinicalTokens) write(w http.ResponseWriter, r *http.Request, tok application.ClinicalToken, err error) {
 	switch {
 	case err == nil:
 		httpx.WriteJSON(w, http.StatusOK, clinicalTokenResponse{Token: tok.Token, TokenType: "Bearer", ExpiresAt: tok.ExpiresAt})

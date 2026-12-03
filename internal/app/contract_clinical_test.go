@@ -112,6 +112,26 @@ func TestContractClinicalToken(t *testing.T) {
 	c.callAuth(t, e.srv, http.MethodPost, "/api/v1/business/not-a-uuid/clinical-token", "", owner, http.StatusNotFound)
 	c.callAuth(t, e.srv, http.MethodPost, path, "", "", http.StatusUnauthorized)
 
+	// C3B.2: the platform administrator gets a platform token (no business); nobody else does.
+	got = c.callAuth(t, e.srv, http.MethodPost, "/api/v1/platform/clinical-token", "", admin, http.StatusOK)
+	_ = json.Unmarshal([]byte(got), &resp)
+	var pa clinicaltoken.Claims
+	if _, err := jwt.ParseWithClaims(resp.Token, &pa, func(*jwt.Token) (any, error) { return ed25519.PublicKey(x), nil },
+		jwt.WithValidMethods([]string{"EdDSA"}), jwt.WithAudience("booka-clinical"), jwt.WithTimeFunc(e.clock.Now)); err != nil {
+		t.Fatalf("platform token does not verify: %v", err)
+	}
+	if pa.Role != "PLATFORM_ADMIN" || pa.BusinessID != "" || pa.ClinicalStatus != "" || pa.Subject == "" {
+		t.Errorf("platform claims = %+v", pa)
+	}
+	if parts := strings.Split(resp.Token, "."); len(parts) == 3 {
+		payload, _ := base64.RawURLEncoding.DecodeString(parts[1])
+		if strings.Contains(string(payload), `"bid"`) || strings.Contains(string(payload), `"cst"`) {
+			t.Errorf("platform payload = %s", payload)
+		}
+	}
+	c.callAuth(t, e.srv, http.MethodPost, "/api/v1/platform/clinical-token", "", owner, http.StatusForbidden)
+	c.callAuth(t, e.srv, http.MethodPost, "/api/v1/platform/clinical-token", "", "", http.StatusUnauthorized)
+
 	if !strings.Contains(strings.Join(e.users.AuditActions(), " "), "clinical.token_issued:SUCCESS") ||
 		!strings.Contains(strings.Join(e.users.AuditActions(), " "), "clinical.token_issued:DENIED") {
 		t.Errorf("audit = %v", e.users.AuditActions())

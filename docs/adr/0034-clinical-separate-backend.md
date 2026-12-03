@@ -71,3 +71,15 @@ clínica no se borra" (P54, opción a).
   solo para el backend clínico: firma Ed25519 verificada con `CLINICAL_ANCHOR_PUBLIC_KEY` (sin ella,
   404). Una posición ya anclada con otro hash es un conflicto: se conserva la primera, se responde
   y se audita `clinical.anchor_conflict`.
+
+## Enmienda C3B.2 (2026-12-02): token clínico de plataforma
+
+- Pedido del usuario: el **administrador de la plataforma** incluye nuevas plantillas
+  predeterminadas de Booka Clínica.
+- `POST /api/v1/platform/clinical-token`: solo `PLATFORM_ADMIN` (otro 403); token igual al de
+  negocio (EdDSA, `aud` `booka-clinical`, 5 minutos) con `role` `PLATFORM_ADMIN` y **sin `bid` ni
+  `cst`**. Auditado como `clinical.token_issued` con rol `PLATFORM_ADMIN`.
+- La regla de oro se mantiene: el backend clínico acepta ese token **solo** en sus rutas de
+  plataforma (`/api/v1/platform/...`, plantillas predeterminadas); en toda ruta con datos de
+  pacientes responde 403 `WRONG_TOKEN_KIND`. El `PLATFORM_ADMIN` sigue sin rol implícito en el token
+  de negocio.

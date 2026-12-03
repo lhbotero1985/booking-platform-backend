@@ -40,7 +40,7 @@ type ClinicalClaims struct {
 	TokenID    uuid.UUID // jti, for the audit trail of both backends
 	UserID     uuid.UUID // sub
 	SessionID  uuid.UUID // session the token was issued from
-	BusinessID uuid.UUID // the only business the token is valid for
+	BusinessID uuid.UUID // the only business the token is valid for (uuid.Nil: a platform token)
 	Role       contract.Role
 	// ClinicalStatus is the status of Booka Clínica of the business when the token was issued:
 	// ACTIVE, or READ_ONLY (the clinical backend refuses every change). C1.5.
@@ -125,6 +125,40 @@ func (s *Service) IssueClinicalToken(ctx context.Context, p contract.Principal, 
 	}
 	s.auditDetached(ctx, s.newAudit(ctx, AuditClinicalTokenIssued, OutcomeSuccess).actor(p.UserID).business(businessID).
 		resource("clinical_token", c.TokenID).meta("role", string(role)).meta("clinical_status", status))
+	return ClinicalToken{Token: tok, ExpiresAt: c.ExpiresAt}, nil
+}
+
+// ClinicalPlatformRole is the role of a platform clinical token (C3B.2): it carries no business,
+// and the clinical backend accepts it only on platform routes (its predefined templates), never on
+// patient data.
+const ClinicalPlatformRole contract.Role = "PLATFORM_ADMIN"
+
+// IssuePlatformClinicalToken returns a token for a PLATFORM_ADMIN to manage the clinical platform's
+// predefined templates (C3B.2). It names no business, so it opens no clinical record; it is
+// audited like the business tokens.
+func (s *Service) IssuePlatformClinicalToken(ctx context.Context, p contract.Principal) (ClinicalToken, error) {
+	if s.clinicalSigner == nil {
+		return ClinicalToken{}, ErrClinicalTokensDisabled
+	}
+	if p.UserID == uuid.Nil {
+		return ClinicalToken{}, ErrUnauthenticated
+	}
+	if err := contract.CheckPlatformAdmin(p); err != nil {
+		s.auditDetached(ctx, s.newAudit(ctx, AuditClinicalTokenIssued, OutcomeDenied).actor(p.UserID).meta("reason", reasonInsufficientRole).
+			meta("role", string(ClinicalPlatformRole)))
+		return ClinicalToken{}, err
+	}
+	now := s.clock.Now().UTC().Truncate(time.Second)
+	c := ClinicalClaims{
+		TokenID: uuid.Must(uuid.NewV7()), UserID: p.UserID, SessionID: p.SessionID, Role: ClinicalPlatformRole,
+		IssuedAt: now, ExpiresAt: now.Add(s.clinicalTTL),
+	}
+	tok, err := s.clinicalSigner.Sign(c)
+	if err != nil {
+		return ClinicalToken{}, err
+	}
+	s.auditDetached(ctx, s.newAudit(ctx, AuditClinicalTokenIssued, OutcomeSuccess).actor(p.UserID).
+		resource("clinical_token", c.TokenID).meta("role", string(ClinicalPlatformRole)))
 	return ClinicalToken{Token: tok, ExpiresAt: c.ExpiresAt}, nil
 }
 
