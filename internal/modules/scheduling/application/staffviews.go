@@ -69,7 +69,7 @@ func (s *Service) StaffAvailability(ctx context.Context, p identity.Principal, b
 	if err != nil {
 		return Availability{}, err
 	}
-	if role != identity.RoleOwner {
+	if !role.WholeAgenda() {
 		own, err := s.ownProfiles(ctx, businessID, p.UserID)
 		if err != nil {
 			return Availability{}, err
@@ -161,13 +161,13 @@ func (s *Service) CustomerAppointments(ctx context.Context, p identity.Principal
 		return CustomerHistory{}, err
 	}
 	names, photos := map[uuid.UUID]string{}, map[uuid.UUID]string{}
-	var filter []uuid.UUID // nil = every professional (OWNER)
-	if role != identity.RoleOwner {
+	var filter []uuid.UUID // nil = every professional (owner, reception, assistant)
+	if !role.WholeAgenda() {
 		filter = []uuid.UUID{}
 	}
 	for _, r := range roster {
 		names[r.ID], photos[r.ID] = r.DisplayName, r.PhotoKey
-		if role != identity.RoleOwner && r.UserID == p.UserID {
+		if !role.WholeAgenda() && r.UserID == p.UserID {
 			filter = append(filter, r.ID)
 		}
 	}

@@ -488,6 +488,9 @@ func SeedTypes() map[string]domain.BusinessType {
 		{"masajes", "Masajes"}, {"depilacion", "Depilación"}, {"tatuajes-piercing", "Tatuajes y piercing"}} {
 		out[kn[0]] = domain.BusinessType{Key: kn[0], Name: kn[1], SortOrder: 10 * (i + 1), Active: true}
 	}
+	est := out["estetica"] // brings Booka Clinical as an aesthetic center (CL3), as in the database
+	est.Clinical, est.ClinicalProfession = domain.ClinicalAesthetic, domain.ClinicalAesthetics
+	out["estetica"] = est
 	return out
 }
 
@@ -538,6 +541,18 @@ func (t *tx) BusinessTypesByKeys(_ context.Context, keys []string) ([]domain.Bus
 		}
 	}
 	return out, nil
+}
+
+// ClinicalProfile implements application.Tx: a health type first, then the business's order.
+func (t *tx) ClinicalProfile(_ context.Context, id uuid.UUID) (string, string, error) {
+	var kind, profession string
+	for _, k := range t.typeKeys[id] {
+		bt := t.types[k]
+		if bt.Clinical != "" && (kind == "" || kind != domain.ClinicalHealth && bt.Clinical == domain.ClinicalHealth) {
+			kind, profession = bt.Clinical, bt.ClinicalProfession
+		}
+	}
+	return kind, profession, nil
 }
 
 func (t *tx) nameTaken(key, name string) bool {

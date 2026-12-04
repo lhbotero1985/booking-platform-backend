@@ -82,3 +82,17 @@ type BusinessSummary struct {
 	// CreatedAt: its registration (the administrator's metrics, task M3).
 	CreatedAt time.Time
 }
+
+// ClinicalProfile is what Booka Clinical a business brings by its types (CL3, ADR-0035): Kind is
+// HEALTH (clinical records), AESTHETIC (aesthetic sheet) or "" (none); Profession is the one the
+// type suggests ("" none).
+type ClinicalProfile struct {
+	Kind       string
+	Profession string
+}
+
+// ClinicalProfiles tells the clinical profile of a business by its types. An unknown business has
+// none. No authorization.
+type ClinicalProfiles interface {
+	ClinicalProfile(ctx context.Context, businessID uuid.UUID) (ClinicalProfile, error)
+}

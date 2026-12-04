@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"time"
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
@@ -27,6 +28,13 @@ type Claims struct {
 	SessionID  string `json:"sid"`
 	// ClinicalStatus is the status of Booka Clínica of the business: ACTIVE or READ_ONLY (C1.5).
 	ClinicalStatus string `json:"cst,omitempty"`
+	// CL4: the business's clinical kind (HEALTH, AESTHETIC), name and suggested profession, only
+	// for a business of a clinical type.
+	ClinicalKind        string `json:"ck,omitempty"`
+	BusinessName        string `json:"bn,omitempty"`
+	SuggestedProfession string `json:"cp,omitempty"`
+	// CL5: the person's full name (business tokens), for the member the clinical backend creates.
+	UserName string `json:"nm,omitempty"`
 }
 
 var keyID = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
@@ -93,6 +101,8 @@ func (s *Signer) Sign(c application.ClinicalClaims) (string, error) {
 		Role:           string(c.Role),
 		SessionID:      c.SessionID.String(),
 		ClinicalStatus: c.ClinicalStatus,
+		ClinicalKind:   c.ClinicalKind, BusinessName: c.BusinessName, SuggestedProfession: c.SuggestedProfession,
+		UserName: c.UserName,
 	}
 	if c.BusinessID != uuid.Nil {
 		claims.BusinessID = c.BusinessID.String()
@@ -107,3 +117,34 @@ func (s *Signer) JWKS() []byte { return s.jwks }
 
 // KeyID returns the key ID.
 func (s *Signer) KeyID() string { return s.kid }
+
+// PassClaims are the claims of a clinical pass (CL6): the appointment and its customer.
+type PassClaims struct {
+	jwt.RegisteredClaims
+	BusinessID    string `json:"bid"`
+	AppointmentID string `json:"apt"`
+	CustomerID    string `json:"cus"`
+	CustomerName  string `json:"cn"`
+	CustomerPhone string `json:"cph"`
+	CustomerEmail string `json:"cem,omitempty"`
+	Start         string `json:"st"`
+}
+
+var _ application.ClinicalPassSigner = (*Signer)(nil)
+
+// SignPass signs a clinical pass with the same key as the tokens and the pass's own audience.
+func (s *Signer) SignPass(c application.ClinicalPassClaims) (string, error) {
+	a := c.Appointment
+	claims := PassClaims{
+		RegisteredClaims: jwt.RegisteredClaims{
+			Issuer: s.issuer, Subject: c.UserID.String(), Audience: jwt.ClaimStrings{application.ClinicalPassAudience},
+			ExpiresAt: jwt.NewNumericDate(c.ExpiresAt), NotBefore: jwt.NewNumericDate(c.IssuedAt), IssuedAt: jwt.NewNumericDate(c.IssuedAt),
+			ID: c.TokenID.String(),
+		},
+		BusinessID: a.BusinessID.String(), AppointmentID: a.ID.String(), CustomerID: a.CustomerID.String(),
+		CustomerName: a.CustomerName, CustomerPhone: a.CustomerPhone, CustomerEmail: a.CustomerEmail, Start: a.Start.UTC().Format(time.RFC3339),
+	}
+	t := jwt.NewWithClaims(jwt.SigningMethodEdDSA, claims)
+	t.Header["kid"] = s.kid
+	return t.SignedString(s.key)
+}

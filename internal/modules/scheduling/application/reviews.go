@@ -251,7 +251,7 @@ func (s *Service) PublicReviews(ctx context.Context, slug string, q ReviewsQuery
 // the OWNER every professional's (or one's), a PROFESSIONAL only its own (another professional →
 // authz.ErrForbidden).
 func (s *Service) BusinessReviews(ctx context.Context, p identity.Principal, businessID uuid.UUID, q ReviewsQuery) (ReviewPage, error) {
-	role, err := s.d.Authz.RequireBusinessRole(ctx, p, businessID, identity.RolesStaff...)
+	role, err := s.d.Authz.RequireBusinessRole(ctx, p, businessID, identity.RolesWithProfile...)
 	if err != nil {
 		return ReviewPage{}, err
 	}

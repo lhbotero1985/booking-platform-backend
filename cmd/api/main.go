@@ -130,6 +130,12 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	app.LinkAgendaGuard(professionalsSvc, schedulingSvc)
 	app.LinkPlanLimits(subscriptionsSvc, professionalsSvc)
 	app.LinkSubscriptionMetrics(subscriptionsSvc, businessesSvc)
+	// Booka Clinical by business type (CL3): included in the subscription of a business of a clinical type.
+	subscriptionsSvc.SetClinicalProfiles(businessesSvc)
+	// CL4: a clinical-type business's token carries its kind, name and suggested profession.
+	identitySvc.SetClinicalBusinesses(businessesSvc)
+	// CL6: the passes to attend an appointment in Booka Clinical.
+	identitySvc.SetClinicalAppointments(schedulingSvc)
 	app.LinkMembershipBusinesses(identitySvc, businessesSvc, subscriptionsSvc)
 	businessesSvc.SetCityNames(geographySvc)
 	notificationsSvc, err := app.NewNotificationsService(cfg, pool, jobClient, schedulingSvc, businessesSvc,

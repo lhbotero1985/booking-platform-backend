@@ -13,6 +13,10 @@ import (
 type Querier interface {
 	BusinessByID(ctx context.Context, id uuid.UUID) (BusinessByIDRow, error)
 	BusinessBySlug(ctx context.Context, slug string) (BusinessBySlugRow, error)
+	// The clinical kind and suggested profession of a business by its types (CL3): a health type
+	// first, then the order of the business's types. A deactivated type still counts (the business
+	// keeps it). No rows: the business has no clinical type.
+	BusinessClinicalProfile(ctx context.Context, id uuid.UUID) ([]BusinessClinicalProfileRow, error)
 	BusinessTypesByKeys(ctx context.Context, keys []string) ([]BusinessType, error)
 	BusinessesByCity(ctx context.Context) ([]BusinessesByCityRow, error)
 	// The administrator's metrics of businesses (ADR-0027): what exists now.

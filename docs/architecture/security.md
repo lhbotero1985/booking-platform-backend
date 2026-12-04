@@ -53,7 +53,7 @@ Estado: **Propuesta — Fase 0.** ADR-0006 y ADR-0007.
 - `POST /api/v1/business/{businessId}/clinical-token` (sesión de Booka) emite un JWT **EdDSA**
   (Ed25519) para el backend clínico: `iss` = `PUBLIC_API_URL`, `aud` `booka-clinical`, `sub`,
   `bid` (un solo negocio), `role`, `sid`, `jti`, 5 minutos (`CLINICAL_TOKEN_TTL`, 1–15 min).
-- Solo miembros reales del negocio (OWNER o PROFESSIONAL). **`PLATFORM_ADMIN` no recibe rol
+- Solo miembros reales del negocio (OWNER, PROFESSIONAL, y desde CL5 RECEPTION y ASSISTANT). **`PLATFORM_ADMIN` no recibe rol
   implícito** (excepción deliberada al ADR-0018: el administrador no lee historias clínicas).
   Sin membresía → 404, como el resto de Booka. Auditado: `clinical.token_issued` (SUCCESS/DENIED).
 - `GET /.well-known/jwks.json` publica solo la llave pública (`kid` para rotación, caché 5 min).
@@ -75,6 +75,8 @@ Estado: **Propuesta — Fase 0.** ADR-0006 y ADR-0007.
 | `PLATFORM_ADMIN` | Global: geografía, usuarios, auditoría y **cualquier acción sobre cualquier negocio** (ADR-0018, auditada con el administrador como actor). |
 | `OWNER` | Responsable de su negocio (puede haber varios, siempre al menos uno): todo — configuración, miembros, catálogo, profesionales, horarios. Puede también atender como barbero. |
 | `PROFESSIONAL` | Barbero o estilista: agenda citas a clientes (Fase 6), ajusta sus propios descansos y registra sus propias ausencias. |
+| `RECEPTION` (CL5, ADR-0035) | Recepción: sin perfil de profesional (sin servicios, no se le reserva, no aparece al público, no ocupa cupo del plan). Agenda de todo el negocio: agendar para cualquier profesional, mover, cancelar, reasignar, historial, clientes y citas por reasignar. No configura nada (ni estadísticas ni reseñas). En Booka Clinical: administrativo. |
+| `ASSISTANT` (CL5) | Auxiliar clínico: en Booka igual que `RECEPTION` (decisión del usuario); en Booka Clinical, asistente. |
 | `CUSTOMER` (implícito) | Sus propias citas, perfil y dispositivos. |
 
 ### Modelo de verificación
@@ -113,7 +115,9 @@ Estado: **Propuesta — Fase 0.** ADR-0006 y ADR-0007.
 | Conjunto | Roles | Acciones (Fase 4 en adelante) |
 |---|---|---|
 | `RolesOwner` | OWNER (responsable; puede haber varios, siempre al menos uno) | Configuración del negocio, miembros y roles, catálogo, profesionales y horarios (el rol MANAGER se eliminó en T5.1) |
-| `RolesStaff` | OWNER, PROFESSIONAL | Ver el negocio, agenda, descansos y ausencias propios; el caso de uso además compara el dueño del recurso con el principal |
+| `RolesStaff` | OWNER, PROFESSIONAL, RECEPTION, ASSISTANT | Ver el negocio, el catálogo, los profesionales, sus horarios y ausencias; agenda y citas (el caso de uso acota con `Role.WholeAgenda()`: un profesional, solo lo propio) |
+| `RolesWholeAgenda` | OWNER, RECEPTION, ASSISTANT | Citas por reasignar; con `Role.WholeAgenda()`, la agenda, las citas y los clientes de todos los profesionales, y pasar una cita a otro profesional (CL5) |
+| `RolesWithProfile` | OWNER, PROFESSIONAL | Estadísticas y reseñas del negocio (CL5: recepción y asistente no) |
 | — (sin membresía) | CUSTOMER | Solo recursos propios (`/me/...`); nunca datos internos de un negocio |
 | `RequirePlatformAdmin` | PLATFORM_ADMIN | Geografía, alta/suspensión de negocios, auditoría. El rol solo se otorga con `api admin grant-platform-admin` en el servidor (auditado); se lee en cada petición, así que revocarlo es inmediato |
 

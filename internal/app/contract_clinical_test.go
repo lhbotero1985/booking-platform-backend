@@ -88,7 +88,8 @@ func TestContractClinicalToken(t *testing.T) {
 		jwt.WithTimeFunc(e.clock.Now)); err != nil { // the server runs on a fixed clock
 		t.Fatalf("token does not verify: %v", err)
 	}
-	if claims.BusinessID != bizID || claims.Role != "OWNER" || claims.Subject == "" || claims.SessionID == "" || claims.ClinicalStatus != "ACTIVE" {
+	if claims.BusinessID != bizID || claims.Role != "OWNER" || claims.Subject == "" || claims.SessionID == "" || claims.ClinicalStatus != "ACTIVE" ||
+		claims.ClinicalKind != "" || claims.BusinessName != "" || claims.SuggestedProfession != "" { // a spa: no clinical type (CL4)
 		t.Errorf("claims = %+v", claims)
 	}
 	if d := claims.ExpiresAt.Sub(claims.IssuedAt.Time); d.Minutes() != 5 {
@@ -104,6 +105,28 @@ func TestContractClinicalToken(t *testing.T) {
 	var ro clinicaltoken.Claims
 	if _, _, err := jwt.NewParser().ParseUnverified(resp.Token, &ro); err != nil || ro.ClinicalStatus != "READ_ONLY" {
 		t.Fatalf("read-only claims = %+v, %v", ro, err)
+	}
+
+	// CL3: a business of a clinical type has Booka Clinical with its demo, without the administrator;
+	// it is stored (retained) at its first token only.
+	owner2 := e.signIn(t, "estetica@example.com")
+	created2 := c.callAuth(t, e.srv, http.MethodPost, "/api/v1/businesses",
+		`{"name":"Centro Estético","contactPhone":"3001234567","cityId":"`+geotest.CaliID.String()+`","addressLine":"Calle 2","types":["estetica"]}`,
+		owner2, http.StatusCreated)
+	biz2 := regexp.MustCompile(`"id":"([^"]+)"`).FindStringSubmatch(created2)[1]
+	product2 := "/api/v1/admin/businesses/" + biz2 + "/clinical-product"
+	if got := c.callAuth(t, e.srv, http.MethodGet, product2, "", admin, http.StatusOK); !strings.Contains(got, `"status":"ACTIVE","included":true,"since":null,"endsAt":null`) {
+		t.Errorf("included before its use = %s", got)
+	}
+	got = c.callAuth(t, e.srv, http.MethodPost, "/api/v1/business/"+biz2+"/clinical-token", "", owner2, http.StatusOK)
+	_ = json.Unmarshal([]byte(got), &resp)
+	var inc clinicaltoken.Claims
+	if _, _, err := jwt.NewParser().ParseUnverified(resp.Token, &inc); err != nil || inc.ClinicalStatus != "ACTIVE" || inc.BusinessID != biz2 ||
+		inc.ClinicalKind != "AESTHETIC" || inc.BusinessName != "Centro Estético" || inc.SuggestedProfession != "AESTHETICS" { // CL4
+		t.Fatalf("included claims = %+v, %v", inc, err)
+	}
+	if got := c.callAuth(t, e.srv, http.MethodGet, product2, "", admin, http.StatusOK); !strings.Contains(got, `"included":true`) || strings.Contains(got, `"since":null`) {
+		t.Errorf("after its first use = %s", got)
 	}
 
 	// Not a member: the business does not exist for the caller (also for PLATFORM_ADMIN).

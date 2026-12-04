@@ -90,7 +90,7 @@ func (s *Service) authorize(ctx context.Context, who actor, a domain.Appointment
 	if a.BusinessID != who.businessID {
 		return ErrAppointmentNotFound
 	}
-	if who.staffRole == identity.RoleOwner {
+	if who.staffRole.WholeAgenda() { // the owner, reception and the assistant (CL5)
 		return nil
 	}
 	owner, err := s.d.Professionals.ProfessionalUserID(ctx, a.BusinessID, a.ProfessionalID)
@@ -173,7 +173,7 @@ func (s *Service) CustomerReschedule(ctx context.Context, p identity.Principal, 
 }
 
 // StaffReschedule moves an appointment of the business to another start time and, for the
-// OWNER only, to another professional (uuid.Nil = the same).
+// owner, reception and the assistant (CL5), to another professional (uuid.Nil = the same).
 func (s *Service) StaffReschedule(ctx context.Context, p identity.Principal, businessID, id uuid.UUID, start time.Time, professionalID uuid.UUID) (domain.Appointment, error) {
 	role, err := s.d.Authz.RequireBusinessRole(ctx, p, businessID, identity.RolesStaff...)
 	if err != nil {
@@ -201,8 +201,8 @@ func (s *Service) move(ctx context.Context, who actor, id uuid.UUID, start time.
 		if target == uuid.Nil {
 			target = current.ProfessionalID
 		}
-		if target != current.ProfessionalID && (who.role != domain.ActorBusiness || who.staffRole != identity.RoleOwner) {
-			return authz.ErrForbidden // only the OWNER moves an appointment to another professional
+		if target != current.ProfessionalID && (who.role != domain.ActorBusiness || !who.staffRole.WholeAgenda()) {
+			return authz.ErrForbidden // only the owner, reception and the assistant move it to another professional
 		}
 		pol, err := s.policyFor(ctx, who, current.BusinessID)
 		if err != nil {

@@ -1859,3 +1859,95 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - **Pruebas:** ver `test-results.md`.
 - **Próximos pasos:** PR a `qa` con autorización; diseño de la activación automática de Booka
   Clinical por tipo de negocio y del rol Recepción.
+
+## 2026-12-04 · Tipos de negocio de salud — validados en QA
+
+- **Estado:** ✅ PR #125 fusionado a `qa` (`5f652e4`, autorizado por el usuario) con el CI en verde
+  (6/6). `release-qa` ✅: imagen, despliegue y limpieza.
+- **QA:** `/healthz` → `5f652e4`; `GET /api/v1/business-types` → 16 tipos. Los nuevos son Consultorio
+  médico, Medicina estética, Odontología, Fisioterapia, Psicología y Nutrición.
+
+## 2026-12-04 · Booka Clinical dentro de Booka — plan (CL0)
+
+- **Estado:** ✅ Aprobado por el usuario (2026-12-04), en `feature/clinical-light-plan` (solo documentación).
+- **Qué:** ADR-0035. El plan completo (fase CL, CL0–CL10) y ADR-0041 están en el repositorio
+  clínico. Del lado de Booka:
+  - tipo de negocio → Booka Clinical (CL3);
+  - roles Recepción y Asistente;
+  - profesión en la ficha del profesional (CL5);
+  - de la cita al paciente (CL6).
+- **Próximos pasos:** el usuario aprueba el plan.
+
+## 2026-12-04 · CL3 — El tipo de negocio activa Booka Clinical
+
+- **Estado:** ✅ en `feature/cl3-clinical-by-type` (sobre el plan). Diseño aprobado por el usuario.
+  Sin PR: se acumula y se prueba en local.
+- **Qué:**
+  - `business_types.clinical` (`HEALTH`, `AESTHETIC`) y `clinical_profession`, cargados para los
+    seis tipos de salud y la estética facial y corporal;
+  - la API del administrador los crea y edita (`INVALID_CLINICAL`); la lista pública dice
+    `clinical`;
+  - el estado del token clínico: un negocio de tipo clínico está ACTIVO mientras su suscripción dé
+    derecho y en SOLO LECTURA si no;
+  - la fila de `clinical_products` se crea en el primer token ACTIVO (`included`, auditado
+    `subscription.clinical_included`);
+  - la activación manual del administrador sigue igual (`ends_at`, ahora opcional en la fila).
+- **Archivos:**
+  - migración `00053_clinical_by_business_type.sql`;
+  - consultas de `businesses` y `subscriptions` (y su código sqlc);
+  - `businesses` (dominio, aplicación, contrato `ClinicalProfiles`, Postgres, HTTP, `biztest`);
+  - `subscriptions` (dominio, aplicación, Postgres, HTTP, `subtest`);
+  - `cmd/api/main.go`;
+  - `api/openapi.yaml`;
+  - pruebas de contrato e integración;
+  - ADR-0035 y documentación.
+- **Pruebas:** ver `test-results.md`.
+- **Para el frontend:**
+  - `GET /api/v1/business-types` trae `clinical` (mostrar "Incluye Booka Clinical");
+  - la tarjeta "Booka Clinical" del portal de administración debe leer `included`. `since`,
+    `endsAt` y `updatedAt` pueden venir en `null`;
+  - el formulario de tipos del administrador puede editar `clinical` y `clinicalProfession`.
+
+## 2026-12-04 · CL4 — El token clínico lleva el tipo del negocio
+
+- **Estado:** ✅ en `feature/cl3-clinical-by-type`. Sin PR (se acumula).
+- **Qué:** claims `ck`, `bn` y `cp` en el token de un negocio de tipo clínico, para que el backend
+  clínico lo inscriba solo (ADR-0041 del clínico).
+- **Archivos:**
+  - `identity`: `clinicaltoken.go`, `registration.go` y el firmante;
+  - `businesses/application/types.go` (`ClinicalBusiness`);
+  - `cmd/api/main.go`;
+  - `contract_geography_test.go` y `contract_clinical_test.go`;
+  - `api/openapi.yaml`;
+  - ADR-0035.
+- **Pruebas:** ver `test-results.md`.
+
+## 2026-12-04 · CL5 — Roles Recepción y Asistente; nombre en el token clínico
+
+- **Estado:** ✅ en `feature/cl5-team-from-booka` (sobre CL3/CL4). Diseño aprobado. Sin PR (se
+  acumula).
+- **Qué:**
+  - migración 00054 (`RECEPTION`, `ASSISTANT`);
+  - `Role.WholeAgenda()`, `RolesWholeAgenda` y `RolesWithProfile` en el contrato de identidad;
+  - la agenda, la cita manual, los cambios y reasignaciones, el detalle, las citas de un cliente
+    y la disponibilidad pasan de "es el dueño" a `WholeAgenda()`;
+  - citas por reasignar: `RolesWholeAgenda`;
+  - estadísticas y reseñas: `RolesWithProfile`;
+  - el resto de `RolesStaff` (catálogo, profesionales, horarios, ausencias, portafolio,
+    preferencias) se revisó uno por uno: recepción lee y no cambia nada ajeno;
+  - claim `nm` en el token clínico;
+  - OpenAPI (`MemberRole`) y `security.md` (roles y matriz).
+- **Pruebas:** `TestFrontDesk` (aplicación) y `TestContractFrontDesk` (contrato); ver
+  `test-results.md`.
+
+## 2026-12-04 · CL6 — Pase de atención para Booka Clinical
+
+- **Estado:** ✅ en `feature/cl6-attend-from-appointment`. Sin PR (se acumula).
+- **Qué:**
+  - `IssueClinicalPass` (identidad);
+  - `ClinicalAppointment` (`scheduling`, con la autorización del detalle de cita);
+  - `SignPass` del firmante;
+  - la ruta, el OpenAPI y la conexión en `cmd/api`.
+- **Pruebas:** `TestIssueClinicalPass` y `TestContractFrontDesk` (pase para recepción, asistente,
+  profesional y dueño; extraño y cita inexistente → 404).
+

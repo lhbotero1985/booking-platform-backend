@@ -117,7 +117,7 @@ type Stats struct {
 // or one professional, with the figures of each professional; a PROFESSIONAL only its own agenda
 // (another professional → authz.ErrForbidden), without ByProfessional.
 func (s *Service) BusinessStats(ctx context.Context, p identity.Principal, businessID uuid.UUID, q StatsQuery) (Stats, error) {
-	role, err := s.d.Authz.RequireBusinessRole(ctx, p, businessID, identity.RolesStaff...)
+	role, err := s.d.Authz.RequireBusinessRole(ctx, p, businessID, identity.RolesWithProfile...)
 	if err != nil {
 		return Stats{}, err
 	}

@@ -26,7 +26,31 @@ func typeRefs(keys, names []string) []domain.TypeRef {
 }
 
 func toType(r sqlcgen.BusinessType) domain.BusinessType {
-	return domain.BusinessType{Key: r.Key, Name: r.Name, SortOrder: int(r.SortOrder), Active: r.Active, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
+	t := domain.BusinessType{Key: r.Key, Name: r.Name, SortOrder: int(r.SortOrder), Active: r.Active, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
+	if r.Clinical != nil {
+		t.Clinical = *r.Clinical
+	}
+	if r.ClinicalProfession != nil {
+		t.ClinicalProfession = *r.ClinicalProfession
+	}
+	return t
+}
+
+func orNull(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+// ClinicalProfile implements application.Tx (CL3): the clinical kind and suggested profession of
+// a business by its types ("" when none).
+func (t *txStore) ClinicalProfile(ctx context.Context, id uuid.UUID) (string, string, error) {
+	rows, err := t.q.BusinessClinicalProfile(ctx, id)
+	if err != nil || len(rows) == 0 {
+		return "", "", err
+	}
+	return rows[0].Clinical, rows[0].ClinicalProfession, nil
 }
 
 func toTypes(rows []sqlcgen.BusinessType, err error) ([]domain.BusinessType, error) {
@@ -62,6 +86,7 @@ func (t *txStore) BusinessTypesByKeys(ctx context.Context, keys []string) ([]dom
 func (t *txStore) InsertBusinessType(ctx context.Context, bt domain.BusinessType) error {
 	err := t.q.InsertBusinessType(ctx, sqlcgen.InsertBusinessTypeParams{
 		Key: bt.Key, Name: bt.Name, SortOrder: int32(bt.SortOrder), Active: bt.Active, //nolint:gosec // 0-1000, validated
+		Clinical: orNull(bt.Clinical), ClinicalProfession: orNull(bt.ClinicalProfession),
 		CreatedAt: bt.CreatedAt, UpdatedAt: bt.UpdatedAt,
 	})
 	if db.IsUniqueViolation(err) {
@@ -83,6 +108,7 @@ func (t *txStore) LockBusinessType(ctx context.Context, key string) (domain.Busi
 func (t *txStore) UpdateBusinessType(ctx context.Context, bt domain.BusinessType) error {
 	err := t.q.UpdateBusinessType(ctx, sqlcgen.UpdateBusinessTypeParams{
 		Key: bt.Key, Name: bt.Name, SortOrder: int32(bt.SortOrder), Active: bt.Active, UpdatedAt: bt.UpdatedAt, //nolint:gosec // 0-1000, validated
+		Clinical: orNull(bt.Clinical), ClinicalProfession: orNull(bt.ClinicalProfession),
 	})
 	if db.IsUniqueViolation(err) {
 		return application.ErrTypeExists

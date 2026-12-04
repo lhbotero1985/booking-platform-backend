@@ -1,6 +1,43 @@
 # Siguiente tarea
 
 ## Última tarea completada
+**2026-12-04 — CL7 y CL8**, solo en el backend clínico (sin cambios en Booka). Con eso termina el
+backend de la fase CL. Sigue el PR único de la fase en los dos repositorios, con autorización.
+**Para el frontend:**
+- botón "Historia en PDF" en la ficha del paciente: `GET /api/v1/patients/{id}/record.pdf` del
+  backend clínico (no para Recepción);
+- el portal web llama a la API clínica desde `booka-app-qa` (CORS); la CSP del portal debe permitir
+  ese origen en `connect-src`.
+
+**2026-12-04 — CL6:** pase de atención (`clinical-pass`) para atender una cita en Booka Clinical,
+en `feature/cl6-attend-from-appointment`. Se acumula.
+**Para el frontend:** botón "Atender" en la cita. Pide el pase, llama a
+`POST /api/v1/appointments/attend` del backend clínico (si responde `PATIENT_DATA_REQUIRED`, pide
+solo el documento) y abre la atención o la sesión con `bookaAppointmentId`.
+
+**2026-12-04 — CL5:** roles Recepción y Asistente (agenda de todo el negocio, sin configurar nada,
+fuera del plan) y `nm` en el token clínico, en `feature/cl5-team-from-booka`. Se acumula.
+**Para el frontend:**
+- invitar con `RECEPTION` o `ASSISTANT`;
+- agenda completa para esos roles;
+- ocultarles estadísticas, reseñas, equipo, servicios y horarios.
+
+**2026-12-04 — CL4:** el token clínico de un negocio de tipo clínico lleva `ck`, `bn` y `cp`, y el
+backend clínico lo inscribe solo. Se acumula en `feature/cl3-clinical-by-type`.
+
+**2026-12-04 — CL3 (tipo de negocio → Booka Clinical)** en `feature/cl3-clinical-by-type`:
+incluido en la demo y en los planes pagados, solo lectura sin derecho, la fila de conservación en
+el primer uso. Se acumula con el resto de la fase CL para un solo PR (decisión del usuario).
+**Para el frontend:**
+- `clinical` en la lista de tipos;
+- `included` y los campos que pueden venir en `null` en `clinical-product`;
+- `clinical` y `clinicalProfession` en la API de tipos del administrador.
+
+**2026-12-04 — Booka Clinical dentro de Booka (fase CL del repositorio clínico):** plan aprobado
+(ADR-0035). Del lado de Booka: CL3 (tipo de negocio → Clinical), CL5 (Recepción,
+Asistente y profesión) y CL6 (de la cita al paciente). Los tipos de negocio de salud ya están en
+QA (PR #125, `5f652e4`).
+
 Mantenimiento — Tipos de negocio de salud (2026-12-04): consultorio médico, medicina estética, odontología,
 fisioterapia, psicología y nutrición (migración 00052), en `feature/health-business-types`.
 **Para el frontend:** nada que cambiar; la lista sale de `GET /api/v1/business-types`.

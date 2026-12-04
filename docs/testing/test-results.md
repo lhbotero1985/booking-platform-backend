@@ -1841,3 +1841,53 @@ Limpieza: Booka detenido, base desechable eliminada, `task down` del clínico.
 | Con medicina estética (2.ª versión, 6 tipos): `go test -tags integration -run BusinessTypes ./internal/app/` | ✅ | 16 activos; `medicina-estetica` tras `consultorio-medico`; `nutricion` el último |
 | `task check` | ❌ → ✅ | `govulncheck` falló por el DNS de este equipo (`no such host`); repetido `task vuln`: sin vulnerabilidades. build, vet, lint y pruebas ✅ |
 | Migración en PostGIS 17 desechable (`up` → `down` → `up`) | ✅ | 16 → 10 → 16 |
+
+## 2026-12-04 · Tipos de negocio de salud — QA
+
+| Comprobación | Resultado | Observaciones |
+|---|---|---|
+| CI del PR #125 | ✅ 6/6 | build + race, gitleaks, integración, govulncheck, trivy, lint |
+| `release-qa` (`5f652e4`) | ✅ | imagen, despliegue a QA, limpieza de imágenes |
+| `GET https://booking-platform-col.duckdns.org/healthz` | ✅ | `version` `5f652e4` |
+| `GET /api/v1/business-types` en QA | ✅ | 16 tipos; los 6 nuevos en el orden esperado |
+
+## 2026-12-04 · CL3 — El tipo de negocio activa Booka Clinical
+
+Máquina local Windows (Go 1.27.4, Docker Desktop). Rama `feature/cl3-clinical-by-type`.
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `go test ./internal/modules/subscriptions/... ./internal/modules/businesses/...` | ✅ | `TestClinicalStatusOf`: nada; por tipo con y sin derecho; incluido con y sin derecho; manual vigente sin derecho; manual vencido; manual vencido + tipo. `TestClinicalIncludedByType`: el administrador lo ve incluido antes de usarlo (sin fila); dos tokens → ACTIVE, una fila `included` y una auditoría; cambia sus tipos y lo conserva; la demo vence → READ_ONLY; la activación manual lo reabre; pendiente de pago → READ_ONLY sin fila; sin tipo clínico → nada |
+| Pruebas de contrato (`internal/app`, 1.ª) | ❌ → ✅ | Esperado: el OpenAPI no tenía los campos nuevos; actualizado. `TestContractBusinessTypes`: `clinical` en la lista pública; tipos clínicos inválidos 400 `INVALID_CLINICAL`; crear con `HEALTH`/`OPTOMETRY`; quitar solo el tipo 400; quitar ambos 200. `TestContractClinicalToken`: un centro estético nuevo en demo → el administrador lo ve `included` sin `since`; su primer token `cst=ACTIVE`; después `since` lleno |
+| `go test -tags integration -run 'TestClinicalProductOnPostgres|TestClinicalIncludedOnPostgres|TestBusinessTypesOnPostgres'` | ✅ | Perfil clínico por tipos (salud primero: estética + medicina estética → HEALTH/MEDICINE); fila solo al primer token, idempotente, auditada una vez; la restricción rechaza una fila sin ninguno de los dos permisos; vencida → READ_ONLY; la retención borra el negocio clínico que nunca lo usó y conserva el que sí |
+| `go test -tags integration -count=1 -timeout 40m ./...` | ✅ | 54 paquetes ok |
+| `task check` (1.ª) | ❌ → ✅ | depguard: `subscriptions` no puede importar el contrato de `businesses`; ahora usa una interfaz propia (`ClinicalKinds`), como `Pauses`. gofmt en una prueba. Después: 0 issues; `govulncheck` sin DNS una vez, al repetirlo sin vulnerabilidades |
+| `task sqlc:check` | ✅ | `sqlc vet` y `sqlc diff` |
+| Migración en PostGIS 17 desechable (`up` → `down` → `up`) | ✅ | 7 tipos clínicos tras subir; columnas fuera tras bajar; de nuevo los 7 (estética AESTHETIC/AESTHETICS; consultorio y medicina estética MEDICINE; odontología, fisioterapia, psicología y nutrición) |
+
+## 2026-12-04 · CL4 — El token clínico lleva el tipo del negocio
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `TestContractClinicalToken` | ✅ | Un spa: sin `ck`, `bn` ni `cp`. Un centro estético: `ck=AESTHETIC`, `bn="Centro Estético"`, `cp=AESTHETICS`. Respuestas conforme al OpenAPI |
+| `task check` (1.ª) | ❌ → ✅ | El lint falló (exit 3) por correr al tiempo que el del repositorio clínico; repetido: 0 issues. build, vet y pruebas ✅; `govulncheck` sin DNS una vez, al repetirlo sin vulnerabilidades |
+
+## 2026-12-04 · CL5 — Roles Recepción y Asistente; nombre en el token clínico
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `TestFrontDesk` (aplicación de scheduling) | ✅ | Recepción y Asistente: agendan para un profesional, ven la agenda de todos y filtran uno, confirman, **reasignan** a otro profesional, ven el historial, el detalle y las citas por reasignar, cancelan; estadísticas y reseñas → 403 |
+| `TestContractFrontDesk` | ✅ | El dueño agrega `RECEPTION` y `ASSISTANT` (`MANAGER` → 400). Con cada uno: cita para Juan, agenda, detalle, clientes, citas por reasignar, cancelar → 200; estadísticas, reseñas, miembros, crear profesional, horario ajeno y crear servicio → 403. La lista de profesionales sigue con solo Juan. Su token clínico lleva su rol, `nm` y `ck=AESTHETIC` |
+| `go test ./internal/modules/identity/...` (1.ª) | ❌ → ✅ | `TestIssueClinicalTokenForAMember` no tiene la cuenta en su almacén de prueba: el nombre ahora es opcional (sin cuenta, sin `nm`) |
+| `task check` | ✅ | 0 issues; sin vulnerabilidades |
+| `go test -tags integration -count=1 -timeout 40m ./...` | ✅ | 54 paquetes ok (incluye la migración 00054) |
+
+## 2026-12-04 · CL6 — Pase de atención
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `TestIssueClinicalPass` | ✅ | Sin la conexión con `scheduling` → deshabilitado; una cita que no puede ver → 404; sin Booka Clinical → `ErrClinicalNotContracted`; solo lectura → `ErrClinicalReadOnly`; ACTIVO → pase con la cita y su cliente, 5 minutos, auditado `clinical.pass_issued` |
+| `TestContractFrontDesk` (1.ª y 2.ª) | ❌ → ✅ | 1.ª: la prueba iniciaba sesión dos veces con la misma cuenta. 2.ª: la ruta no estaba en el OpenAPI; agregada. Después ✅: pase para recepción, asistente, profesional y dueño, con la cita, el negocio, nombre, teléfono E.164, correo, cliente y la audiencia `booka-clinical-pass`; extraño → 404; cita inexistente → 404 |
+| `task check` | ✅ | 0 issues (gofmt corregido antes); sin vulnerabilidades |
+| `go test -tags integration -count=1 -timeout 40m ./...` | ✅ (tras repetir 2) | 52 paquetes ok; `businesses/infrastructure/postgres` y `platform/jobs` fallaron por el entorno ("rootless Docker"), repetidos ok |
+

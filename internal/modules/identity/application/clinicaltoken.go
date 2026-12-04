@@ -35,6 +35,16 @@ type ClinicalProducts interface {
 	ClinicalStatus(ctx context.Context, businessID uuid.UUID) (status string, ok bool, err error)
 }
 
+// ClinicalBusinesses tells what Booka Clinical a business brings by its types (CL4, the
+// businesses module): its name, kind (HEALTH, AESTHETIC; "" none) and suggested profession.
+type ClinicalBusinesses interface {
+	ClinicalBusiness(ctx context.Context, businessID uuid.UUID) (name, kind, profession string, err error)
+}
+
+// SetClinicalBusinesses plugs the businesses module (cmd/api): a business token of a clinical type
+// carries its kind, name and suggested profession, so the clinical backend enrolls it by itself.
+func (s *Service) SetClinicalBusinesses(b ClinicalBusinesses) { s.clinicalBusinesses = b }
+
 // ClinicalClaims are the facts a clinical token asserts.
 type ClinicalClaims struct {
 	TokenID    uuid.UUID // jti, for the audit trail of both backends
@@ -45,8 +55,16 @@ type ClinicalClaims struct {
 	// ClinicalStatus is the status of Booka Clínica of the business when the token was issued:
 	// ACTIVE, or READ_ONLY (the clinical backend refuses every change). C1.5.
 	ClinicalStatus string
-	IssuedAt       time.Time
-	ExpiresAt      time.Time
+	// ClinicalKind, BusinessName and SuggestedProfession (CL4): only for a business of a clinical
+	// type, so the clinical backend enrolls it by itself at its owner's first entry.
+	ClinicalKind        string
+	BusinessName        string
+	SuggestedProfession string
+	// UserName is the account's full name (CL5): the clinical backend names the member it creates
+	// for the person at its first entry.
+	UserName  string
+	IssuedAt  time.Time
+	ExpiresAt time.Time
 }
 
 // ClinicalTokenSigner signs clinical claims (Ed25519 JWT, infrastructure/clinicaltoken).
@@ -118,6 +136,27 @@ func (s *Service) IssueClinicalToken(ctx context.Context, p contract.Principal, 
 	c := ClinicalClaims{
 		TokenID: uuid.Must(uuid.NewV7()), UserID: p.UserID, SessionID: p.SessionID, BusinessID: businessID,
 		Role: role, ClinicalStatus: status, IssuedAt: now, ExpiresAt: now.Add(s.clinicalTTL),
+	}
+	if err := s.store.WithinTx(ctx, func(tx Tx) error {
+		u, err := tx.UserByID(ctx, p.UserID)
+		switch {
+		case err == nil:
+			c.UserName = u.FullName()
+		case errors.Is(err, ErrNotFound): // no name: the clinical backend uses a generic one
+			return nil
+		}
+		return err
+	}); err != nil {
+		return ClinicalToken{}, err
+	}
+	if s.clinicalBusinesses != nil {
+		name, kind, profession, err := s.clinicalBusinesses.ClinicalBusiness(ctx, businessID)
+		if err != nil {
+			return ClinicalToken{}, err
+		}
+		if kind != "" {
+			c.ClinicalKind, c.BusinessName, c.SuggestedProfession = kind, name, profession
+		}
 	}
 	tok, err := s.clinicalSigner.Sign(c)
 	if err != nil {
