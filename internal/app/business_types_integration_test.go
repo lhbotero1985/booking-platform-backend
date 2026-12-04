@@ -20,7 +20,7 @@ func TestBusinessTypesOnPostgres(t *testing.T) {
 	admin := identitycontract.Principal{UserID: adminID, IsPlatformAdmin: true}
 
 	active, err := w.bizSvc.ActiveBusinessTypes(ctx)
-	if err != nil || len(active) != 10 || active[0].Key != "barberia" || active[2].Name != "Uñas (manos y pies)" || active[9].Key != "tatuajes-piercing" {
+	if err != nil || len(active) != 16 || active[0].Key != "barberia" || active[2].Name != "Uñas (manos y pies)" || active[9].Key != "tatuajes-piercing" || active[11].Key != "medicina-estetica" || active[15].Key != "nutricion" {
 		t.Fatalf("seeded list: %+v %v", active, err)
 	}
 	keys := func() []string {
@@ -85,7 +85,7 @@ func TestBusinessTypesOnPostgres(t *testing.T) {
 	if _, err := w.bizSvc.CreateBusinessType(ctx, admin, bizapp.BusinessTypeInput{Key: "otro-spa", Name: "SPA"}); err == nil {
 		t.Error("a name taken in another case accepted")
 	}
-	if all, _ := w.bizSvc.AllBusinessTypes(ctx, admin); len(all) != 11 || all[3].Key != "podologia" {
+	if all, _ := w.bizSvc.AllBusinessTypes(ctx, admin); len(all) != 17 || all[3].Key != "podologia" {
 		t.Errorf("admin list: %+v", all)
 	}
 

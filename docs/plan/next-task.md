@@ -1,7 +1,13 @@
 # Siguiente tarea
 
 ## Última tarea completada
-Fase 11B, tarea 11B.3 — Renovación automática, pago atrasado, avisos y retención (2026-11-28,
+Mantenimiento — Tipos de negocio de salud (2026-12-04): consultorio médico, medicina estética, odontología,
+fisioterapia, psicología y nutrición (migración 00052), en `feature/health-business-types`.
+**Para el frontend:** nada que cambiar; la lista sale de `GET /api/v1/business-types`.
+**Por diseñar (con aprobación):** activación automática de Booka Clinical por tipo de negocio, y
+el rol Recepción (personal sin servicios).
+
+Anterior: Fase 11B, tarea 11B.3 — Renovación automática, pago atrasado, avisos y retención (2026-11-28,
 ADR-0025), en `qa` (PR #91) y validada en QA: E2E 289/289. **Para el frontend:** mostrar `PAST_DUE` («no pudimos cobrar, actualiza tu
 pago») con el botón de pagar, y `EXPIRED` con la fecha de borrado.
 
