@@ -27,6 +27,11 @@ type Claims struct {
 	SessionID  string `json:"sid"`
 	// ClinicalStatus is the status of Booka Clínica of the business: ACTIVE or READ_ONLY (C1.5).
 	ClinicalStatus string `json:"cst,omitempty"`
+	// CL4: the business's clinical kind (HEALTH, AESTHETIC), name and suggested profession, only
+	// for a business of a clinical type.
+	ClinicalKind        string `json:"ck,omitempty"`
+	BusinessName        string `json:"bn,omitempty"`
+	SuggestedProfession string `json:"cp,omitempty"`
 }
 
 var keyID = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
@@ -93,6 +98,7 @@ func (s *Signer) Sign(c application.ClinicalClaims) (string, error) {
 		Role:           string(c.Role),
 		SessionID:      c.SessionID.String(),
 		ClinicalStatus: c.ClinicalStatus,
+		ClinicalKind:   c.ClinicalKind, BusinessName: c.BusinessName, SuggestedProfession: c.SuggestedProfession,
 	}
 	if c.BusinessID != uuid.Nil {
 		claims.BusinessID = c.BusinessID.String()

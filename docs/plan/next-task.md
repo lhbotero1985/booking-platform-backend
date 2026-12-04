@@ -1,6 +1,9 @@
 # Siguiente tarea
 
 ## Última tarea completada
+**2026-12-04 — CL4:** el token clínico de un negocio de tipo clínico lleva `ck`, `bn` y `cp`, y el
+backend clínico lo inscribe solo. Se acumula en `feature/cl3-clinical-by-type`.
+
 **2026-12-04 — CL3 (tipo de negocio → Booka Clinical)** en `feature/cl3-clinical-by-type`:
 incluido en la demo y en los planes pagados, solo lectura sin derecho, la fila de conservación en
 el primer uso. Se acumula con el resto de la fase CL para un solo PR (decisión del usuario).

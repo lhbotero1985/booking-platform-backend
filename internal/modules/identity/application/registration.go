@@ -50,6 +50,8 @@ type Service struct {
 	clinicalTTL    time.Duration
 	// clinicalProducts: the status of Booka Clínica (C1.5); nil: no business has it.
 	clinicalProducts ClinicalProducts
+	// clinicalBusinesses: the clinical kind of a business by its types (CL4); nil: not in tokens.
+	clinicalBusinesses ClinicalBusinesses
 	// clinicalAnchors: anchors of the clinical access log (C3.0); nil: disabled.
 	clinicalAnchors ClinicalAnchorStore
 }

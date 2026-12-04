@@ -64,3 +64,9 @@ Ninguno de los dos tiene perfil de profesional:
 - (−) La web y la app de Booka pasan a mostrar datos clínicos, con las reglas de seguridad del
   ADR-0041 del repositorio clínico.
 - El detalle y el orden de las tareas está en el `roadmap.md` del repositorio clínico (fase CL).
+
+**CL4 (2026-12-04).** El token clínico de un negocio de tipo clínico lleva `ck` (`HEALTH` o
+`AESTHETIC`), `bn` (el nombre del negocio) y `cp` (la profesión sugerida). Con ellos, el backend
+clínico inscribe el negocio en la primera entrada de su propietario. Un negocio sin tipo clínico no
+los lleva.
+

@@ -5606,7 +5606,9 @@ paths:
         Booka Clínica is a separate backend (ADR-0034) that trusts this API for identity. A member
         of the business gets a short-lived JWT (EdDSA, `aud` `booka-clinical`, 5 minutes by
         default) carrying `sub` (user), `bid` (business), `role`, `sid` (session) and `cst` (status
-        of Booka Clínica: `ACTIVE` or `READ_ONLY`, C1.5), and sends it
+        of Booka Clínica: `ACTIVE` or `READ_ONLY`, C1.5); for a business of a clinical type (CL3)
+        also `ck` (`HEALTH` or `AESTHETIC`), `bn` (the business's name) and `cp` (the profession its
+        type suggests), so the clinical backend enrolls it by itself (CL4). It sends it
         as a Bearer token to the clinical API, which verifies it with
         `GET /.well-known/jwks.json`. Only real memberships count: `PLATFORM_ADMIN` gets no
         implicit role here. Another business, or clinical tokens not configured, answers 404. A

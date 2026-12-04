@@ -273,3 +273,24 @@ func (s *Service) ClinicalKind(ctx context.Context, businessID uuid.UUID) (strin
 	p, err := s.ClinicalProfile(ctx, businessID)
 	return p.Kind, err
 }
+
+// ClinicalBusiness is the name, clinical kind and suggested profession of a business (CL4; the
+// identity module's ClinicalBusinesses, for the clinical token). An unknown business has none.
+func (s *Service) ClinicalBusiness(ctx context.Context, businessID uuid.UUID) (name, kind, profession string, err error) {
+	err = s.store.WithinTx(ctx, func(ctx context.Context, tx Tx) error {
+		if kind, profession, err = tx.ClinicalProfile(ctx, businessID); err != nil || kind == "" {
+			return err
+		}
+		b, err := tx.BusinessByID(ctx, businessID)
+		if errors.Is(err, ErrNotFound) {
+			kind, profession = "", ""
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		name = b.Name()
+		return nil
+	})
+	return name, kind, profession, err
+}

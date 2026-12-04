@@ -1908,3 +1908,17 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
     `endsAt` y `updatedAt` pueden venir en `null`;
   - el formulario de tipos del administrador puede editar `clinical` y `clinicalProfession`.
 
+## 2026-12-04 · CL4 — El token clínico lleva el tipo del negocio
+
+- **Estado:** ✅ en `feature/cl3-clinical-by-type`. Sin PR (se acumula).
+- **Qué:** claims `ck`, `bn` y `cp` en el token de un negocio de tipo clínico, para que el backend
+  clínico lo inscriba solo (ADR-0041 del clínico).
+- **Archivos:**
+  - `identity`: `clinicaltoken.go`, `registration.go` y el firmante;
+  - `businesses/application/types.go` (`ClinicalBusiness`);
+  - `cmd/api/main.go`;
+  - `contract_geography_test.go` y `contract_clinical_test.go`;
+  - `api/openapi.yaml`;
+  - ADR-0035.
+- **Pruebas:** ver `test-results.md`.
+

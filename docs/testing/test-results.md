@@ -1865,3 +1865,10 @@ Máquina local Windows (Go 1.27.4, Docker Desktop). Rama `feature/cl3-clinical-b
 | `task sqlc:check` | ✅ | `sqlc vet` y `sqlc diff` |
 | Migración en PostGIS 17 desechable (`up` → `down` → `up`) | ✅ | 7 tipos clínicos tras subir; columnas fuera tras bajar; de nuevo los 7 (estética AESTHETIC/AESTHETICS; consultorio y medicina estética MEDICINE; odontología, fisioterapia, psicología y nutrición) |
 
+## 2026-12-04 · CL4 — El token clínico lleva el tipo del negocio
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `TestContractClinicalToken` | ✅ | Un spa: sin `ck`, `bn` ni `cp`. Un centro estético: `ck=AESTHETIC`, `bn="Centro Estético"`, `cp=AESTHETICS`. Respuestas conforme al OpenAPI |
+| `task check` (1.ª) | ❌ → ✅ | El lint falló (exit 3) por correr al tiempo que el del repositorio clínico; repetido: 0 issues. build, vet y pruebas ✅; `govulncheck` sin DNS una vez, al repetirlo sin vulnerabilidades |
+

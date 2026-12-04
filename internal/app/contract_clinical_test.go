@@ -88,7 +88,8 @@ func TestContractClinicalToken(t *testing.T) {
 		jwt.WithTimeFunc(e.clock.Now)); err != nil { // the server runs on a fixed clock
 		t.Fatalf("token does not verify: %v", err)
 	}
-	if claims.BusinessID != bizID || claims.Role != "OWNER" || claims.Subject == "" || claims.SessionID == "" || claims.ClinicalStatus != "ACTIVE" {
+	if claims.BusinessID != bizID || claims.Role != "OWNER" || claims.Subject == "" || claims.SessionID == "" || claims.ClinicalStatus != "ACTIVE" ||
+		claims.ClinicalKind != "" || claims.BusinessName != "" || claims.SuggestedProfession != "" { // a spa: no clinical type (CL4)
 		t.Errorf("claims = %+v", claims)
 	}
 	if d := claims.ExpiresAt.Sub(claims.IssuedAt.Time); d.Minutes() != 5 {
@@ -120,7 +121,8 @@ func TestContractClinicalToken(t *testing.T) {
 	got = c.callAuth(t, e.srv, http.MethodPost, "/api/v1/business/"+biz2+"/clinical-token", "", owner2, http.StatusOK)
 	_ = json.Unmarshal([]byte(got), &resp)
 	var inc clinicaltoken.Claims
-	if _, _, err := jwt.NewParser().ParseUnverified(resp.Token, &inc); err != nil || inc.ClinicalStatus != "ACTIVE" || inc.BusinessID != biz2 {
+	if _, _, err := jwt.NewParser().ParseUnverified(resp.Token, &inc); err != nil || inc.ClinicalStatus != "ACTIVE" || inc.BusinessID != biz2 ||
+		inc.ClinicalKind != "AESTHETIC" || inc.BusinessName != "Centro Estético" || inc.SuggestedProfession != "AESTHETICS" { // CL4
 		t.Fatalf("included claims = %+v, %v", inc, err)
 	}
 	if got := c.callAuth(t, e.srv, http.MethodGet, product2, "", admin, http.StatusOK); !strings.Contains(got, `"included":true`) || strings.Contains(got, `"since":null`) {
