@@ -1869,7 +1869,7 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 
 ## 2026-12-04 · Booka Clinical dentro de Booka — plan (CL0)
 
-- **Estado:** 📝 Propuesto, por aprobar, en `feature/clinical-light-plan` (solo documentación).
+- **Estado:** ✅ Aprobado por el usuario (2026-12-04), en `feature/clinical-light-plan` (solo documentación).
 - **Qué:** ADR-0035. El plan completo (fase CL, CL0–CL10) y ADR-0041 están en el repositorio
   clínico. Del lado de Booka:
   - tipo de negocio → Booka Clinical (CL3);

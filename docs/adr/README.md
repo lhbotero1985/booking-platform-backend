@@ -40,4 +40,4 @@ la fase.
 | [0032](0032-service-discounts.md) | Descuentos en los servicios | Aceptado |
 | [0033](0033-app-min-version.md) | Versión mínima de las apps móviles (G-17) | Aceptado |
 | [0034](0034-clinical-separate-backend.md) | Booka Clínica en un backend aparte (`clinical-platform-backend`) | Aceptado |
-| [0035](0035-clinical-inside-booka.md) | Booka Clinical dentro de Booka (parte de Booka) | Propuesto |
+| [0035](0035-clinical-inside-booka.md) | Booka Clinical dentro de Booka (parte de Booka) | Aceptado |

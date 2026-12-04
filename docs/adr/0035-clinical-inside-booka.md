@@ -1,6 +1,6 @@
 # ADR-0035: Booka Clinical dentro de Booka (parte de Booka)
 
-- **Estado:** Propuesto (2026-12-04, decisiones del usuario; fase CL por aprobar).
+- **Estado:** Aceptado (2026-12-04, decisiones del usuario; fase CL aprobada).
 - **Relacionado:** ADR-0034 (backend clínico separado). En el repositorio clínico, ADR-0041 (la
   decisión completa) y ADR-0034 (frontend clínico propio, reemplazado).
 
