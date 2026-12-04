@@ -1830,3 +1830,11 @@ Limpieza: Booka detenido, base desechable eliminada, `task down` del clínico.
 | `go test ./...` · lint · `sqlc` | ✅ 47 paquetes · 0 issues · ok | |
 | `go test -tags=integration ./...` | ✅ 54 paquetes (tras repetir 2) | 1.ª corrida: 52 ok; `internal/app` y `platform/jobs` fallaron por infraestructura (`rootless Docker`, 48 contenedores) y `internal/app` llegó al límite de 10 min; repetidos con `-timeout 40m`: ✅ (`internal/app` 254 s) |
 | Prueba real con el backend clínico | ✅ | Detalle en el `test-results.md` del repositorio clínico: anclaje de 3 cadenas, verificación, cola borrada detectada, rutas sin firma 401, tabla inmutable |
+
+## 2026-12-04 · Mantenimiento · Tipos de negocio de salud
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `go test -tags integration -run BusinessTypes ./internal/app/` (1.er intento) | ❌ → ✅ | Cambié también los conteos de `TestContractBusinessTypes`, que usa su propia lista simulada y no lee la migración; revertido. `TestBusinessTypesOnPostgres` ✅ (15 activos; `nutricion` el último) y `TestContractBusinessTypes` ✅ |
+| `task check` | ✅ | build, vet, lint, pruebas y `govulncheck` sin vulnerabilidades |
+| Migración en PostGIS 17 desechable (`goose up` → `down` → `up`) | ✅ | 15 tipos tras subir; 10 tras deshacer la 00052; de nuevo 15 al subir |
