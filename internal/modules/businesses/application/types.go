@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 
+	bizcontract "github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/domain"
 	identity "github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/audit"
@@ -25,6 +26,9 @@ const (
 	CodeInvalidType    = "INVALID_TYPE"
 	CodeInvalidTypeKey = "INVALID_KEY"
 	CodeInvalidSort    = "INVALID_SORT_ORDER"
+	// CodeInvalidClinical: unknown clinical kind or profession, a profession without a kind, or one
+	// of the other regime (CL3).
+	CodeInvalidClinical = "INVALID_CLINICAL"
 )
 
 // Audited actions of the list of types.
@@ -47,6 +51,9 @@ type TypesTx interface {
 	// LockBusinessType returns ErrNotFound when absent.
 	LockBusinessType(ctx context.Context, key string) (domain.BusinessType, error)
 	UpdateBusinessType(ctx context.Context, t domain.BusinessType) error
+	// ClinicalProfile returns the clinical kind and suggested profession of a business by its types
+	// (a health type first); "" when it has none (CL3).
+	ClinicalProfile(ctx context.Context, businessID uuid.UUID) (kind, profession string, err error)
 }
 
 // parseTypes checks the types chosen for a business: 1 to 3 keys of active types, no repeats.
@@ -131,10 +138,11 @@ func (s *Service) AllBusinessTypes(ctx context.Context, p identity.Principal) ([
 	return out, err
 }
 
-// BusinessTypeInput is a new type.
+// BusinessTypeInput is a new type. Clinical and ClinicalProfession: CL3 ("" none).
 type BusinessTypeInput struct {
-	Key, Name string
-	SortOrder int
+	Key, Name                    string
+	SortOrder                    int
+	Clinical, ClinicalProfession string
 }
 
 // CreateBusinessType adds a type to the list (PLATFORM_ADMIN), active. ErrTypeExists.
@@ -154,11 +162,15 @@ func (s *Service) CreateBusinessType(ctx context.Context, p identity.Principal, 
 	if !domain.ValidSortOrder(in.SortOrder) {
 		verr.add("sortOrder", CodeInvalidSort)
 	}
+	if domain.ValidateClinical(in.Clinical, in.ClinicalProfession) != nil {
+		verr.add("clinical", CodeInvalidClinical)
+	}
 	if err := verr.orNil(); err != nil {
 		return domain.BusinessType{}, err
 	}
 	now := s.clock.Now()
-	t := domain.BusinessType{Key: key, Name: name, SortOrder: in.SortOrder, Active: true, CreatedAt: now, UpdatedAt: now}
+	t := domain.BusinessType{Key: key, Name: name, SortOrder: in.SortOrder, Active: true, Clinical: in.Clinical,
+		ClinicalProfession: in.ClinicalProfession, CreatedAt: now, UpdatedAt: now}
 	err = s.store.WithinTx(ctx, func(ctx context.Context, tx Tx) error {
 		if err := tx.InsertBusinessType(ctx, t); err != nil {
 			return err
@@ -168,11 +180,14 @@ func (s *Service) CreateBusinessType(ctx context.Context, p identity.Principal, 
 	return t, err
 }
 
-// BusinessTypePatch changes a type; nil fields are kept. The key never changes.
+// BusinessTypePatch changes a type; nil fields are kept. The key never changes. Clinical and
+// ClinicalProfession ("" clears them) are checked together after the change (CL3).
 type BusinessTypePatch struct {
-	Name      *string
-	SortOrder *int
-	Active    *bool
+	Name               *string
+	SortOrder          *int
+	Active             *bool
+	Clinical           *string
+	ClinicalProfession *string
 }
 
 // UpdateBusinessType renames, reorders, deactivates or reactivates a type (PLATFORM_ADMIN). A
@@ -213,6 +228,15 @@ func (s *Service) UpdateBusinessType(ctx context.Context, p identity.Principal, 
 		if in.Active != nil {
 			t.Active = *in.Active
 		}
+		if in.Clinical != nil {
+			t.Clinical = *in.Clinical
+		}
+		if in.ClinicalProfession != nil {
+			t.ClinicalProfession = *in.ClinicalProfession
+		}
+		if domain.ValidateClinical(t.Clinical, t.ClinicalProfession) != nil {
+			return &ValidationError{Fields: []FieldError{{Field: "clinical", Code: CodeInvalidClinical}}}
+		}
 		out = t
 		if t == before {
 			return nil
@@ -229,4 +253,23 @@ func (s *Service) UpdateBusinessType(ctx context.Context, p identity.Principal, 
 
 func (s *Service) typeAudit(ctx context.Context, p identity.Principal, action, key string) *audit.Entry {
 	return audit.New(ctx, s.clock.Now(), action, audit.Success).Actor(p.UserID).Resource("business_type", key)
+}
+
+// ClinicalProfile implements contract.ClinicalProfiles (CL3): what Booka Clinical a business brings
+// by its types. No authorization (other modules ask for a business they already authorized, or
+// for the token of a member).
+func (s *Service) ClinicalProfile(ctx context.Context, businessID uuid.UUID) (bizcontract.ClinicalProfile, error) {
+	var out bizcontract.ClinicalProfile
+	err := s.store.WithinTx(ctx, func(ctx context.Context, tx Tx) (err error) {
+		out.Kind, out.Profession, err = tx.ClinicalProfile(ctx, businessID)
+		return err
+	})
+	return out, err
+}
+
+// ClinicalKind is the clinical kind of a business by its types: HEALTH, AESTHETIC or "" (CL3; the
+// subscriptions module's ClinicalKinds).
+func (s *Service) ClinicalKind(ctx context.Context, businessID uuid.UUID) (string, error) {
+	p, err := s.ClinicalProfile(ctx, businessID)
+	return p.Kind, err
 }

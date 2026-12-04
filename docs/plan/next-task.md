@@ -1,6 +1,14 @@
 # Siguiente tarea
 
 ## Última tarea completada
+**2026-12-04 — CL3 (tipo de negocio → Booka Clinical)** en `feature/cl3-clinical-by-type`:
+incluido en la demo y en los planes pagados, solo lectura sin derecho, la fila de conservación en
+el primer uso. Se acumula con el resto de la fase CL para un solo PR (decisión del usuario).
+**Para el frontend:**
+- `clinical` en la lista de tipos;
+- `included` y los campos que pueden venir en `null` en `clinical-product`;
+- `clinical` y `clinicalProfession` en la API de tipos del administrador.
+
 **2026-12-04 — Booka Clinical dentro de Booka (fase CL del repositorio clínico):** plan aprobado
 (ADR-0035). Del lado de Booka: CL3 (tipo de negocio → Clinical), CL5 (Recepción,
 Asistente y profesión) y CL6 (de la cita al paciente). Los tipos de negocio de salud ya están en

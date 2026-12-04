@@ -40,19 +40,30 @@ func (q *Queries) ClinicalBusinessesAmong(ctx context.Context, businessIds []uui
 
 const clinicalProduct = `-- name: ClinicalProduct :one
 
-SELECT business_id, since, ends_at, created_at, updated_at, updated_by
+SELECT business_id, since, ends_at, included, created_at, updated_at, updated_by
 FROM clinical_products
 WHERE business_id = $1
 `
 
+type ClinicalProductRow struct {
+	BusinessID uuid.UUID
+	Since      time.Time
+	EndsAt     *time.Time
+	Included   bool
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+	UpdatedBy  *uuid.UUID
+}
+
 // Booka Clínica product (C1.5, ADR-0034). Rows are never deleted.
-func (q *Queries) ClinicalProduct(ctx context.Context, businessID uuid.UUID) (ClinicalProduct, error) {
+func (q *Queries) ClinicalProduct(ctx context.Context, businessID uuid.UUID) (ClinicalProductRow, error) {
 	row := q.db.QueryRow(ctx, clinicalProduct, businessID)
-	var i ClinicalProduct
+	var i ClinicalProductRow
 	err := row.Scan(
 		&i.BusinessID,
 		&i.Since,
 		&i.EndsAt,
+		&i.Included,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.UpdatedBy,
@@ -61,19 +72,30 @@ func (q *Queries) ClinicalProduct(ctx context.Context, businessID uuid.UUID) (Cl
 }
 
 const clinicalProductForUpdate = `-- name: ClinicalProductForUpdate :one
-SELECT business_id, since, ends_at, created_at, updated_at, updated_by
+SELECT business_id, since, ends_at, included, created_at, updated_at, updated_by
 FROM clinical_products
 WHERE business_id = $1
 FOR UPDATE
 `
 
-func (q *Queries) ClinicalProductForUpdate(ctx context.Context, businessID uuid.UUID) (ClinicalProduct, error) {
+type ClinicalProductForUpdateRow struct {
+	BusinessID uuid.UUID
+	Since      time.Time
+	EndsAt     *time.Time
+	Included   bool
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+	UpdatedBy  *uuid.UUID
+}
+
+func (q *Queries) ClinicalProductForUpdate(ctx context.Context, businessID uuid.UUID) (ClinicalProductForUpdateRow, error) {
 	row := q.db.QueryRow(ctx, clinicalProductForUpdate, businessID)
-	var i ClinicalProduct
+	var i ClinicalProductForUpdateRow
 	err := row.Scan(
 		&i.BusinessID,
 		&i.Since,
 		&i.EndsAt,
+		&i.Included,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.UpdatedBy,
@@ -81,17 +103,40 @@ func (q *Queries) ClinicalProductForUpdate(ctx context.Context, businessID uuid.
 	return i, err
 }
 
+const markClinicalIncluded = `-- name: MarkClinicalIncluded :execrows
+INSERT INTO clinical_products (business_id, since, ends_at, included, created_at, updated_at, updated_by)
+VALUES ($1, $2, NULL, true, $2, $2, NULL)
+ON CONFLICT (business_id) DO UPDATE SET included = true, updated_at = EXCLUDED.updated_at
+WHERE NOT clinical_products.included
+`
+
+type MarkClinicalIncludedParams struct {
+	BusinessID uuid.UUID
+	Now        time.Time
+}
+
+// The first real use of Booka Clinical included in the subscription (CL3): the row exists from then
+// on (retention), marked included. Idempotent: 0 rows when it already was.
+func (q *Queries) MarkClinicalIncluded(ctx context.Context, arg MarkClinicalIncludedParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markClinicalIncluded, arg.BusinessID, arg.Now)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const saveClinicalProduct = `-- name: SaveClinicalProduct :exec
-INSERT INTO clinical_products (business_id, since, ends_at, created_at, updated_at, updated_by)
-VALUES ($1, $2, $3, $4, $4, $5)
+INSERT INTO clinical_products (business_id, since, ends_at, included, created_at, updated_at, updated_by)
+VALUES ($1, $2, $3, $4, $5, $5, $6)
 ON CONFLICT (business_id) DO UPDATE
-SET ends_at = EXCLUDED.ends_at, updated_at = EXCLUDED.updated_at, updated_by = EXCLUDED.updated_by
+SET ends_at = EXCLUDED.ends_at, included = EXCLUDED.included, updated_at = EXCLUDED.updated_at, updated_by = EXCLUDED.updated_by
 `
 
 type SaveClinicalProductParams struct {
 	BusinessID uuid.UUID
 	Since      time.Time
-	EndsAt     time.Time
+	EndsAt     *time.Time
+	Included   bool
 	UpdatedAt  time.Time
 	UpdatedBy  *uuid.UUID
 }
@@ -101,6 +146,7 @@ func (q *Queries) SaveClinicalProduct(ctx context.Context, arg SaveClinicalProdu
 		arg.BusinessID,
 		arg.Since,
 		arg.EndsAt,
+		arg.Included,
 		arg.UpdatedAt,
 		arg.UpdatedBy,
 	)

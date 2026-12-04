@@ -19,7 +19,38 @@ var (
 	ErrInvalidTypeKey  = errors.New("businesses: invalid type key")
 	ErrInvalidTypeName = errors.New("businesses: invalid type name")
 	ErrInvalidSort     = errors.New("businesses: invalid sort order")
+	// ErrInvalidClinical means the clinical kind or the suggested profession of a type is not valid
+	// (CL3): an unknown value, a profession without a kind, or one of the other regime.
+	ErrInvalidClinical = errors.New("businesses: invalid clinical kind or profession")
 )
+
+// Clinical kinds of a business type (CL3, ADR-0035): a type that brings Booka Clinical.
+const (
+	ClinicalHealth    = "HEALTH"    // a health provider: clinical records
+	ClinicalAesthetic = "AESTHETIC" // an aesthetic center: the aesthetic sheet
+)
+
+// ClinicalAesthetics is the profession of an aesthetic center's staff (esteticista o cosmetóloga).
+const ClinicalAesthetics = "AESTHETICS"
+
+// healthProfessions are the health professions of the clinical backend (its providers domain).
+var healthProfessions = map[string]bool{"MEDICINE": true, "DENTISTRY": true, "NURSING": true, "NURSING_ASSISTANT": true,
+	"PSYCHOLOGY": true, "PHYSIOTHERAPY": true, "NUTRITION": true, "OPTOMETRY": true, "BACTERIOLOGY": true, "OTHER": true}
+
+// ValidateClinical checks the clinical kind ("" none) and the suggested profession ("" none) of a
+// type: a profession needs a kind; a health type suggests a health profession and an aesthetic
+// type only AESTHETICS.
+func ValidateClinical(kind, profession string) error {
+	switch {
+	case kind == "" && profession == "":
+		return nil
+	case kind == ClinicalHealth && (profession == "" || healthProfessions[profession]):
+		return nil
+	case kind == ClinicalAesthetic && (profession == "" || profession == ClinicalAesthetics):
+		return nil
+	}
+	return ErrInvalidClinical
+}
 
 var typeKey = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
@@ -32,8 +63,12 @@ type BusinessType struct {
 	Name      string
 	SortOrder int
 	Active    bool
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	// Clinical: HEALTH or AESTHETIC when the type brings Booka Clinical ("" none, CL3), and the
+	// profession it suggests ("" none).
+	Clinical           string
+	ClinicalProfession string
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
 }
 
 // ParseTypeKey validates the key of a type (2 to 40 characters).

@@ -10,15 +10,6 @@ import (
 	"github.com/google/uuid"
 )
 
-type ClinicalProduct struct {
-	BusinessID uuid.UUID
-	Since      time.Time
-	EndsAt     time.Time
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
-	UpdatedBy  *uuid.UUID
-}
-
 type Payment struct {
 	ID                 uuid.UUID
 	BusinessID         uuid.UUID

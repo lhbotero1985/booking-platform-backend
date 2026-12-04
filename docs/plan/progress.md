@@ -1878,3 +1878,33 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   - de la cita al paciente (CL6).
 - **Próximos pasos:** el usuario aprueba el plan.
 
+## 2026-12-04 · CL3 — El tipo de negocio activa Booka Clinical
+
+- **Estado:** ✅ en `feature/cl3-clinical-by-type` (sobre el plan). Diseño aprobado por el usuario.
+  Sin PR: se acumula y se prueba en local.
+- **Qué:**
+  - `business_types.clinical` (`HEALTH`, `AESTHETIC`) y `clinical_profession`, cargados para los
+    seis tipos de salud y la estética facial y corporal;
+  - la API del administrador los crea y edita (`INVALID_CLINICAL`); la lista pública dice
+    `clinical`;
+  - el estado del token clínico: un negocio de tipo clínico está ACTIVO mientras su suscripción dé
+    derecho y en SOLO LECTURA si no;
+  - la fila de `clinical_products` se crea en el primer token ACTIVO (`included`, auditado
+    `subscription.clinical_included`);
+  - la activación manual del administrador sigue igual (`ends_at`, ahora opcional en la fila).
+- **Archivos:**
+  - migración `00053_clinical_by_business_type.sql`;
+  - consultas de `businesses` y `subscriptions` (y su código sqlc);
+  - `businesses` (dominio, aplicación, contrato `ClinicalProfiles`, Postgres, HTTP, `biztest`);
+  - `subscriptions` (dominio, aplicación, Postgres, HTTP, `subtest`);
+  - `cmd/api/main.go`;
+  - `api/openapi.yaml`;
+  - pruebas de contrato e integración;
+  - ADR-0035 y documentación.
+- **Pruebas:** ver `test-results.md`.
+- **Para el frontend:**
+  - `GET /api/v1/business-types` trae `clinical` (mostrar "Incluye Booka Clinical");
+  - la tarjeta "Booka Clinical" del portal de administración debe leer `included`. `since`,
+    `endsAt` y `updatedAt` pueden venir en `null`;
+  - el formulario de tipos del administrador puede editar `clinical` y `clinicalProfession`.
+

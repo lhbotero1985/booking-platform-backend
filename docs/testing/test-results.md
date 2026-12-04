@@ -1851,3 +1851,17 @@ Limpieza: Booka detenido, base desechable eliminada, `task down` del clínico.
 | `GET https://booking-platform-col.duckdns.org/healthz` | ✅ | `version` `5f652e4` |
 | `GET /api/v1/business-types` en QA | ✅ | 16 tipos; los 6 nuevos en el orden esperado |
 
+## 2026-12-04 · CL3 — El tipo de negocio activa Booka Clinical
+
+Máquina local Windows (Go 1.27.4, Docker Desktop). Rama `feature/cl3-clinical-by-type`.
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `go test ./internal/modules/subscriptions/... ./internal/modules/businesses/...` | ✅ | `TestClinicalStatusOf`: nada; por tipo con y sin derecho; incluido con y sin derecho; manual vigente sin derecho; manual vencido; manual vencido + tipo. `TestClinicalIncludedByType`: el administrador lo ve incluido antes de usarlo (sin fila); dos tokens → ACTIVE, una fila `included` y una auditoría; cambia sus tipos y lo conserva; la demo vence → READ_ONLY; la activación manual lo reabre; pendiente de pago → READ_ONLY sin fila; sin tipo clínico → nada |
+| Pruebas de contrato (`internal/app`, 1.ª) | ❌ → ✅ | Esperado: el OpenAPI no tenía los campos nuevos; actualizado. `TestContractBusinessTypes`: `clinical` en la lista pública; tipos clínicos inválidos 400 `INVALID_CLINICAL`; crear con `HEALTH`/`OPTOMETRY`; quitar solo el tipo 400; quitar ambos 200. `TestContractClinicalToken`: un centro estético nuevo en demo → el administrador lo ve `included` sin `since`; su primer token `cst=ACTIVE`; después `since` lleno |
+| `go test -tags integration -run 'TestClinicalProductOnPostgres|TestClinicalIncludedOnPostgres|TestBusinessTypesOnPostgres'` | ✅ | Perfil clínico por tipos (salud primero: estética + medicina estética → HEALTH/MEDICINE); fila solo al primer token, idempotente, auditada una vez; la restricción rechaza una fila sin ninguno de los dos permisos; vencida → READ_ONLY; la retención borra el negocio clínico que nunca lo usó y conserva el que sí |
+| `go test -tags integration -count=1 -timeout 40m ./...` | ✅ | 54 paquetes ok |
+| `task check` (1.ª) | ❌ → ✅ | depguard: `subscriptions` no puede importar el contrato de `businesses`; ahora usa una interfaz propia (`ClinicalKinds`), como `Pauses`. gofmt en una prueba. Después: 0 issues; `govulncheck` sin DNS una vez, al repetirlo sin vulnerabilidades |
+| `task sqlc:check` | ✅ | `sqlc vet` y `sqlc diff` |
+| Migración en PostGIS 17 desechable (`up` → `down` → `up`) | ✅ | 7 tipos clínicos tras subir; columnas fuera tras bajar; de nuevo los 7 (estética AESTHETIC/AESTHETICS; consultorio y medicina estética MEDICINE; odontología, fisioterapia, psicología y nutrición) |
+

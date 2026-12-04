@@ -475,6 +475,19 @@ func (t *tx) SaveClinicalProduct(_ context.Context, c domain.ClinicalProduct) er
 	return nil
 }
 
+func (t *tx) MarkClinicalIncluded(_ context.Context, id uuid.UUID, now time.Time) (bool, error) {
+	c, ok := t.clinical[id]
+	if ok && c.Included {
+		return false, nil
+	}
+	if !ok {
+		c = domain.ClinicalProduct{BusinessID: id, Since: now, CreatedAt: now}
+	}
+	c.Included, c.UpdatedAt = true, now
+	t.clinical[id] = c
+	return true, nil
+}
+
 func (t *tx) ClinicalBusinessesAmong(_ context.Context, ids []uuid.UUID) (map[uuid.UUID]bool, error) {
 	out := map[uuid.UUID]bool{}
 	for _, id := range ids {

@@ -18,8 +18,8 @@ type Querier interface {
 	// The businesses of the list that ever had the product (kept by the retention).
 	ClinicalBusinessesAmong(ctx context.Context, businessIds []uuid.UUID) ([]uuid.UUID, error)
 	// Booka Clínica product (C1.5, ADR-0034). Rows are never deleted.
-	ClinicalProduct(ctx context.Context, businessID uuid.UUID) (ClinicalProduct, error)
-	ClinicalProductForUpdate(ctx context.Context, businessID uuid.UUID) (ClinicalProduct, error)
+	ClinicalProduct(ctx context.Context, businessID uuid.UUID) (ClinicalProductRow, error)
+	ClinicalProductForUpdate(ctx context.Context, businessID uuid.UUID) (ClinicalProductForUpdateRow, error)
 	DeleteSpend(ctx context.Context, id uuid.UUID) (int64, error)
 	// Businesses whose data is deleted within the notice lead (expired, or never paid). A business
 	// that ever had Booka Clínica is never deleted (C1.5).
@@ -54,6 +54,9 @@ type Querier interface {
 	// One demo per account (ADR-0023).
 	// Serializes the creations of one account's businesses (transaction-scoped advisory lock).
 	LockOwnerTrial(ctx context.Context, ownerID uuid.UUID) error
+	// The first real use of Booka Clinical included in the subscription (CL3): the row exists from then
+	// on (retention), marked included. Idempotent: 0 rows when it already was.
+	MarkClinicalIncluded(ctx context.Context, arg MarkClinicalIncludedParams) (int64, error)
 	// The businesses registered in the range per channel (UNKNOWN: created before 00039 or without
 	// answering).
 	NewBusinessesByChannel(ctx context.Context, arg NewBusinessesByChannelParams) ([]NewBusinessesByChannelRow, error)

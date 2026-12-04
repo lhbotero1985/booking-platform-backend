@@ -9,10 +9,12 @@ import (
 )
 
 type BusinessType struct {
-	Key       string
-	Name      string
-	SortOrder int32
-	Active    bool
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	Key                string
+	Name               string
+	SortOrder          int32
+	Active             bool
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+	Clinical           *string
+	ClinicalProfession *string
 }

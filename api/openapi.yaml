@@ -2006,7 +2006,8 @@ paths:
       summary: Types of business (public)
       description: |
         The active types (barbershop, spa, nails…) in order: what an owner chooses for its
-        business and what customers filter the search by (`type`).
+        business and what customers filter the search by (`type`). `clinical` (CL3): the type
+        brings Booka Clinical, included in the subscription (demo and paid plans).
       security: []
       responses:
         "200":
@@ -2024,7 +2025,16 @@ paths:
                   items:
                     type: array
                     items:
-                      $ref: "#/components/schemas/BusinessTypeRef"
+                      type: object
+                      additionalProperties: false
+                      required: [key, name, clinical]
+                      properties:
+                        key:
+                          type: string
+                        name:
+                          type: string
+                        clinical:
+                          $ref: "#/components/schemas/ClinicalKind"
 
   /api/v1/admin/business-types:
     get:
@@ -2059,7 +2069,11 @@ paths:
       tags: [Businesses]
       operationId: createBusinessType
       summary: Add a type of business (platform administrator)
-      description: Active from the start. The key never changes; 409 `ALREADY_EXISTS` for a taken key or name.
+      description: |
+        Active from the start. The key never changes; 409 `ALREADY_EXISTS` for a taken key or name.
+        `clinical` (CL3): the type brings Booka Clinical (`HEALTH` or `AESTHETIC`) with the profession it
+        suggests; a profession needs a kind, a health type a health profession and an aesthetic one
+        only `AESTHETICS` (`INVALID_CLINICAL`).
       security:
         - bearerAuth: []
         - sessionCookie: []
@@ -2084,6 +2098,10 @@ paths:
                   type: integer
                   minimum: 0
                   maximum: 1000
+                clinical:
+                  $ref: "#/components/schemas/ClinicalKind"
+                clinicalProfession:
+                  $ref: "#/components/schemas/ClinicalProfession"
       responses:
         "201":
           description: The type.
@@ -2110,7 +2128,9 @@ paths:
       summary: Rename, reorder, deactivate or reactivate a type (platform administrator)
       description: |
         A deactivated type cannot be chosen and leaves the businesses' views and the search
-        filter; the businesses keep it and it shows again when it is reactivated.
+        filter; the businesses keep it and it shows again when it is reactivated. `clinical` and
+        `clinicalProfession` (CL3; `""` or null clears them) are checked together after the change
+        (`INVALID_CLINICAL`).
       security:
         - bearerAuth: []
         - sessionCookie: []
@@ -2136,6 +2156,10 @@ paths:
                   maximum: 1000
                 active:
                   type: boolean
+                clinical:
+                  $ref: "#/components/schemas/ClinicalKind"
+                clinicalProfession:
+                  $ref: "#/components/schemas/ClinicalProfession"
       responses:
         "200":
           description: The type.
@@ -8363,23 +8387,30 @@ components:
     ClinicalProduct:
       type: object
       additionalProperties: false
-      required: [businessId, status, since, endsAt, updatedAt]
+      required: [businessId, status, included, since, endsAt, updatedAt]
       properties:
         businessId:
           type: string
           format: uuid
         status:
-          description: "`ACTIVE` until `endsAt`, then `READ_ONLY` (the records are kept and only read)."
+          description: |
+            `ACTIVE` while the subscription is entitled (`included`) or until `endsAt` (the
+            administrator's activation); `READ_ONLY` otherwise (the records are kept and only read).
           type: string
           enum: [ACTIVE, READ_ONLY]
+        included:
+          description: Booka Clinical comes with the subscription by the business's type (CL3), demo and paid plans.
+          type: boolean
         since:
-          type: string
+          description: Null while a product included by type was never used.
+          type: [string, "null"]
           format: date-time
         endsAt:
-          type: string
+          description: The administrator's manual activation; null none.
+          type: [string, "null"]
           format: date-time
         updatedAt:
-          type: string
+          type: [string, "null"]
           format: date-time
     ClinicalAnchor:
       type: object
@@ -8838,6 +8869,16 @@ components:
           minimum: 1
           maximum: 72
 
+    ClinicalKind:
+      description: |
+        The Booka Clinical a business type brings (CL3, ADR-0035): `HEALTH` (clinical records) or
+        `AESTHETIC` (an aesthetic center's sheet); null none.
+      type: [string, "null"]
+      enum: [HEALTH, AESTHETIC, null]
+    ClinicalProfession:
+      description: The profession the type suggests to the clinical backend (`MEDICINE`, `NUTRITION`, `AESTHETICS`…); null none.
+      type: [string, "null"]
+      enum: [MEDICINE, DENTISTRY, NURSING, NURSING_ASSISTANT, PSYCHOLOGY, PHYSIOTHERAPY, NUTRITION, OPTOMETRY, BACTERIOLOGY, OTHER, AESTHETICS, null]
     BusinessTypeRef:
       type: object
       additionalProperties: false
@@ -8851,7 +8892,7 @@ components:
     BusinessType:
       type: object
       additionalProperties: false
-      required: [key, name, sortOrder, active, createdAt, updatedAt]
+      required: [key, name, sortOrder, active, clinical, clinicalProfession, createdAt, updatedAt]
       properties:
         key:
           type: string
@@ -8861,6 +8902,10 @@ components:
           type: integer
         active:
           type: boolean
+        clinical:
+          $ref: "#/components/schemas/ClinicalKind"
+        clinicalProfession:
+          $ref: "#/components/schemas/ClinicalProfession"
         createdAt:
           type: string
           format: date-time

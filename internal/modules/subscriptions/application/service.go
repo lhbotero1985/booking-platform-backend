@@ -85,6 +85,9 @@ type Service struct {
 	pauses Pauses
 	// names reads the names of businesses for the metrics (nil: no names); see SetBusinessNames.
 	names BusinessNames
+	// profiles tells whether a business's types bring Booka Clinical (CL3; nil: only the manual
+	// activation counts); see SetClinicalProfiles.
+	profiles ClinicalKinds
 }
 
 // SetProfessionalCounter plugs the professionals module (composition root only, before serving).

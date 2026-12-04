@@ -69,7 +69,7 @@ func TestClinicalProductOnPostgres(t *testing.T) {
 		t.Fatalf("status = %q %v %v", st, ok, err)
 	}
 	got, err := subs.ClinicalProduct(ctx, admin, clinic)
-	if err != nil || !got.EndsAt.Equal(c.EndsAt.Truncate(time.Microsecond)) || got.UpdatedBy == nil || *got.UpdatedBy != admin.UserID {
+	if err != nil || !got.Product.EndsAt.Equal(c.Product.EndsAt.Truncate(time.Microsecond)) || got.Product.UpdatedBy == nil || *got.Product.UpdatedBy != admin.UserID {
 		t.Fatalf("read = %+v, %v (saved %+v)", got, err, c)
 	}
 	// Ended at once: READ_ONLY.
@@ -116,5 +116,87 @@ func TestClinicalProductOnPostgres(t *testing.T) {
 	}
 	if n := count(t, pool, `SELECT count(*) FROM audit_log WHERE action = 'business.purged' AND business_id = $1 AND outcome = 'DENIED'`, clinic); n != 1 {
 		t.Errorf("kept deletion audited %d times, want 1", n)
+	}
+}
+
+// TestClinicalIncludedOnPostgres (CL3): the clinical profile of a business by its types (a health
+// type first), Booka Clinical included in its demo and stored at its first use only (idempotent,
+// audited once), the row's constraint, and a clinical-type business never used is still deleted
+// by the retention.
+func TestClinicalIncludedOnPostgres(t *testing.T) {
+	ctx := t.Context()
+	pool := migratedPool(t)
+	identity := idapp.NewService(idapp.Deps{
+		Store: idpg.NewStore(pool, nil), Hasher: &apptest.Hasher{}, Mailer: &apptest.Mailer{}, Clock: clock.System{},
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	})
+	subs := NewSubscriptionsService(pool, identity)
+	biz := NewBusinessesService(pool, identity, NewGeographyService(pool, identity), subs)
+	subs.SetClinicalProfiles(biz)
+	files, err := media.NewLocal(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	subs.SetPurger(businessPurger{steps: []interface {
+		PurgeBusiness(ctx context.Context, businessID uuid.UUID) error
+	}{notifpg.NewStore(pool, nil), schedpg.NewStore(pool), idpg.NewStore(pool, nil), bizpg.NewStore(pool)}, files: files})
+	create := func(name string, types ...string) uuid.UUID {
+		t.Helper()
+		ownerID, _ := activeUser(t, pool, "ACTIVE")
+		b, err := biz.CreateOwnBusiness(ctx, identitycontract.Principal{UserID: ownerID}, bizapp.BusinessInput{
+			Types: types, Name: name, ContactPhone: "3001234567", CityID: pgtest.SeedCaliID, AddressLine: "Calle 1",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b.ID()
+	}
+	dental, mixed, plain, unused := create("Odontología Uno", "odontologia"), create("Estética y Medicina", "estetica", "medicina-estetica"),
+		create("Spa Uno", "spa"), create("Nutrición Sin Uso", "nutricion")
+
+	for id, want := range map[uuid.UUID][2]string{dental: {"HEALTH", "DENTISTRY"}, mixed: {"HEALTH", "MEDICINE"}, plain: {"", ""}, unused: {"HEALTH", "NUTRITION"}} {
+		if p, err := biz.ClinicalProfile(ctx, id); err != nil || p.Kind != want[0] || p.Profession != want[1] {
+			t.Errorf("profile of %s = %+v, %v; want %v", id, p, err, want)
+		}
+	}
+	// Included in the demo, stored at the first token only, audited once.
+	if n := count(t, pool, `SELECT count(*) FROM clinical_products WHERE business_id = $1`, dental); n != 0 {
+		t.Fatal("stored before its use")
+	}
+	for range 2 {
+		if st, ok, err := subs.ClinicalStatus(ctx, dental); st != "ACTIVE" || !ok || err != nil {
+			t.Fatalf("status = %q %v %v", st, ok, err)
+		}
+	}
+	if n := count(t, pool, `SELECT count(*) FROM clinical_products WHERE business_id = $1 AND included AND ends_at IS NULL`, dental); n != 1 {
+		t.Errorf("included rows = %d", n)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM audit_log WHERE action = 'subscription.clinical_included' AND business_id = $1`, dental); n != 1 {
+		t.Errorf("first use audited %d times", n)
+	}
+	if _, ok, err := subs.ClinicalStatus(ctx, plain); ok || err != nil {
+		t.Errorf("plain business = %v %v", ok, err)
+	}
+	// A row is either included or has a manual end.
+	if _, err := pool.Exec(ctx, `INSERT INTO clinical_products (business_id, since, ends_at, included, created_at, updated_at)
+		VALUES ($1, now(), NULL, false, now(), now())`, plain); err == nil {
+		t.Error("a row with neither grant accepted")
+	}
+	// Expired 60 days ago: the clinical-type business never used is deleted; the used one is kept.
+	if _, err := pool.Exec(ctx, `UPDATE subscriptions SET status = 'EXPIRED', expired_at = now() - interval '60 days',
+		deletion_notice_at = now() - interval '10 days' WHERE business_id = ANY($1)`, []uuid.UUID{dental, unused}); err != nil {
+		t.Fatal(err)
+	}
+	if st, _, _ := subs.ClinicalStatus(ctx, dental); st != "READ_ONLY" {
+		t.Errorf("expired = %q", st)
+	}
+	if err := subs.RunBilling(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM businesses WHERE id = $1`, unused); n != 0 {
+		t.Error("a clinical-type business never used must be deleted by the retention")
+	}
+	if n := count(t, pool, `SELECT count(*) FROM businesses WHERE id = $1`, dental); n != 1 {
+		t.Error("the business that used Booka Clinical must be kept")
 	}
 }

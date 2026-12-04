@@ -44,7 +44,7 @@ func TestClinicalProductLifecycle(t *testing.T) {
 	}
 
 	c, err := e.svc.SetClinicalProduct(ctx, admin, e.biz, now.Add(30*day))
-	if err != nil || c.Status(now) != domain.ClinicalActive {
+	if err != nil || c.Status != domain.ClinicalActive {
 		t.Fatalf("activate = %+v, %v", c, err)
 	}
 	if st, ok, err := e.svc.ClinicalStatus(ctx, e.biz); st != "ACTIVE" || !ok || err != nil {
@@ -57,10 +57,10 @@ func TestClinicalProductLifecycle(t *testing.T) {
 	}
 	// Reopened, then ended at once by the administrator.
 	later := e.clk.Now()
-	if c, err := e.svc.SetClinicalProduct(ctx, admin, e.biz, later.Add(365*day)); err != nil || c.Status(later) != domain.ClinicalActive || !c.Since.Equal(now) {
+	if c, err := e.svc.SetClinicalProduct(ctx, admin, e.biz, later.Add(365*day)); err != nil || c.Status != domain.ClinicalActive || !c.Product.Since.Equal(now) {
 		t.Fatalf("reopen = %+v, %v", c, err)
 	}
-	if c, err := e.svc.SetClinicalProduct(ctx, admin, e.biz, later); err != nil || c.Status(later) != domain.ClinicalReadOnly {
+	if c, err := e.svc.SetClinicalProduct(ctx, admin, e.biz, later); err != nil || c.Status != domain.ClinicalReadOnly {
 		t.Fatalf("end now = %+v, %v", c, err)
 	}
 	// Repeating the same end changes and audits nothing.
@@ -118,5 +118,73 @@ func TestClinicalBusinessIsNeverDeleted(t *testing.T) {
 	e2.svc.SetPurger(p2)
 	if err := e2.svc.PurgeOwnedBusiness(ctx, e2.biz); err != nil || len(p2.purged) != 1 {
 		t.Errorf("plain business: %v, purged %v", err, p2.purged)
+	}
+}
+
+// clinicalKinds is the clinical kind of each business by its types (CL3).
+type clinicalKinds map[uuid.UUID]string
+
+func (k clinicalKinds) ClinicalKind(_ context.Context, id uuid.UUID) (string, error) {
+	return k[id], nil
+}
+
+// TestClinicalIncludedByType (CL3): a business of a clinical type has Booka Clinical with its
+// subscription: ACTIVE while entitled, READ_ONLY otherwise; stored (retained) at its first use only.
+func TestClinicalIncludedByType(t *testing.T) {
+	ctx := context.Background()
+	e := newPayEnv(t, true) // in its demo
+	kinds := clinicalKinds{e.biz: "HEALTH"}
+	e.svc.SetClinicalProfiles(kinds)
+
+	// The administrator sees it included before any use; nothing is stored yet.
+	v, err := e.svc.ClinicalProduct(ctx, admin, e.biz)
+	if err != nil || !v.Included() || v.Exists || v.Status != domain.ClinicalActive {
+		t.Fatalf("before its use = %+v, %v", v, err)
+	}
+	if _, ok := e.st.Clinical(e.biz); ok {
+		t.Fatal("stored before its first use")
+	}
+	// The first clinical tokens: ACTIVE; stored included once, audited once.
+	for range 2 {
+		if st, ok, err := e.svc.ClinicalStatus(ctx, e.biz); st != "ACTIVE" || !ok || err != nil {
+			t.Fatalf("status = %q %v %v", st, ok, err)
+		}
+	}
+	if c, ok := e.st.Clinical(e.biz); !ok || !c.Included || c.EndsAt != nil {
+		t.Fatalf("stored = %+v %v", c, ok)
+	}
+	if n := countActions(e.st.AuditActions(), application.AuditClinicalIncluded); n != 1 {
+		t.Errorf("audited %d first uses, want 1", n)
+	}
+	// It changes its types: it keeps the product.
+	delete(kinds, e.biz)
+	if st, ok, _ := e.svc.ClinicalStatus(ctx, e.biz); st != "ACTIVE" || !ok {
+		t.Fatalf("after changing its types = %q %v", st, ok)
+	}
+	// The demo ends without payment: READ_ONLY.
+	sub, _ := e.st.Get(e.biz)
+	e.clk.Set(sub.TrialEndsAt.Add(time.Hour))
+	if st, ok, _ := e.svc.ClinicalStatus(ctx, e.biz); st != "READ_ONLY" || !ok {
+		t.Fatalf("demo over = %q %v", st, ok)
+	}
+	// The administrator's manual activation still opens it (support).
+	if v, err := e.svc.SetClinicalProduct(ctx, admin, e.biz, e.clk.Now().Add(day)); err != nil || v.Status != domain.ClinicalActive || !v.Included() {
+		t.Fatalf("manual = %+v, %v", v, err)
+	}
+
+	// A business of a clinical type pending payment: READ_ONLY and not stored (not retained).
+	e2 := newPayEnv(t, false)
+	e2.svc.SetClinicalProfiles(clinicalKinds{e2.biz: "AESTHETIC"})
+	if st, ok, _ := e2.svc.ClinicalStatus(ctx, e2.biz); st != "READ_ONLY" || !ok {
+		t.Fatalf("pending payment = %q %v", st, ok)
+	}
+	if _, ok := e2.st.Clinical(e2.biz); ok {
+		t.Error("stored without a real use")
+	}
+	// Without a clinical type nor activation: no Booka Clinical.
+	e3 := newPayEnv(t, true)
+	e3.svc.SetClinicalProfiles(clinicalKinds{})
+	if _, ok, err := e3.svc.ClinicalStatus(ctx, e3.biz); ok || err != nil {
+		t.Fatalf("plain business = %v %v", ok, err)
 	}
 }

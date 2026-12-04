@@ -22,11 +22,14 @@ configuración. Las historias siguen en el backend clínico. Este ADR dice qué 
 - También dice la profesión que sugiere.
 - Lo gestiona el administrador de la plataforma.
 
-**Producto incluido en la demo.**
-- Un negocio con un tipo clínico tiene Booka Clinical durante la demo de Booka.
-- Después de la demo, el cobro está por definir (CQ42 del repositorio clínico). La decisión del
-  2026-11-28 es cobrarlo aparte de los planes.
-- Sin demo ni pago, queda en solo lectura.
+**Producto incluido en la suscripción** (CQ42 resuelta el 2026-12-04: incluido en la demo y en
+los planes pagados; reemplaza la decisión del 2026-11-28 de cobrarlo aparte).
+- Un negocio con un tipo clínico tiene Booka Clinical mientras su suscripción dé derecho (demo o
+  plan pagado vigente).
+- Sin ese derecho (vencida o pendiente de pago) queda en **solo lectura** (decisión del usuario).
+- **La fila de `clinical_products` se crea en el primer uso real** (el primer token clínico
+  ACTIVO), marcada `included`. Desde entonces el negocio se conserva (retención de 15 años) y
+  no pierde el producto si cambia sus tipos. Una demo que nunca lo usó no se conserva.
 - La activación manual del administrador (`clinical_products`) se conserva para los casos de
   soporte.
 

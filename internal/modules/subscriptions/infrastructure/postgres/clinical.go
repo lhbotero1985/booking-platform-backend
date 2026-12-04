@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -16,11 +17,13 @@ import (
 
 func (t *txStore) ClinicalProduct(ctx context.Context, businessID uuid.UUID, forUpdate bool) (domain.ClinicalProduct, error) {
 	var (
-		r   sqlcgen.ClinicalProduct
+		r   sqlcgen.ClinicalProductRow
 		err error
 	)
 	if forUpdate {
-		r, err = t.q.ClinicalProductForUpdate(ctx, businessID)
+		var u sqlcgen.ClinicalProductForUpdateRow
+		u, err = t.q.ClinicalProductForUpdate(ctx, businessID)
+		r = sqlcgen.ClinicalProductRow(u)
 	} else {
 		r, err = t.q.ClinicalProduct(ctx, businessID)
 	}
@@ -30,16 +33,26 @@ func (t *txStore) ClinicalProduct(ctx context.Context, businessID uuid.UUID, for
 	if err != nil {
 		return domain.ClinicalProduct{}, err
 	}
-	return domain.ClinicalProduct{
-		BusinessID: r.BusinessID, Since: r.Since.UTC(), EndsAt: r.EndsAt.UTC(), CreatedAt: r.CreatedAt.UTC(),
+	c := domain.ClinicalProduct{
+		BusinessID: r.BusinessID, Since: r.Since.UTC(), Included: r.Included, CreatedAt: r.CreatedAt.UTC(),
 		UpdatedAt: r.UpdatedAt.UTC(), UpdatedBy: r.UpdatedBy,
-	}, nil
+	}
+	if r.EndsAt != nil {
+		e := r.EndsAt.UTC()
+		c.EndsAt = &e
+	}
+	return c, nil
 }
 
 func (t *txStore) SaveClinicalProduct(ctx context.Context, c domain.ClinicalProduct) error {
 	return t.q.SaveClinicalProduct(ctx, sqlcgen.SaveClinicalProductParams{
-		BusinessID: c.BusinessID, Since: c.Since, EndsAt: c.EndsAt, UpdatedAt: c.UpdatedAt, UpdatedBy: c.UpdatedBy,
+		BusinessID: c.BusinessID, Since: c.Since, EndsAt: c.EndsAt, Included: c.Included, UpdatedAt: c.UpdatedAt, UpdatedBy: c.UpdatedBy,
 	})
+}
+
+func (t *txStore) MarkClinicalIncluded(ctx context.Context, businessID uuid.UUID, now time.Time) (bool, error) {
+	n, err := t.q.MarkClinicalIncluded(ctx, sqlcgen.MarkClinicalIncludedParams{BusinessID: businessID, Now: now})
+	return n > 0, err
 }
 
 func (t *txStore) ClinicalBusinessesAmong(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]bool, error) {

@@ -50,8 +50,8 @@ type Service interface {
 	ListSpend(ctx context.Context, p contract.Principal, from, to string) ([]domain.Spend, error)
 	RecordSpend(ctx context.Context, p contract.Principal, in application.SpendInput) (domain.Spend, error)
 	DeleteSpend(ctx context.Context, p contract.Principal, id uuid.UUID) error
-	ClinicalProduct(ctx context.Context, p contract.Principal, businessID uuid.UUID) (domain.ClinicalProduct, error)
-	SetClinicalProduct(ctx context.Context, p contract.Principal, businessID uuid.UUID, endsAt time.Time) (domain.ClinicalProduct, error)
+	ClinicalProduct(ctx context.Context, p contract.Principal, businessID uuid.UUID) (application.ClinicalView, error)
+	SetClinicalProduct(ctx context.Context, p contract.Principal, businessID uuid.UUID, endsAt time.Time) (application.ClinicalView, error)
 }
 
 // Handler serves the subscriptions endpoints.

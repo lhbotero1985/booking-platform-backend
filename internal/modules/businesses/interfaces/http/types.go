@@ -46,22 +46,41 @@ func toTypeRefs(types []domain.TypeRef) []typeRefDTO {
 	return out
 }
 
+// publicTypeDTO is a type businesses can choose: Clinical says whether it brings Booka Clinical
+// (HEALTH, AESTHETIC; null none, CL3).
+type publicTypeDTO struct {
+	Key      string  `json:"key"`
+	Name     string  `json:"name"`
+	Clinical *string `json:"clinical"`
+}
+
 type typeListDTO struct {
-	Items []typeRefDTO `json:"items"`
+	Items []publicTypeDTO `json:"items"`
+}
+
+func orNull(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }
 
 // adminTypeDTO is an entry of the list as the administrator sees it.
 type adminTypeDTO struct {
-	Key       string    `json:"key"`
-	Name      string    `json:"name"`
-	SortOrder int       `json:"sortOrder"`
-	Active    bool      `json:"active"`
-	CreatedAt time.Time `json:"createdAt"`
-	UpdatedAt time.Time `json:"updatedAt"`
+	Key       string `json:"key"`
+	Name      string `json:"name"`
+	SortOrder int    `json:"sortOrder"`
+	Active    bool   `json:"active"`
+	// Clinical and ClinicalProfession (CL3): null when the type does not bring Booka Clinical.
+	Clinical           *string   `json:"clinical"`
+	ClinicalProfession *string   `json:"clinicalProfession"`
+	CreatedAt          time.Time `json:"createdAt"`
+	UpdatedAt          time.Time `json:"updatedAt"`
 }
 
 func toAdminType(t domain.BusinessType) adminTypeDTO {
-	return adminTypeDTO{Key: t.Key, Name: t.Name, SortOrder: t.SortOrder, Active: t.Active, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt}
+	return adminTypeDTO{Key: t.Key, Name: t.Name, SortOrder: t.SortOrder, Active: t.Active, Clinical: orNull(t.Clinical),
+		ClinicalProfession: orNull(t.ClinicalProfession), CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt}
 }
 
 type adminTypeListDTO struct {
@@ -75,9 +94,9 @@ func (h *Handler) publicTypes(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	out := typeListDTO{Items: make([]typeRefDTO, 0, len(types))}
+	out := typeListDTO{Items: make([]publicTypeDTO, 0, len(types))}
 	for _, t := range types {
-		out.Items = append(out.Items, typeRefDTO{Key: t.Key, Name: t.Name})
+		out.Items = append(out.Items, publicTypeDTO{Key: t.Key, Name: t.Name, Clinical: orNull(t.Clinical)})
 	}
 	httpx.WriteJSON(w, http.StatusOK, out)
 }
@@ -97,9 +116,11 @@ func (h *Handler) adminTypes(w http.ResponseWriter, r *http.Request) {
 }
 
 type createTypeRequest struct {
-	Key       string `json:"key"`
-	Name      string `json:"name"`
-	SortOrder int    `json:"sortOrder"`
+	Key                string `json:"key"`
+	Name               string `json:"name"`
+	SortOrder          int    `json:"sortOrder"`
+	Clinical           string `json:"clinical"`
+	ClinicalProfession string `json:"clinicalProfession"`
 }
 
 func (h *Handler) createType(w http.ResponseWriter, r *http.Request) {
@@ -108,7 +129,8 @@ func (h *Handler) createType(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, _ := contract.PrincipalFrom(r.Context())
-	t, err := h.types.CreateBusinessType(r.Context(), p, application.BusinessTypeInput{Key: req.Key, Name: req.Name, SortOrder: req.SortOrder})
+	t, err := h.types.CreateBusinessType(r.Context(), p, application.BusinessTypeInput{Key: req.Key, Name: req.Name, SortOrder: req.SortOrder,
+		Clinical: req.Clinical, ClinicalProfession: req.ClinicalProfession})
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -120,6 +142,9 @@ type updateTypeRequest struct {
 	Name      *string `json:"name"`
 	SortOrder *int    `json:"sortOrder"`
 	Active    *bool   `json:"active"`
+	// Clinical and ClinicalProfession: "" clears them (CL3).
+	Clinical           *string `json:"clinical"`
+	ClinicalProfession *string `json:"clinicalProfession"`
 }
 
 func (h *Handler) updateType(w http.ResponseWriter, r *http.Request) {
@@ -128,7 +153,8 @@ func (h *Handler) updateType(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, _ := contract.PrincipalFrom(r.Context())
-	t, err := h.types.UpdateBusinessType(r.Context(), p, r.PathValue("key"), application.BusinessTypePatch{Name: req.Name, SortOrder: req.SortOrder, Active: req.Active})
+	t, err := h.types.UpdateBusinessType(r.Context(), p, r.PathValue("key"), application.BusinessTypePatch{Name: req.Name, SortOrder: req.SortOrder, Active: req.Active,
+		Clinical: req.Clinical, ClinicalProfession: req.ClinicalProfession})
 	if err != nil {
 		h.fail(w, r, err)
 		return

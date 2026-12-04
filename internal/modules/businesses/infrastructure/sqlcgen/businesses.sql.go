@@ -184,8 +184,45 @@ func (q *Queries) BusinessBySlug(ctx context.Context, slug string) (BusinessBySl
 	return i, err
 }
 
+const businessClinicalProfile = `-- name: BusinessClinicalProfile :many
+SELECT t.clinical::text AS clinical, coalesce(t.clinical_profession, '')::text AS clinical_profession
+FROM businesses b
+JOIN business_types t ON t.key = ANY(b.type_keys) AND t.clinical IS NOT NULL
+WHERE b.id = $1
+ORDER BY (t.clinical = 'HEALTH') DESC, array_position(b.type_keys, t.key)
+LIMIT 1
+`
+
+type BusinessClinicalProfileRow struct {
+	Clinical           string
+	ClinicalProfession string
+}
+
+// The clinical kind and suggested profession of a business by its types (CL3): a health type
+// first, then the order of the business's types. A deactivated type still counts (the business
+// keeps it). No rows: the business has no clinical type.
+func (q *Queries) BusinessClinicalProfile(ctx context.Context, id uuid.UUID) ([]BusinessClinicalProfileRow, error) {
+	rows, err := q.db.Query(ctx, businessClinicalProfile, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []BusinessClinicalProfileRow{}
+	for rows.Next() {
+		var i BusinessClinicalProfileRow
+		if err := rows.Scan(&i.Clinical, &i.ClinicalProfession); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const businessTypesByKeys = `-- name: BusinessTypesByKeys :many
-SELECT key, name, sort_order, active, created_at, updated_at FROM business_types WHERE key = ANY($1::text[])
+SELECT key, name, sort_order, active, created_at, updated_at, clinical, clinical_profession FROM business_types WHERE key = ANY($1::text[])
 `
 
 func (q *Queries) BusinessTypesByKeys(ctx context.Context, keys []string) ([]BusinessType, error) {
@@ -204,6 +241,8 @@ func (q *Queries) BusinessTypesByKeys(ctx context.Context, keys []string) ([]Bus
 			&i.Active,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Clinical,
+			&i.ClinicalProfession,
 		); err != nil {
 			return nil, err
 		}
@@ -392,17 +431,19 @@ func (q *Queries) InsertBusiness(ctx context.Context, arg InsertBusinessParams) 
 }
 
 const insertBusinessType = `-- name: InsertBusinessType :exec
-INSERT INTO business_types (key, name, sort_order, active, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO business_types (key, name, sort_order, active, clinical, clinical_profession, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 `
 
 type InsertBusinessTypeParams struct {
-	Key       string
-	Name      string
-	SortOrder int32
-	Active    bool
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	Key                string
+	Name               string
+	SortOrder          int32
+	Active             bool
+	Clinical           *string
+	ClinicalProfession *string
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
 }
 
 func (q *Queries) InsertBusinessType(ctx context.Context, arg InsertBusinessTypeParams) error {
@@ -411,6 +452,8 @@ func (q *Queries) InsertBusinessType(ctx context.Context, arg InsertBusinessType
 		arg.Name,
 		arg.SortOrder,
 		arg.Active,
+		arg.Clinical,
+		arg.ClinicalProfession,
 		arg.CreatedAt,
 		arg.UpdatedAt,
 	)
@@ -418,7 +461,7 @@ func (q *Queries) InsertBusinessType(ctx context.Context, arg InsertBusinessType
 }
 
 const listBusinessTypes = `-- name: ListBusinessTypes :many
-SELECT key, name, sort_order, active, created_at, updated_at FROM business_types WHERE (NOT $1::bool OR active) ORDER BY sort_order, lower(name), key
+SELECT key, name, sort_order, active, created_at, updated_at, clinical, clinical_profession FROM business_types WHERE (NOT $1::bool OR active) ORDER BY sort_order, lower(name), key
 `
 
 func (q *Queries) ListBusinessTypes(ctx context.Context, onlyActive bool) ([]BusinessType, error) {
@@ -437,6 +480,8 @@ func (q *Queries) ListBusinessTypes(ctx context.Context, onlyActive bool) ([]Bus
 			&i.Active,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Clinical,
+			&i.ClinicalProfession,
 		); err != nil {
 			return nil, err
 		}
@@ -582,7 +627,7 @@ func (q *Queries) LockBusinessImages(ctx context.Context, id uuid.UUID) (LockBus
 }
 
 const lockBusinessType = `-- name: LockBusinessType :one
-SELECT key, name, sort_order, active, created_at, updated_at FROM business_types WHERE key = $1 FOR UPDATE
+SELECT key, name, sort_order, active, created_at, updated_at, clinical, clinical_profession FROM business_types WHERE key = $1 FOR UPDATE
 `
 
 func (q *Queries) LockBusinessType(ctx context.Context, key string) (BusinessType, error) {
@@ -595,6 +640,8 @@ func (q *Queries) LockBusinessType(ctx context.Context, key string) (BusinessTyp
 		&i.Active,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Clinical,
+		&i.ClinicalProfession,
 	)
 	return i, err
 }
@@ -1005,16 +1052,19 @@ func (q *Queries) UpdateBusiness(ctx context.Context, arg UpdateBusinessParams) 
 }
 
 const updateBusinessType = `-- name: UpdateBusinessType :exec
-UPDATE business_types SET name = $1, sort_order = $2, active = $3, updated_at = $4
-WHERE key = $5
+UPDATE business_types SET name = $1, sort_order = $2, active = $3,
+    clinical = $4, clinical_profession = $5, updated_at = $6
+WHERE key = $7
 `
 
 type UpdateBusinessTypeParams struct {
-	Name      string
-	SortOrder int32
-	Active    bool
-	UpdatedAt time.Time
-	Key       string
+	Name               string
+	SortOrder          int32
+	Active             bool
+	Clinical           *string
+	ClinicalProfession *string
+	UpdatedAt          time.Time
+	Key                string
 }
 
 func (q *Queries) UpdateBusinessType(ctx context.Context, arg UpdateBusinessTypeParams) error {
@@ -1022,6 +1072,8 @@ func (q *Queries) UpdateBusinessType(ctx context.Context, arg UpdateBusinessType
 		arg.Name,
 		arg.SortOrder,
 		arg.Active,
+		arg.Clinical,
+		arg.ClinicalProfession,
 		arg.UpdatedAt,
 		arg.Key,
 	)

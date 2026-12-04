@@ -170,15 +170,27 @@ SELECT * FROM business_types WHERE (NOT @only_active::bool OR active) ORDER BY s
 SELECT * FROM business_types WHERE key = ANY(@keys::text[]);
 
 -- name: InsertBusinessType :exec
-INSERT INTO business_types (key, name, sort_order, active, created_at, updated_at)
-VALUES (@key, @name, @sort_order, @active, @created_at, @updated_at);
+INSERT INTO business_types (key, name, sort_order, active, clinical, clinical_profession, created_at, updated_at)
+VALUES (@key, @name, @sort_order, @active, sqlc.narg(clinical), sqlc.narg(clinical_profession), @created_at, @updated_at);
 
 -- name: LockBusinessType :one
 SELECT * FROM business_types WHERE key = @key FOR UPDATE;
 
 -- name: UpdateBusinessType :exec
-UPDATE business_types SET name = @name, sort_order = @sort_order, active = @active, updated_at = @updated_at
+UPDATE business_types SET name = @name, sort_order = @sort_order, active = @active,
+    clinical = sqlc.narg(clinical), clinical_profession = sqlc.narg(clinical_profession), updated_at = @updated_at
 WHERE key = @key;
+
+-- name: BusinessClinicalProfile :many
+-- The clinical kind and suggested profession of a business by its types (CL3): a health type
+-- first, then the order of the business's types. A deactivated type still counts (the business
+-- keeps it). No rows: the business has no clinical type.
+SELECT t.clinical::text AS clinical, coalesce(t.clinical_profession, '')::text AS clinical_profession
+FROM businesses b
+JOIN business_types t ON t.key = ANY(b.type_keys) AND t.clinical IS NOT NULL
+WHERE b.id = @id
+ORDER BY (t.clinical = 'HEALTH') DESC, array_position(b.type_keys, t.key)
+LIMIT 1;
 
 -- name: DeleteCreationKeysOfAccount :exec
 -- Anonymization of a deleted account (ADR-0029, T3).
