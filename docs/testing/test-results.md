@@ -1841,3 +1841,13 @@ Limpieza: Booka detenido, base desechable eliminada, `task down` del clínico.
 | Con medicina estética (2.ª versión, 6 tipos): `go test -tags integration -run BusinessTypes ./internal/app/` | ✅ | 16 activos; `medicina-estetica` tras `consultorio-medico`; `nutricion` el último |
 | `task check` | ❌ → ✅ | `govulncheck` falló por el DNS de este equipo (`no such host`); repetido `task vuln`: sin vulnerabilidades. build, vet, lint y pruebas ✅ |
 | Migración en PostGIS 17 desechable (`up` → `down` → `up`) | ✅ | 16 → 10 → 16 |
+
+## 2026-12-04 · Tipos de negocio de salud — QA
+
+| Comprobación | Resultado | Observaciones |
+|---|---|---|
+| CI del PR #125 | ✅ 6/6 | build + race, gitleaks, integración, govulncheck, trivy, lint |
+| `release-qa` (`5f652e4`) | ✅ | imagen, despliegue a QA, limpieza de imágenes |
+| `GET https://booking-platform-col.duckdns.org/healthz` | ✅ | `version` `5f652e4` |
+| `GET /api/v1/business-types` en QA | ✅ | 16 tipos; los 6 nuevos en el orden esperado |
+

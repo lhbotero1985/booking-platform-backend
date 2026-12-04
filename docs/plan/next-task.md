@@ -1,6 +1,11 @@
 # Siguiente tarea
 
 ## Última tarea completada
+**2026-12-04 — Booka Clinical dentro de Booka (fase CL del repositorio clínico):** plan propuesto,
+por aprobar (ADR-0035). Del lado de Booka: CL3 (tipo de negocio → Clinical), CL5 (Recepción,
+Asistente y profesión) y CL6 (de la cita al paciente). Los tipos de negocio de salud ya están en
+QA (PR #125, `5f652e4`).
+
 Mantenimiento — Tipos de negocio de salud (2026-12-04): consultorio médico, medicina estética, odontología,
 fisioterapia, psicología y nutrición (migración 00052), en `feature/health-business-types`.
 **Para el frontend:** nada que cambiar; la lista sale de `GET /api/v1/business-types`.

@@ -1859,3 +1859,22 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - **Pruebas:** ver `test-results.md`.
 - **Próximos pasos:** PR a `qa` con autorización; diseño de la activación automática de Booka
   Clinical por tipo de negocio y del rol Recepción.
+
+## 2026-12-04 · Tipos de negocio de salud — validados en QA
+
+- **Estado:** ✅ PR #125 fusionado a `qa` (`5f652e4`, autorizado por el usuario) con el CI en verde
+  (6/6). `release-qa` ✅: imagen, despliegue y limpieza.
+- **QA:** `/healthz` → `5f652e4`; `GET /api/v1/business-types` → 16 tipos. Los nuevos son Consultorio
+  médico, Medicina estética, Odontología, Fisioterapia, Psicología y Nutrición.
+
+## 2026-12-04 · Booka Clinical dentro de Booka — plan (CL0)
+
+- **Estado:** 📝 Propuesto, por aprobar, en `feature/clinical-light-plan` (solo documentación).
+- **Qué:** ADR-0035. El plan completo (fase CL, CL0–CL10) y ADR-0041 están en el repositorio
+  clínico. Del lado de Booka:
+  - tipo de negocio → Booka Clinical (CL3);
+  - roles Recepción y Asistente;
+  - profesión en la ficha del profesional (CL5);
+  - de la cita al paciente (CL6).
+- **Próximos pasos:** el usuario aprueba el plan.
+
