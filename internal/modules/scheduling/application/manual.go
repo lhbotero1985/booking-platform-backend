@@ -124,7 +124,7 @@ func (s *Service) BookManual(ctx context.Context, p identity.Principal, business
 			out, err = tx.AppointmentByID(ctx, id)
 			return err
 		}
-		if role != identity.RoleOwner {
+		if !role.WholeAgenda() {
 			owner, err := s.d.Professionals.ProfessionalUserID(ctx, businessID, in.ProfessionalID)
 			if errors.Is(err, professionals.ErrProfessionalNotFound) {
 				return &ValidationError{Fields: []FieldError{{"professionalId", CodeProfessionalInvalid}}}

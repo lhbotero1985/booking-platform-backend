@@ -167,9 +167,9 @@ func (s *Service) Agenda(ctx context.Context, p identity.Principal, businessID u
 	switch {
 	case q.ProfessionalID != uuid.Nil && !known:
 		return AgendaPage{}, &ValidationError{Fields: []FieldError{{"professionalId", "PROFESSIONAL_NOT_FOUND"}}}
-	case role == identity.RoleOwner && q.ProfessionalID != uuid.Nil:
+	case role.WholeAgenda() && q.ProfessionalID != uuid.Nil:
 		filter = []uuid.UUID{q.ProfessionalID}
-	case role == identity.RoleOwner:
+	case role.WholeAgenda(): // the owner, reception and the assistant (CL5)
 	case q.ProfessionalID != uuid.Nil && !contains(own, q.ProfessionalID):
 		return AgendaPage{}, authz.ErrForbidden
 	default: // a PROFESSIONAL: its own profile (none → empty agenda)

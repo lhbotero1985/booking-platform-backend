@@ -96,7 +96,7 @@ func toConflicts(rows []domain.Appointment, keep func(domain.Appointment) bool) 
 // bookable (inactive profile or no longer a member), for the OWNER to move them to another
 // professional (decision of 2026-11-24). Up to MaxPageSize, by start.
 func (s *Service) ToReassign(ctx context.Context, p identity.Principal, businessID uuid.UUID) (AgendaPage, error) {
-	if _, err := s.d.Authz.RequireBusinessRole(ctx, p, businessID, identity.RolesOwner...); err != nil {
+	if _, err := s.d.Authz.RequireBusinessRole(ctx, p, businessID, identity.RolesWholeAgenda...); err != nil {
 		return AgendaPage{}, err
 	}
 	pol, err := s.d.Businesses.BookingPolicyOf(ctx, businessID)

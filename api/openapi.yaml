@@ -5608,7 +5608,8 @@ paths:
         default) carrying `sub` (user), `bid` (business), `role`, `sid` (session) and `cst` (status
         of Booka Clínica: `ACTIVE` or `READ_ONLY`, C1.5); for a business of a clinical type (CL3)
         also `ck` (`HEALTH` or `AESTHETIC`), `bn` (the business's name) and `cp` (the profession its
-        type suggests), so the clinical backend enrolls it by itself (CL4). It sends it
+        type suggests), so the clinical backend enrolls it by itself (CL4); and `nm`, the person's full
+        name, for the member the clinical backend creates at its first entry (CL5). It sends it
         as a Bearer token to the clinical API, which verifies it with
         `GET /.well-known/jwks.json`. Only real memberships count: `PLATFORM_ADMIN` gets no
         implicit role here. Another business, or clinical tokens not configured, answers 404. A
@@ -9334,8 +9335,13 @@ components:
 
     MemberRole:
       type: string
-      enum: [OWNER, PROFESSIONAL]
-      description: OWNER is the person in charge of the business (several allowed, at least one).
+      enum: [OWNER, PROFESSIONAL, RECEPTION, ASSISTANT]
+      description: |
+        OWNER is the person in charge of the business (several allowed, at least one).
+        RECEPTION and ASSISTANT (CL5) have no professional profile (no services, not bookable, outside
+        the plan's limit) and work on the whole agenda (book, move, cancel, reassign, customers),
+        but configure nothing; in Booka Clinical reception is administrative staff and the assistant
+        a clinical assistant.
 
     Member:
       type: object

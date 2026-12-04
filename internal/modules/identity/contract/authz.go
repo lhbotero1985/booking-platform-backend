@@ -18,7 +18,16 @@ type Role string
 const (
 	RoleOwner        Role = "OWNER"        // person in charge of the business (several, at least one)
 	RoleProfessional Role = "PROFESSIONAL" // barber or stylist
+	// RoleReception and RoleAssistant (CL5, ADR-0035): staff without a professional profile (no
+	// services, not bookable, outside the plan's limit) who manage the whole agenda. In Booka
+	// Clinical reception is ADMINISTRATIVE and the assistant ASSISTANT.
+	RoleReception Role = "RECEPTION"
+	RoleAssistant Role = "ASSISTANT"
 )
+
+// WholeAgenda reports whether the role works on the agenda of every professional of the business
+// (the owner, reception and the assistant), not only on its own (a professional).
+func (r Role) WholeAgenda() bool { return r == RoleOwner || r == RoleReception || r == RoleAssistant }
 
 // Role sets for the policy matrix (docs/architecture/security.md §2). Use cases pick the set
 // that matches their action instead of listing roles ad hoc.
@@ -27,7 +36,12 @@ var (
 	RolesOwner = []Role{RoleOwner}
 	// RolesStaff: any member of the business (e.g. read its own agenda). Use cases restricted
 	// to "own" resources must additionally compare the resource owner with the principal.
-	RolesStaff = []Role{RoleOwner, RoleProfessional}
+	RolesStaff = []Role{RoleOwner, RoleProfessional, RoleReception, RoleAssistant}
+	// RolesWholeAgenda: the roles that work on every professional's agenda (CL5).
+	RolesWholeAgenda = []Role{RoleOwner, RoleReception, RoleAssistant}
+	// RolesWithProfile: the owner and the professionals (reception and the assistant never have a
+	// professional profile): the business's statistics and reviews (CL5).
+	RolesWithProfile = []Role{RoleOwner, RoleProfessional}
 )
 
 // Membership is an active role of a user in a business.

@@ -32,6 +32,8 @@ type Claims struct {
 	ClinicalKind        string `json:"ck,omitempty"`
 	BusinessName        string `json:"bn,omitempty"`
 	SuggestedProfession string `json:"cp,omitempty"`
+	// CL5: the person's full name (business tokens), for the member the clinical backend creates.
+	UserName string `json:"nm,omitempty"`
 }
 
 var keyID = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
@@ -99,6 +101,7 @@ func (s *Signer) Sign(c application.ClinicalClaims) (string, error) {
 		SessionID:      c.SessionID.String(),
 		ClinicalStatus: c.ClinicalStatus,
 		ClinicalKind:   c.ClinicalKind, BusinessName: c.BusinessName, SuggestedProfession: c.SuggestedProfession,
+		UserName: c.UserName,
 	}
 	if c.BusinessID != uuid.Nil {
 		claims.BusinessID = c.BusinessID.String()

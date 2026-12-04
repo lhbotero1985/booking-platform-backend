@@ -44,12 +44,14 @@ type Role string
 const (
 	RoleOwner        Role = "OWNER"
 	RoleProfessional Role = "PROFESSIONAL"
+	RoleReception    Role = "RECEPTION" // CL5: no professional profile, the whole agenda
+	RoleAssistant    Role = "ASSISTANT" // CL5: as reception; in Booka Clinical a clinical assistant
 )
 
 // ParseRole validates a stored role.
 func ParseRole(s string) (Role, error) {
 	switch r := Role(s); r {
-	case RoleOwner, RoleProfessional:
+	case RoleOwner, RoleProfessional, RoleReception, RoleAssistant:
 		return r, nil
 	default:
 		return "", ErrInvalidRole

@@ -60,8 +60,11 @@ type ClinicalClaims struct {
 	ClinicalKind        string
 	BusinessName        string
 	SuggestedProfession string
-	IssuedAt            time.Time
-	ExpiresAt           time.Time
+	// UserName is the account's full name (CL5): the clinical backend names the member it creates
+	// for the person at its first entry.
+	UserName  string
+	IssuedAt  time.Time
+	ExpiresAt time.Time
 }
 
 // ClinicalTokenSigner signs clinical claims (Ed25519 JWT, infrastructure/clinicaltoken).
@@ -133,6 +136,18 @@ func (s *Service) IssueClinicalToken(ctx context.Context, p contract.Principal, 
 	c := ClinicalClaims{
 		TokenID: uuid.Must(uuid.NewV7()), UserID: p.UserID, SessionID: p.SessionID, BusinessID: businessID,
 		Role: role, ClinicalStatus: status, IssuedAt: now, ExpiresAt: now.Add(s.clinicalTTL),
+	}
+	if err := s.store.WithinTx(ctx, func(tx Tx) error {
+		u, err := tx.UserByID(ctx, p.UserID)
+		switch {
+		case err == nil:
+			c.UserName = u.FullName()
+		case errors.Is(err, ErrNotFound): // no name: the clinical backend uses a generic one
+			return nil
+		}
+		return err
+	}); err != nil {
+		return ClinicalToken{}, err
 	}
 	if s.clinicalBusinesses != nil {
 		name, kind, profession, err := s.clinicalBusinesses.ClinicalBusiness(ctx, businessID)
