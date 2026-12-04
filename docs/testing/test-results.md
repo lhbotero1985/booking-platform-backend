@@ -1872,3 +1872,13 @@ Máquina local Windows (Go 1.27.4, Docker Desktop). Rama `feature/cl3-clinical-b
 | `TestContractClinicalToken` | ✅ | Un spa: sin `ck`, `bn` ni `cp`. Un centro estético: `ck=AESTHETIC`, `bn="Centro Estético"`, `cp=AESTHETICS`. Respuestas conforme al OpenAPI |
 | `task check` (1.ª) | ❌ → ✅ | El lint falló (exit 3) por correr al tiempo que el del repositorio clínico; repetido: 0 issues. build, vet y pruebas ✅; `govulncheck` sin DNS una vez, al repetirlo sin vulnerabilidades |
 
+## 2026-12-04 · CL5 — Roles Recepción y Asistente; nombre en el token clínico
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `TestFrontDesk` (aplicación de scheduling) | ✅ | Recepción y Asistente: agendan para un profesional, ven la agenda de todos y filtran uno, confirman, **reasignan** a otro profesional, ven el historial, el detalle y las citas por reasignar, cancelan; estadísticas y reseñas → 403 |
+| `TestContractFrontDesk` | ✅ | El dueño agrega `RECEPTION` y `ASSISTANT` (`MANAGER` → 400). Con cada uno: cita para Juan, agenda, detalle, clientes, citas por reasignar, cancelar → 200; estadísticas, reseñas, miembros, crear profesional, horario ajeno y crear servicio → 403. La lista de profesionales sigue con solo Juan. Su token clínico lleva su rol, `nm` y `ck=AESTHETIC` |
+| `go test ./internal/modules/identity/...` (1.ª) | ❌ → ✅ | `TestIssueClinicalTokenForAMember` no tiene la cuenta en su almacén de prueba: el nombre ahora es opcional (sin cuenta, sin `nm`) |
+| `task check` | ✅ | 0 issues; sin vulnerabilidades |
+| `go test -tags integration -count=1 -timeout 40m ./...` | ✅ | 54 paquetes ok (incluye la migración 00054) |
+

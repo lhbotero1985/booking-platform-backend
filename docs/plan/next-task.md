@@ -1,6 +1,13 @@
 # Siguiente tarea
 
 ## Última tarea completada
+**2026-12-04 — CL5:** roles Recepción y Asistente (agenda de todo el negocio, sin configurar nada,
+fuera del plan) y `nm` en el token clínico, en `feature/cl5-team-from-booka`. Se acumula.
+**Para el frontend:**
+- invitar con `RECEPTION` o `ASSISTANT`;
+- agenda completa para esos roles;
+- ocultarles estadísticas, reseñas, equipo, servicios y horarios.
+
 **2026-12-04 — CL4:** el token clínico de un negocio de tipo clínico lleva `ck`, `bn` y `cp`, y el
 backend clínico lo inscribe solo. Se acumula en `feature/cl3-clinical-by-type`.
 

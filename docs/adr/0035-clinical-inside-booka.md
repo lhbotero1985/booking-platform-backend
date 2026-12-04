@@ -38,7 +38,7 @@ los planes pagados; reemplaza la decisión del 2026-11-28 de cobrarlo aparte).
 | | Recepción | Asistente |
 |---|---|---|
 | Para qué | Secretaria | Auxiliar clínico |
-| Agenda de Booka | Ve la de todos y crea, mueve y cancela citas | Por definir (CQ41 del repositorio clínico) |
+| Agenda de Booka | Ve la de todos y crea, mueve, cancela y reasigna citas; citas por reasignar | Igual que Recepción (CQ41, decisión del usuario) |
 | Booka Clinical | Administrativo | Asistente |
 
 Ninguno de los dos tiene perfil de profesional:
@@ -69,4 +69,14 @@ Ninguno de los dos tiene perfil de profesional:
 `AESTHETIC`), `bn` (el nombre del negocio) y `cp` (la profesión sugerida). Con ellos, el backend
 clínico inscribe el negocio en la primera entrada de su propietario. Un negocio sin tipo clínico no
 los lleva.
+
+**CL5 (2026-12-04).**
+- Roles `RECEPTION` y `ASSISTANT` (migración 00054).
+- El alcance de agenda de todo el negocio se decide con `Role.WholeAgenda()` (dueño, recepción y
+  asistente).
+- Estadísticas y reseñas: `RolesWithProfile` (dueño y profesional).
+- El token clínico lleva `nm` (el nombre completo de la cuenta), con el que el backend clínico crea
+  el miembro en su primera entrada.
+- La profesión y el documento del profesional **no se guardan en Booka**: la ficha del frontend
+  único los edita en el backend clínico.
 

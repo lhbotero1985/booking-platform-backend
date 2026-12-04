@@ -1922,3 +1922,21 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   - ADR-0035.
 - **Pruebas:** ver `test-results.md`.
 
+## 2026-12-04 · CL5 — Roles Recepción y Asistente; nombre en el token clínico
+
+- **Estado:** ✅ en `feature/cl5-team-from-booka` (sobre CL3/CL4). Diseño aprobado. Sin PR (se
+  acumula).
+- **Qué:**
+  - migración 00054 (`RECEPTION`, `ASSISTANT`);
+  - `Role.WholeAgenda()`, `RolesWholeAgenda` y `RolesWithProfile` en el contrato de identidad;
+  - la agenda, la cita manual, los cambios y reasignaciones, el detalle, las citas de un cliente
+    y la disponibilidad pasan de "es el dueño" a `WholeAgenda()`;
+  - citas por reasignar: `RolesWholeAgenda`;
+  - estadísticas y reseñas: `RolesWithProfile`;
+  - el resto de `RolesStaff` (catálogo, profesionales, horarios, ausencias, portafolio,
+    preferencias) se revisó uno por uno: recepción lee y no cambia nada ajeno;
+  - claim `nm` en el token clínico;
+  - OpenAPI (`MemberRole`) y `security.md` (roles y matriz).
+- **Pruebas:** `TestFrontDesk` (aplicación) y `TestContractFrontDesk` (contrato); ver
+  `test-results.md`.
+
