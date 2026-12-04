@@ -1,4 +1,5 @@
-# QA web portal of the frontend (booking-platform-frontend: business-web or admin-web).
+# QA web portal of the frontend (booking-platform-frontend: business-web, admin-web or
+# clinical-web).
 # One Compose project per portal, started only by /usr/local/bin/booka-web-deploy
 # (deploy/server/web-deploy.sh), which sets WEB_APP and WEB_IMAGE:
 #

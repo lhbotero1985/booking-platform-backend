@@ -3,7 +3,7 @@
 # the server as /usr/local/bin/booka-web-deploy (root-owned) and bound to the frontend's CI SSH
 # key with `restrict,command="..."` in authorized_keys: that key can run only this script.
 #
-#   deploy-web <business-web|admin-web> <ghcr image@sha256 digest> <version> <actor>
+#   deploy-web <business-web|admin-web|clinical-web> <ghcr image@sha256 digest> <version> <actor>
 #
 # stdin: first line = registry token (the job's ephemeral GITHUB_TOKEN, packages:read).
 # Only images of the frontend repository's GHCR packages, pinned by digest, are accepted. The
@@ -30,11 +30,12 @@ die() { log "ERROR: $*" >&2; exit 1; }
 cmd=${SSH_ORIGINAL_COMMAND:-$*}
 read -r -a args <<<"$cmd"
 [[ ${#args[@]} -eq 5 && ${args[0]} == deploy-web ]] ||
-  die "usage: deploy-web <business-web|admin-web> <image@digest> <version> <actor>"
+  die "usage: deploy-web <business-web|admin-web|clinical-web> <image@digest> <version> <actor>"
 app=${args[1]} image=${args[2]} version=${args[3]} actor=${args[4]}
 case $app in
   business-web) host_var=APP_DOMAIN; default_host=booka-app-qa.duckdns.org ;;
   admin-web) host_var=ADMIN_DOMAIN; default_host=booka-admin-qa.duckdns.org ;;
+  clinical-web) host_var=CLINICAL_DOMAIN; default_host=booka-clinica-qa.duckdns.org ;;
   *) die "unknown portal '$app'" ;;
 esac
 repo=$REPO_PREFIX/$app
@@ -53,7 +54,7 @@ IFS= read -r -t 10 token || die "registry token expected on stdin"
 env_value() {
   if [[ -f $2 ]]; then sed -n "s/^$1=//p" "$2" | tail -1; fi
 }
-var=$(tr 'a-z-' 'A-Z_' <<<"$app")_IMAGE # BUSINESS_WEB_IMAGE / ADMIN_WEB_IMAGE
+var=$(tr 'a-z-' 'A-Z_' <<<"$app")_IMAGE # BUSINESS_WEB_IMAGE / ADMIN_WEB_IMAGE / CLINICAL_WEB_IMAGE
 previous=$(env_value "$var" "$STATE_FILE")
 host=$(env_value "$host_var" "$ENV_FILE")
 host=${host:-$default_host}
