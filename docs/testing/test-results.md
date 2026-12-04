@@ -1838,3 +1838,6 @@ Limpieza: Booka detenido, base desechable eliminada, `task down` del clínico.
 | `go test -tags integration -run BusinessTypes ./internal/app/` (1.er intento) | ❌ → ✅ | Cambié también los conteos de `TestContractBusinessTypes`, que usa su propia lista simulada y no lee la migración; revertido. `TestBusinessTypesOnPostgres` ✅ (15 activos; `nutricion` el último) y `TestContractBusinessTypes` ✅ |
 | `task check` | ✅ | build, vet, lint, pruebas y `govulncheck` sin vulnerabilidades |
 | Migración en PostGIS 17 desechable (`goose up` → `down` → `up`) | ✅ | 15 tipos tras subir; 10 tras deshacer la 00052; de nuevo 15 al subir |
+| Con medicina estética (2.ª versión, 6 tipos): `go test -tags integration -run BusinessTypes ./internal/app/` | ✅ | 16 activos; `medicina-estetica` tras `consultorio-medico`; `nutricion` el último |
+| `task check` | ❌ → ✅ | `govulncheck` falló por el DNS de este equipo (`no such host`); repetido `task vuln`: sin vulnerabilidades. build, vet, lint y pruebas ✅ |
+| Migración en PostGIS 17 desechable (`up` → `down` → `up`) | ✅ | 16 → 10 → 16 |

@@ -1,7 +1,7 @@
 # Siguiente tarea
 
 ## Última tarea completada
-Mantenimiento — Tipos de negocio de salud (2026-12-04): consultorio médico, odontología,
+Mantenimiento — Tipos de negocio de salud (2026-12-04): consultorio médico, medicina estética, odontología,
 fisioterapia, psicología y nutrición (migración 00052), en `feature/health-business-types`.
 **Para el frontend:** nada que cambiar; la lista sale de `GET /api/v1/business-types`.
 **Por diseñar (con aprobación):** activación automática de Booka Clinical por tipo de negocio, y

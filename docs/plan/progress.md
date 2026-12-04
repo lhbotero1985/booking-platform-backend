@@ -1847,13 +1847,15 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 ## 2026-12-04 · Mantenimiento · Tipos de negocio de salud
 
 - **Estado:** ✅ en `feature/health-business-types` (decisión del usuario).
-- **Qué:** cinco tipos nuevos al final de la lista: Consultorio médico (`consultorio-medico`),
+- **Qué:** seis tipos nuevos al final de la lista: Consultorio médico (`consultorio-medico`),
+  Medicina estética (`medicina-estetica`, de salud: bótox, rellenos, láser médico; distinta de
+  «Estética facial y corporal»),
   Odontología (`odontologia`), Fisioterapia (`fisioterapia`), Psicología (`psicologia`) y
-  Nutrición (`nutricion`), con orden 110–150. Preparan la activación automática de Booka Clinical
+  Nutrición (`nutricion`), con orden 110–150 (medicina estética 115). Preparan la activación automática de Booka Clinical
   por tipo de negocio (por diseñar y aprobar).
 - **Archivos:** migración `00052_health_business_types.sql` (`ON CONFLICT DO NOTHING`; el `down`
   conserva los tipos que use algún negocio); `internal/app/business_types_integration_test.go`
-  (15 tipos activos, 16 con el creado en la prueba).
+  (16 tipos activos, 17 con el creado en la prueba).
 - **Pruebas:** ver `test-results.md`.
 - **Próximos pasos:** PR a `qa` con autorización; diseño de la activación automática de Booka
   Clinical por tipo de negocio y del rol Recepción.
