@@ -80,3 +80,11 @@ los lleva.
 - La profesión y el documento del profesional **no se guardan en Booka**: la ficha del frontend
   único los edita en el backend clínico.
 
+**CL6 (2026-12-04).** Pase de atención: `POST /business/{id}/appointments/{citaId}/clinical-pass`.
+- Lo puede pedir quien puede ver el detalle de la cita, y solo con Booka Clinical ACTIVO.
+- Es un JWT corto, firmado con la llave de los tokens clínicos y con la audiencia
+  `booka-clinical-pass`.
+- Lleva la cita y su cliente (id, nombre, teléfono y correo), para que el backend clínico cree o
+  reconozca al paciente sin volver a digitar y sin llamar a Booka.
+- Se audita (`clinical.pass_issued`).
+

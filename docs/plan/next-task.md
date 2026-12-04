@@ -1,6 +1,12 @@
 # Siguiente tarea
 
 ## Última tarea completada
+**2026-12-04 — CL6:** pase de atención (`clinical-pass`) para atender una cita en Booka Clinical,
+en `feature/cl6-attend-from-appointment`. Se acumula.
+**Para el frontend:** botón "Atender" en la cita. Pide el pase, llama a
+`POST /api/v1/appointments/attend` del backend clínico (si responde `PATIENT_DATA_REQUIRED`, pide
+solo el documento) y abre la atención o la sesión con `bookaAppointmentId`.
+
 **2026-12-04 — CL5:** roles Recepción y Asistente (agenda de todo el negocio, sin configurar nada,
 fuera del plan) y `nm` en el token clínico, en `feature/cl5-team-from-booka`. Se acumula.
 **Para el frontend:**

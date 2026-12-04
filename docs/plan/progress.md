@@ -1940,3 +1940,14 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - **Pruebas:** `TestFrontDesk` (aplicación) y `TestContractFrontDesk` (contrato); ver
   `test-results.md`.
 
+## 2026-12-04 · CL6 — Pase de atención para Booka Clinical
+
+- **Estado:** ✅ en `feature/cl6-attend-from-appointment`. Sin PR (se acumula).
+- **Qué:**
+  - `IssueClinicalPass` (identidad);
+  - `ClinicalAppointment` (`scheduling`, con la autorización del detalle de cita);
+  - `SignPass` del firmante;
+  - la ruta, el OpenAPI y la conexión en `cmd/api`.
+- **Pruebas:** `TestIssueClinicalPass` y `TestContractFrontDesk` (pase para recepción, asistente,
+  profesional y dueño; extraño y cita inexistente → 404).
+

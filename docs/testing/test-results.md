@@ -1882,3 +1882,12 @@ Máquina local Windows (Go 1.27.4, Docker Desktop). Rama `feature/cl3-clinical-b
 | `task check` | ✅ | 0 issues; sin vulnerabilidades |
 | `go test -tags integration -count=1 -timeout 40m ./...` | ✅ | 54 paquetes ok (incluye la migración 00054) |
 
+## 2026-12-04 · CL6 — Pase de atención
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `TestIssueClinicalPass` | ✅ | Sin la conexión con `scheduling` → deshabilitado; una cita que no puede ver → 404; sin Booka Clinical → `ErrClinicalNotContracted`; solo lectura → `ErrClinicalReadOnly`; ACTIVO → pase con la cita y su cliente, 5 minutos, auditado `clinical.pass_issued` |
+| `TestContractFrontDesk` (1.ª y 2.ª) | ❌ → ✅ | 1.ª: la prueba iniciaba sesión dos veces con la misma cuenta. 2.ª: la ruta no estaba en el OpenAPI; agregada. Después ✅: pase para recepción, asistente, profesional y dueño, con la cita, el negocio, nombre, teléfono E.164, correo, cliente y la audiencia `booka-clinical-pass`; extraño → 404; cita inexistente → 404 |
+| `task check` | ✅ | 0 issues (gofmt corregido antes); sin vulnerabilidades |
+| `go test -tags integration -count=1 -timeout 40m ./...` | ✅ (tras repetir 2) | 52 paquetes ok; `businesses/infrastructure/postgres` y `platform/jobs` fallaron por el entorno ("rootless Docker"), repetidos ok |
+
