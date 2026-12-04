@@ -1,6 +1,14 @@
 # Siguiente tarea
 
 ## Última tarea completada
+**2026-12-04 — CL7 y CL8**, solo en el backend clínico (sin cambios en Booka). Con eso termina el
+backend de la fase CL. Sigue el PR único de la fase en los dos repositorios, con autorización.
+**Para el frontend:**
+- botón "Historia en PDF" en la ficha del paciente: `GET /api/v1/patients/{id}/record.pdf` del
+  backend clínico (no para Recepción);
+- el portal web llama a la API clínica desde `booka-app-qa` (CORS); la CSP del portal debe permitir
+  ese origen en `connect-src`.
+
 **2026-12-04 — CL6:** pase de atención (`clinical-pass`) para atender una cita en Booka Clinical,
 en `feature/cl6-attend-from-appointment`. Se acumula.
 **Para el frontend:** botón "Atender" en la cita. Pide el pase, llama a
