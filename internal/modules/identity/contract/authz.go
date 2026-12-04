@@ -3,6 +3,7 @@ package contract
 import (
 	"context"
 	"slices"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -103,4 +104,17 @@ func CheckPlatformAdmin(p Principal) error {
 		return ErrForbidden
 	}
 	return nil
+}
+
+// ClinicalAppointment is what a clinical pass asserts about an appointment (CL6): the business's
+// customer it is for, so Booka Clinical creates or recognizes the patient without retyping.
+// Email is "" when unknown.
+type ClinicalAppointment struct {
+	ID            uuid.UUID
+	BusinessID    uuid.UUID
+	CustomerID    uuid.UUID
+	CustomerName  string
+	CustomerPhone string
+	CustomerEmail string
+	Start         time.Time
 }

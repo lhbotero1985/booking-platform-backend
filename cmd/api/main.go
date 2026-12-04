@@ -134,6 +134,8 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	subscriptionsSvc.SetClinicalProfiles(businessesSvc)
 	// CL4: a clinical-type business's token carries its kind, name and suggested profession.
 	identitySvc.SetClinicalBusinesses(businessesSvc)
+	// CL6: the passes to attend an appointment in Booka Clinical.
+	identitySvc.SetClinicalAppointments(schedulingSvc)
 	app.LinkMembershipBusinesses(identitySvc, businessesSvc, subscriptionsSvc)
 	businessesSvc.SetCityNames(geographySvc)
 	notificationsSvc, err := app.NewNotificationsService(cfg, pool, jobClient, schedulingSvc, businessesSvc,

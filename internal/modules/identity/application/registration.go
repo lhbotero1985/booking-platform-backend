@@ -52,6 +52,8 @@ type Service struct {
 	clinicalProducts ClinicalProducts
 	// clinicalBusinesses: the clinical kind of a business by its types (CL4); nil: not in tokens.
 	clinicalBusinesses ClinicalBusinesses
+	// clinicalAppointments: the appointments of the clinical passes (CL6); nil: no passes.
+	clinicalAppointments ClinicalAppointments
 	// clinicalAnchors: anchors of the clinical access log (C3.0); nil: disabled.
 	clinicalAnchors ClinicalAnchorStore
 }

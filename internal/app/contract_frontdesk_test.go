@@ -22,7 +22,7 @@ func TestContractFrontDesk(t *testing.T) {
 	owner := e.signIn(t, "dueno@example.com")
 	desk := e.signIn(t, "recepcion@example.com")
 	aide := e.signIn(t, "auxiliar@example.com")
-	e.signIn(t, "juan@example.com")
+	juanTok := e.signIn(t, "juan@example.com")
 	idOf := func(s string) string { return regexp.MustCompile(`"id":"([^"]+)"`).FindStringSubmatch(s)[1] }
 	biz := idOf(c.callAuth(t, e.srv, http.MethodPost, "/api/v1/businesses", `{"types":["estetica"],"name":"Centro Mostrador","contactPhone":"3001234567","cityId":"`+geotest.CaliID.String()+`","addressLine":"Calle 1"}`, owner, http.StatusCreated))
 	base := "/api/v1/business/" + biz
@@ -69,4 +69,22 @@ func TestContractFrontDesk(t *testing.T) {
 			t.Errorf("clinical token of %s = %+v, %v", role, claims, err)
 		}
 	}
+
+	// CL6: a pass to attend an appointment in Booka Clinical, for whoever may see it.
+	appt := idOf(c.callWith(t, e.srv, http.MethodPost, base+"/appointments", `{"professionalId":"`+juan+`","serviceId":"`+svc+`","startAt":"2026-11-24T15:00:00Z","customer":{"fullName":"Marta Sintética","phone":"3115550404","email":"marta@example.com"}}`,
+		owner, key("pase-0001"), http.StatusCreated))
+	passPath := base + "/appointments/" + appt + "/clinical-pass"
+	for _, tok := range []string{desk, aide, juanTok, owner} {
+		got := c.callAuth(t, e.srv, http.MethodPost, passPath, "", tok, http.StatusOK)
+		raw := regexp.MustCompile(`"pass":"([^"]+)"`).FindStringSubmatch(got)[1]
+		var pc clinicaltoken.PassClaims
+		if _, _, err := jwt.NewParser().ParseUnverified(raw, &pc); err != nil || pc.AppointmentID != appt || pc.BusinessID != biz ||
+			pc.CustomerName != "Marta Sintética" || pc.CustomerPhone != "+573115550404" || pc.CustomerEmail != "marta@example.com" ||
+			pc.CustomerID == "" || len(pc.Audience) != 1 || pc.Audience[0] != "booka-clinical-pass" {
+			t.Errorf("pass claims = %+v, %v", pc, err)
+		}
+	}
+	stranger := e.signIn(t, "extrano@example.com")
+	c.callAuth(t, e.srv, http.MethodPost, passPath, "", stranger, http.StatusNotFound)
+	c.callAuth(t, e.srv, http.MethodPost, base+"/appointments/01a20aae-0000-7000-8000-000000000000/clinical-pass", "", desk, http.StatusNotFound)
 }

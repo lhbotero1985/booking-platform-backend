@@ -88,6 +88,7 @@ func newGeoServer(t *testing.T) geoEnv {
 	sched := schedapp.NewService(schedapp.Deps{Store: schedtest.NewStore(), Authz: e.identity, Businesses: biz, Catalog: cat, Professionals: profs, Bookable: profs, Customers: e.identity, Clock: clk,
 		Schedules: profs, Currencies: biz, Memberships: e.identity, Admins: e.identity, Users: e.identity, ProfessionalCounts: profs})
 	LinkAgendaGuard(profs, sched)
+	e.identity.SetClinicalAppointments(sched) // CL6
 	LinkPlanLimits(subs, profs)
 	LinkSubscriptionMetrics(subs, biz)
 	subs.SetClinicalProfiles(biz)

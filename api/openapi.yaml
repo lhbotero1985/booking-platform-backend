@@ -5695,6 +5695,64 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /api/v1/business/{businessId}/appointments/{appointmentId}/clinical-pass:
+    post:
+      tags: [Auth]
+      operationId: issueClinicalPass
+      summary: Pass to attend an appointment in Booka Clínica (CL6)
+      description: |
+        CL6 (Booka ADR-0035). A short-lived JWT (EdDSA, the clinical tokens' key, `aud`
+        `booka-clinical-pass`) that asserts which appointment of the business it is (`bid`, `apt`, `st`)
+        and its customer (`cus`, `cn`, `cph` and `cem` when known), so Booka Clínica creates or
+        recognizes the patient without retyping and without calling this API. It opens nothing by
+        itself. For whoever may see the appointment's detail (the owner, reception, the assistant, its
+        professional); another's or a missing one is 404. The business must have Booka Clínica
+        `ACTIVE` (403 `CLINICAL_NOT_CONTRACTED`, 409 `CLINICAL_READ_ONLY`). Audited
+        (`clinical.pass_issued`).
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      parameters:
+        - name: businessId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: appointmentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: A signed pass.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [pass, expiresAt]
+                properties:
+                  pass:
+                    type: string
+                    description: The pass (a credential for the appointment's customer data; never log it).
+                  expiresAt:
+                    type: string
+                    format: date-time
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
   /api/v1/clinical/access-anchors:
     post:
       tags: [Auth]
