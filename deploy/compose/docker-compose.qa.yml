@@ -126,7 +126,7 @@ services:
       # WhatsApp webhook (T7.5): only the API receives it.
       WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:-}
       WHATSAPP_WEBHOOK_VERIFY_TOKEN: ${WHATSAPP_WEBHOOK_VERIFY_TOKEN:-}
-      # Booka Clínica QA (medical-qa, ADR-0034): the key that signs its tokens (published in
+      # Booka Clinical QA (medical-qa, ADR-0034): the key that signs its tokens (published in
       # /.well-known/jwks.json) and the public key of its access log anchors. Empty: off.
       CLINICAL_TOKEN_KEY_ID: ${CLINICAL_TOKEN_KEY_ID:-}
       CLINICAL_TOKEN_SIGNING_KEY: ${CLINICAL_TOKEN_SIGNING_KEY:-}
@@ -195,7 +195,7 @@ services:
       # existing .env keep working; override them in .env when they change.
       APP_DOMAIN: ${APP_DOMAIN:-booka-app-qa.duckdns.org}
       ADMIN_DOMAIN: ${ADMIN_DOMAIN:-booka-admin-qa.duckdns.org}
-      # Booka Clínica portal (frontend ADR-F010): /api/* here only signs in and issues the
+      # Booka Clinical portal (frontend ADR-F010): /api/* here only signs in and issues the
       # clinical token; the browser calls the clinical API (another server) directly.
       CLINICAL_DOMAIN: ${CLINICAL_DOMAIN:-booka-clinica-qa.duckdns.org}
     ports:

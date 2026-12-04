@@ -110,7 +110,7 @@ gh auth token | ssh deploy@HOST 'booking-deploy deploy ghcr.io/lhbotero1985/book
 
 ## 3B. Portales web del frontend (Booka; fase F2 del frontend)
 
-Los portales `business-web`, `admin-web` y `clinical-web` (Booka Clínica, desde la fase FC2 del
+Los portales `business-web`, `admin-web` y `clinical-web` (Booka Clinical, desde la fase FC2 del
 frontend, su ADR-F010) del repositorio `booking-platform-frontend` corren en
 este mismo Droplet (2 GB desde 2026-11-25), en proyectos Compose propios
 (`deploy/compose/qa/web/docker-compose.yml`, que viaja en la imagen del backend como el resto del
@@ -266,9 +266,9 @@ ssh deploy@HOST 'cd /opt/booking/qa && docker compose exec api /usr/local/bin/ap
 Queda en `audit_log` (`admin.platform_admin_granted|revoked`, `source=cli`). El cambio aplica en la
 siguiente petición del usuario.
 
-### Booka Clínica (ADR-0034; repositorio `clinical-platform-backend`, C6.5)
+### Booka Clinical (ADR-0034; repositorio `clinical-platform-backend`, C6.5)
 
-Booka Clínica QA corre en su propio servidor (`medical-qa`, https://booka-clinical.duckdns.org) y
+Booka Clinical QA corre en su propio servidor (`medical-qa`, https://booka-clinical.duckdns.org) y
 usa este ambiente como identidad y testigo del registro de accesos. En `/opt/booking/qa/.env`:
 
 | Variable | Qué es |
@@ -276,7 +276,7 @@ usa este ambiente como identidad y testigo del registro de accesos. En `/opt/boo
 | `CLINICAL_TOKEN_KEY_ID` | Identificador de la llave (`clinical-qa1`) |
 | `CLINICAL_TOKEN_SIGNING_KEY` | Semilla Ed25519 en base64url que firma los tokens clínicos; se genera en este servidor y no sale de él: `openssl rand 32 \| base64 \| tr '+/' '-_' \| tr -d '=
 '` |
-| `CLINICAL_ANCHOR_PUBLIC_KEY` | Llave pública de las anclas de Booka Clínica (salida de `api keys anchor-public-key` en `medical-qa`) |
+| `CLINICAL_ANCHOR_PUBLIC_KEY` | Llave pública de las anclas de Booka Clinical (salida de `api keys anchor-public-key` en `medical-qa`) |
 
 Después de editar `.env`: `docker compose up -d api` (la API recarga su entorno). Verificar que
 `https://booking-platform-col.duckdns.org/.well-known/jwks.json` publica la llave. Vacías: la
