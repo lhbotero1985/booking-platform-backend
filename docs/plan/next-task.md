@@ -1,6 +1,9 @@
 # Siguiente tarea
 
 ## Última tarea completada
+**2026-12-04 — Fase CL validada en QA:** PR #126 (aquí) y #13 (clínico) fusionados y desplegados;
+prueba real 42/42. Sigue CL9 (frontend, otro agente) y CL10 (seguridad y E2E con el frontend).
+
 **2026-12-04 — CL7 y CL8**, solo en el backend clínico (sin cambios en Booka). Con eso termina el
 backend de la fase CL. Sigue el PR único de la fase en los dos repositorios, con autorización.
 **Para el frontend:**

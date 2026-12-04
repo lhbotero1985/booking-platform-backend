@@ -1951,3 +1951,12 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - **Pruebas:** `TestIssueClinicalPass` y `TestContractFrontDesk` (pase para recepción, asistente,
   profesional y dueño; extraño y cita inexistente → 404).
 
+
+## 2026-12-04 · Fase CL — Validación en QA
+
+- **Estado:** ✅ PR #126 fusionado en `qa` (`2a88361`) y desplegado. El PR #13 del backend clínico
+  (`9aacaff`) también está fusionado y desplegado. Merges autorizados por el usuario.
+- **Pruebas:** prueba real contra QA 42/42 (ver `test-results.md`): negocio de salud, Recepción,
+  entrada a Booka Clinical sin trámites, pase de atención, historia en PDF y CORS.
+- **Próximos pasos:** CL9 (frontend, otro agente) y CL10 (revisión ASVS/MASVS y E2E con el
+  frontend).
