@@ -1,6 +1,13 @@
 # Siguiente tarea
 
 ## Última tarea completada
+**2026-12-05 — Lote A en QA:** PR #127 (aquí) y #14 (clínico) fusionados y desplegados; prueba
+real 24/24. PC-C15: opción B (sin cambios); PC-C7: cerrada. **Siguiente (con aprobación):** lote
+B — PC-C1 (directorio del equipo), PC-C3 (estado de Clinical en `/me/memberships`, aquí), PC-C4
+(borradores), PC-C5 (registro de accesos) y PC-C9 (búsqueda por tipo de documento).
+**Para el frontend:** PC-C11, C12, C13, C14 y C16 ya están en QA; PC-C8 no se reproduce; PC-C15
+se queda con el texto "disponible cuando el profesional entre"; PC-C7 cerrada.
+
 **2026-12-05 — Lote A de las propuestas clínicas del frontend (PC-C13 y PC-C16 aquí)**, en
 `feature/cl-batch-a` (junto con la validación en QA de la fase CL). Aprobado por el usuario.
 - PC-C16: `POST /api/v1/admin/businesses/{id}/subscription/end-trial` termina una demo en curso

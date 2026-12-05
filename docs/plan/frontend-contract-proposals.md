@@ -39,5 +39,6 @@ P-9 y P-10 se recibieron por el chat (2026-11-26) antes de estar en el documento
 el frontend debe agregarlas a `docs/BACKEND_CONTRACT_PROPOSALS.md`.
 
 **Propuestas clínicas (PC-C\*, en el mismo documento del frontend):** el seguimiento está en el
-`progress.md` del backend clínico. Del lado de Booka: PC-C13 y PC-C16 ✅ en `feature/cl-batch-a`
-(lote A, 2026-12-05); PC-C3 y PC-C7 sin iniciar.
+`progress.md` del backend clínico. Del lado de Booka: PC-C13 y PC-C16 ✅ en `qa` (PR #127,
+validadas en QA 24/24, 2026-12-05); PC-C7 cerrada (obsoleta, decisión del usuario); PC-C3 en el
+lote B, sin iniciar.
