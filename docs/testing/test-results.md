@@ -1919,3 +1919,19 @@ Prueba real contra QA por HTTPS con datos sintéticos (`clqa-*@example.test`):
 | `task check` | ✅ exit 0 | 0 issues; sin vulnerabilidades |
 | `task test:integration` | ✅ exit 0 | 54 paquetes ok |
 | `oasdiff changelog` contra `origin/qa` | ✅ 0 errores | 0 advertencias; 2 avisos (endpoint nuevo y `clinicalProfession` requerido en la respuesta) |
+
+## 2026-12-05 · Lote A — Validación en QA
+
+Despliegues por `release-qa` con éxito: Booka `26a8c44` (PR #127) y Booka Clinical `e680351`
+(PR #14). Merges autorizados por el usuario. Prueba real contra QA por HTTPS con datos sintéticos
+(`claqa-*@example.test`): `python -I cla_qa_e2e.py` → **24/24 OK, 0 fallos** (la 1.ª corrida se
+cortó por un error del script en un helper, y la 2.ª por el límite de creación de negocios, 429;
+la 3.ª, 10 minutos después, completa).
+
+| Bloque | Resultado |
+|---|---|
+| Versiones | `healthz` con `26a8c44` y `e680351` |
+| PC-C11 | Preflight de `booka-app-qa`: 204 con su origen y **sin** `Access-Control-Allow-Credentials`; otro origen: 403 |
+| PC-C13 | `consultorio-medico` HEALTH/MEDICINE, `estetica` AESTHETICS, `barberia` `null` |
+| PC-C12 | `GET /session` del clínico con OWNER, RECEPTION y ASSISTANT: 200 y su rol |
+| PC-C16 | Dueña 403; administrador 200; repetido 409 `NOT_TRIALING`; producto clínico `READ_ONLY`; token nuevo `cst` READ_ONLY; `/session` `product` READ_ONLY; una auditoría `subscription.trial_ended`; `extend-trial` lo deja de nuevo ACTIVE |
