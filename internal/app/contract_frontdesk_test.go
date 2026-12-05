@@ -59,6 +59,13 @@ func TestContractFrontDesk(t *testing.T) {
 	if got := c.callAuth(t, e.srv, http.MethodGet, base+"/professionals", "", owner, http.StatusOK); strings.Count(got, `"displayName"`) != 1 {
 		t.Errorf("professionals = %s", got)
 	}
+	// Their memberships list their role (the spec lists the four) and Booka Clinical (PC-C3).
+	for tok, role := range map[string]string{desk: "RECEPTION", aide: "ASSISTANT"} {
+		if got := c.callAuth(t, e.srv, http.MethodGet, "/api/v1/me/memberships", "", tok, http.StatusOK); !strings.Contains(got, `"role":"`+role+`"`) ||
+			!strings.Contains(got, `"clinical":{"status":"ACTIVE"}`) {
+			t.Errorf("memberships of %s = %s", role, got)
+		}
+	}
 	// Booka Clinical: a token with their role.
 	for tok, role := range map[string]string{desk: "RECEPTION", aide: "ASSISTANT"} {
 		got := c.callAuth(t, e.srv, http.MethodPost, base+"/clinical-token", "", tok, http.StatusOK)

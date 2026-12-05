@@ -115,3 +115,9 @@ const (
 type ClinicalProducts interface {
 	ClinicalStatus(ctx context.Context, businessID uuid.UUID) (status string, ok bool, err error)
 }
+
+// ClinicalStatuses tells the status of Booka Clínica of a business without touching it (PC-C3):
+// for the business selector, where listing a business must not count as its first use.
+type ClinicalStatuses interface {
+	PeekClinicalStatus(ctx context.Context, businessID uuid.UUID) (status string, ok bool, err error)
+}

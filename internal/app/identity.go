@@ -89,9 +89,16 @@ func LinkAccountDeactivation(identity *application.Service, appointments interfa
 	identity.SetDeactivationEffects(accountDeactivation{appointments: appointments, professionals: professionals, businesses: businesses})
 }
 
+// membershipSubscriptions is what the memberships need of the subscriptions module.
+type membershipSubscriptions interface {
+	subcontract.Entitlements
+	subcontract.ClinicalStatuses
+}
+
 // LinkMembershipBusinesses gives the caller's memberships their businesses (P-1): name, slug,
-// status and time zone from the businesses module, and whether the subscription lets it operate.
-func LinkMembershipBusinesses(identity *application.Service, businesses bizcontract.PublicBooking, entitlements subcontract.Entitlements) {
+// status and time zone from the businesses module, whether the subscription lets it operate and
+// the status of Booka Clinical (PC-C3).
+func LinkMembershipBusinesses(identity *application.Service, businesses bizcontract.PublicBooking, entitlements membershipSubscriptions) {
 	identity.SetMembershipBusinesses(func(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]application.MembershipBusiness, error) {
 		sums, err := businesses.BusinessSummaries(ctx, ids)
 		if err != nil {
@@ -103,7 +110,16 @@ func LinkMembershipBusinesses(identity *application.Service, businesses bizcontr
 		}
 		out := make(map[uuid.UUID]application.MembershipBusiness, len(sums))
 		for id, s := range sums {
-			out[id] = application.MembershipBusiness{Name: s.Name, Slug: s.Slug, TimeZone: s.TimeZone, Status: s.Status, Entitled: entitled[id]}
+			// A user belongs to a handful of businesses: one read each.
+			clinical, ok, err := entitlements.PeekClinicalStatus(ctx, id)
+			if err != nil {
+				return nil, err
+			}
+			if !ok {
+				clinical = ""
+			}
+			out[id] = application.MembershipBusiness{Name: s.Name, Slug: s.Slug, TimeZone: s.TimeZone, Status: s.Status, Entitled: entitled[id],
+				Clinical: clinical}
 		}
 		return out, nil
 	})

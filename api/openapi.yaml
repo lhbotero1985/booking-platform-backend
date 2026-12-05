@@ -8583,14 +8583,28 @@ components:
     Membership:
       type: object
       additionalProperties: false
-      required: [businessId, role, business]
+      required: [businessId, role, business, clinical]
       properties:
         businessId:
           type: string
           format: uuid
         role:
           type: string
-          enum: [OWNER, PROFESSIONAL]
+          enum: [OWNER, PROFESSIONAL, RECEPTION, ASSISTANT]
+        clinical:
+          description: |
+            PC-C3: Booka Clinical of the business (C1.5, CL3), so the selector knows where to show
+            it without asking for a clinical token per business; null when it has none. Listing
+            does not count as the first use of an included product.
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [ACTIVE, READ_ONLY]
+            - type: "null"
         business:
           description: |
             P-1: the business, for the selector of the portal and of Booka Profesionales without
