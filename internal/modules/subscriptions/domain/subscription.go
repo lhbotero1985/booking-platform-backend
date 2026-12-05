@@ -20,6 +20,7 @@ var (
 	ErrInvalidStatus    = errors.New("subscriptions: invalid status")
 	ErrInvalidExtension = errors.New("subscriptions: invalid trial extension")
 	ErrNotExtendable    = errors.New("subscriptions: only demos (running or expired) and businesses pending payment can be extended")
+	ErrNotTrialing      = errors.New("subscriptions: only a running demo can be ended")
 )
 
 // Status of a subscription (matches subscriptions_status_valid).
@@ -123,6 +124,17 @@ func (s *Subscription) ExtendTrial(until, now time.Time) error {
 	}
 	s.Status, s.TrialEndsAt, s.ExpiredAt, s.UpdatedAt = StatusTrialing, &until, nil, now
 	s.TrialNoticeAt, s.DeletionNoticeAt, s.CancelAtPeriodEnd = nil, nil, false
+	return nil
+}
+
+// EndTrial ends a running demo at now (administrator: support, and QA's read-only tests of Booka
+// Clinical, PC-C16). The business stops being entitled at once; the hourly job marks it EXPIRED
+// with its notice, as any ended demo. ExtendTrial reopens it.
+func (s *Subscription) EndTrial(now time.Time) error {
+	if s.Status != StatusTrialing || s.TrialEndsAt == nil || !now.Before(*s.TrialEndsAt) {
+		return ErrNotTrialing
+	}
+	s.TrialEndsAt, s.UpdatedAt = &now, now
 	return nil
 }
 

@@ -1909,3 +1909,13 @@ Prueba real contra QA por HTTPS con datos sintéticos (`clqa-*@example.test`):
 | Atender desde la cita (CL6) | Sin documento: 409 `PATIENT_DATA_REQUIRED`. Con documento: 201, con el nombre de Booka. La segunda vez (pase de recepción) da 200 con el mismo paciente. Pase alterado: 400 `INVALID_PASS`. La atención queda ligada a la cita y se firma sin datos de reporte. La dueña la lee; recepción no (403) |
 | Historia en PDF (CL7) | Médico y dueña: 200, `%PDF-`, adjunto (24 KB, revisado a ojo). Recepción: 403 |
 | Base y logs | Registro de accesos con `portal.record_pdf`, `patient.attend_result` y `record.encounter_read`. Fila `clinical_products` `included` creada en el primer uso. Los logs de la API no tienen el documento del paciente ni textos clínicos |
+
+## 2026-12-05 · Lote A (PC-C13, PC-C16)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `go test ./internal/modules/subscriptions/application/ -run 'TestEndTrial\|TestAdminOperations\|TestTrialStart' -v` | ✅ PASS | Fin de la demo ya: sin derecho al instante; segundo intento, demo vencida o suscripción ACTIVE → `ErrNotTrialing`; el trabajo la vence; `extend-trial` la reabre; auditoría `trial_ended`; no administrador → prohibido |
+| `go test ./internal/app/ -run 'BusinessTypes\|Clinical\|FrontDesk'` | ✅ ok | `end-trial`: dueño 403, administrador 200, repetido 409, negocio inexistente 404; producto incluido y token → `READ_ONLY`. Tipos públicos con `clinicalProfession` (`null` en barbería, `AESTHETICS` en estética) |
+| `task check` | ✅ exit 0 | 0 issues; sin vulnerabilidades |
+| `task test:integration` | ✅ exit 0 | 54 paquetes ok |
+| `oasdiff changelog` contra `origin/qa` | ✅ 0 errores | 0 advertencias; 2 avisos (endpoint nuevo y `clinicalProfession` requerido en la respuesta) |

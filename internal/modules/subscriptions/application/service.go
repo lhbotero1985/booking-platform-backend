@@ -25,6 +25,7 @@ const (
 	AuditTrialStarted      = "subscription.trial_started"
 	AuditPendingPayment    = "subscription.pending_payment"
 	AuditTrialExtended     = "subscription.trial_extended"
+	AuditTrialEnded        = "subscription.trial_ended"
 	AuditTrialExpired      = "subscription.expired"
 	AuditCourtesyActivated = "subscription.courtesy_activated"
 )
@@ -250,6 +251,17 @@ func (s *Service) ExtendTrial(ctx context.Context, p contract.Principal, busines
 	}
 	return s.change(ctx, p, businessID, AuditTrialExtended, func(sub *domain.Subscription, now time.Time) (bool, error) {
 		return true, sub.ExtendTrial(now.Add(time.Duration(days)*24*time.Hour), now)
+	})
+}
+
+// EndTrial ends a running demo now (PLATFORM_ADMIN, PC-C16): for support, and to test in QA a
+// business without entitlement (Booka Clinical read-only). Audited.
+func (s *Service) EndTrial(ctx context.Context, p contract.Principal, businessID uuid.UUID) (domain.Subscription, error) {
+	if err := s.authz.RequirePlatformAdmin(ctx, p); err != nil {
+		return domain.Subscription{}, err
+	}
+	return s.change(ctx, p, businessID, AuditTrialEnded, func(sub *domain.Subscription, now time.Time) (bool, error) {
+		return true, sub.EndTrial(now)
 	})
 }
 

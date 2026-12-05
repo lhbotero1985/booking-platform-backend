@@ -47,11 +47,12 @@ func toTypeRefs(types []domain.TypeRef) []typeRefDTO {
 }
 
 // publicTypeDTO is a type businesses can choose: Clinical says whether it brings Booka Clinical
-// (HEALTH, AESTHETIC; null none, CL3).
+// (HEALTH, AESTHETIC; null none, CL3) and ClinicalProfession the profession it suggests (PC-C13).
 type publicTypeDTO struct {
-	Key      string  `json:"key"`
-	Name     string  `json:"name"`
-	Clinical *string `json:"clinical"`
+	Key                string  `json:"key"`
+	Name               string  `json:"name"`
+	Clinical           *string `json:"clinical"`
+	ClinicalProfession *string `json:"clinicalProfession"`
 }
 
 type typeListDTO struct {
@@ -96,7 +97,8 @@ func (h *Handler) publicTypes(w http.ResponseWriter, r *http.Request) {
 	}
 	out := typeListDTO{Items: make([]publicTypeDTO, 0, len(types))}
 	for _, t := range types {
-		out.Items = append(out.Items, publicTypeDTO{Key: t.Key, Name: t.Name, Clinical: orNull(t.Clinical)})
+		out.Items = append(out.Items, publicTypeDTO{Key: t.Key, Name: t.Name, Clinical: orNull(t.Clinical),
+			ClinicalProfession: orNull(t.ClinicalProfession)})
 	}
 	httpx.WriteJSON(w, http.StatusOK, out)
 }

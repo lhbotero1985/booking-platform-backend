@@ -24,6 +24,8 @@ import (
 const (
 	// CodeNotExtendable: the subscription is not a demo (running or expired) nor pending payment.
 	CodeNotExtendable = "NOT_EXTENDABLE"
+	// CodeNotTrialing: only a running demo can be ended (PC-C16).
+	CodeNotTrialing = "NOT_TRIALING"
 	// CodePlanTooSmall: the business has more ACTIVE professionals than the plan allows.
 	CodePlanTooSmall = "PLAN_TOO_SMALL"
 	// CodePlanInactive: the plan is no longer offered.
@@ -38,6 +40,7 @@ type Service interface {
 	Now() time.Time
 	Get(ctx context.Context, p contract.Principal, businessID uuid.UUID) (domain.Subscription, error)
 	ExtendTrial(ctx context.Context, p contract.Principal, businessID uuid.UUID, days int) (domain.Subscription, error)
+	EndTrial(ctx context.Context, p contract.Principal, businessID uuid.UUID) (domain.Subscription, error)
 	ActivateCourtesy(ctx context.Context, p contract.Principal, businessID uuid.UUID) (domain.Subscription, error)
 	ChangePlan(ctx context.Context, p contract.Principal, businessID uuid.UUID, key string) (domain.Subscription, error)
 	ActivePlans(ctx context.Context) ([]domain.Plan, error)
@@ -71,6 +74,7 @@ func (h *Handler) Routes(rt *httpx.Router) {
 	auth := func(f http.HandlerFunc) http.Handler { return h.requireAuth(f) }
 	rt.Handle("GET /api/v1/admin/businesses/{id}/subscription", auth(h.get))
 	rt.Handle("POST /api/v1/admin/businesses/{id}/subscription/extend-trial", auth(h.extend))
+	rt.Handle("POST /api/v1/admin/businesses/{id}/subscription/end-trial", auth(h.endTrial))
 	rt.Handle("POST /api/v1/admin/businesses/{id}/subscription/activate", auth(h.activate))
 	rt.Handle("PUT /api/v1/admin/businesses/{id}/subscription/plan", auth(h.changePlan))
 	rt.HandleFunc("GET /api/v1/plans", h.listPlans)
@@ -238,6 +242,10 @@ func (h *Handler) extend(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (h *Handler) endTrial(w http.ResponseWriter, r *http.Request) {
+	h.byID(w, r, h.svc.EndTrial)
+}
+
 func (h *Handler) activate(w http.ResponseWriter, r *http.Request) {
 	h.byID(w, r, h.svc.ActivateCourtesy)
 }
@@ -300,6 +308,8 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		p := httpx.NewProblem(http.StatusBadRequest, httpx.CodeInvalidRequest, "one or more fields are invalid")
 		p.Errors = []httpx.FieldError{{Field: "endsAt", Message: CodeInvalidEnd}}
 		httpx.WriteProblem(w, r, p)
+	case errors.Is(err, domain.ErrNotTrialing):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeNotTrialing, "only a running demo can be ended"))
 	case errors.Is(err, domain.ErrNotExtendable):
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeNotExtendable, "only demos and businesses pending payment can be extended"))
 	default:

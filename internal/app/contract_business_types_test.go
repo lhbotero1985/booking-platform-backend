@@ -21,8 +21,8 @@ func TestContractBusinessTypes(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := c.callAuth(t, e.srv, http.MethodGet, "/api/v1/business-types", "", "", http.StatusOK); strings.Count(got, `"key":`) != 10 ||
-		!strings.HasPrefix(got, `{"items":[{"key":"barberia","name":"Barbería","clinical":null}`) || !strings.Contains(got, `"name":"Uñas (manos y pies)"`) ||
-		!strings.Contains(got, `{"key":"estetica","name":"Estética facial y corporal","clinical":"AESTHETIC"}`) {
+		!strings.HasPrefix(got, `{"items":[{"key":"barberia","name":"Barbería","clinical":null,"clinicalProfession":null}`) || !strings.Contains(got, `"name":"Uñas (manos y pies)"`) ||
+		!strings.Contains(got, `{"key":"estetica","name":"Estética facial y corporal","clinical":"AESTHETIC","clinicalProfession":"AESTHETICS"}`) {
 		t.Errorf("public list = %s", got)
 	}
 

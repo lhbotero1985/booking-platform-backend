@@ -2007,7 +2007,8 @@ paths:
       description: |
         The active types (barbershop, spa, nails…) in order: what an owner chooses for its
         business and what customers filter the search by (`type`). `clinical` (CL3): the type
-        brings Booka Clinical, included in the subscription (demo and paid plans).
+        brings Booka Clinical, included in the subscription (demo and paid plans);
+        `clinicalProfession` (PC-C13): the profession it suggests to the clinical backend.
       security: []
       responses:
         "200":
@@ -2027,7 +2028,7 @@ paths:
                     items:
                       type: object
                       additionalProperties: false
-                      required: [key, name, clinical]
+                      required: [key, name, clinical, clinicalProfession]
                       properties:
                         key:
                           type: string
@@ -2035,6 +2036,8 @@ paths:
                           type: string
                         clinical:
                           $ref: "#/components/schemas/ClinicalKind"
+                        clinicalProfession:
+                          $ref: "#/components/schemas/ClinicalProfession"
 
   /api/v1/admin/business-types:
     get:
@@ -5317,6 +5320,41 @@ paths:
           $ref: "#/components/responses/Conflict"
         "415":
           $ref: "#/components/responses/UnsupportedMediaType"
+
+  /api/v1/admin/businesses/{id}/subscription/end-trial:
+    post:
+      tags: [Subscriptions]
+      operationId: endTrial
+      summary: End a running demo now (PLATFORM_ADMIN)
+      description: |
+        PC-C16. The demo ends now: the business stops being entitled at once (not visible, no
+        bookings; Booka Clinical, when it was used, becomes `READ_ONLY`) and the hourly job marks
+        it `EXPIRED` with its notice, as any ended demo. For support, and to test a business
+        without entitlement in QA. `extend-trial` reopens it. Only a running demo
+        (409 `NOT_TRIALING` otherwise). Audited (`subscription.trial_ended`).
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/ResourceID"
+      responses:
+        "200":
+          description: The subscription, its demo ended now.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Subscription"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /api/v1/admin/businesses/{id}/subscription/activate:
     post:

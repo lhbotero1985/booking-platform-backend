@@ -1,6 +1,18 @@
 # Siguiente tarea
 
 ## Última tarea completada
+**2026-12-05 — Lote A de las propuestas clínicas del frontend (PC-C13 y PC-C16 aquí)**, en
+`feature/cl-batch-a` (junto con la validación en QA de la fase CL). Aprobado por el usuario.
+- PC-C16: `POST /api/v1/admin/businesses/{id}/subscription/end-trial` termina una demo en curso
+  ya (409 `NOT_TRIALING` si no hay demo en curso); el negocio pierde el derecho al instante
+  (Booka Clinical usado queda `READ_ONLY`) y el trabajo horario lo marca `EXPIRED`;
+  `extend-trial` lo reabre. Auditado `subscription.trial_ended`.
+- PC-C13: `clinicalProfession` en `GET /api/v1/business-types`.
+- Sigue: PR a `qa` con autorización (el del backend clínico lleva PC-C8, C11, C12, C14 y el texto
+  del PDF).
+**Para el frontend:** en QA, terminar la demo de un negocio clínico de prueba (que ya usó Booka
+Clinical) con `end-trial` para probar el solo lectura; `clinicalProfession` en los tipos públicos.
+
 **2026-12-04 — Fase CL validada en QA:** PR #126 (aquí) y #13 (clínico) fusionados y desplegados;
 prueba real 42/42. Sigue CL9 (frontend, otro agente) y CL10 (seguridad y E2E con el frontend).
 
