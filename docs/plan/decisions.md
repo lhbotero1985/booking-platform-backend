@@ -237,3 +237,12 @@ Decisiones relevantes no arquitectónicas (las arquitectónicas tienen ADR en `d
 - **Por qué:** es reversible (`extend-trial`), reutiliza el vencimiento que ya existe (trabajo
   horario, aviso y retención) y basta para probar en QA el solo lectura de Booka Clinical. Vencer
   un plan pagado tiene efectos de cobro y conservación que no se necesitan para esto.
+
+## 2026-12-05 — PC-C15 y PC-C7 (decisiones del usuario)
+
+- **PC-C15 (datos clínicos de un profesional que aún no ha entrado): opción B, se deja como
+  está.** El miembro clínico nace en la primera entrada; la dueña o el profesional completan la
+  profesión y el documento después. El frontend explica "disponible cuando el profesional entre
+  por primera vez". Sin cambios en el backend.
+- **PC-C7 (miembros de Booka para quien no es dueño): cerrada como obsoleta.** Con la fase CL el
+  equipo clínico sale solo de Booka en la primera entrada de cada persona.

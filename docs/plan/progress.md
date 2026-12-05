@@ -1973,3 +1973,11 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - **Pruebas:** `TestEndTrial`, `TestAdminOperations`, `TestContractClinicalToken` (fin de la demo
   → `READ_ONLY` en el producto y el token) y `TestContractBusinessTypes`; ver `test-results.md`.
 - **Próximos pasos:** PR a `qa` y validación en QA, con autorización.
+
+## 2026-12-05 · Lote A — En QA
+
+- **Estado:** ✅ PR #127 fusionado en `qa` (`26a8c44`) y desplegado; el PR #14 del backend clínico
+  (`e680351`) también. Merges autorizados por el usuario.
+- **Pruebas:** prueba real contra QA 24/24 (ver `test-results.md`).
+- **Decisiones:** PC-C15 opción B (sin cambios) y PC-C7 cerrada (`decisions.md`).
+- **Próximos pasos:** lote B (PC-C1, C3, C4, C5, C9) con aprobación; CL9 en el frontend; CL10.
