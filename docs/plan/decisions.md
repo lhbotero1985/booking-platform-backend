@@ -229,3 +229,11 @@ Decisiones relevantes no arquitectónicas (las arquitectónicas tienen ADR en `d
 | 2026-11-18 | Búsqueda de negocios por ciudad en MVP (PostGIS listo para cercanía futura) | Simplicidad | Propuesto |
 | 2026-11-18 | Sin auto-cancelación de citas pendientes en MVP | Regla del prompt; requiere política aprobada | Propuesto |
 | 2026-11-18 | Recurso de otro negocio → 404 | Evita enumeración (IDOR) | Aplicado (T2.6) |
+
+## 2026-12-05 — Terminar una demo desde el administrador (PC-C16)
+
+- **Decisión:** `end-trial` solo termina una demo en curso, moviendo su fin a "ahora". No vence
+  suscripciones pagadas ni pendientes de pago.
+- **Por qué:** es reversible (`extend-trial`), reutiliza el vencimiento que ya existe (trabajo
+  horario, aviso y retención) y basta para probar en QA el solo lectura de Booka Clinical. Vencer
+  un plan pagado tiene efectos de cobro y conservación que no se necesitan para esto.

@@ -108,6 +108,54 @@ func TestTrialStartAndExpiry(t *testing.T) {
 	}
 }
 
+// TestEndTrial (PC-C16): the administrator ends a running demo now; the business stops being
+// entitled at once, the job expires it, extend-trial reopens it; anything but a running demo is
+// refused.
+func TestEndTrial(t *testing.T) {
+	ctx := context.Background()
+	svc, st, clk := newService()
+	id := uuid.Must(uuid.NewV7())
+	if _, err := svc.StartSubscription(ctx, id, uuid.Must(uuid.NewV7())); err != nil {
+		t.Fatal(err)
+	}
+	s, err := svc.EndTrial(ctx, admin, id)
+	if err != nil || s.Status != domain.StatusTrialing || s.TrialEndsAt == nil || !s.TrialEndsAt.Equal(clk.Now()) {
+		t.Fatalf("end: %+v %v", s, err)
+	}
+	if ok, _ := svc.Entitled(ctx, id); ok {
+		t.Error("an ended demo must not be entitled")
+	}
+	if _, err := svc.EndTrial(ctx, admin, id); !errors.Is(err, domain.ErrNotTrialing) {
+		t.Errorf("end twice: %v", err)
+	}
+	if n, err := svc.ExpireDueTrials(ctx); n != 1 || err != nil {
+		t.Fatalf("expired %d, %v", n, err)
+	}
+	if s, _ := st.Get(id); s.Status != domain.StatusExpired {
+		t.Errorf("after the job: %+v", s)
+	}
+	if _, err := svc.EndTrial(ctx, admin, id); !errors.Is(err, domain.ErrNotTrialing) {
+		t.Errorf("end an expired demo: %v", err)
+	}
+	if _, err := svc.ExtendTrial(ctx, admin, id, 3); err != nil {
+		t.Fatal(err)
+	}
+	if ok, _ := svc.Entitled(ctx, id); !ok {
+		t.Error("a reopened demo must be entitled")
+	}
+	if _, err := svc.ActivateCourtesy(ctx, admin, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.EndTrial(ctx, admin, id); !errors.Is(err, domain.ErrNotTrialing) {
+		t.Errorf("end an ACTIVE subscription: %v", err)
+	}
+	want := []string{application.AuditTrialStarted, application.AuditTrialEnded, application.AuditTrialExpired,
+		application.AuditTrialExtended, application.AuditCourtesyActivated}
+	if got := st.AuditActions(); !reflect.DeepEqual(got, want) {
+		t.Errorf("audit = %v, want %v", got, want)
+	}
+}
+
 func TestAdminOperations(t *testing.T) {
 	ctx := context.Background()
 	svc, _, _ := newService()
@@ -122,6 +170,7 @@ func TestAdminOperations(t *testing.T) {
 		"get":      func(p contract.Principal) error { _, err := svc.Get(ctx, p, id); return err },
 		"extend":   func(p contract.Principal) error { _, err := svc.ExtendTrial(ctx, p, id, 3); return err },
 		"courtesy": func(p contract.Principal) error { _, err := svc.ActivateCourtesy(ctx, p, id); return err },
+		"end":      func(p contract.Principal) error { _, err := svc.EndTrial(ctx, p, id); return err },
 	} {
 		if err := call(someone); !errors.Is(err, authz.ErrForbidden) {
 			t.Errorf("%s as non-admin: %v", name, err)

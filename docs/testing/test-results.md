@@ -1891,3 +1891,31 @@ Máquina local Windows (Go 1.27.4, Docker Desktop). Rama `feature/cl3-clinical-b
 | `task check` | ✅ | 0 issues (gofmt corregido antes); sin vulnerabilidades |
 | `go test -tags integration -count=1 -timeout 40m ./...` | ✅ (tras repetir 2) | 52 paquetes ok; `businesses/infrastructure/postgres` y `platform/jobs` fallaron por el entorno ("rootless Docker"), repetidos ok |
 
+
+## 2026-12-04 · Fase CL — Validación en QA (CL0–CL8)
+
+Despliegues: Booka `2a88361` (PR #126) y Booka Clinical `9aacaff` (PR #13 del repositorio clínico),
+los dos por `release-qa` con éxito. En `medical-qa`: `CORS_ALLOWED_ORIGINS` con `booka-app-qa` y
+`booka-clinica-qa` (copia `.env.bak-cl8`) y la API reiniciada.
+
+Prueba real contra QA por HTTPS con datos sintéticos (`clqa-*@example.test`):
+`python -I cl_qa_e2e.py` → **42/42 OK, 0 fallos**.
+
+| Bloque | Resultado |
+|---|---|
+| Versiones y CORS (CL8) | `healthz` de las dos versiones. Preflight de `booka-app-qa` y `booka-clinica-qa`: 204 con su origen; otro origen: 403 |
+| Booka | Negocio `consultorio-medico`; médico (`PROFESSIONAL`) y recepción (`RECEPTION`). Recepción agenda la cita del cliente y no configura (403) |
+| Entrada sin trámites (CL3–CL5) | El token lleva `ck` HEALTH, `bn`, `cp` MEDICINE, `nm` y el producto ACTIVO. La dueña queda inscrita sola: ADMINISTRATIVE, `readsAll`. El médico queda CLINICIAN con ReTHUS DECLARED y puede formular. Recepción queda ADMINISTRATIVE. Hay 2 consentimientos por defecto |
+| Atender desde la cita (CL6) | Sin documento: 409 `PATIENT_DATA_REQUIRED`. Con documento: 201, con el nombre de Booka. La segunda vez (pase de recepción) da 200 con el mismo paciente. Pase alterado: 400 `INVALID_PASS`. La atención queda ligada a la cita y se firma sin datos de reporte. La dueña la lee; recepción no (403) |
+| Historia en PDF (CL7) | Médico y dueña: 200, `%PDF-`, adjunto (24 KB, revisado a ojo). Recepción: 403 |
+| Base y logs | Registro de accesos con `portal.record_pdf`, `patient.attend_result` y `record.encounter_read`. Fila `clinical_products` `included` creada en el primer uso. Los logs de la API no tienen el documento del paciente ni textos clínicos |
+
+## 2026-12-05 · Lote A (PC-C13, PC-C16)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `go test ./internal/modules/subscriptions/application/ -run 'TestEndTrial\|TestAdminOperations\|TestTrialStart' -v` | ✅ PASS | Fin de la demo ya: sin derecho al instante; segundo intento, demo vencida o suscripción ACTIVE → `ErrNotTrialing`; el trabajo la vence; `extend-trial` la reabre; auditoría `trial_ended`; no administrador → prohibido |
+| `go test ./internal/app/ -run 'BusinessTypes\|Clinical\|FrontDesk'` | ✅ ok | `end-trial`: dueño 403, administrador 200, repetido 409, negocio inexistente 404; producto incluido y token → `READ_ONLY`. Tipos públicos con `clinicalProfession` (`null` en barbería, `AESTHETICS` en estética) |
+| `task check` | ✅ exit 0 | 0 issues; sin vulnerabilidades |
+| `task test:integration` | ✅ exit 0 | 54 paquetes ok |
+| `oasdiff changelog` contra `origin/qa` | ✅ 0 errores | 0 advertencias; 2 avisos (endpoint nuevo y `clinicalProfession` requerido en la respuesta) |

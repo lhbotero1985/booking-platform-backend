@@ -128,6 +128,24 @@ func TestContractClinicalToken(t *testing.T) {
 	if got := c.callAuth(t, e.srv, http.MethodGet, product2, "", admin, http.StatusOK); !strings.Contains(got, `"included":true`) || strings.Contains(got, `"since":null`) {
 		t.Errorf("after its first use = %s", got)
 	}
+	// PC-C16: the administrator ends its demo now; Booka Clinical included becomes READ_ONLY at once.
+	endTrial := "/api/v1/admin/businesses/" + biz2 + "/subscription/end-trial"
+	c.callAuth(t, e.srv, http.MethodPost, endTrial, "", owner2, http.StatusForbidden)
+	if got := c.callAuth(t, e.srv, http.MethodPost, endTrial, "", admin, http.StatusOK); !strings.Contains(got, `"status":"TRIALING"`) {
+		t.Errorf("end trial = %s", got)
+	}
+	c.callAuth(t, e.srv, http.MethodPost, endTrial, "", admin, http.StatusConflict)
+	c.callAuth(t, e.srv, http.MethodPost, "/api/v1/admin/businesses/"+uuid.NewString()+"/subscription/end-trial", "", admin, http.StatusNotFound)
+	if got := c.callAuth(t, e.srv, http.MethodGet, product2, "", admin, http.StatusOK); !strings.Contains(got, `"status":"READ_ONLY"`) {
+		t.Errorf("included after the demo = %s", got)
+	}
+	got = c.callAuth(t, e.srv, http.MethodPost, "/api/v1/business/"+biz2+"/clinical-token", "", owner2, http.StatusOK)
+	_ = json.Unmarshal([]byte(got), &resp)
+	var ended clinicaltoken.Claims
+	if _, _, err := jwt.NewParser().ParseUnverified(resp.Token, &ended); err != nil || ended.ClinicalStatus != "READ_ONLY" {
+		t.Errorf("claims after the demo = %+v, %v", ended, err)
+	}
+	c.callAuth(t, e.srv, http.MethodPost, "/api/v1/admin/businesses/"+biz2+"/subscription/extend-trial", `{"days":3}`, admin, http.StatusOK)
 
 	// Not a member: the business does not exist for the caller (also for PLATFORM_ADMIN).
 	c.callAuth(t, e.srv, http.MethodPost, path, "", stranger, http.StatusNotFound)
