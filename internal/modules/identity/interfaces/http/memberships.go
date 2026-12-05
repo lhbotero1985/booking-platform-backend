@@ -14,6 +14,12 @@ type membershipItem struct {
 	BusinessID uuid.UUID              `json:"businessId"`
 	Role       string                 `json:"role"`
 	Business   membershipBusinessItem `json:"business"`
+	// Clinical is Booka Clinical of the business (PC-C3); null when it has none.
+	Clinical *membershipClinicalItem `json:"clinical"`
+}
+
+type membershipClinicalItem struct {
+	Status string `json:"status"`
 }
 
 // membershipBusinessItem is the business of a membership (P-1).
@@ -27,9 +33,13 @@ type membershipBusinessItem struct {
 
 func toMembershipItem(m application.MembershipDetail) membershipItem {
 	b := m.Business
-	return membershipItem{BusinessID: m.BusinessID, Role: string(m.Role), Business: membershipBusinessItem{
+	out := membershipItem{BusinessID: m.BusinessID, Role: string(m.Role), Business: membershipBusinessItem{
 		Name: b.Name, Slug: b.Slug, Status: b.Status, TimeZone: b.TimeZone, Entitled: b.Entitled,
 	}}
+	if b.Clinical != "" {
+		out.Clinical = &membershipClinicalItem{Status: b.Clinical}
+	}
+	return out
 }
 
 // membershipsResponse uses the list envelope of api-design.md. A user belongs to a handful of

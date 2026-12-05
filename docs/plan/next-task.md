@@ -1,6 +1,13 @@
 # Siguiente tarea
 
 ## Última tarea completada
+**2026-12-05 — Lote B (PC-C3 aquí)** en `feature/cl-batch-b`: `clinical` en `/me/memberships` y
+el rol de las membresías con los cuatro valores. El resto del lote (PC-C1, C4, C5, C9) está en el
+backend clínico. **Sigue:** PR a `qa`, con autorización.
+**Para el frontend:** el selector de negocios usa `clinical` en vez de pedir un token por
+negocio; directorio del equipo, mis borradores, registro de accesos y búsqueda por los 16 tipos de
+documento en el backend clínico.
+
 **2026-12-05 — Lote A en QA:** PR #127 (aquí) y #14 (clínico) fusionados y desplegados; prueba
 real 24/24. PC-C15: opción B (sin cambios); PC-C7: cerrada. **Siguiente (con aprobación):** lote
 B — PC-C1 (directorio del equipo), PC-C3 (estado de Clinical en `/me/memberships`, aquí), PC-C4

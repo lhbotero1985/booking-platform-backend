@@ -18,6 +18,8 @@ type MembershipBusiness struct {
 	Status               string // the business's status (ACTIVE, SUSPENDED…)
 	// Entitled: its subscription lets it operate now (demo running or paid).
 	Entitled bool
+	// Clinical is the status of Booka Clinical (ACTIVE or READ_ONLY; "" none, PC-C3).
+	Clinical string
 }
 
 // MembershipBusinesses describes businesses; unknown ids are left out. The composition root
