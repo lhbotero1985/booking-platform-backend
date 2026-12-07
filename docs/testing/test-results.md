@@ -1946,3 +1946,18 @@ la 3.ª, 10 minutos después, completa).
 | `task check` | ✅ | 0 issues y pruebas ok; `govulncheck` falló por DNS ("no such host") y se repitió: sin vulnerabilidades |
 | `task test:integration` | ✅ exit 0 | 54 paquetes ok |
 | `oasdiff changelog` contra `origin/qa` | ⚠️ 2 "errores" esperados | `RECEPTION` y `ASSISTANT` nuevos en el `role` de `/me/memberships`: el servidor ya los devolvía desde CL5. 1 aviso: `clinical` requerido en la respuesta |
+
+## 2026-12-06 · Lote B — Validación en QA
+
+Despliegues por `release-qa` con éxito: Booka `bec0553` (PR #129) y Booka Clinical `ba01e77` (PR #16,
+migración 00044). Merges autorizados por el usuario. Prueba real contra QA por HTTPS con datos
+sintéticos (`clbqa-*@example.test`): `python -I clb_qa_e2e.py` → **30/30 OK, 0 fallos**.
+
+| Bloque | Resultado |
+|---|---|
+| Versiones | `healthz` con `bec0553` y `ba01e77` |
+| PC-C3 | Recepción ve su membresía con rol `RECEPTION` y `clinical` ACTIVE; listar no crea la fila de `clinical_products` |
+| PC-C1 | Recepción ve al médico (CLINICIAN, MEDICINE) en el directorio de 3 miembros, sin documento ni ReTHUS |
+| PC-C9 | Recepción registra una paciente con `PT`; el médico la encuentra buscando por `PT` |
+| PC-C4 | El borrador del médico aparece en sus borradores con el nombre de la paciente; recepción: lista vacía |
+| PC-C5 | La dueña ve el registro de la paciente (4 entradas, con el nombre del médico) y el de recepción (solo `RECEPTION`); página de 1 con `next`; recepción 403; fecha inválida 400; leer el registro de la paciente queda una vez sobre ella. Logs sin el documento ni textos clínicos |

@@ -1,6 +1,11 @@
 # Siguiente tarea
 
 ## Última tarea completada
+**2026-12-06 — Lote B en QA:** PR #129 (aquí) y #16 (clínico) fusionados y desplegados; prueba
+real 30/30. **Para el frontend:** ya están en QA `clinical` en `/me/memberships`, el directorio
+del equipo, mis borradores, el registro de accesos y la búsqueda por los 16 tipos de documento.
+**Siguiente (con aprobación):** PC-C2, C6, C10 y PC-C17.
+
 **2026-12-05 — Lote B (PC-C3 aquí)** en `feature/cl-batch-b`: `clinical` en `/me/memberships` y
 el rol de las membresías con los cuatro valores. El resto del lote (PC-C1, C4, C5, C9) está en el
 backend clínico. **Sigue:** PR a `qa`, con autorización.

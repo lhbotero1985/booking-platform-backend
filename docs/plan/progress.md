@@ -1993,3 +1993,11 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   recibían su rol desde CL5, pero el contrato solo decía `OWNER` y `PROFESSIONAL` (la prueba nueva
   falla con el contrato anterior).
 - **Pruebas:** ver `test-results.md`.
+
+## 2026-12-06 · Lote B — En QA
+
+- **Estado:** ✅ PR #129 fusionado en `qa` (`bec0553`) y desplegado; el PR #16 del backend clínico
+  (`ba01e77`) también. Merges autorizados por el usuario.
+- **Pruebas:** prueba real contra QA 30/30 (ver `test-results.md`).
+- **Próximos pasos:** PC-C2, C6, C10 y PC-C17 (qué ve el paciente), con aprobación; CL9 en el
+  frontend; CL10.
