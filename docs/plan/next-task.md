@@ -1,6 +1,11 @@
 # Siguiente tarea
 
 ## Última tarea completada
+**2026-12-07 — Lote C en QA:** PR #131 (aquí) y #18 (clínico) fusionados y desplegados; prueba
+real 36/36. **Para el frontend:** el paciente entra con su cuenta (sin código) cuando el negocio lo
+registró con el correo verificado de la cuenta; sin adjuntos; exportaciones del día y enlace nuevo;
+`ProblemCode` en el contrato clínico. **Siguiente:** CL10 cuando el frontend termine CL9.
+
 **2026-12-07 — Lote C** en `feature/cl-batch-c`: PC-C17 aquí (el token de paciente trae las fichas
 con el correo verificado de la cuenta); en el backend clínico PC-C2, PC-C10 y el resto de PC-C17.
 **Sigue:** PR a `qa`, con autorización.
