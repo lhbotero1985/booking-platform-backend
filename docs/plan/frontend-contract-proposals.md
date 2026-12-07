@@ -41,4 +41,4 @@ el frontend debe agregarlas a `docs/BACKEND_CONTRACT_PROPOSALS.md`.
 **Propuestas clínicas (PC-C\*, en el mismo documento del frontend):** el seguimiento está en el
 `progress.md` del backend clínico. Del lado de Booka: PC-C13 y PC-C16 ✅ en `qa` (PR #127,
 validadas en QA 24/24, 2026-12-05); PC-C7 cerrada (obsoleta, decisión del usuario); PC-C3 ✅ en
-`feature/cl-batch-b` (lote B, 2026-12-05).
+`qa` (PR #129, validada en QA 30/30, 2026-12-06).
