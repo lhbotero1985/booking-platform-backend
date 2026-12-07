@@ -446,3 +446,17 @@ func (t *tx) ActivityRows(_ context.Context, r period.Range, top int) (applicati
 	}
 	return out, nil
 }
+
+func (t *tx) CustomersByEmail(_ context.Context, email string, limit int) ([]application.CustomerRef, error) {
+	var out []application.CustomerRef
+	for _, c := range t.customers {
+		if c.Email != "" && strings.EqualFold(c.Email, email) {
+			out = append(out, application.CustomerRef{BusinessID: c.BusinessID, CustomerID: c.ID})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].CustomerID.String() < out[j].CustomerID.String() })
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
+}

@@ -12,6 +12,7 @@ import (
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/application"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/infrastructure/argon2"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/infrastructure/postgres"
+	schedapp "github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/application"
 	subcontract "github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/clock"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/config"
@@ -120,6 +121,36 @@ func LinkMembershipBusinesses(identity *application.Service, businesses bizcontr
 			}
 			out[id] = application.MembershipBusiness{Name: s.Name, Slug: s.Slug, TimeZone: s.TimeZone, Status: s.Status, Entitled: entitled[id],
 				Clinical: clinical}
+		}
+		return out, nil
+	})
+}
+
+// LinkPatientCustomers gives patient tokens of Booka Clinical the account's customer records
+// (PC-C17): those with its verified email, only in businesses that have Booka Clinical (active or
+// read-only), so nothing of other businesses reaches the clinical backend.
+func LinkPatientCustomers(identity *application.Service, customers interface {
+	CustomersByEmail(ctx context.Context, email string) ([]schedapp.CustomerRef, error)
+}, clinical subcontract.ClinicalStatuses) {
+	identity.SetPatientCustomers(func(ctx context.Context, email string) ([]application.PatientCustomer, error) {
+		refs, err := customers.CustomersByEmail(ctx, email)
+		if err != nil {
+			return nil, err
+		}
+		out := []application.PatientCustomer{}
+		has := map[uuid.UUID]bool{}
+		for _, r := range refs {
+			ok, seen := has[r.BusinessID]
+			if !seen {
+				_, ok, err = clinical.PeekClinicalStatus(ctx, r.BusinessID)
+				if err != nil {
+					return nil, err
+				}
+				has[r.BusinessID] = ok
+			}
+			if ok {
+				out = append(out, application.PatientCustomer{BusinessID: r.BusinessID, CustomerID: r.CustomerID})
+			}
 		}
 		return out, nil
 	})

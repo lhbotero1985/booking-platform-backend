@@ -157,3 +157,8 @@ WHERE a.business_id = @business_id AND a.status = 'COMPLETED' AND a.customer_id 
     SELECT 1 FROM appointments e
     WHERE e.business_id = a.business_id AND e.customer_id = a.customer_id AND e.status = 'COMPLETED'
       AND (e.start_at, e.id) < (a.start_at, a.id));
+
+-- name: CustomersByEmail :many
+-- PC-C17: the customer records of any business with this email (lower case), for the patient
+-- token of Booka Clinical.
+SELECT business_id, id FROM customers WHERE lower(email) = lower(@email::text) ORDER BY business_id, id LIMIT @max_rows;

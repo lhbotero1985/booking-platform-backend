@@ -5711,10 +5711,12 @@ paths:
       summary: Patient token for Booka Clínica's patient portal
       description: |
         C6.1 of the clinical repository. Any authenticated account gets a short-lived clinical token
-        with `role` `PATIENT` and **no business** (no `bid`, no `cst`). It only asserts who the
-        person is; Booka Clínica opens to it only the records the person linked with a one-time code
-        their provider gave them in person, and never its staff routes. Clinical tokens not
-        configured 404. Audited (`clinical.token_issued`, role `PATIENT`).
+        with `role` `PATIENT` and **no business** (no `bid`, no `cst`), never valid on its staff
+        routes. PC-C17: it also lists in `pcs` (`[{bid, cus}]`, at most 50) the account's customer
+        records whose email is the account's **verified** email, only in businesses with Booka
+        Clinical; Booka Clínica shows the person their records there without a code (an adult
+        patient of that customer). Clinical tokens not configured 404. Audited
+        (`clinical.token_issued`, role `PATIENT`).
       security:
         - bearerAuth: []
         - sessionCookie: []

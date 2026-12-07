@@ -1961,3 +1961,13 @@ sintéticos (`clbqa-*@example.test`): `python -I clb_qa_e2e.py` → **30/30 OK, 
 | PC-C9 | Recepción registra una paciente con `PT`; el médico la encuentra buscando por `PT` |
 | PC-C4 | El borrador del médico aparece en sus borradores con el nombre de la paciente; recepción: lista vacía |
 | PC-C5 | La dueña ve el registro de la paciente (4 entradas, con el nombre del médico) y el de recepción (solo `RECEPTION`); página de 1 con `next`; recepción 403; fecha inválida 400; leer el registro de la paciente queda una vez sobre ella. Logs sin el documento ni textos clínicos |
+
+## 2026-12-07 · Lote C (PC-C17 en Booka)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `go test ./internal/app/ -run TestContractFrontDesk -v` | ✅ PASS | La cuenta de Marta (el correo que registró el negocio, en mayúsculas al entrar) recibe su ficha en `pcs`; otra cuenta, ninguna |
+| `task check` (1.ª y 2.ª) | ❌ → ✅ | 1.ª: gofmt en una prueba. Después 0 issues, sin vulnerabilidades |
+| `task sqlc:check` | ✅ | Al día |
+| `task test:integration` | ✅ exit 0 | 54 paquetes ok (migración 00055) |
+| `oasdiff changelog` contra `origin/qa` | ✅ | Sin cambios de contrato (solo la descripción del token de paciente) |

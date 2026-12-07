@@ -696,6 +696,42 @@ func (q *Queries) CustomerUpcomingAppointments(ctx context.Context, arg Customer
 	return items, nil
 }
 
+const customersByEmail = `-- name: CustomersByEmail :many
+SELECT business_id, id FROM customers WHERE lower(email) = lower($1::text) ORDER BY business_id, id LIMIT $2
+`
+
+type CustomersByEmailParams struct {
+	Email   string
+	MaxRows int32
+}
+
+type CustomersByEmailRow struct {
+	BusinessID uuid.UUID
+	ID         uuid.UUID
+}
+
+// PC-C17: the customer records of any business with this email (lower case), for the patient
+// token of Booka Clinical.
+func (q *Queries) CustomersByEmail(ctx context.Context, arg CustomersByEmailParams) ([]CustomersByEmailRow, error) {
+	rows, err := q.db.Query(ctx, customersByEmail, arg.Email, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CustomersByEmailRow{}
+	for rows.Next() {
+		var i CustomersByEmailRow
+		if err := rows.Scan(&i.BusinessID, &i.ID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const firstCompletedVisits = `-- name: FirstCompletedVisits :many
 SELECT a.customer_id::uuid AS customer_id, a.professional_id, a.service_id, a.start_at
 FROM appointments a

@@ -93,5 +93,31 @@ func TestContractFrontDesk(t *testing.T) {
 	}
 	stranger := e.signIn(t, "extrano@example.com")
 	c.callAuth(t, e.srv, http.MethodPost, passPath, "", stranger, http.StatusNotFound)
+
+	// PC-C17: Marta's own account (the verified email the business registered) gets her customer
+	// record in her patient token; another account, none.
+	var martaCustomer string
+	{
+		got := c.callAuth(t, e.srv, http.MethodPost, passPath, "", owner, http.StatusOK)
+		var pc clinicaltoken.PassClaims
+		_, _, _ = jwt.NewParser().ParseUnverified(regexp.MustCompile(`"pass":"([^"]+)"`).FindStringSubmatch(got)[1], &pc)
+		martaCustomer = pc.CustomerID
+	}
+	patientClaims := func(tok string) clinicaltoken.Claims {
+		got := c.callAuth(t, e.srv, http.MethodPost, "/api/v1/me/clinical-token", "", tok, http.StatusOK)
+		var cl clinicaltoken.Claims
+		if _, _, err := jwt.NewParser().ParseUnverified(regexp.MustCompile(`"token":"([^"]+)"`).FindStringSubmatch(got)[1], &cl); err != nil {
+			t.Fatal(err)
+		}
+		return cl
+	}
+	marta := e.signIn(t, "MARTA@example.com")
+	if cl := patientClaims(marta); cl.Role != "PATIENT" || len(cl.PatientCustomers) != 1 || cl.PatientCustomers[0].BusinessID != biz ||
+		cl.PatientCustomers[0].CustomerID != martaCustomer || martaCustomer == "" {
+		t.Errorf("Marta's patient token = %+v (customer %s)", cl, martaCustomer)
+	}
+	if cl := patientClaims(stranger); len(cl.PatientCustomers) != 0 {
+		t.Errorf("another account's patient token = %+v", cl.PatientCustomers)
+	}
 	c.callAuth(t, e.srv, http.MethodPost, base+"/appointments/01a20aae-0000-7000-8000-000000000000/clinical-pass", "", desk, http.StatusNotFound)
 }
