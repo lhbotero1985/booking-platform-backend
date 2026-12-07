@@ -118,6 +118,16 @@ func TestContractClinicalToken(t *testing.T) {
 	if got := c.callAuth(t, e.srv, http.MethodGet, product2, "", admin, http.StatusOK); !strings.Contains(got, `"status":"ACTIVE","included":true,"since":null,"endsAt":null`) {
 		t.Errorf("included before its use = %s", got)
 	}
+	// PC-C3: the selector shows Booka Clinical, and listing is not its first use.
+	if got := c.callAuth(t, e.srv, http.MethodGet, "/api/v1/me/memberships", "", owner2, http.StatusOK); !strings.Contains(got, `"clinical":{"status":"ACTIVE"}`) {
+		t.Errorf("memberships of a clinical business = %s", got)
+	}
+	if got := c.callAuth(t, e.srv, http.MethodGet, product2, "", admin, http.StatusOK); !strings.Contains(got, `"since":null`) {
+		t.Errorf("listing used the product = %s", got)
+	}
+	if got := c.callAuth(t, e.srv, http.MethodGet, "/api/v1/me/memberships", "", stranger, http.StatusOK); strings.Contains(got, `"clinical":{`) {
+		t.Errorf("memberships without Booka Clinical = %s", got)
+	}
 	got = c.callAuth(t, e.srv, http.MethodPost, "/api/v1/business/"+biz2+"/clinical-token", "", owner2, http.StatusOK)
 	_ = json.Unmarshal([]byte(got), &resp)
 	var inc clinicaltoken.Claims

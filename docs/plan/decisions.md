@@ -246,3 +246,9 @@ Decisiones relevantes no arquitectónicas (las arquitectónicas tienen ADR en `d
   por primera vez". Sin cambios en el backend.
 - **PC-C7 (miembros de Booka para quien no es dueño): cerrada como obsoleta.** Con la fase CL el
   equipo clínico sale solo de Booka en la primera entrada de cada persona.
+
+## 2026-12-05 — Listar membresías no cuenta como primer uso de Booka Clinical (PC-C3)
+
+- **Decisión:** el estado de Booka Clinical en `/me/memberships` se lee con `PeekClinicalStatus`,
+  que no crea la fila de `clinical_products`. Solo el primer token clínico ACTIVO cuenta como uso.
+- **Por qué:** la fila conserva el negocio 15 años; abrir el selector no debe hacerlo.

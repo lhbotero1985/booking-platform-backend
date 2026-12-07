@@ -1981,3 +1981,15 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - **Pruebas:** prueba real contra QA 24/24 (ver `test-results.md`).
 - **Decisiones:** PC-C15 opción B (sin cambios) y PC-C7 cerrada (`decisions.md`).
 - **Próximos pasos:** lote B (PC-C1, C3, C4, C5, C9) con aprobación; CL9 en el frontend; CL10.
+
+## 2026-12-05 · Lote B — PC-C3 (Booka Clinical en `/me/memberships`)
+
+- **Estado:** ✅ en `feature/cl-batch-b`. Sin PR (con autorización). Lote aprobado por el usuario el
+  2026-12-05; el resto del lote está en el backend clínico.
+- **PC-C3:** cada membresía trae `clinical` (`{status: ACTIVE|READ_ONLY}` o `null`).
+  `PeekClinicalStatus` (suscripciones) lo lee sin contar como primer uso: listar no conserva un
+  negocio que nunca usó Booka Clinical (ver `decisions.md`).
+- **Corrección:** `Membership.role` del OpenAPI lista los cuatro roles. Recepción y Asistente ya
+  recibían su rol desde CL5, pero el contrato solo decía `OWNER` y `PROFESSIONAL` (la prueba nueva
+  falla con el contrato anterior).
+- **Pruebas:** ver `test-results.md`.

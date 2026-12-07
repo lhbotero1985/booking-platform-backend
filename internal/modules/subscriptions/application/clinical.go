@@ -197,6 +197,27 @@ func (s *Service) ClinicalStatus(ctx context.Context, businessID uuid.UUID) (str
 	return string(v.Status), true, nil
 }
 
+var _ subscriptions.ClinicalStatuses = (*Service)(nil)
+
+// PeekClinicalStatus is ClinicalStatus without recording the first use (PC-C3): the business
+// selector lists the memberships, and listing must not retain a business that never used Booka
+// Clinical. ok is false when the business has no Booka Clinical (no row, no clinical type).
+func (s *Service) PeekClinicalStatus(ctx context.Context, businessID uuid.UUID) (string, bool, error) {
+	byType, err := s.byType(ctx, businessID)
+	if err != nil {
+		return "", false, err
+	}
+	var v ClinicalView
+	err = s.store.WithinTx(ctx, func(ctx context.Context, tx Tx) error {
+		v, err = s.clinicalView(ctx, tx, businessID, byType, false)
+		return err
+	})
+	if err != nil || (!v.Exists && !v.ByType) {
+		return "", false, err
+	}
+	return string(v.Status), true, nil
+}
+
 // markClinical sets ClinicalRetained on the subscriptions of businesses that ever had Booka
 // Clínica, so their retention deadline disappears.
 func markClinical(ctx context.Context, tx Tx, subs []domain.Subscription) error {

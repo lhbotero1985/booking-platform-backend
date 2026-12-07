@@ -1935,3 +1935,14 @@ la 3.ª, 10 minutos después, completa).
 | PC-C13 | `consultorio-medico` HEALTH/MEDICINE, `estetica` AESTHETICS, `barberia` `null` |
 | PC-C12 | `GET /session` del clínico con OWNER, RECEPTION y ASSISTANT: 200 y su rol |
 | PC-C16 | Dueña 403; administrador 200; repetido 409 `NOT_TRIALING`; producto clínico `READ_ONLY`; token nuevo `cst` READ_ONLY; `/session` `product` READ_ONLY; una auditoría `subscription.trial_ended`; `extend-trial` lo deja de nuevo ACTIVE |
+
+## 2026-12-05 · Lote B (PC-C3 y el rol de las membresías)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `go test ./internal/modules/identity/... ./internal/app/` (1.ª) | ❌ | `TestMyMembershipsEndpoint` compara el JSON exacto; ahora trae `"clinical":null`. Actualizada |
+| `go test ./internal/app/ -run 'Memberships\|Clinical\|Identity\|Geography\|FrontDesk'` | ✅ ok | Negocio estético: `clinical` ACTIVE en las membresías, y el producto sigue con `since` null (listar no es el primer uso); una cuenta sin Booka Clinical no lo trae. Recepción y Asistente: su rol y `clinical` ACTIVE, conformes al contrato |
+| `TestContractFrontDesk` con el `role` anterior (`OWNER`, `PROFESSIONAL`) | ❌ esperado | La respuesta de recepción no cumple el contrato anterior: confirma la corrección |
+| `task check` | ✅ | 0 issues y pruebas ok; `govulncheck` falló por DNS ("no such host") y se repitió: sin vulnerabilidades |
+| `task test:integration` | ✅ exit 0 | 54 paquetes ok |
+| `oasdiff changelog` contra `origin/qa` | ⚠️ 2 "errores" esperados | `RECEPTION` y `ASSISTANT` nuevos en el `role` de `/me/memberships`: el servidor ya los devolvía desde CL5. 1 aviso: `clinical` requerido en la respuesta |

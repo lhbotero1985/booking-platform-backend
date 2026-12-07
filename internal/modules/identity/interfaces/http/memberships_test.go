@@ -47,7 +47,7 @@ func TestMyMembershipsEndpoint(t *testing.T) {
 		}}, nil
 	})
 	r = f.do(t, http.MethodGet, "/api/v1/me/memberships", "", bearer(tok))
-	want := fmt.Sprintf(`{"items":[{"businessId":"%s","role":"PROFESSIONAL","business":{"name":"Barbería Uno","slug":"barberia-uno","status":"SUSPENDED","timeZone":"America/Bogota","entitled":false}}]}`, biz)
+	want := fmt.Sprintf(`{"items":[{"businessId":"%s","role":"PROFESSIONAL","business":{"name":"Barbería Uno","slug":"barberia-uno","status":"SUSPENDED","timeZone":"America/Bogota","entitled":false},"clinical":null}]}`, biz)
 	if r.status != http.StatusOK || strings.TrimSpace(r.body) != want {
 		t.Fatalf("manager: %d %s", r.status, r.body)
 	}
