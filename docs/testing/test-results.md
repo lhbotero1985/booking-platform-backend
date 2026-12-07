@@ -1971,3 +1971,16 @@ sintéticos (`clbqa-*@example.test`): `python -I clb_qa_e2e.py` → **30/30 OK, 
 | `task sqlc:check` | ✅ | Al día |
 | `task test:integration` | ✅ exit 0 | 54 paquetes ok (migración 00055) |
 | `oasdiff changelog` contra `origin/qa` | ✅ | Sin cambios de contrato (solo la descripción del token de paciente) |
+
+## 2026-12-07 · Lote C — Validación en QA
+
+Despliegues por `release-qa` con éxito: Booka `1de13c8` (PR #131, migración 00055) y Booka Clinical
+`ca07ffb` (PR #18, migración 00045). Merges autorizados por el usuario. Prueba real contra QA por
+HTTPS con datos sintéticos (`clcqa-*@example.test`): `python -I clc_qa_e2e.py` → **36/36 OK, 0 fallos**.
+
+| Bloque | Resultado |
+|---|---|
+| Preparación | Negocio consultorio médico; el consultorio agenda al cliente con el correo de su cuenta; el médico lo atiende (adulto, con fecha de nacimiento) y firma la atención |
+| PC-C17 | El token de paciente trae su ficha (`pcs`) de ese negocio; queda ligado sin código, ve la atención firmada y no adjuntos, y "quién vio mi historia"; el enlace queda auditado una vez y no se duplica; otra cuenta no trae fichas, no ve consultorios y no abre esa historia (404) |
+| PC-C10 | Exportaciones del día sin enlace; enlace nuevo, distinto, para quien la pidió; la dueña (no la pidió) 403 |
+| PC-C2 | Los códigos vistos (`FORBIDDEN`, `NOT_FOUND`, `UNAUTHENTICATED`) están en `ProblemCode`. Logs sin el documento ni textos clínicos |

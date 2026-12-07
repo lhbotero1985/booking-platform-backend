@@ -2009,3 +2009,11 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   con el correo verificado de la cuenta, solo en negocios con Booka Clinical (hasta 50).
   `CustomersByEmail` (scheduling), migración 00055 (índice por correo), `LinkPatientCustomers`.
 - **Pruebas:** ver `test-results.md`.
+
+## 2026-12-07 · Lote C — En QA
+
+- **Estado:** ✅ PR #131 fusionado en `qa` (`1de13c8`) y desplegado; el PR #18 del backend clínico
+  (`ca07ffb`) también. Merges autorizados por el usuario.
+- **Pruebas:** prueba real contra QA 36/36 (ver `test-results.md`).
+- **Próximos pasos:** CL9 en el frontend (ajustes de los lotes A, B y C); CL10; C0 (copia de la
+  historia para el paciente).
