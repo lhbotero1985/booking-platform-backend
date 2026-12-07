@@ -66,7 +66,15 @@ type CustomerTx interface {
 	// ListCustomers filters by name or phone containing q ("" = all; LIKE wildcards escaped by
 	// the caller), by name.
 	ListCustomers(ctx context.Context, businessID uuid.UUID, q string, limit int) ([]domain.BusinessCustomer, error)
+	// CustomersByEmail lists the records with this email in any business (PC-C17), at most limit.
+	CustomersByEmail(ctx context.Context, email string, limit int) ([]CustomerRef, error)
 }
+
+// CustomerRef names a customer record of a business.
+type CustomerRef struct{ BusinessID, CustomerID uuid.UUID }
+
+// MaxPatientCustomers bounds the customer records a patient token carries (PC-C17).
+const MaxPatientCustomers = 50
 
 // CustomerInput creates a customer: name and mobile mandatory, email optional.
 type CustomerInput struct{ FullName, Phone, Email string }
@@ -256,4 +264,20 @@ func customerForBooking(ctx context.Context, tx Tx, businessID uuid.UUID, c iden
 	default:
 		return uuid.Nil, nil
 	}
+}
+
+// CustomersByEmail returns the customer records whose email is email, in any business (PC-C17):
+// for the patient token of Booka Clinical, which identity issues for the account whose verified
+// email it is. Internal: no principal (the caller proved the email is the account's).
+func (s *Service) CustomersByEmail(ctx context.Context, email string) ([]CustomerRef, error) {
+	email = strings.TrimSpace(email)
+	if email == "" {
+		return nil, nil
+	}
+	var out []CustomerRef
+	err := s.d.Store.WithinTx(ctx, func(ctx context.Context, tx Tx) (err error) {
+		out, err = tx.CustomersByEmail(ctx, email, MaxPatientCustomers)
+		return err
+	})
+	return out, err
 }

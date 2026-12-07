@@ -42,3 +42,6 @@ el frontend debe agregarlas a `docs/BACKEND_CONTRACT_PROPOSALS.md`.
 `progress.md` del backend clínico. Del lado de Booka: PC-C13 y PC-C16 ✅ en `qa` (PR #127,
 validadas en QA 24/24, 2026-12-05); PC-C7 cerrada (obsoleta, decisión del usuario); PC-C3 ✅ en
 `qa` (PR #129, validada en QA 30/30, 2026-12-06).
+
+**Lote C (2026-12-07, `feature/cl-batch-c`):** PC-C2, PC-C10 y PC-C17 aprobadas; PC-C6 cerrada (la
+sede es el mismo negocio). Ver `decisions.md`.

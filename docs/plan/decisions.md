@@ -252,3 +252,24 @@ Decisiones relevantes no arquitectónicas (las arquitectónicas tienen ADR en `d
 - **Decisión:** el estado de Booka Clinical en `/me/memberships` se lee con `PeekClinicalStatus`,
   que no crea la fila de `clinical_products`. Solo el primer token clínico ACTIVO cuenta como uso.
 - **Por qué:** la fila conserva el negocio 15 años; abrir el selector no debe hacerlo.
+
+## 2026-12-07 — Lote C: PC-C2, C6, C10 y C17 (decisiones del usuario)
+
+- **PC-C2 aprobada.** Se implementó como una lista global `ProblemCode` en el contrato (88
+  códigos), con `Problem.code` apuntando a ella y una prueba que exige que cada código emitido esté
+  declarado y viceversa. No se listaron por operación: la descripción de cada operación ya los
+  nombra, y la validación del contrato en las pruebas de integración rechaza cualquier código no
+  declarado. Los códigos de campo quedan descritos, no enumerados (vienen también de las plantillas).
+- **PC-C6 cerrada:** la sede es el mismo negocio; no se editan sedes.
+- **PC-C10 aprobada.**
+- **PC-C17:** el paciente ve sus atenciones firmadas, fórmulas, órdenes, remisiones e
+  incapacidades, consentimientos, fotos y "quién vio mi historia". **No** los adjuntos (se quitó su
+  descarga del portal del paciente). Entra **con su cuenta de Booka, sin código**, cuando el negocio
+  lo registró como cliente con el **correo verificado** de la cuenta (elegido sobre verificar el
+  celular por WhatsApp). Mismas reglas que con código: mayor de edad con fecha de nacimiento, no del
+  personal, un enlace por paciente y por cuenta; un enlace terminado no se vuelve a crear. El código
+  en persona sigue funcionando.
+- **Riesgo aceptado:** si el negocio registra mal el correo del cliente, el dueño de ese correo vería
+  la historia. **Pendiente legal (C0):** la descarga completa (ZIP) del paciente sigue en el backend
+  pero la app no la muestra; el paciente tiene derecho a una copia (Ley 1581, Res. 1995), así que
+  conviene confirmarlo con el asesor.

@@ -1,6 +1,10 @@
 # Siguiente tarea
 
 ## Última tarea completada
+**2026-12-07 — Lote C** en `feature/cl-batch-c`: PC-C17 aquí (el token de paciente trae las fichas
+con el correo verificado de la cuenta); en el backend clínico PC-C2, PC-C10 y el resto de PC-C17.
+**Sigue:** PR a `qa`, con autorización.
+
 **2026-12-06 — Lote B en QA:** PR #129 (aquí) y #16 (clínico) fusionados y desplegados; prueba
 real 30/30. **Para el frontend:** ya están en QA `clinical` en `/me/memberships`, el directorio
 del equipo, mis borradores, el registro de accesos y la búsqueda por los 16 tipos de documento.

@@ -429,3 +429,15 @@ func (s *Store) PurgeBusiness(ctx context.Context, businessID uuid.UUID) error {
 		return nil
 	})
 }
+
+func (t *txStore) CustomersByEmail(ctx context.Context, email string, limit int) ([]application.CustomerRef, error) {
+	rows, err := t.q.CustomersByEmail(ctx, sqlcgen.CustomersByEmailParams{Email: email, MaxRows: int32(limit)}) //nolint:gosec // bounded by the application
+	if err != nil {
+		return nil, err
+	}
+	out := make([]application.CustomerRef, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, application.CustomerRef{BusinessID: r.BusinessID, CustomerID: r.ID})
+	}
+	return out, nil
+}

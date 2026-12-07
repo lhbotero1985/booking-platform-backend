@@ -35,6 +35,14 @@ type Claims struct {
 	SuggestedProfession string `json:"cp,omitempty"`
 	// CL5: the person's full name (business tokens), for the member the clinical backend creates.
 	UserName string `json:"nm,omitempty"`
+	// PC-C17 (patient tokens): the account's customer records in businesses with Booka Clinical.
+	PatientCustomers []PatientCustomerClaim `json:"pcs,omitempty"`
+}
+
+// PatientCustomerClaim is a customer record of a business (PC-C17).
+type PatientCustomerClaim struct {
+	BusinessID string `json:"bid"`
+	CustomerID string `json:"cus"`
 }
 
 var keyID = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
@@ -106,6 +114,9 @@ func (s *Signer) Sign(c application.ClinicalClaims) (string, error) {
 	}
 	if c.BusinessID != uuid.Nil {
 		claims.BusinessID = c.BusinessID.String()
+	}
+	for _, pc := range c.PatientCustomers {
+		claims.PatientCustomers = append(claims.PatientCustomers, PatientCustomerClaim{BusinessID: pc.BusinessID.String(), CustomerID: pc.CustomerID.String()})
 	}
 	t := jwt.NewWithClaims(jwt.SigningMethodEdDSA, claims)
 	t.Header["kid"] = s.kid

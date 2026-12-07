@@ -59,6 +59,9 @@ type Querier interface {
 	CustomerTotal(ctx context.Context) (int64, error)
 	// Appointments of a customer account from now on, in every business, by start.
 	CustomerUpcomingAppointments(ctx context.Context, arg CustomerUpcomingAppointmentsParams) ([]Appointment, error)
+	// PC-C17: the customer records of any business with this email (lower case), for the patient
+	// token of Booka Clinical.
+	CustomersByEmail(ctx context.Context, arg CustomersByEmailParams) ([]CustomersByEmailRow, error)
 	DeleteReview(ctx context.Context, arg DeleteReviewParams) error
 	// The businesses whose first real booking (the first appointment booked that was not canceled,
 	// by the customer or by the business) was booked in the range (task M3).

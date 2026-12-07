@@ -62,10 +62,24 @@ type ClinicalClaims struct {
 	SuggestedProfession string
 	// UserName is the account's full name (CL5): the clinical backend names the member it creates
 	// for the person at its first entry.
-	UserName  string
-	IssuedAt  time.Time
-	ExpiresAt time.Time
+	UserName string
+	// PatientCustomers (patient tokens, PC-C17): the account's customer records in businesses with
+	// Booka Clinical, by its verified email, so the clinical backend shows the person their records
+	// there without a code.
+	PatientCustomers []PatientCustomer
+	IssuedAt         time.Time
+	ExpiresAt        time.Time
 }
+
+// PatientCustomer is a customer record of a business (PC-C17).
+type PatientCustomer struct{ BusinessID, CustomerID uuid.UUID }
+
+// PatientCustomers returns the customer records with this email in businesses with Booka Clinical
+// (the composition root joins the scheduling and subscriptions modules).
+type PatientCustomers func(ctx context.Context, email string) ([]PatientCustomer, error)
+
+// SetPatientCustomers plugs the customer records of patient tokens (composition root, PC-C17).
+func (s *Service) SetPatientCustomers(f PatientCustomers) { s.patientCustomers = f }
 
 // ClinicalTokenSigner signs clinical claims (Ed25519 JWT, infrastructure/clinicaltoken).
 type ClinicalTokenSigner interface {
@@ -220,6 +234,29 @@ func (s *Service) IssuePatientClinicalToken(ctx context.Context, p contract.Prin
 	c := ClinicalClaims{
 		TokenID: uuid.Must(uuid.NewV7()), UserID: p.UserID, SessionID: p.SessionID, Role: ClinicalPatientRole,
 		IssuedAt: now, ExpiresAt: now.Add(s.clinicalTTL),
+	}
+	if s.patientCustomers != nil {
+		// PC-C17: only a verified email proves whose records they are.
+		var email string
+		if err := s.store.WithinTx(ctx, func(tx Tx) error {
+			u, err := tx.UserByID(ctx, p.UserID)
+			if err != nil {
+				return err
+			}
+			if u.EmailVerifiedAt() != nil {
+				email = string(u.Email())
+			}
+			return nil
+		}); err != nil {
+			return ClinicalToken{}, err
+		}
+		if email != "" {
+			cs, err := s.patientCustomers(ctx, email)
+			if err != nil {
+				return ClinicalToken{}, err
+			}
+			c.PatientCustomers = cs
+		}
 	}
 	tok, err := s.clinicalSigner.Sign(c)
 	if err != nil {

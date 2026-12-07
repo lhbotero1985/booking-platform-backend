@@ -2001,3 +2001,11 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - **Pruebas:** prueba real contra QA 30/30 (ver `test-results.md`).
 - **Próximos pasos:** PC-C2, C6, C10 y PC-C17 (qué ve el paciente), con aprobación; CL9 en el
   frontend; CL10.
+
+## 2026-12-07 · Lote C — PC-C17 (Booka)
+
+- **Estado:** ✅ en `feature/cl-batch-c`. Sin PR (con autorización).
+- **Qué:** el token de paciente (`POST /api/v1/me/clinical-token`) trae `pcs`: las fichas de cliente
+  con el correo verificado de la cuenta, solo en negocios con Booka Clinical (hasta 50).
+  `CustomersByEmail` (scheduling), migración 00055 (índice por correo), `LinkPatientCustomers`.
+- **Pruebas:** ver `test-results.md`.
