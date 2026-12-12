@@ -43,7 +43,7 @@ const failingCard = "fake_tok_declines_"
 // declined when storing it.
 const (
 	TokenOK    = "fake_tok_ok"
-	TokenFails = "fake_tok_fails"
+	TokenFails = "fake_tok_fails" //nolint:gosec // G101: a public token of the simulator, not a credential
 )
 
 // Gateway implements application.PaymentGateway and application.MethodGateway.

@@ -261,22 +261,29 @@ func (g *Gateway) Charge(ctx context.Context, r application.ChargeRequest) (appl
 	if err != nil {
 		return application.ChargeResult{}, err
 	}
-	tx := out.Data
+	tx := g.follow(ctx, out.Data)
+	return application.ChargeResult{Status: status(tx.Status), Transaction: tx.ID}, nil
+}
+
+// follow reads a pending transaction again every PollInterval, at most PollAttempts times, until
+// it is final. A failed read or the end of ctx leaves it pending: its event or the reconciliation
+// decides it.
+func (g *Gateway) follow(ctx context.Context, tx transaction) transaction {
 	for i := 0; i < g.cfg.PollAttempts && status(tx.Status) == domain.PaymentPending; i++ {
 		select {
 		case <-ctx.Done():
-			return application.ChargeResult{Status: domain.PaymentPending, Transaction: tx.ID}, nil
+			return tx
 		case <-time.After(g.cfg.PollInterval):
 		}
 		var got struct {
 			Data transaction `json:"data"`
 		}
-		if err := g.do(ctx, http.MethodGet, "/transactions/"+url.PathEscape(tx.ID), g.cfg.PrivateKey, nil, nil, &got); err != nil {
-			break // the event or the reconciliation decides it
+		if g.do(ctx, http.MethodGet, "/transactions/"+url.PathEscape(tx.ID), g.cfg.PrivateKey, nil, nil, &got) != nil {
+			return tx
 		}
 		tx.Status = got.Data.Status
 	}
-	return application.ChargeResult{Status: status(tx.Status), Transaction: tx.ID}, nil
+	return tx
 }
 
 // splitToken reads a stored method: "CARD:<source id>" or "NEQUI:<source id>".
