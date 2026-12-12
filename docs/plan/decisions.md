@@ -288,3 +288,12 @@ Decisiones relevantes no arquitectónicas (las arquitectónicas tienen ADR en `d
     - límite de búsqueda de miembros: 20 y luego 30 por hora.
   - **S2 queda como riesgo aceptado y pendiente (P60).**
 
+
+## 2026-12-12 — Fase 13: ambiente de producción (usuario)
+
+- Droplet único `booka-prod` `s-2vcpu-4gb` (`nyc3`) para Booka y Booka Clínica, con bases
+  PostgreSQL separadas en contenedores sobre un Volume de 50 GB (P18: no Managed, por costo).
+- Respaldos: Spaces (pg_dump diario cifrado, 30 días) + Backups semanales del Droplet (P38, P44).
+- Correo de PROD: Resend por SMTP con `booka.com.co` (P13).
+- Booka Clínica sale en la fase 13; riesgos legales y P60 registrados en `phase13-plan.md` §5.
+- Orden: primero el ambiente, después los despliegues. Plan en `docs/plan/phase13-plan.md`.
