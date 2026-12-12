@@ -2071,3 +2071,12 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   - S2: riesgo aceptado, pendiente (P60).
 - **Pruebas:** ver `test-results.md`.
 - **Próximos pasos:** merge a `qa` y E2E (con autorización); luego B3 + B4 y D1.
+
+## 2026-12-12 · Fase 12 · C1/C2 — Despliegue a QA y E2E
+
+- **Estado:** ✅ PR #136 fusionado a `qa` (`ee56712`) con autorización del usuario; release-qa ✅.
+- **Pruebas:** E2E en QA 364 PASS / 16 FAIL, sin fallos del backend (13 de la página de pago
+  simulada, que no existe con Wompi; 3 de enlaces por no pasar `APP_URL`/`RESCHEDULE_URL`, enlaces
+  revisados a mano en Mailpit). Detalle en `docs/testing/test-results.md`.
+- **Próximos pasos:** planes de B3+B4 y D1 (fase 12) y decisiones del usuario para la fase 13
+  (Droplet, PostgreSQL administrado, Spaces, proveedor de correo, subdominios, llaves Wompi).
