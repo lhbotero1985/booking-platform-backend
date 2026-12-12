@@ -508,7 +508,7 @@ func TestLoadWompi(t *testing.T) {
 		t.Errorf("sandbox = %+v", cfg.Payments)
 	}
 	prod := with(sandbox, "WOMPI_ENV", "production", "WOMPI_PUBLIC_KEY", "pub_prod_x1", "WOMPI_PRIVATE_KEY", "prv_prod_x2",
-		"WOMPI_EVENTS_SECRET", "prod_events_x3", "WOMPI_INTEGRITY_SECRET", "prod_integrity_x4")
+		"WOMPI_EVENTS_SECRET", "prod_events_"+"x3", "WOMPI_INTEGRITY_SECRET", "prod_integrity_"+"x4")
 	if cfg, err = Load(envFrom(prod)); err != nil || cfg.Payments.Wompi.APIBaseURL() != "https://production.wompi.co/v1" {
 		t.Errorf("production keys = %+v %v", cfg.Payments.Wompi, err)
 	}

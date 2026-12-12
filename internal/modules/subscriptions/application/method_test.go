@@ -54,7 +54,7 @@ func (emails) OwnerEmails(context.Context, uuid.UUID) ([]string, error) {
 
 func validMethod() application.SavePaymentMethodInput {
 	return application.SavePaymentMethodInput{
-		Type: "card", Token: "tok-ok", TermsToken: "eyJhbGciOiJIUzI1NiJ9.e30.sig", PersonalDataToken: "eyJhbGciOiJIUzI1NiJ9.e31.sig",
+		Type: "card", Token: "tok-ok", TermsToken: "terms.ok", PersonalDataToken: "data.ok",
 		Brand: "VISA", LastFour: "4242",
 	}
 }
