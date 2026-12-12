@@ -1,6 +1,11 @@
 # Siguiente tarea
 
 ## Última tarea completada
+**2026-12-12 — 11B.4 W5 Wompi en QA:** PR #134 en `qa` (`451d27c`), QA con Wompi sandbox; prueba
+real 0 fallos (Nequi aprobado y rechazado, cobro en checkout, Web Checkout firmado). **Falta:** URL
+de eventos en el panel de Wompi, un pago por Web Checkout en el navegador, el formulario del
+frontend y rotar las llaves de prueba.
+
 **2026-12-12 — 11B.4 Wompi (W0–W4)** en `feature/wompi-gateway` (ADR-0036; P47 resuelta): adaptador
 Wompi (Web Checkout firmado, eventos con checksum, cobro con fuente de pago), conciliación cada
 15 minutos, guardar el método de pago (`GET …/payment-method/setup`, `PUT …/payment-method`) y
