@@ -3,7 +3,9 @@ package application_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -213,5 +215,45 @@ func TestEnsureMemberAndActiveMembersAmong(t *testing.T) {
 	}
 	if got, err := e.svc.ActiveMembersAmong(ctx, biz, nil); err != nil || len(got) != 0 {
 		t.Errorf("empty batch: %v %v", got, err)
+	}
+}
+
+// limitOf allows n lookups in total (S4).
+type limitOf struct{ n *int }
+
+func (l limitOf) Allow(string) (bool, time.Duration) {
+	*l.n--
+	return *l.n >= 0, time.Minute
+}
+
+// S4 (phase 12): an owner may look up only so many accounts by email; the administrator is exempt.
+func TestMemberLookupLimit(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv()
+	e.register(t, "owner@example.com")
+	if err := e.svc.VerifyEmail(ctx, e.sendAndExtract(t)); err != nil {
+		t.Fatal(err)
+	}
+	biz := uuid.Must(uuid.NewV7())
+	admin := contract.Principal{UserID: uuid.Must(uuid.NewV7()), IsPlatformAdmin: true}
+	if _, err := e.svc.AddMember(ctx, admin, biz, "owner@example.com", contract.RoleOwner); err != nil {
+		t.Fatal(err)
+	}
+	owner := contract.Principal{UserID: e.store.User("owner@example.com").ID()}
+	left := 2
+	e.svc.SetMemberLookupLimiter(limitOf{&left})
+	for i := range 2 {
+		if _, err := e.svc.AddMember(ctx, owner, biz, fmt.Sprintf("nobody%d@example.com", i), contract.RoleProfessional); !errors.Is(err, contract.ErrAccountNotEligible) {
+			t.Fatalf("lookup %d: %v", i, err)
+		}
+	}
+	if _, err := e.svc.AddMember(ctx, owner, biz, "nobody9@example.com", contract.RoleProfessional); !errors.Is(err, contract.ErrTooManyMemberLookups) {
+		t.Errorf("3rd lookup: %v, want ErrTooManyMemberLookups", err)
+	}
+	if _, err := e.svc.EnsureMember(ctx, owner, biz, "nobody9@example.com", contract.RoleProfessional); !errors.Is(err, contract.ErrTooManyMemberLookups) {
+		t.Errorf("EnsureMember shares the limit: %v", err)
+	}
+	if _, err := e.svc.AddMember(ctx, admin, biz, "nobody9@example.com", contract.RoleProfessional); !errors.Is(err, contract.ErrAccountNotEligible) {
+		t.Errorf("administrator is exempt: %v", err)
 	}
 }

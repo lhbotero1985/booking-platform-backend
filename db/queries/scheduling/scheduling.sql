@@ -3,6 +3,19 @@
 -- name: SetBookingTimeouts :exec
 SELECT set_config('lock_timeout', '3s', true), set_config('statement_timeout', '5s', true);
 
+-- Serializes the bookings of one customer account until commit (phase 12, S3: the cap of active
+-- appointments holds under concurrent requests).
+-- name: LockCustomerBookings :exec
+SELECT pg_advisory_xact_lock(hashtextextended('booking-customer:' || (@user_id::uuid)::text, 0));
+
+-- Active future appointments of a customer account: in total and in one business (S3). Per
+-- account, like "my appointments": it spans businesses on purpose.
+-- name: ActiveFutureAppointmentsOfCustomer :one
+SELECT count(*)::int AS total, (count(*) FILTER (WHERE business_id = @business_id))::int AS in_business
+FROM appointments
+WHERE customer_user_id = @user_id AND start_at > @now_at
+  AND status IN ('PENDING_CONFIRMATION', 'CONFIRMED');
+
 -- Waits for a concurrent transaction holding the same key; returns no row if it already exists.
 -- name: ClaimIdempotencyKey :many
 INSERT INTO idempotency_keys (user_id, key, fingerprint, created_at)

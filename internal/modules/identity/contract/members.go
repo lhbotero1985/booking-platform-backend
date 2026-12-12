@@ -12,6 +12,9 @@ import (
 var (
 	// ErrAccountNotEligible: no active (verified, not suspended) account has that email.
 	ErrAccountNotEligible = errors.New("identity: no active account with that email")
+	// ErrTooManyMemberLookups: the actor looked up too many accounts by email to add them to a
+	// business (phase 12, S4: the answer reveals whether an account exists); retry later.
+	ErrTooManyMemberLookups = errors.New("identity: too many member lookups, retry later")
 	// ErrAlreadyMember: the account already has a membership in the business.
 	ErrAlreadyMember = errors.New("identity: already a member of the business")
 	// ErrLastOwner: the change would leave the business without an active OWNER (there must

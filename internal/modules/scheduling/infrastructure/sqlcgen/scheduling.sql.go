@@ -136,6 +136,33 @@ func (q *Queries) ActiveAppointmentsOverlapping(ctx context.Context, arg ActiveA
 	return items, nil
 }
 
+const activeFutureAppointmentsOfCustomer = `-- name: ActiveFutureAppointmentsOfCustomer :one
+SELECT count(*)::int AS total, (count(*) FILTER (WHERE business_id = $1))::int AS in_business
+FROM appointments
+WHERE customer_user_id = $2 AND start_at > $3
+  AND status IN ('PENDING_CONFIRMATION', 'CONFIRMED')
+`
+
+type ActiveFutureAppointmentsOfCustomerParams struct {
+	BusinessID uuid.UUID
+	UserID     *uuid.UUID
+	NowAt      time.Time
+}
+
+type ActiveFutureAppointmentsOfCustomerRow struct {
+	Total      int32
+	InBusiness int32
+}
+
+// Active future appointments of a customer account: in total and in one business (S3). Per
+// account, like "my appointments": it spans businesses on purpose.
+func (q *Queries) ActiveFutureAppointmentsOfCustomer(ctx context.Context, arg ActiveFutureAppointmentsOfCustomerParams) (ActiveFutureAppointmentsOfCustomerRow, error) {
+	row := q.db.QueryRow(ctx, activeFutureAppointmentsOfCustomer, arg.BusinessID, arg.UserID, arg.NowAt)
+	var i ActiveFutureAppointmentsOfCustomerRow
+	err := row.Scan(&i.Total, &i.InBusiness)
+	return i, err
+}
+
 const agendaAppointments = `-- name: AgendaAppointments :many
 SELECT id, business_id, professional_id, service_id, customer_user_id, customer_name, customer_phone, start_at, end_at, buffer_minutes, occupied_until, status, service_name, duration_minutes, price_minor, currency, version, created_by, created_at, updated_at, customer_id, cancelled_at, cancel_reason, cancelled_by, customer_reschedules, list_price_minor, discount_percent FROM appointments
 WHERE business_id = $1
@@ -1036,6 +1063,17 @@ func (q *Queries) LockAppointment(ctx context.Context, id uuid.UUID) (Appointmen
 		&i.DiscountPercent,
 	)
 	return i, err
+}
+
+const lockCustomerBookings = `-- name: LockCustomerBookings :exec
+SELECT pg_advisory_xact_lock(hashtextextended('booking-customer:' || ($1::uuid)::text, 0))
+`
+
+// Serializes the bookings of one customer account until commit (phase 12, S3: the cap of active
+// appointments holds under concurrent requests).
+func (q *Queries) LockCustomerBookings(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockCustomerBookings, userID)
+	return err
 }
 
 const setBookingTimeouts = `-- name: SetBookingTimeouts :exec

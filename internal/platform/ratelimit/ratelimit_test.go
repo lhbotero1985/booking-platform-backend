@@ -138,3 +138,17 @@ func TestBackoffDefaults(t *testing.T) {
 		t.Fatalf("default base: %v %v", d, blocked)
 	}
 }
+
+func TestLimiterPerHour(t *testing.T) {
+	c := clock.NewFixed(t0)
+	l := ratelimit.NewLimiter(c, ratelimit.LimiterConfig{PerMinute: 1000, PerHour: 30, Burst: 2, MaxKeys: 10})
+	l.Allow("a")
+	l.Allow("a")
+	if ok, wait := l.Allow("a"); ok || wait != 2*time.Minute {
+		t.Fatalf("3rd request: ok=%v wait=%v, want denied 2m (30/h overrides PerMinute)", ok, wait)
+	}
+	c.Advance(2 * time.Minute)
+	if ok, _ := l.Allow("a"); !ok {
+		t.Fatal("token not refilled after 2m")
+	}
+}

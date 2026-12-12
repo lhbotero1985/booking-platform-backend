@@ -11,7 +11,7 @@ import (
 // paidSub is an ACTIVE monthly period from t0 with a card.
 func paidSub(t0 time.Time) Subscription {
 	s := NewPendingPayment(uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), t0)
-	s.ApplyPayment(Payment{Kind: KindSubscribe, PlanKey: "pro", Period: PeriodMonthly, Price: 5990000}, "tok", "VISA •••• 4242", t0)
+	s.ApplyPayment(Payment{Kind: KindSubscribe, PlanKey: "pro", Period: PeriodMonthly, Price: 5990000, Amount: 5990000}, "tok", "VISA •••• 4242", t0)
 	return s
 }
 
@@ -33,7 +33,7 @@ func TestCancelRenewalRules(t *testing.T) {
 	// A renewal payment (a charge already in flight) keeps the cancellation; a change paid by the
 	// credit too; a payment with a card clears it.
 	r := s
-	r.ApplyPayment(Payment{Kind: KindRenewal, PlanKey: "pro", Period: PeriodMonthly, Price: 5990000}, "tok", "VISA", end)
+	r.ApplyPayment(Payment{Kind: KindRenewal, PlanKey: "pro", Period: PeriodMonthly, Price: 5990000, Amount: 5990000}, "tok", "VISA", end)
 	if !r.CancelAtPeriodEnd {
 		t.Error("a renewal keeps the cancellation")
 	}
@@ -42,7 +42,7 @@ func TestCancelRenewalRules(t *testing.T) {
 	if !c.CancelAtPeriodEnd {
 		t.Error("a change paid by the credit keeps the cancellation")
 	}
-	c.ApplyPayment(Payment{Kind: KindChange, PlanKey: "premium", Period: PeriodMonthly, Price: 8990000}, "tok2", "MC", t0)
+	c.ApplyPayment(Payment{Kind: KindChange, PlanKey: "premium", Period: PeriodMonthly, Price: 8990000, Amount: 8990000}, "tok2", "MC", t0)
 	if c.CancelAtPeriodEnd {
 		t.Error("a payment with a card clears the cancellation")
 	}

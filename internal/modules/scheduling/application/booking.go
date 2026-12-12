@@ -33,12 +33,27 @@ var (
 	ErrInvalidIdempotencyKey = errors.New("scheduling: invalid idempotency key")
 	// ErrBusy means the professional's agenda stayed locked too long (lock timeout): retryable.
 	ErrBusy = errors.New("scheduling: agenda busy, retry")
+	// ErrTooManyActiveAppointments means the customer already holds the maximum of active future
+	// appointments (in the business or in total) (phase 12, S3).
+	ErrTooManyActiveAppointments = errors.New("scheduling: too many active appointments")
+)
+
+// Caps of active (pending or confirmed) future appointments of one customer account booked
+// from the app (S3: one account cannot fill an agenda). Staff bookings are not capped.
+const (
+	MaxActiveAppointmentsPerBusiness = 10
+	MaxActiveAppointments            = 30
 )
 
 // BookingTx is the booking persistence available inside a transaction.
 type BookingTx interface {
 	// SetBookingTimeouts bounds the wait for locks in this transaction (ADR-0004).
 	SetBookingTimeouts(ctx context.Context) error
+	// LockCustomerBookings serializes the bookings of a customer account until commit.
+	LockCustomerBookings(ctx context.Context, userID uuid.UUID) error
+	// ActiveFutureAppointmentsOf counts the customer's pending or confirmed appointments that
+	// start after now: in total and in businessID.
+	ActiveFutureAppointmentsOf(ctx context.Context, userID, businessID uuid.UUID, now time.Time) (total, inBusiness int, err error)
 	// ClaimIdempotencyKey inserts the key; false if it already existed (it waits for a
 	// concurrent transaction holding the same key to finish).
 	ClaimIdempotencyKey(ctx context.Context, userID uuid.UUID, key, fingerprint string, now time.Time) (bool, error)
@@ -76,7 +91,7 @@ func (in BookingInput) fingerprint() string {
 // email, mandatory phone). Repeating the request with the same Idempotency-Key returns the same
 // appointment. Errors: ErrNotFound (business, service or professional not bookable),
 // domain.ErrOutsideBookingWindow, ErrSlotUnavailable, ErrPhoneRequired, ErrIdempotencyKeyReused,
-// ErrInvalidIdempotencyKey, ErrBusy.
+// ErrInvalidIdempotencyKey, ErrTooManyActiveAppointments, ErrBusy.
 func (s *Service) Book(ctx context.Context, p identity.Principal, in BookingInput) (domain.Appointment, error) {
 	if !idempotencyKey.MatchString(in.IdempotencyKey) {
 		return domain.Appointment{}, ErrInvalidIdempotencyKey
@@ -119,6 +134,17 @@ func (s *Service) Book(ctx context.Context, p identity.Principal, in BookingInpu
 			}
 			out, err = tx.AppointmentByID(ctx, id)
 			return err
+		}
+		// The cap of active appointments (S3), under a per-customer lock taken before the agenda's.
+		if err := tx.LockCustomerBookings(ctx, p.UserID); err != nil {
+			return err
+		}
+		total, inBusiness, err := tx.ActiveFutureAppointmentsOf(ctx, p.UserID, pol.BusinessID, now)
+		if err != nil {
+			return err
+		}
+		if total >= MaxActiveAppointments || inBusiness >= MaxActiveAppointmentsPerBusiness {
+			return ErrTooManyActiveAppointments
 		}
 		// Serializes every write to this professional's agenda until commit (ADR-0004).
 		if err := s.d.Professionals.LockAgenda(ctx, pol.BusinessID, in.ProfessionalID); err != nil {

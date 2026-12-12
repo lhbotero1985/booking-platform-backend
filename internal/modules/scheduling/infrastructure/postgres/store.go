@@ -40,6 +40,16 @@ type txStore struct{ q *sqlcgen.Queries }
 
 func (t *txStore) SetBookingTimeouts(ctx context.Context) error { return t.q.SetBookingTimeouts(ctx) }
 
+func (t *txStore) LockCustomerBookings(ctx context.Context, userID uuid.UUID) error {
+	return t.q.LockCustomerBookings(ctx, userID)
+}
+
+func (t *txStore) ActiveFutureAppointmentsOf(ctx context.Context, userID, businessID uuid.UUID, now time.Time) (int, int, error) {
+	r, err := t.q.ActiveFutureAppointmentsOfCustomer(ctx, sqlcgen.ActiveFutureAppointmentsOfCustomerParams{
+		UserID: &userID, NowAt: now, BusinessID: businessID})
+	return int(r.Total), int(r.InBusiness), err
+}
+
 func (t *txStore) ClaimIdempotencyKey(ctx context.Context, userID uuid.UUID, key, fingerprint string, now time.Time) (bool, error) {
 	rows, err := t.q.ClaimIdempotencyKey(ctx, sqlcgen.ClaimIdempotencyKeyParams{UserID: userID, Key: key, Fingerprint: fingerprint, CreatedAt: now})
 	return len(rows) == 1, err

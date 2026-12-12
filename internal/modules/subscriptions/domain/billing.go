@@ -175,11 +175,17 @@ func (s Subscription) Quote(plan Plan, period Period, now time.Time) (Quote, err
 //   - CHANGE: the unused part of the current period becomes credit and the new period starts now;
 //   - RENEWAL: the next period follows the one that ended;
 //
-// the credit the payment used is taken from the balance. token and label, when given, are the
-// card for the automatic renewal. Buying a plan with a card (SUBSCRIBE or CHANGE through the
+// the credit the payment counted on is taken from the balance. token and label, when given, are
+// the card for the automatic renewal. Buying a plan with a card (SUBSCRIBE or CHANGE through the
 // gateway) clears a cancellation of the renewal (the owner goes on, ADR-0026); a renewal, or a
 // change the credit pays, keeps it.
-func (s *Subscription) ApplyPayment(p Payment, token, label string, now time.Time) {
+//
+// The credit is counted again now (phase 12, S1): a checkout quoted earlier may have counted on
+// credit that has since been spent or has run out (the unused part of a period shrinks every
+// day). Then the payment covers less than the price, and the new period lasts only the part it
+// covers (Amount plus the credit still available); the shortfall it returns is that difference
+// (0 when the payment covers the whole period).
+func (s *Subscription) ApplyPayment(p Payment, token, label string, now time.Time) (shortfall int64) {
 	credit := s.Credit
 	start := now
 	switch {
@@ -193,12 +199,15 @@ func (s *Subscription) ApplyPayment(p Payment, token, label string, now time.Tim
 	case s.Status == StatusTrialing && s.TrialEndsAt != nil && s.TrialEndsAt.After(now):
 		start = *s.TrialEndsAt
 	}
-	credit -= p.CreditApplied
-	if credit < 0 {
-		credit = 0
-	}
+	used := min(max(credit, 0), p.CreditApplied)
+	credit -= used
 	end := p.Period.End(start)
 	price := p.Price
+	if covered := p.Amount + used; p.Price > 0 && covered < p.Price {
+		shortfall = p.Price - covered
+		end = start.Add(time.Duration(float64(end.Sub(start)) * float64(covered) / float64(p.Price)))
+		price = covered // the base of a later proration: what this shorter period cost
+	}
 	s.Status, s.PlanKey, s.Period = StatusActive, p.PlanKey, p.Period
 	s.PeriodStart, s.PeriodEnd, s.PeriodAmount = &start, &end, price
 	s.Credit, s.ExpiredAt, s.UpdatedAt = credit, nil, now
@@ -209,4 +218,5 @@ func (s *Subscription) ApplyPayment(p Payment, token, label string, now time.Tim
 	if token != "" {
 		s.PaymentToken, s.PaymentMethodLabel = token, label
 	}
+	return shortfall
 }

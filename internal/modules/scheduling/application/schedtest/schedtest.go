@@ -89,6 +89,22 @@ type tx struct {
 
 func (t *tx) SetBookingTimeouts(context.Context) error { return nil }
 
+func (t *tx) LockCustomerBookings(context.Context, uuid.UUID) error { return nil }
+
+func (t *tx) ActiveFutureAppointmentsOf(_ context.Context, userID, businessID uuid.UUID, now time.Time) (total, inBusiness int, err error) {
+	for _, a := range t.appts {
+		if a.Customer.UserID != userID || !a.Start.After(now) ||
+			(a.Status != domain.StatusPendingConfirmation && a.Status != domain.StatusConfirmed) {
+			continue
+		}
+		total++
+		if a.BusinessID == businessID {
+			inBusiness++
+		}
+	}
+	return total, inBusiness, nil
+}
+
 func (t *tx) ClaimIdempotencyKey(_ context.Context, userID uuid.UUID, k, fp string, _ time.Time) (bool, error) {
 	if _, ok := t.keys[key{userID, k}]; ok {
 		return false, nil

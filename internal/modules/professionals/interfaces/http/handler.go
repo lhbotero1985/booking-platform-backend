@@ -214,6 +214,8 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var conflict *application.ConflictError
 	var limit *application.PlanLimitError
 	switch {
+	case errors.Is(err, contract.ErrTooManyMemberLookups):
+		httpx.WriteRateLimited(w, r, time.Minute)
 	case errors.As(err, &limit):
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodePlanLimitReached,
 			fmt.Sprintf("the plan of the business allows at most %d active professionals; change the plan or deactivate one", limit.Max)))

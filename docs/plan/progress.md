@@ -2058,3 +2058,16 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - **Pruebas:** ver `test-results.md`.
 - **Próximos pasos:** con aprobación, corregir S1, decidir y corregir S2, y S3–S5; luego B3 + B4 y
   D1.
+
+## 2026-12-12 · Fase 12 — Correcciones de la revisión de seguridad
+
+- **Estado:** ✅ en `feature/phase12-load-security` (aprobadas por el usuario; un solo PR con C1 y
+  C2).
+- **Qué:**
+  - S1: el crédito se cuenta de nuevo al aprobar un pago.
+  - S3: tope de citas activas, 10 por negocio y 30 en total (409 `ACTIVE_APPOINTMENTS_LIMIT`).
+  - S4: límite de búsqueda de miembros y profesionales por correo (429).
+  - S5: memoria de las imágenes acotada; se decodifica una a la vez.
+  - S2: riesgo aceptado, pendiente (P60).
+- **Pruebas:** ver `test-results.md`.
+- **Próximos pasos:** merge a `qa` y E2E (con autorización); luego B3 + B4 y D1.

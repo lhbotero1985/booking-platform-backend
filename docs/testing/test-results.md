@@ -2050,3 +2050,19 @@ dominio público): **38/38 OK**:
 
 Revisión de código: `docs/testing/security-review-2026-12.md` (2 hallazgos altos de lógica de
 negocio, S1 y S2; ninguno de inyección, firmas ni aislamiento).
+
+## 2026-12-12 · Fase 12 — Correcciones S1, S3, S4 y S5 (C2)
+
+Rama `feature/phase12-load-security`, Go 1.27.5.
+
+| Comando | Resultado | Nota |
+|---|---|---|
+| `go test -p 4 ./...` | ✅ | 48 paquetes ok |
+| `TestApplyPaymentRecountsTheCredit` (S1) | ✅ | Cambio cotizado el día 0 y pagado tarde: periodo proporcional a lo cubierto y faltante reportado; a tiempo: mes completo; dos pagos del mismo crédito conservan el valor |
+| `TestBookActiveAppointmentsCap` (S3) | ✅ | 11.ª cita en el negocio → `ErrTooManyActiveAppointments`; una cancelada libera cupo; tope total de 30; otro cliente no se afecta |
+| `TestMemberLookupLimit`, `TestLimiterPerHour` (S4) | ✅ | `AddMember` y `EnsureMember` comparten el límite; administrador exento; 30/h |
+| `TestProcessMemoryBudget` (S5) | ✅ | PNG de 16 bits a 24 MP → `ErrTooBig`; a 8 bits y 24 MP pasa el límite; 12 MP a 16 bits pasa |
+| `go test ./internal/app/` (contrato y rutas documentadas) | ✅ | |
+| `task test:integration` | ✅ exit 0 | 55 paquetes ok (las reservas ya pasan por el bloqueo por cliente y el conteo nuevos) |
+| `golangci-lint run` / `go vet ./...` / `task sqlc:check` | ✅ | 0 issues |
+| `task vuln` | ✅ | No vulnerabilities found |

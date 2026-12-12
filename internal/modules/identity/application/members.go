@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -10,6 +11,27 @@ import (
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/domain"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/period"
 )
+
+// MemberLookupLimiter is a rate limiter keyed by actor (phase 12, S4).
+type MemberLookupLimiter interface {
+	Allow(key string) (ok bool, retryAfter time.Duration)
+}
+
+// SetMemberLookupLimiter limits how many accounts one actor may look up by email to add them to
+// a business (AddMember, EnsureMember): whether the email has an account is visible in the
+// answer, so an unlimited owner could enumerate accounts. Platform administrators are exempt.
+func (s *Service) SetMemberLookupLimiter(l MemberLookupLimiter) { s.memberLookups = l }
+
+// allowMemberLookup consumes one lookup of actor (contract.ErrTooManyMemberLookups when spent).
+func (s *Service) allowMemberLookup(actor contract.Principal) error {
+	if s.memberLookups == nil || contract.CheckPlatformAdmin(actor) == nil {
+		return nil
+	}
+	if ok, _ := s.memberLookups.Allow("member-lookup|" + actor.UserID.String()); !ok {
+		return contract.ErrTooManyMemberLookups
+	}
+	return nil
+}
 
 // AddMember implements contract.MemberAdder: grants role in businessID to the active account
 // with email. PLATFORM_ADMIN may do it for any business; otherwise the actor must be the
@@ -22,6 +44,9 @@ func (s *Service) AddMember(ctx context.Context, actor contract.Principal, busin
 		}
 	}
 	if _, err := domain.ParseRole(string(role)); err != nil {
+		return uuid.Nil, err
+	}
+	if err := s.allowMemberLookup(actor); err != nil {
 		return uuid.Nil, err
 	}
 	email, err := domain.ParseEmail(rawEmail)
@@ -167,6 +192,9 @@ func (s *Service) EnsureMember(ctx context.Context, actor contract.Principal, bu
 		return uuid.Nil, err
 	}
 	if _, err := domain.ParseRole(string(role)); err != nil {
+		return uuid.Nil, err
+	}
+	if err := s.allowMemberLookup(actor); err != nil {
 		return uuid.Nil, err
 	}
 	email, err := domain.ParseEmail(rawEmail)

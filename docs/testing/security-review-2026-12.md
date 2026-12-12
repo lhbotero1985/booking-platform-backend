@@ -28,11 +28,11 @@ datos.
 
 | # | Severidad | Hallazgo | Estado |
 |---|---|---|---|
-| S1 | **Alta** | Crédito reutilizable en pagos pendientes | Verificado. Corregir antes de producción |
-| S2 | **Alta** | Toma de la ficha de cliente de otra persona con un celular no verificado | Verificado. Requiere decisión |
-| S3 | Media | Sin tope de citas activas por cliente | Verificado |
-| S4 | Media | Agregar miembros o profesionales sin consentimiento revela qué correos tienen cuenta | Verificado |
-| S5 | Media | Decodificar imágenes grandes puede agotar la memoria de la API | Por confirmar con una prueba |
+| S1 | **Alta** | Crédito reutilizable en pagos pendientes | ✅ Corregido (§6) |
+| S2 | **Alta** | Toma de la ficha de cliente de otra persona con un celular no verificado | ⚠️ Riesgo aceptado por el usuario, pendiente (P60) |
+| S3 | Media | Sin tope de citas activas por cliente | ✅ Corregido (§6) |
+| S4 | Media | Agregar miembros o profesionales sin consentimiento revela qué correos tienen cuenta | ✅ Mitigado con un límite (§6); la invitación con aceptación queda pendiente |
+| S5 | Media | Decodificar imágenes grandes puede agotar la memoria de la API | ✅ Corregido (§6) |
 | S6 | Media | El freno de intentos de login es por correo **e IP**; un ataque desde muchas IP no se frena por cuenta | Verificado (es la tarea B2) |
 | S7 | Media | El administrador de la plataforma solo tiene contraseña | Aceptado por el usuario: sale sin MFA (A1 aplazada) |
 | S8 | Media | Si los portales web llaman a la API desde su servidor, todos los usuarios comparten una IP para los límites | Por confirmar con el frontend |
@@ -184,3 +184,32 @@ Varios checkouts pendientes también pueden usar el mismo crédito.
 3. **Corregir S3, S4 y S5**: son cambios pequeños.
 4. **S8:** confirmarlo con el frontend.
 5. El resto, después del lanzamiento o junto con el bloque B.
+
+## 6. Correcciones (2026-12-12, aprobadas por el usuario)
+
+- **S1 — el crédito se cuenta de nuevo al aprobar** (`domain/billing.go`, `ApplyPayment`).
+  - Si el crédito con el que contaba el checkout ya no existe (se gastó en otro pago o la parte
+    no usada del periodo se fue agotando), el pago cubre menos que el precio. Entonces el nuevo
+    periodo dura solo la parte cubierta (monto pagado más crédito disponible), y su valor base
+    para un cambio posterior es lo pagado.
+  - La auditoría `subscription.paid` registra el faltante (`shortfall`).
+  - Dos checkouts pendientes del mismo crédito, ambos pagados, conservan el valor: lo que el
+    negocio tiene (periodo más crédito) es lo que pagó.
+  - No se agregó el vencimiento del enlace de Wompi (`expiration-time`): exige incluirlo en la
+    firma y no está probado en el sandbox. Es una mejora opcional.
+- **S3 — tope de citas activas** (`scheduling/application/booking.go`).
+  - Una cuenta tiene como máximo **10 citas pendientes o confirmadas futuras por negocio y 30 en
+    total** reservadas desde la app; más → 409 `ACTIVE_APPOINTMENTS_LIMIT`.
+  - Las citas que agenda el personal no cuentan para el tope.
+  - El conteo corre bajo un bloqueo por cliente (`pg_advisory_xact_lock`), tomado antes del de la
+    agenda, para que el tope se cumpla también con peticiones simultáneas.
+- **S4 — límite por dueño** al buscar cuentas por correo para agregarlas
+  (`POST …/members` y `POST …/professionals`, compartido): **20 de una vez y luego 30 por
+  hora**; más → 429 `RATE_LIMITED`. El administrador de la plataforma queda exento. La invitación
+  que la persona acepta (consentimiento) queda pendiente.
+- **S5 — imágenes.**
+  - Se decodifica **una imagen a la vez**.
+  - Se estima la memoria según el tipo de imagen (1 a 8 bytes por píxel) con un tope de 96 MB.
+    Una foto de 24 MP de celular sigue entrando, y una PNG de 16 bits se limita a 12 MP.
+  - No se bajó el máximo de 24 MP para no rechazar fotos normales de celulares actuales.
+

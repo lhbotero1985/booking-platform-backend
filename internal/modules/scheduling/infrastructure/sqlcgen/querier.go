@@ -17,6 +17,9 @@ type Querier interface {
 	// Active appointments of a professional whose occupied range [start_at, occupied_until)
 	// overlaps [from_at, to_at).
 	ActiveAppointmentsOverlapping(ctx context.Context, arg ActiveAppointmentsOverlappingParams) ([]ActiveAppointmentsOverlappingRow, error)
+	// Active future appointments of a customer account: in total and in one business (S3). Per
+	// account, like "my appointments": it spans businesses on purpose.
+	ActiveFutureAppointmentsOfCustomer(ctx context.Context, arg ActiveFutureAppointmentsOfCustomerParams) (ActiveFutureAppointmentsOfCustomerRow, error)
 	// Agenda of a business in [from_at, to_at) (T6.5), every status, by start; optionally only some
 	// professionals; keyset pagination after (after_start, after_id).
 	AgendaAppointments(ctx context.Context, arg AgendaAppointmentsParams) ([]Appointment, error)
@@ -80,6 +83,9 @@ type Querier interface {
 	ListCustomers(ctx context.Context, arg ListCustomersParams) ([]Customer, error)
 	// Serializes the changes of one appointment (T6.6).
 	LockAppointment(ctx context.Context, id uuid.UUID) (Appointment, error)
+	// Serializes the bookings of one customer account until commit (phase 12, S3: the cap of active
+	// appointments holds under concurrent requests).
+	LockCustomerBookings(ctx context.Context, userID uuid.UUID) error
 	LockReview(ctx context.Context, arg LockReviewParams) (AppointmentReview, error)
 	NewCustomersByPeriod(ctx context.Context, arg NewCustomersByPeriodParams) ([]NewCustomersByPeriodRow, error)
 	// Visible reviews of the professionals of a business.

@@ -330,12 +330,15 @@ func (s *Service) applyApproved(ctx context.Context, tx Tx, pay domain.Payment, 
 	if err != nil {
 		return err
 	}
-	sub.ApplyPayment(pay, ev.Token, ev.MethodLabel, now)
+	shortfall := sub.ApplyPayment(pay, ev.Token, ev.MethodLabel, now)
 	if err := tx.UpdateSubscription(ctx, sub); err != nil {
 		return err
 	}
 	e := s.paymentAudit(ctx, AuditPaid, pay).Meta("period_end", sub.PeriodEnd.Format(time.RFC3339)).
 		Meta("credit", strconv.FormatInt(sub.Credit, 10))
+	if shortfall > 0 { // S1: the credit the checkout counted on was gone; the period is shorter
+		e.Meta("shortfall", strconv.FormatInt(shortfall, 10))
+	}
 	if actor != nil {
 		e.Actor(*actor)
 	}

@@ -282,3 +282,9 @@ Decisiones relevantes no arquitectónicas (las arquitectónicas tienen ADR en `d
 - **A1 (MFA de `PLATFORM_ADMIN`) aplazada:** el portal de administrador sale sin MFA por ahora
   (riesgo S7 de `security-review-2026-12.md`, aceptado).
 - **Dominio de producción:** `booka.com.co` (GoDaddy). QA sigue en duckdns.
+- **Correcciones de la revisión de seguridad (C2):**
+  - S1, S3, S4 y S5 se corrigen antes de producción (detalle en `security-review-2026-12.md` §6):
+    - topes de citas: 10 por negocio y 30 en total;
+    - límite de búsqueda de miembros: 20 y luego 30 por hora.
+  - **S2 queda como riesgo aceptado y pendiente (P60).**
+
