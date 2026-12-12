@@ -165,6 +165,8 @@ func (h *Handler) failMembers(w http.ResponseWriter, r *http.Request, err error)
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeLastOwner, "the business must keep at least one owner"))
 	case errors.Is(err, contract.ErrAlreadyMember):
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeAlreadyMember, "that account is already a member"))
+	case errors.Is(err, contract.ErrTooManyMemberLookups):
+		httpx.WriteRateLimited(w, r, time.Minute)
 	case errors.Is(err, contract.ErrAccountNotEligible):
 		p := httpx.NewProblem(http.StatusBadRequest, httpx.CodeInvalidRequest, "one or more fields are invalid")
 		p.Errors = []httpx.FieldError{{Field: "email", Message: CodeAccountNotEligible}}

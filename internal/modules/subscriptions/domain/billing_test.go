@@ -152,3 +152,49 @@ func TestPaymentDecide(t *testing.T) {
 		t.Error("VOIDED is not a status")
 	}
 }
+
+// S1 (phase 12): a change quoted on day 0 (the unused month of Solo as credit) and paid on day
+// 29 cannot buy a whole Pro month: the credit it counted on is gone, so the period lasts what
+// the payment and the credit left actually cover, and the shortfall is reported.
+func TestApplyPaymentRecountsTheCredit(t *testing.T) {
+	s := NewTrial(uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), t0)
+	q, _ := s.Quote(solo, PeriodMonthly, t0)
+	s.ApplyPayment(pay(q, solo, PeriodMonthly), "", "", t0)
+	change, err := s.Quote(pro, PeriodMonthly, t0.Add(time.Hour))
+	if err != nil || change.Kind != KindChange || change.CreditApplied < 2_900_000 {
+		t.Fatalf("change quoted on day 0: %+v %v", change, err)
+	}
+	late := t0.Add(29 * 24 * time.Hour)
+	stale := s
+	shortfall := stale.ApplyPayment(pay(change, pro, PeriodMonthly), "", "", late)
+	paid := change.Amount + s.unused(late)
+	if shortfall != pro.MonthlyPrice-paid || shortfall <= 0 {
+		t.Fatalf("shortfall = %d, want %d", shortfall, pro.MonthlyPrice-paid)
+	}
+	full := PeriodMonthly.End(late).Sub(late)
+	want := time.Duration(float64(full) * float64(paid) / float64(pro.MonthlyPrice))
+	if got := stale.PeriodEnd.Sub(late); got != want || got >= full {
+		t.Errorf("period = %v, want %v (not a whole month)", got, want)
+	}
+	if stale.PlanKey != "pro" || stale.Credit != 0 || stale.PeriodAmount != paid {
+		t.Errorf("after the late payment: plan %s credit %d amount %d", stale.PlanKey, stale.Credit, stale.PeriodAmount)
+	}
+
+	// Paid at once, the same quote buys the whole month and keeps no shortfall.
+	onTime := s
+	if sf := onTime.ApplyPayment(pay(change, pro, PeriodMonthly), "", "", t0.Add(time.Hour)); sf != 0 ||
+		!onTime.PeriodEnd.Equal(PeriodMonthly.End(t0.Add(time.Hour))) || onTime.PeriodAmount != pro.MonthlyPrice {
+		t.Errorf("on time: shortfall %d, end %v, amount %d", sf, onTime.PeriodEnd, onTime.PeriodAmount)
+	}
+	// Two pending checkouts of the same quote, both paid: the credit is spent once. The second
+	// change turns the first Pro period into credit, so what the business holds (the new
+	// period plus its credit) is what it paid in cash, never more.
+	twice := s
+	twice.ApplyPayment(pay(change, pro, PeriodMonthly), "", "", t0.Add(time.Hour))
+	twice.ApplyPayment(pay(change, pro, PeriodMonthly), "", "", t0.Add(2*time.Hour))
+	cash := q.Amount + 2*change.Amount
+	hour := pro.MonthlyPrice / 720 // the hour of Pro used between the two payments
+	if held := twice.PeriodAmount + twice.Credit; held > cash || cash-held > hour+200 {
+		t.Errorf("after two payments: holds %d, paid %d", held, cash)
+	}
+}

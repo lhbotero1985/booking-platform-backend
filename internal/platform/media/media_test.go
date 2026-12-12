@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"hash/crc32"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -58,6 +59,46 @@ func withOrientation(jpg []byte, o uint16) []byte {
 	out = append(out, app1...)
 	out = append(out, seg...)
 	return append(out, jpg[2:]...)
+}
+
+// pngHeader is a PNG of w×h with the given bit depth and color type, up to an empty IDAT: enough
+// for DecodeConfig, never decoded.
+func pngHeader(w, h uint32, depth, colorType byte) []byte {
+	chunk := func(typ string, data []byte) []byte {
+		out := binary.BigEndian.AppendUint32(nil, uint32(len(data))) //nolint:gosec // tiny chunk
+		out = append(out, typ...)
+		out = append(out, data...)
+		return binary.BigEndian.AppendUint32(out, crc32.ChecksumIEEE(append([]byte(typ), data...)))
+	}
+	ihdr := binary.BigEndian.AppendUint32(binary.BigEndian.AppendUint32(nil, w), h)
+	ihdr = append(ihdr, depth, colorType, 0, 0, 0)
+	out := append([]byte("\x89PNG\r\n\x1a\n"), chunk("IHDR", ihdr)...)
+	out = append(out, chunk("IDAT", nil)...)
+	return append(out, chunk("IEND", nil)...)
+}
+
+func TestProcessMemoryBudget(t *testing.T) {
+	// 24 MP is accepted in 8 bits per channel (96 MB decoded) but not in 16 (192 MB): S5.
+	if _, err := Process(pngHeader(6000, 4000, 16, 6), 1600); !errors.Is(err, ErrTooBig) {
+		t.Errorf("16-bit RGBA 24 MP: %v, want ErrTooBig", err)
+	}
+	if _, err := Process(pngHeader(6000, 4000, 8, 6), 1600); errors.Is(err, ErrTooBig) {
+		t.Errorf("8-bit RGBA 24 MP refused by size: %v", err)
+	}
+	if _, err := Process(pngHeader(4000, 3000, 16, 6), 1600); errors.Is(err, ErrTooBig) {
+		t.Errorf("16-bit RGBA 12 MP refused by size: %v", err)
+	}
+	for _, c := range []struct {
+		model color.Model
+		want  int
+	}{
+		{color.GrayModel, 1}, {color.Gray16Model, 2}, {color.YCbCrModel, 3}, {color.RGBAModel, 4},
+		{color.NRGBA64Model, 8}, {color.Palette{color.Black}, 1},
+	} {
+		if got := bytesPerPixel(c.model); got != c.want {
+			t.Errorf("bytesPerPixel(%T) = %d, want %d", c.model, got, c.want)
+		}
+	}
 }
 
 func TestProcess(t *testing.T) {

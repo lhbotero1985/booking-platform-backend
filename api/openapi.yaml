@@ -2850,8 +2850,10 @@ paths:
         (name, duration, price). Repeating the request with the same `Idempotency-Key` returns
         the same appointment; the same key with a different body is 422 `IDEMPOTENCY_KEY_REUSED`.
         Errors: 404 (business, service or professional not bookable, indistinguishable), 400
-        `DATE_OUTSIDE_BOOKING_WINDOW`, 409 `SLOT_UNAVAILABLE`, 422 `PHONE_REQUIRED`, 503
-        `AGENDA_BUSY` (retry after `Retry-After`).
+        `DATE_OUTSIDE_BOOKING_WINDOW`, 409 `SLOT_UNAVAILABLE`, 409 `ACTIVE_APPOINTMENTS_LIMIT`
+        (the account already holds 10 pending or confirmed upcoming appointments in the business,
+        or 30 in total; cancelling one frees a place), 422 `PHONE_REQUIRED`, 503 `AGENDA_BUSY`
+        (retry after `Retry-After`).
       security:
         - bearerAuth: []
         - sessionCookie: []
@@ -5599,7 +5601,7 @@ paths:
           description: |
             `INVALID_REQUEST` with `errors[].field = image`: `REQUIRED`, `UNSUPPORTED_IMAGE` (only
             JPEG, PNG and WebP, by content), `INVALID_IMAGE` (cannot be read) or `IMAGE_TOO_BIG`
-            (more than 24 megapixels or 12000 px per side).
+            (more than 24 megapixels, 12 for 16-bit images, or 12000 px per side).
           headers:
             X-Request-ID:
               $ref: "#/components/headers/XRequestID"
@@ -5685,7 +5687,7 @@ paths:
           description: |
             `INVALID_REQUEST` with `errors[].field = image`: `REQUIRED`, `UNSUPPORTED_IMAGE` (only
             JPEG, PNG and WebP, by content), `INVALID_IMAGE` (cannot be read) or `IMAGE_TOO_BIG`
-            (more than 24 megapixels or 12000 px per side).
+            (more than 24 megapixels, 12 for 16-bit images, or 12000 px per side).
           headers:
             X-Request-ID:
               $ref: "#/components/headers/XRequestID"
@@ -6272,7 +6274,9 @@ paths:
       description: |
         The account must be registered and verified (`ACCOUNT_NOT_ELIGIBLE`). OWNER is the
         person in charge of the business; there may be several. A previously removed member is
-        reactivated with the new role. Audited (`membership.granted`).
+        reactivated with the new role. Audited (`membership.granted`). Each owner may look up 20
+        accounts at once and then 30 per hour, here and in `POST …/professionals` together
+        (429 `RATE_LIMITED`): the answer shows whether an email has an account.
       security:
         - bearerAuth: []
         - sessionCookie: []
@@ -6304,6 +6308,8 @@ paths:
           $ref: "#/components/responses/Conflict"
         "415":
           $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/business/{businessId}/members/{userId}:
     parameters:
@@ -6443,6 +6449,8 @@ paths:
           $ref: "#/components/responses/Conflict"
         "415":
           $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /api/v1/business/{businessId}/professionals/{professionalId}:
     parameters:
@@ -6763,7 +6771,7 @@ paths:
           description: |
             `INVALID_REQUEST` with `errors[].field = image`: `REQUIRED`, `UNSUPPORTED_IMAGE` (only
             JPEG, PNG and WebP, by content), `INVALID_IMAGE` (cannot be read) or `IMAGE_TOO_BIG`
-            (more than 24 megapixels or 12000 px per side).
+            (more than 24 megapixels, 12 for 16-bit images, or 12000 px per side).
           headers:
             X-Request-ID:
               $ref: "#/components/headers/XRequestID"
@@ -11548,7 +11556,8 @@ components:
         would leave the business without an OWNER (`LAST_OWNER`), or the account already has a
         professional profile in the business (`ALREADY_PROFESSIONAL`), the portfolio already has 10
         images (`PORTFOLIO_FULL`), the start time is not
-        available (`SLOT_UNAVAILABLE`), or an appointment change is not allowed
+        available (`SLOT_UNAVAILABLE`), the customer holds the maximum of upcoming appointments
+        (`ACTIVE_APPOINTMENTS_LIMIT`), or an appointment change is not allowed
         (`INVALID_TRANSITION`, `TOO_EARLY`, `APPOINTMENT_STARTED`, `CUTOFF_PASSED`,
         `RESCHEDULE_LIMIT_REACHED`, `APPOINTMENT_CHANGED`), or the appointment cannot be reviewed
         (`NOT_REVIEWABLE`: not COMPLETED; `REVIEW_WINDOW_CLOSED`: more than 30 days after it), or an absence or weekly schedule would break active appointments

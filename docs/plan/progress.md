@@ -2043,3 +2043,31 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - **Próximos pasos:** registrar la URL de eventos en el panel de Wompi; pagar un Web Checkout en el
   navegador; formulario de método de pago en el frontend; rotar las llaves de prueba (se vieron en
   capturas) y actualizar el `.env`.
+
+## 2026-12-12 · Fase 12 (mínima) — C1 carga y C2 seguridad
+
+- **Estado:** ✅ ejecutadas en `feature/phase12-load-security` (fase 12 mínima aprobada por el
+  usuario: C1, C2, B3 + B4, D1 y C3 cuando esté el frontend; **A1 MFA aplazada**: el portal de
+  administrador sale sin MFA por ahora).
+- **C1:** k6 contra QA, cero dobles reservas (33/33 franjas) y p95 de 104 ms a 30 req/s
+  (`tests/load/`).
+- **C2:** reporte `docs/testing/security-review-2026-12.md` y pruebas desde afuera 38/38. Dos
+  hallazgos altos de lógica de negocio por corregir antes de producción: S1 (crédito en pagos
+  pendientes) y S2 (enlace de fichas por celular no verificado; toca Booka Clínica).
+- **Otros:** dominio de producción `booka.com.co` (GoDaddy), P15 resuelta.
+- **Pruebas:** ver `test-results.md`.
+- **Próximos pasos:** con aprobación, corregir S1, decidir y corregir S2, y S3–S5; luego B3 + B4 y
+  D1.
+
+## 2026-12-12 · Fase 12 — Correcciones de la revisión de seguridad
+
+- **Estado:** ✅ en `feature/phase12-load-security` (aprobadas por el usuario; un solo PR con C1 y
+  C2).
+- **Qué:**
+  - S1: el crédito se cuenta de nuevo al aprobar un pago.
+  - S3: tope de citas activas, 10 por negocio y 30 en total (409 `ACTIVE_APPOINTMENTS_LIMIT`).
+  - S4: límite de búsqueda de miembros y profesionales por correo (429).
+  - S5: memoria de las imágenes acotada; se decodifica una a la vez.
+  - S2: riesgo aceptado, pendiente (P60).
+- **Pruebas:** ver `test-results.md`.
+- **Próximos pasos:** merge a `qa` y E2E (con autorización); luego B3 + B4 y D1.

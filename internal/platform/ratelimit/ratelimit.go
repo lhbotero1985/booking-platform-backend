@@ -39,15 +39,21 @@ type bucket struct {
 // LimiterConfig configures a Limiter. All values must be positive.
 type LimiterConfig struct {
 	PerMinute int
-	Burst     int
-	MaxKeys   int
+	// PerHour, when positive, sets the refill rate instead of PerMinute (slow limits).
+	PerHour int
+	Burst   int
+	MaxKeys int
 }
 
 // NewLimiter builds a Limiter. Invalid (non-positive) values are clamped to 1.
 func NewLimiter(c clock.Clock, cfg LimiterConfig) *Limiter {
+	perSecond := float64(max(cfg.PerMinute, 1)) / 60
+	if cfg.PerHour > 0 {
+		perSecond = float64(cfg.PerHour) / 3600
+	}
 	return &Limiter{
 		clock:     c,
-		perSecond: float64(max(cfg.PerMinute, 1)) / 60,
+		perSecond: perSecond,
 		burst:     float64(max(cfg.Burst, 1)),
 		maxKeys:   max(cfg.MaxKeys, 1),
 		buckets:   map[string]*bucket{},

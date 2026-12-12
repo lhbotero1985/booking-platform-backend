@@ -5,6 +5,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"time"
@@ -27,6 +28,8 @@ const (
 	CodePhoneRequired        = "PHONE_REQUIRED"
 	CodeIdempotencyKeyReused = "IDEMPOTENCY_KEY_REUSED"
 	CodeBusy                 = "AGENDA_BUSY"
+	// CodeActiveAppointmentsLimit: the customer holds the maximum of upcoming appointments (S3).
+	CodeActiveAppointmentsLimit = "ACTIVE_APPOINTMENTS_LIMIT"
 )
 
 // Service is the subset of the application used by these handlers.
@@ -267,6 +270,10 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeBusinessInactive, "the business is paused: reactivate it first"))
 	case errors.Is(err, application.ErrSlotUnavailable):
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeSlotUnavailable, "that start time is not available; ask for the availability again"))
+	case errors.Is(err, application.ErrTooManyActiveAppointments):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeActiveAppointmentsLimit,
+			fmt.Sprintf("you already have the maximum of upcoming appointments (%d in this business, %d in total); cancel one to book another",
+				application.MaxActiveAppointmentsPerBusiness, application.MaxActiveAppointments)))
 	case errors.Is(err, application.ErrPhoneRequired):
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusUnprocessableEntity, CodePhoneRequired, "set your mobile number (PUT /api/v1/me/phone) before booking"))
 	case errors.Is(err, application.ErrIdempotencyKeyReused):

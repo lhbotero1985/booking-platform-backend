@@ -3,6 +3,7 @@ package application_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -237,5 +238,44 @@ func TestBookWithDiscount(t *testing.T) {
 	b, err := e.svc.Book(ctx, e.bob, e.in(e.day(18, 0), "reserva-sin-promo"))
 	if err != nil || b.Service.PriceMinor != 2_500_000 || b.Service.ListPrice() != 2_500_000 || b.Service.DiscountPercent != 0 {
 		t.Errorf("without a discount = %+v, %v", b.Service, err)
+	}
+}
+
+// S3 (phase 12): one account holds at most 10 active future appointments in a business and 30 in
+// total; canceled ones do not count.
+func TestBookActiveAppointmentsCap(t *testing.T) {
+	ctx := context.Background()
+	e := newBookingEnv(t)
+	var first domain.Appointment
+	for i := range application.MaxActiveAppointmentsPerBusiness {
+		a, err := e.svc.Book(ctx, e.ana, e.in(e.day(9, 0).AddDate(0, 0, i), fmt.Sprintf("ana-cap-%04d", i)))
+		if err != nil {
+			t.Fatalf("booking %d: %v", i, err)
+		}
+		if i == 0 {
+			first = a
+		}
+	}
+	next := e.in(e.day(9, 0).AddDate(0, 0, application.MaxActiveAppointmentsPerBusiness), "ana-cap-over")
+	if _, err := e.svc.Book(ctx, e.ana, next); !errors.Is(err, application.ErrTooManyActiveAppointments) {
+		t.Fatalf("11th in the business: %v, want ErrTooManyActiveAppointments", err)
+	}
+	if _, err := e.svc.Book(ctx, e.bob, e.in(e.day(10, 0), "bob-not-capped")); err != nil {
+		t.Errorf("another customer: %v", err)
+	}
+	// A canceled appointment frees a place.
+	first.Status = domain.StatusCancelled
+	e.store.Appointments[first.ID] = first
+	if _, err := e.svc.Book(ctx, e.ana, next); err != nil {
+		t.Errorf("after a cancellation: %v", err)
+	}
+	// Bob holds 29 upcoming appointments elsewhere and one here: the total cap.
+	for i := range application.MaxActiveAppointments - 1 {
+		id := uuid.Must(uuid.NewV7())
+		e.store.Appointments[id] = domain.Appointment{ID: id, BusinessID: uuid.Must(uuid.NewV7()), Status: domain.StatusConfirmed,
+			Customer: domain.Customer{UserID: e.bob.UserID}, Start: e.day(15, 0).AddDate(0, 0, i)}
+	}
+	if _, err := e.svc.Book(ctx, e.bob, e.in(e.day(11, 0), "bob-total-cap")); !errors.Is(err, application.ErrTooManyActiveAppointments) {
+		t.Errorf("31st in total: %v, want ErrTooManyActiveAppointments", err)
 	}
 }

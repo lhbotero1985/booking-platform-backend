@@ -112,6 +112,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	identitySvc.SetMemberLookupLimiter(limiters.Members)
 
 	identityHandler := identityhttp.New(identitySvc, logger, identityhttp.Options{AllowedOrigins: cfg.HTTP.CORSAllowedOrigins, AuthLimiter: limiters.Auth})
 	geographySvc := app.NewGeographyService(pool, identitySvc)

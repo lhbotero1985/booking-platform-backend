@@ -10,6 +10,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"image"
+	"image/color"
 	"image/jpeg"
 	"image/png"
 	"net/http"
@@ -23,12 +24,14 @@ const (
 	MaxUploadBytes = 5 << 20    // 5 MiB per image
 	maxPixels      = 24_000_000 // decompression bombs and memory: 24 megapixels at most
 	maxSide        = 12_000
-	jpegQuality    = 85
+	// maxDecodedBytes bounds the memory of one decoded image (phase 12, S5): a 24 MP photo in
+	// 8-bit RGBA, but only half as many pixels in a 16-bit PNG.
+	maxDecodedBytes = maxPixels * 4
+	jpegQuality     = 85
 )
 
-// busy bounds the images decoded at the same time (a 24 MP photo needs tens of MB; QA has 1 GB
-// shared with PostgreSQL).
-var busy = make(chan struct{}, 2)
+// busy decodes one image at a time (a 24 MP photo needs up to ~96 MB; QA's API has 320 MB).
+var busy = make(chan struct{}, 1)
 
 // Errors of Process.
 var (
@@ -58,7 +61,8 @@ func Process(data []byte, side int) (Image, error) {
 	if err != nil {
 		return Image{}, ErrInvalid
 	}
-	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > maxSide || cfg.Height > maxSide || cfg.Width*cfg.Height > maxPixels {
+	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > maxSide || cfg.Height > maxSide || cfg.Width*cfg.Height > maxPixels ||
+		cfg.Width*cfg.Height*bytesPerPixel(cfg.ColorModel) > maxDecodedBytes {
 		return Image{}, ErrTooBig
 	}
 	src, _, err := image.Decode(bytes.NewReader(data))
@@ -83,6 +87,25 @@ func Process(data []byte, side int) (Image, error) {
 	}
 	out.Data = buf.Bytes()
 	return out, nil
+}
+
+// bytesPerPixel is the memory a decoded pixel of model takes at most; unknown models count as
+// 16-bit RGBA.
+func bytesPerPixel(model color.Model) int {
+	switch model {
+	case color.GrayModel, color.AlphaModel:
+		return 1
+	case color.Gray16Model, color.Alpha16Model:
+		return 2
+	case color.YCbCrModel: // JPEG: 4:4:4 at worst
+		return 3
+	case color.RGBAModel, color.NRGBAModel, color.CMYKModel, color.NYCbCrAModel:
+		return 4
+	}
+	if _, ok := model.(color.Palette); ok {
+		return 1
+	}
+	return 8
 }
 
 // scale returns src in RGBA, scaled down (never up) so that its longest side is at most side.

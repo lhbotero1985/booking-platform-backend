@@ -58,6 +58,9 @@ type Service struct {
 	clinicalAppointments ClinicalAppointments
 	// clinicalAnchors: anchors of the clinical access log (C3.0); nil: disabled.
 	clinicalAnchors ClinicalAnchorStore
+	// memberLookups limits the accounts an actor looks up by email to add them to a business
+	// (S4); nil: no limit. See SetMemberLookupLimiter.
+	memberLookups MemberLookupLimiter
 }
 
 // Deps are the Service collaborators. Random defaults to crypto/rand, Clock to the system clock
