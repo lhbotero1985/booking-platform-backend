@@ -49,6 +49,9 @@ func (g testGateway) CreateCheckout(_ context.Context, r application.CheckoutReq
 }
 
 func (testGateway) ParseEvent(body []byte, header func(string) string) (application.GatewayEvent, error) {
+	if header("X-Sig") == "untracked" {
+		return application.GatewayEvent{}, application.ErrUnsupportedEvent
+	}
 	if header("X-Sig") != "ok" {
 		return application.GatewayEvent{}, application.ErrInvalidSignature
 	}
@@ -129,6 +132,10 @@ func TestCheckoutAndApproval(t *testing.T) {
 	}
 	if err := e.svc.HandlePaymentEvent(ctx, "other", []byte(`{}`), signed); !errors.Is(err, application.ErrPaymentsDisabled) {
 		t.Errorf("another gateway: %v", err)
+	}
+	// A verified event payments do not track (a Nequi token of Wompi) is acknowledged.
+	if err := e.svc.HandlePaymentEvent(ctx, "test", []byte(`{}`), func(string) string { return "untracked" }); err != nil {
+		t.Errorf("untracked event: %v", err)
 	}
 	for range 2 {
 		if err := e.event(t, "evt-1", pay, domain.PaymentApproved, nil); err != nil {

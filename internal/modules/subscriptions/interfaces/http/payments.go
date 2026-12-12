@@ -34,6 +34,9 @@ const (
 	CodeNotRenewing           = "NOT_RENEWING"
 	CodeNotResumable          = "NOT_RESUMABLE"
 	CodePaymentMethodRequired = "PAYMENT_METHOD_REQUIRED"
+	// Storing the payment method (ADR-0036).
+	CodePaymentMethodDeclined = "PAYMENT_METHOD_DECLINED"
+	CodeInvalidAcceptance     = "INVALID_ACCEPTANCE"
 )
 
 // maxEventBytes bounds a gateway notification.
@@ -50,6 +53,8 @@ type PaymentsService interface {
 	CancelRenewal(ctx context.Context, p contract.Principal, businessID uuid.UUID) error
 	ResumeRenewal(ctx context.Context, p contract.Principal, businessID uuid.UUID) error
 	RemovePaymentMethod(ctx context.Context, p contract.Principal, businessID uuid.UUID) error
+	PaymentMethodSetup(ctx context.Context, p contract.Principal, businessID uuid.UUID) (application.MethodSetup, error)
+	SavePaymentMethod(ctx context.Context, p contract.Principal, businessID uuid.UUID, in application.SavePaymentMethodInput) (string, error)
 }
 
 // Simulator builds the signed events of the simulated gateway (fake.Gateway).
@@ -79,6 +84,8 @@ func (h *Payments) Routes(rt *httpx.Router) {
 	rt.Handle("POST /api/v1/business/{businessId}/subscription/cancel", auth(h.ownerAction(h.svc.CancelRenewal)))
 	rt.Handle("POST /api/v1/business/{businessId}/subscription/resume", auth(h.ownerAction(h.svc.ResumeRenewal)))
 	rt.Handle("DELETE /api/v1/business/{businessId}/subscription/payment-method", auth(h.ownerAction(h.svc.RemovePaymentMethod)))
+	rt.Handle("PUT /api/v1/business/{businessId}/subscription/payment-method", auth(h.saveMethod))
+	rt.Handle("GET /api/v1/business/{businessId}/subscription/payment-method/setup", auth(h.methodSetup))
 	rt.Handle("GET /api/v1/business/{businessId}/payments", auth(h.list))
 	rt.Handle("GET /api/v1/business/{businessId}/payments/{paymentId}", auth(h.get))
 	rt.HandleFunc("POST /api/v1/payments/webhooks/{gateway}", h.webhook)
@@ -151,6 +158,71 @@ func (h *Payments) checkout(w http.ResponseWriter, r *http.Request) {
 		out.CheckoutURL = &res.CheckoutURL
 	}
 	httpx.WriteJSON(w, http.StatusCreated, out)
+}
+
+// methodSetupDTO is what the client needs to tokenize a method with the gateway (ADR-0036).
+type methodSetupDTO struct {
+	Gateway                     string `json:"gateway"`
+	PublicKey                   string `json:"publicKey"`
+	APIBaseURL                  string `json:"apiBaseUrl"`
+	TermsURL                    string `json:"termsUrl"`
+	TermsAcceptanceToken        string `json:"termsAcceptanceToken"`
+	PersonalDataURL             string `json:"personalDataUrl"`
+	PersonalDataAcceptanceToken string `json:"personalDataAcceptanceToken"`
+}
+
+func (h *Payments) methodSetup(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r, "businessId")
+	if !ok {
+		h.fail(w, r, application.ErrNotFound)
+		return
+	}
+	p, _ := contract.PrincipalFrom(r.Context())
+	s, err := h.svc.PaymentMethodSetup(r.Context(), p, id)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	httpx.WriteJSON(w, http.StatusOK, methodSetupDTO{
+		Gateway: s.Gateway, PublicKey: s.PublicKey, APIBaseURL: s.APIBaseURL, TermsURL: s.TermsURL,
+		TermsAcceptanceToken: s.TermsToken, PersonalDataURL: s.PersonalDataURL, PersonalDataAcceptanceToken: s.PersonalDataToken,
+	})
+}
+
+type saveMethodRequest struct {
+	Type                        string `json:"type"`
+	Token                       string `json:"token"`
+	TermsAcceptanceToken        string `json:"termsAcceptanceToken"`
+	PersonalDataAcceptanceToken string `json:"personalDataAcceptanceToken"`
+	Brand                       string `json:"brand"`
+	LastFour                    string `json:"lastFour"`
+}
+
+type savedMethodDTO struct {
+	PaymentMethod string `json:"paymentMethod"`
+}
+
+func (h *Payments) saveMethod(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r, "businessId")
+	if !ok {
+		h.fail(w, r, application.ErrNotFound)
+		return
+	}
+	var req saveMethodRequest
+	if !httpx.DecodeJSON(w, r, &req) {
+		return
+	}
+	p, _ := contract.PrincipalFrom(r.Context())
+	label, err := h.svc.SavePaymentMethod(r.Context(), p, id, application.SavePaymentMethodInput{
+		Type: req.Type, Token: req.Token, TermsToken: req.TermsAcceptanceToken, PersonalDataToken: req.PersonalDataAcceptanceToken,
+		Brand: req.Brand, LastFour: req.LastFour,
+	})
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, savedMethodDTO{PaymentMethod: label})
 }
 
 // ownerAction serves a change of the renewal without body: 204, the new state in GET /business/{id}.
@@ -389,6 +461,10 @@ func (h *Payments) fail(w http.ResponseWriter, r *http.Request, err error) {
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeNotResumable, "only a paid period that has not ended can resume its renewal; pay a plan instead"))
 	case errors.Is(err, domain.ErrPaymentMethodRequired):
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodePaymentMethodRequired, "there is no card to renew with; pay a plan to store one"))
+	case errors.Is(err, application.ErrMethodDeclined):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodePaymentMethodDeclined, "the payment gateway did not accept the payment method; try another one"))
+	case errors.Is(err, application.ErrInvalidAcceptance):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeInvalidAcceptance, "accept the gateway's terms again (the acceptance is missing or expired)"))
 	case errors.Is(err, domain.ErrPaymentNotPending):
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodePaymentNotPending, "the payment is already decided"))
 	case errors.Is(err, application.ErrPaymentsDisabled):

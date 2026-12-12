@@ -69,6 +69,8 @@ type Querier interface {
 	PaymentByReferenceForUpdate(ctx context.Context, reference string) (Payment, error)
 	PaymentOfBusiness(ctx context.Context, arg PaymentOfBusinessParams) (Payment, error)
 	PaymentsOfBusiness(ctx context.Context, arg PaymentsOfBusinessParams) ([]Payment, error)
+	// The reconciliation (ADR-0036): PENDING payments of a gateway created between two instants.
+	PendingGatewayPayments(ctx context.Context, arg PendingGatewayPaymentsParams) ([]string, error)
 	PlanByKey(ctx context.Context, key string) (Plan, error)
 	PlanByKeyForUpdate(ctx context.Context, key string) (Plan, error)
 	PurgesDue(ctx context.Context, arg PurgesDueParams) ([]uuid.UUID, error)

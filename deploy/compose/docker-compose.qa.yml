@@ -48,6 +48,14 @@ x-app-env: &app-env
   # and for the whole platform per day (0 = none).
   WHATSAPP_MONTHLY_LIMIT: ${WHATSAPP_MONTHLY_LIMIT:-500}
   WHATSAPP_DAILY_LIMIT: ${WHATSAPP_DAILY_LIMIT:-0}
+  # 11B.4 (ADR-0036): subscription payments. The simulated gateway unless .env sets
+  # PAYMENT_GATEWAY=wompi with the sandbox keys (never in Git).
+  PAYMENT_GATEWAY: ${PAYMENT_GATEWAY:-fake}
+  WOMPI_ENV: ${WOMPI_ENV:-sandbox}
+  WOMPI_PUBLIC_KEY: ${WOMPI_PUBLIC_KEY:-}
+  WOMPI_PRIVATE_KEY: ${WOMPI_PRIVATE_KEY:-}
+  WOMPI_EVENTS_SECRET: ${WOMPI_EVENTS_SECRET:-}
+  WOMPI_INTEGRITY_SECRET: ${WOMPI_INTEGRITY_SECRET:-}
 
 services:
   postgres:

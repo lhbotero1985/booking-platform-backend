@@ -328,6 +328,12 @@ func (t *txStore) RecordPaymentEvent(ctx context.Context, gateway, eventID, refe
 	return n == 1, err
 }
 
+func (t *txStore) PendingPayments(ctx context.Context, gateway string, from, to time.Time, limit int) ([]string, error) {
+	return t.q.PendingGatewayPayments(ctx, sqlcgen.PendingGatewayPaymentsParams{
+		Gateway: gateway, CreatedFrom: from, CreatedTo: to, MaxRows: int32(limit), //nolint:gosec // bounded by the service
+	})
+}
+
 func toPayment(r sqlcgen.Payment, err error) (domain.Payment, error) {
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.Payment{}, application.ErrPaymentNotFound

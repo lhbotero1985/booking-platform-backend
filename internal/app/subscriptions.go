@@ -22,6 +22,7 @@ import (
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/application"
 	subscontract "github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/infrastructure/gateway/fake"
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/infrastructure/gateway/wompi"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/infrastructure/postgres"
 	subscriptionshttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/interfaces/http"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/clock"
@@ -37,7 +38,12 @@ func NewSubscriptionsService(pool *pgxpool.Pool, authz application.Authorizer) *
 	if err != nil {
 		panic(fmt.Sprintf("subscriptions: River insert client: %v", err)) // static configuration
 	}
-	return application.NewService(postgres.NewStore(pool, inserter), authz, clock.System{})
+	svc := application.NewService(postgres.NewStore(pool, inserter), authz, clock.System{})
+	// The identity service is also where the gateway's e-mails come from (ADR-0036).
+	if e, ok := authz.(application.Emails); ok {
+		svc.SetEmails(e)
+	}
+	return svc
 }
 
 // LinkPlanLimits connects plans and professionals (ADR-0023): the professionals module bounds the
@@ -56,15 +62,31 @@ func LinkPlanLimits(
 	profs.SetPlanLimits(subs)
 }
 
+// NewPaymentGateway builds the payment gateway of cfg (ADR-0024, ADR-0036): the simulated one,
+// Wompi, or nil when payments are not available.
+func NewPaymentGateway(cfg config.Config) application.PaymentGateway {
+	switch cfg.Payments.Gateway {
+	case fake.Name:
+		return fake.New(cfg.Payments.WebhookSecret, cfg.PublicAPIURL)
+	case wompi.Name:
+		w := cfg.Payments.Wompi
+		return wompi.New(wompi.Config{
+			BaseURL: w.APIBaseURL(), PublicKey: w.PublicKey, PrivateKey: w.PrivateKey,
+			EventsSecret: w.EventsSecret, IntegritySecret: w.IntegritySecret,
+		})
+	default:
+		return nil
+	}
+}
+
 // NewPaymentsHandler plugs the payment gateway of cfg into the subscriptions service and returns
 // the payment endpoints (ADR-0024). The simulated gateway ("fake", never in production) also
 // serves its checkout page.
 func NewPaymentsHandler(cfg config.Config, svc *application.Service, logger *slog.Logger, requireAuth httpx.Middleware) *subscriptionshttp.Payments {
 	var sim subscriptionshttp.Simulator
-	if cfg.Payments.Gateway == fake.Name {
-		gw := fake.New(cfg.Payments.WebhookSecret, cfg.PublicAPIURL)
+	if gw := NewPaymentGateway(cfg); gw != nil {
 		svc.SetPayments(gw, cfg.Payments.ReturnURL)
-		sim = gw
+		sim, _ = gw.(*fake.Gateway)
 	}
 	return subscriptionshttp.NewPayments(svc, sim, fake.SignatureHeader, logger, requireAuth)
 }
@@ -74,8 +96,8 @@ func NewPaymentsHandler(cfg config.Config, svc *application.Service, logger *slo
 // transaction, then the images) and the notices to the owners, which it returns.
 func LinkBilling(cfg config.Config, pool *pgxpool.Pool, svc *application.Service, owners identitycontract.OwnerEmails,
 	businesses bizcontract.PublicBooking) (*notice.Sender, error) {
-	if cfg.Payments.Gateway == fake.Name {
-		svc.SetPayments(fake.New(cfg.Payments.WebhookSecret, cfg.PublicAPIURL), cfg.Payments.ReturnURL)
+	if gw := NewPaymentGateway(cfg); gw != nil {
+		svc.SetPayments(gw, cfg.Payments.ReturnURL)
 	}
 	files, err := media.NewLocal(cfg.MediaDir)
 	if err != nil {

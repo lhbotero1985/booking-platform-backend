@@ -4,3 +4,8 @@
 # 2026-11-25 (T7.2): fake Meta token of an integration test ("EAAtest…", accepted by a local fake
 # server); replaced by the constant fakeMetaToken in the next commit.
 edb28b1a8040b235471644d2f859a957d1d6ac2e:internal/app/notifications_integration_test.go:generic-api-key:203
+
+# 2026-12-12 (11B.4): synthetic acceptance tokens of a unit test ("eyJ…e30.sig") and a synthetic
+# production integrity secret of a config test ("prod_integrity_x4"); replaced in c27b517.
+94f5904560dc5e176a29cdc9f8e859442fc4275a:internal/modules/subscriptions/application/method_test.go:generic-api-key:57
+f8691742b4daa471fa94283010ba73d1e90c7482:internal/platform/config/config_test.go:generic-api-key:511

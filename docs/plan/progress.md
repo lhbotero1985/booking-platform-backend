@@ -2017,3 +2017,20 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - **Pruebas:** prueba real contra QA 36/36 (ver `test-results.md`).
 - **Próximos pasos:** CL9 en el frontend (ajustes de los lotes A, B y C); CL10; C0 (copia de la
   historia para el paciente).
+
+## 2026-12-12 · Fase 11B · 11B.4 Pasarela Wompi (W0–W4)
+
+- **Estado:** ✅ en `feature/wompi-gateway` (opción B aprobada por el usuario). Sin PR (con
+  autorización). W5 (sandbox en QA) pendiente de autorización.
+- **Qué:** ADR-0036 y P47 resuelta. W0: configuración `PAYMENT_GATEWAY=wompi` (`WOMPI_*`, prefijos
+  validados por ambiente) y reglas de gitleaks para llaves privadas y secretos de Wompi. W1:
+  adaptador Wompi (Web Checkout con firma de integridad, eventos `transaction.updated` con checksum,
+  cobro con fuente de pago, consulta por referencia). W2: conciliación de pagos pendientes cada
+  15 minutos (`subscriptions.reconcile`, migración 00056). W3: guardar el método de pago
+  (`GET …/subscription/payment-method/setup`, `PUT …/subscription/payment-method`, auditado) y la
+  pasarela simulada con `fake_tok_ok`/`fake_tok_fails`. W4: el checkout cobra el método guardado
+  (`checkoutUrl: null`) y la renovación envía el correo de la dueña.
+- **Además:** Go 1.27.5 (govulncheck: 6 fallas de la biblioteca estándar en 1.27.4, también en `qa`).
+- **Pruebas:** ver `test-results.md`.
+- **Próximos pasos:** PR a `qa`; W5 (rotar llaves de prueba expuestas, secretos en el `.env` de QA,
+  URL de eventos, validación manual en sandbox); formulario en el frontend.

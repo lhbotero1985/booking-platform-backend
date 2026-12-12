@@ -236,6 +236,28 @@ QA usa `PAYMENT_GATEWAY=fake` (valor por defecto fuera de producción; no requie
 con los botones aprobar, rechazar y error; quien paga vuelve a `PUBLIC_APP_URL/pagos/resultado`
 (o `PAYMENT_RETURN_URL`). Ningún cobro es real.
 
+### Wompi en sandbox (11B.4, ADR-0036; tarea W5, pendiente de autorización)
+
+Para validar con Wompi en QA (el sandbox no mueve dinero real), en el `.env` del servidor:
+
+```
+PAYMENT_GATEWAY=wompi
+WOMPI_ENV=sandbox
+WOMPI_PUBLIC_KEY=pub_test_…
+WOMPI_PRIVATE_KEY=prv_test_…
+WOMPI_EVENTS_SECRET=test_events_…
+WOMPI_INTEGRITY_SECRET=test_integrity_…
+```
+
+- Las llaves y los secretos se copian del panel de Wompi (Desarrolladores) directo al servidor:
+  nunca en Git ni en el chat. Si alguno se expuso, rotarlo antes.
+- En el panel, la URL de eventos es `https://<api-qa>/api/v1/payments/webhooks/wompi`.
+- Con `wompi` la página simulada (`/payments/fake-checkout`) no existe y la suite E2E que la usa
+  no aplica: se valida a mano con los datos de prueba de Wompi (tarjetas `4242 4242 4242 4242`
+  aprobada y `4111 1111 1111 1111` rechazada; Nequi `3991111111` aprobado y `3992222222`
+  rechazado). Para volver a la simulada, `PAYMENT_GATEWAY=fake` y reiniciar `api` y `worker`.
+- La conciliación (`subscriptions.reconcile`) corre cada 15 minutos en el worker.
+
 ### Renovación, avisos y borrado (11B.3, ADR-0025)
 
 El job `subscriptions.billing` (cada hora, cola `maintenance`) cobra los períodos vencidos,

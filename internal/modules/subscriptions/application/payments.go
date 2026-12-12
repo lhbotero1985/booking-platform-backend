@@ -94,6 +94,9 @@ type PaymentsTx interface {
 	PaymentsOfBusiness(ctx context.Context, businessID uuid.UUID, limit int) ([]domain.Payment, error)
 	// RecordPaymentEvent stores an event; false if it was already received.
 	RecordPaymentEvent(ctx context.Context, gateway, eventID, reference, status string, at time.Time) (bool, error)
+	// PendingPayments returns the references of the PENDING payments of a gateway created between
+	// from and to (oldest first; the reconciliation, ADR-0036).
+	PendingPayments(ctx context.Context, gateway string, from, to time.Time, limit int) ([]string, error)
 }
 
 // SetPayments plugs the payment gateway (composition root only, before serving); returnURL is the
@@ -115,7 +118,9 @@ type CheckoutResult struct {
 // Checkout starts the payment of a plan and period for a business (OWNER, PLATFORM_ADMIN). The
 // plan must be offered and the ACTIVE professionals must fit in it (*PlanTooSmallError); the
 // plan and period already paid is ErrAlreadySubscribed (the renewal is automatic). A quote the
-// credit covers applies at once without the gateway.
+// credit covers applies at once without the gateway. With a gateway that charges the stored
+// method at the checkout (Wompi, ADR-0036) and a stored method, the method is charged and there
+// is no checkout page: the payment comes back decided, or PENDING until its event.
 func (s *Service) Checkout(ctx context.Context, p contract.Principal, businessID uuid.UUID, in CheckoutInput) (CheckoutResult, error) {
 	if _, err := s.authz.RequireBusinessRole(ctx, p, businessID, contract.RolesOwner...); err != nil {
 		return CheckoutResult{}, err
@@ -135,12 +140,13 @@ func (s *Service) Checkout(ctx context.Context, p contract.Principal, businessID
 		return CheckoutResult{}, ErrPaymentsDisabled
 	}
 	var pay domain.Payment
-	var planName string
+	var planName, storedToken string
 	err = s.store.WithinTx(ctx, func(ctx context.Context, tx Tx) error {
 		sub, err := tx.SubscriptionByBusiness(ctx, businessID, true)
 		if err != nil {
 			return err
 		}
+		storedToken = sub.PaymentToken
 		plan, err := tx.PlanByKey(ctx, in.Plan, false)
 		if err != nil {
 			return err
@@ -183,6 +189,10 @@ func (s *Service) Checkout(ctx context.Context, p contract.Principal, businessID
 	if err != nil || pay.Status != domain.PaymentPending {
 		return CheckoutResult{Payment: pay}, err
 	}
+	if storedToken != "" && s.storedMethodCheckout() {
+		pay, err = s.chargeAtCheckout(ctx, p, pay, storedToken, planName)
+		return CheckoutResult{Payment: pay}, err
+	}
 	url, gwErr := s.gateway.CreateCheckout(ctx, CheckoutRequest{
 		Reference: pay.Reference, Amount: pay.Amount, Currency: pay.Currency, ReturnURL: s.PaymentReturnURL(pay),
 		Description: planName + " · " + periodName(period),
@@ -210,6 +220,45 @@ func (s *Service) Checkout(ctx context.Context, p contract.Principal, businessID
 	return CheckoutResult{Payment: pay, CheckoutURL: url}, err
 }
 
+// chargeAtCheckout charges the stored method for a pending checkout payment (outside the
+// transactions, like the renewal) and applies the answer: a decline does not touch the
+// subscription (only renewals lead to PAST_DUE); PENDING waits for the gateway's event.
+func (s *Service) chargeAtCheckout(ctx context.Context, p contract.Principal, pay domain.Payment, token, planName string) (domain.Payment, error) {
+	email, _ := s.accountEmail(ctx, p.UserID) // without it the gateway's receipt is not sent
+	res, gwErr := s.gateway.Charge(ctx, ChargeRequest{
+		Reference: pay.Reference, Token: token, Amount: pay.Amount, Currency: pay.Currency,
+		Description: planName + " · " + periodName(pay.Period), CustomerEmail: email,
+	})
+	if gwErr != nil {
+		res = ChargeResult{Status: domain.PaymentError}
+	}
+	err := s.store.WithinTx(ctx, func(ctx context.Context, tx Tx) error {
+		cur, err := tx.PaymentByReference(ctx, pay.Reference, true)
+		if err != nil {
+			return err
+		}
+		pay = cur
+		if cur.Status != domain.PaymentPending { // its event already decided it
+			return nil
+		}
+		cur.GatewayTransaction = res.Transaction
+		if res.Status == domain.PaymentPending {
+			cur.UpdatedAt = s.clock.Now()
+			pay = cur
+			return tx.UpdatePayment(ctx, cur)
+		}
+		if err := s.decide(ctx, tx, cur, GatewayEvent{Status: res.Status}, s.clock.Now()); err != nil {
+			return err
+		}
+		pay, err = tx.PaymentByReference(ctx, pay.Reference, false)
+		return err
+	})
+	if err == nil && gwErr != nil {
+		err = fmt.Errorf("%w: %w", ErrGateway, gwErr)
+	}
+	return pay, err
+}
+
 // fits refuses a plan in which the business's ACTIVE professionals do not fit.
 func (s *Service) fits(ctx context.Context, businessID uuid.UUID, plan domain.Plan) error {
 	if s.counter == nil {
@@ -228,15 +277,24 @@ func (s *Service) fits(ctx context.Context, businessID uuid.UUID, plan domain.Pl
 // HandlePaymentEvent applies a notification of the gateway named gateway (public webhook). An
 // event already received, about an unknown reference or about a decided payment changes nothing;
 // an approval whose amount or currency differs from the payment is refused (audited) and the
-// payment marked ERROR. ErrPaymentsDisabled for another gateway, ErrInvalidSignature.
+// payment marked ERROR. A verified event payments do not track changes nothing either.
+// ErrPaymentsDisabled for another gateway, ErrInvalidSignature.
 func (s *Service) HandlePaymentEvent(ctx context.Context, gateway string, body []byte, header func(string) string) error {
 	if s.gateway == nil || gateway != s.gateway.Name() {
 		return ErrPaymentsDisabled
 	}
 	ev, err := s.gateway.ParseEvent(body, header)
+	if errors.Is(err, ErrUnsupportedEvent) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
+	return s.applyEvent(ctx, gateway, ev)
+}
+
+// applyEvent applies a verified event of the gateway (the webhook's or the reconciliation's).
+func (s *Service) applyEvent(ctx context.Context, gateway string, ev GatewayEvent) error {
 	return s.store.WithinTx(ctx, func(ctx context.Context, tx Tx) error {
 		now := s.clock.Now()
 		fresh, err := tx.RecordPaymentEvent(ctx, gateway, ev.ID, ev.Reference, string(ev.Status), now)

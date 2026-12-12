@@ -41,3 +41,4 @@ la fase.
 | [0033](0033-app-min-version.md) | Versión mínima de las apps móviles (G-17) | Aceptado |
 | [0034](0034-clinical-separate-backend.md) | Booka Clínica en un backend aparte (`clinical-platform-backend`) | Aceptado |
 | [0035](0035-clinical-inside-booka.md) | Booka Clinical dentro de Booka (parte de Booka) | Aceptado |
+| [0036](0036-wompi-gateway.md) | Pasarela Wompi para las suscripciones, con fuente de pago para la renovación | Aceptado |

@@ -10,6 +10,18 @@ regex = '''bp_(s|ev|pr)_[A-Za-z0-9_-]{43}'''
 keywords = ["bp_s_", "bp_ev_", "bp_pr_"]
 
 [[rules]]
+id = "wompi-private-key"
+description = "Llave privada de Wompi (ADR-0036)"
+regex = '''prv_(test|prod)_[A-Za-z0-9]{16,}'''
+keywords = ["prv_test_", "prv_prod_"]
+
+[[rules]]
+id = "wompi-secret"
+description = "Secreto de eventos o de integridad de Wompi (ADR-0036)"
+regex = '''(test|prod)_(events|integrity)_[A-Za-z0-9]{16,}'''
+keywords = ["_events_", "_integrity_"]
+
+[[rules]]
 id = "whatsapp-cloud-api-access-token"
 description = "Token de acceso de Meta (WhatsApp Cloud API)"
 regex = '''EAA[A-Za-z0-9]{100,}'''

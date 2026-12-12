@@ -1,6 +1,17 @@
 # Siguiente tarea
 
 ## Última tarea completada
+**2026-12-12 — 11B.4 Wompi (W0–W4)** en `feature/wompi-gateway` (ADR-0036; P47 resuelta): adaptador
+Wompi (Web Checkout firmado, eventos con checksum, cobro con fuente de pago), conciliación cada
+15 minutos, guardar el método de pago (`GET …/payment-method/setup`, `PUT …/payment-method`) y
+cobro del método guardado en el checkout. Go 1.27.5 (fallas de seguridad de la biblioteca estándar).
+**Sigue (con autorización):** PR a `qa`; luego **W5**: secretos de sandbox en el `.env` de QA
+(rotar los que se expusieron), URL de eventos en el panel de Wompi y validación manual. Verificar
+en el sandbox lo pendiente del ADR-0036 (aceptación en cobros con fuente, formato de la consulta
+por referencia, `recurrent`).
+**Para el frontend:** formulario de tarjeta/Nequi con tokenización directa en Wompi, casillas de
+aceptación y `checkoutUrl: null` en el checkout (ver ADR-0036 y el contrato).
+
 **2026-12-07 — Lote C en QA:** PR #131 (aquí) y #18 (clínico) fusionados y desplegados; prueba
 real 36/36. **Para el frontend:** el paciente entra con su cuenta (sin código) cuando el negocio lo
 registró con el correo verificado de la cuenta; sin adjuntos; exportaciones del día y enlace nuevo;

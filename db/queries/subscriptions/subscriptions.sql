@@ -142,6 +142,14 @@ WHERE business_id = $1
 ORDER BY created_at DESC, id DESC
 LIMIT $2;
 
+-- name: PendingGatewayPayments :many
+-- The reconciliation (ADR-0036): PENDING payments of a gateway created between two instants.
+SELECT reference FROM payments
+WHERE status = 'PENDING' AND gateway = @gateway
+  AND created_at >= sqlc.arg(created_from)::timestamptz AND created_at <= sqlc.arg(created_to)::timestamptz
+ORDER BY created_at
+LIMIT sqlc.arg(max_rows);
+
 -- name: InsertPaymentEvent :execrows
 -- Webhooks are retried: an event already received inserts nothing.
 INSERT INTO payment_events (gateway, event_id, reference, status, received_at)

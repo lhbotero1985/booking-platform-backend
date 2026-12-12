@@ -271,6 +271,24 @@ func (t *tx) RecordPaymentEvent(_ context.Context, gateway, eventID, _, _ string
 	return true, nil
 }
 
+func (t *tx) PendingPayments(_ context.Context, gateway string, from, to time.Time, limit int) ([]string, error) {
+	var ps []domain.Payment
+	for _, p := range t.payments {
+		if p.Status == domain.PaymentPending && p.Gateway == gateway && !p.CreatedAt.Before(from) && !p.CreatedAt.After(to) {
+			ps = append(ps, p)
+		}
+	}
+	sort.Slice(ps, func(i, j int) bool { return ps[i].CreatedAt.Before(ps[j].CreatedAt) })
+	out := make([]string, 0, len(ps))
+	for _, p := range ps {
+		if len(out) == limit {
+			break
+		}
+		out = append(out, p.Reference)
+	}
+	return out, nil
+}
+
 func (t *tx) LockOwnerTrial(context.Context, uuid.UUID) error { return nil }
 
 func (t *tx) OwnerHasPendingPayment(_ context.Context, ownerID uuid.UUID) (bool, error) {

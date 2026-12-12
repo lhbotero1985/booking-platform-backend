@@ -62,6 +62,8 @@ type ChargeRequest struct {
 	Amount      int64
 	Currency    string
 	Description string
+	// CustomerEmail receives the gateway's receipt (an owner of the business; may be empty).
+	CustomerEmail string
 }
 
 // ChargeResult is the gateway's answer to a charge: APPROVED, DECLINED or ERROR, or PENDING when
@@ -207,7 +209,7 @@ func (s *Service) renew(ctx context.Context, businessID uuid.UUID) error {
 	}
 	res, chargeErr := s.gateway.Charge(ctx, ChargeRequest{
 		Reference: pay.Reference, Token: token, Amount: pay.Amount, Currency: pay.Currency,
-		Description: "Renovación " + pay.PlanKey + " · " + periodName(pay.Period),
+		Description: "Renovación " + pay.PlanKey + " · " + periodName(pay.Period), CustomerEmail: s.ownerEmail(ctx, businessID),
 	})
 	if chargeErr != nil {
 		res = ChargeResult{Status: domain.PaymentError}
