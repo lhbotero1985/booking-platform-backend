@@ -2018,3 +2018,35 @@ HTTPS y el sandbox de Wompi, con cuentas sintéticas (`wompiqa-*@example.test`):
 | Nequi rechazado (`3992222222`) | El token queda `APPROVED` y el método se guarda; el cobro sale `DECLINED` y la suscripción sigue `TRIALING` (sin plan) |
 | Sin método guardado | Checkout → 201 con la URL de Web Checkout de Wompi (`signature:integrity` de 64 hex, `redirect-url` al frontend) |
 | Pendiente | Pagar en el navegador el Web Checkout (firma de integridad) y recibir el evento firmado: requiere la URL de eventos en el panel de Wompi |
+
+## 2026-12-12 · Fase 12 — C1 carga y C2 seguridad (QA)
+
+QA `b4415be` (Droplet de 1 vCPU / 1 GB). Datos sintéticos: `python3 tests/load/setup_qa.py 12` en
+el servidor creó el negocio «Carga C1 1797097337» (dueña como única profesional, todos los días
+08:00–20:00, servicio de 45 min, rejilla de 15 min) y 12 clientes `load-c1-*@example.test`.
+
+**C1 — k6 v2.4.0** (`grafana/k6`, desde este equipo por Caddy), `tests/load/booking.js`,
+`MAX_RATE=30`. El límite general de la API (300/min por IP) se subió solo durante la prueba con un
+`docker-compose.override.yml` temporal (100.000/min) y se quitó después (verificado).
+
+| Escenario | Resultado |
+|---|---|
+| Carrera: 33 franjas, 12 clientes a la vez (un lote paralelo) en t, t+15 y t+30 de un servicio de 45 min | ✅ **33/33 franjas con exactamente una reserva**; los otros 363 intentos → 409; 0 estados inesperados; p95 196 ms |
+| Base de datos tras la carrera | ✅ 33 citas activas, **0 pares superpuestos** |
+| Carga mixta (60 % disponibilidad, 20 % catálogo, 10 % negocio, 10 % mis citas), subiendo a 30 req/s, 5 min 20 s | ✅ 6.750 peticiones, p50 85 ms, **p95 104 ms**, p99 426 ms; 1 fallida (0,01 %: conexión cortada a los 19 s, al primer minuto, sin error en los logs de la API ni de Caddy) |
+| Umbrales k6 (`p95<800 ms`, fallas `<1 %`, una reserva por franja) | ✅ todos |
+
+**C2 — pruebas desde afuera** (`tests/load/security_probe_qa.py`, desde el servidor contra el
+dominio público): **38/38 OK**:
+- cabeceras (HSTS, nosniff, DENY, CSP, no-referrer, sin `Server`);
+- HTTP→HTTPS 308; TLS 1.0 y 1.1 rechazados; TRACE 405; JSON malformado 400 sin detalles internos;
+- cuerpo de 3 MiB cortado por Caddy; traversal sin archivo;
+- CORS de origen desconocido o `null` rechazado;
+- un cliente no ve ni cancela la cita de otro (404) ni entra a rutas del personal (404);
+- dueña → rutas de administrador 403; token falso o con otro esquema 401;
+- campos extra en `PATCH /me` y en la reserva 400; búsquedas con inyección SQL sin 500;
+- evento de Wompi con checksum falso 401; webhook simulado 404 con Wompi;
+- WhatsApp con firma falsa 401; login con límite (429 al décimo intento).
+
+Revisión de código: `docs/testing/security-review-2026-12.md` (2 hallazgos altos de lógica de
+negocio, S1 y S2; ninguno de inyección, firmas ni aislamiento).

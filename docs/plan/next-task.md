@@ -1,6 +1,11 @@
 # Siguiente tarea
 
 ## Última tarea completada
+**2026-12-12 — Fase 12 mínima: C1 y C2** en `feature/phase12-load-security`: k6 contra QA (cero
+dobles reservas, p95 104 ms) y revisión OWASP (`docs/testing/security-review-2026-12.md`).
+**Sigue (con aprobación):** corregir S1 (crédito en pagos pendientes) y decidir S2 (fichas por
+celular no verificado), luego S3–S5, B3 + B4 y D1. A1 (MFA) aplazada por el usuario.
+
 **2026-12-12 — 11B.4 W5 Wompi en QA:** PR #134 en `qa` (`451d27c`), QA con Wompi sandbox; prueba
 real 0 fallos (Nequi aprobado y rechazado, cobro en checkout, Web Checkout firmado). **Falta:** URL
 de eventos en el panel de Wompi, un pago por Web Checkout en el navegador, el formulario del

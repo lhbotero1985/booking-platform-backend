@@ -273,3 +273,12 @@ Decisiones relevantes no arquitectónicas (las arquitectónicas tienen ADR en `d
   la historia. **Pendiente legal (C0):** la descarga completa (ZIP) del paciente sigue en el backend
   pero la app no la muestra; el paciente tiene derecho a una copia (Ley 1581, Res. 1995), así que
   conviene confirmarlo con el asesor.
+
+## 2026-12-12 — Fase 12 mínima y producción (decisiones del usuario)
+
+- **Fase 12 mínima aprobada:** C1 (carga), C2 (seguridad), B3 + B4 (retención y purgas), D1
+  (monitoreo) y C3 (recorrido con el frontend, cuando esté el formulario de Wompi). D2 (backups
+  externos) se configura en la fase 13. A2, B1, B2 y B5 quedan para después del lanzamiento.
+- **A1 (MFA de `PLATFORM_ADMIN`) aplazada:** el portal de administrador sale sin MFA por ahora
+  (riesgo S7 de `security-review-2026-12.md`, aceptado).
+- **Dominio de producción:** `booka.com.co` (GoDaddy). QA sigue en duckdns.

@@ -2043,3 +2043,18 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - **Próximos pasos:** registrar la URL de eventos en el panel de Wompi; pagar un Web Checkout en el
   navegador; formulario de método de pago en el frontend; rotar las llaves de prueba (se vieron en
   capturas) y actualizar el `.env`.
+
+## 2026-12-12 · Fase 12 (mínima) — C1 carga y C2 seguridad
+
+- **Estado:** ✅ ejecutadas en `feature/phase12-load-security` (fase 12 mínima aprobada por el
+  usuario: C1, C2, B3 + B4, D1 y C3 cuando esté el frontend; **A1 MFA aplazada**: el portal de
+  administrador sale sin MFA por ahora).
+- **C1:** k6 contra QA, cero dobles reservas (33/33 franjas) y p95 de 104 ms a 30 req/s
+  (`tests/load/`).
+- **C2:** reporte `docs/testing/security-review-2026-12.md` y pruebas desde afuera 38/38. Dos
+  hallazgos altos de lógica de negocio por corregir antes de producción: S1 (crédito en pagos
+  pendientes) y S2 (enlace de fichas por celular no verificado; toca Booka Clínica).
+- **Otros:** dominio de producción `booka.com.co` (GoDaddy), P15 resuelta.
+- **Pruebas:** ver `test-results.md`.
+- **Próximos pasos:** con aprobación, corregir S1, decidir y corregir S2, y S3–S5; luego B3 + B4 y
+  D1.

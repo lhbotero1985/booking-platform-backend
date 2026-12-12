@@ -184,15 +184,15 @@ Junta lo que fases anteriores dejaron para la fase 12.
 
 | Bloque | Tarea | Origen | Estado |
 |---|---|---|---|
-| A. Seguridad | A1. MFA (TOTP) obligatorio para `PLATFORM_ADMIN` | P32 (decidido) | ⏳ |
+| A. Seguridad | A1. MFA (TOTP) obligatorio para `PLATFORM_ADMIN` | P32 (decidido) | ⏸ aplazada (usuario, 2026-12-12: sale sin MFA) |
 | A. Seguridad | A2. Listar y cerrar sesiones una por una (`GET /me/sessions`, `DELETE /me/sessions/{id}`) | P33 (decidido) | ⏳ |
 | B. Endurecimiento | B1. Cifrar `payment_token` (token de la tarjeta para la renovación) | Sugerencia 2026-11-28 | ⏳ por aprobar (P51) |
 | B. Endurecimiento | B2. Ataques de contraseña desde muchas IP contra una cuenta: límite suave con aviso por correo, sin bloquear | P28 | ⏳ por aprobar (P51) |
 | B. Endurecimiento | B3. Retención de `audit_log`: 12 meses en línea, consulta solo del administrador y purga programada (revisar la Ley 1581) | P30 | ⏳ por aprobar (P51) |
 | B. Endurecimiento | B4. Purga programada: claves de idempotencia, mensajes y códigos de enlaces vencidos | Cierres de las fases 6 y 7 | ⏳ por aprobar (P51) |
 | B. Endurecimiento | B5. Reevaluar Row-Level Security de PostgreSQL como segunda barrera entre negocios | ADR-0007 | ⏳ por aprobar (P51) |
-| C. Pruebas | C1. Carga con k6 contra QA: reservas concurrentes del mismo horario (cero doble reserva) y tiempos de respuesta | test-strategy | ⏳ |
-| C. Pruebas | C2. Revisión de seguridad tipo OWASP: API, aislamiento entre negocios y permisos por rol, con reporte | — | ⏳ |
+| C. Pruebas | C1. Carga con k6 contra QA: reservas concurrentes del mismo horario (cero doble reserva) y tiempos de respuesta | test-strategy | ✅ 2026-12-12 (33/33, p95 104 ms) |
+| C. Pruebas | C2. Revisión de seguridad tipo OWASP: API, aislamiento entre negocios y permisos por rol, con reporte | — | ✅ 2026-12-12 (`security-review-2026-12.md`; S1 y S2 por corregir) |
 | C. Pruebas | C3. Recorrido completo con el frontend: alta → configuración → reserva → recordatorio → reseña → pago | — | ⏳ |
 | D. Operación | D1. Monitoreo y alertas básicas (API caída, disco, fallos del backup), sin costo | Cierre de la fase 3 | ⏳ |
 | D. Operación | D2. Copia de los backups fuera del servidor: en QA se acepta sin ella; en PROD es obligatoria (≈ US$ 5/mes, requiere autorización) | P38 | ⏳ |
