@@ -2034,3 +2034,12 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - **Pruebas:** ver `test-results.md`.
 - **Próximos pasos:** PR a `qa`; W5 (rotar llaves de prueba expuestas, secretos en el `.env` de QA,
   URL de eventos, validación manual en sandbox); formulario en el frontend.
+
+## 2026-12-12 · Fase 11B · 11B.4 W5 — Wompi en QA
+
+- **Estado:** ✅ PR #134 fusionado en `qa` (`451d27c`) y desplegado (autorizado). QA con
+  `PAYMENT_GATEWAY=wompi` (sandbox); llaves cargadas en el `.env` del servidor con autorización.
+- **Pruebas:** prueba real contra el sandbox, 0 fallos (ver `test-results.md`).
+- **Próximos pasos:** registrar la URL de eventos en el panel de Wompi; pagar un Web Checkout en el
+  navegador; formulario de método de pago en el frontend; rotar las llaves de prueba (se vieron en
+  capturas) y actualizar el `.env`.
