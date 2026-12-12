@@ -236,7 +236,10 @@ QA usa `PAYMENT_GATEWAY=fake` (valor por defecto fuera de producción; no requie
 con los botones aprobar, rechazar y error; quien paga vuelve a `PUBLIC_APP_URL/pagos/resultado`
 (o `PAYMENT_RETURN_URL`). Ningún cobro es real.
 
-### Wompi en sandbox (11B.4, ADR-0036; tarea W5, pendiente de autorización)
+### Wompi en sandbox (11B.4, ADR-0036; W5)
+
+**Estado (2026-12-12):** QA usa `PAYMENT_GATEWAY=wompi` con las llaves de sandbox (cargadas con
+autorización del usuario; respaldo previo en `.env.bak-wompi`).
 
 Para validar con Wompi en QA (el sandbox no mueve dinero real), en el `.env` del servidor:
 

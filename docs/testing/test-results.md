@@ -2002,3 +2002,19 @@ pruebas usan un servidor `httptest` con llaves sintéticas.
 | `task sqlc:check` | ✅ | migración 00056 |
 | `task vuln` | ✅ | No vulnerabilities found (con 1.27.4: 6 de la biblioteca estándar) |
 | gitleaks (copia de los archivos versionados) | ✅ | no leaks found; canario con `prv_test_…` y `test_events_…` sintéticos: 2 detectados |
+
+## 2026-12-12 · 11B.4 W5 — Wompi sandbox en QA
+
+PR #134 fusionado en `qa` (`451d27c`, autorizado) y desplegado por `release-qa` (éxito). QA pasó a
+`PAYMENT_GATEWAY=wompi` con las llaves de sandbox (verificadas: `GET /merchants/info` 200, comercio
+"Booka"; consulta con la llave privada 200). Prueba real desde el servidor de QA contra el API por
+HTTPS y el sandbox de Wompi, con cuentas sintéticas (`wompiqa-*@example.test`):
+`python3 wompi_qa_e2e.py` → **0 fallos**. Logs de `api` y `worker` sin `ERROR`/`WARN` en ese lapso.
+
+| Bloque | Resultado |
+|---|---|
+| Setup | `GET …/payment-method/setup` 200: `wompi`, `https://sandbox.wompi.co/v1`, llave `pub_test_`, dos tokens de aceptación y sus enlaces |
+| Nequi aprobado (`3991111111`) | Wompi tokeniza (`APPROVED`); aceptación alterada → 409 `INVALID_ACCEPTANCE`; guardar → 200 «Nequi •••• 1111»; checkout → 201, `checkoutUrl: null`, pago `APPROVED` 2.990.000; suscripción `ACTIVE solo` con el método |
+| Nequi rechazado (`3992222222`) | El token queda `APPROVED` y el método se guarda; el cobro sale `DECLINED` y la suscripción sigue `TRIALING` (sin plan) |
+| Sin método guardado | Checkout → 201 con la URL de Web Checkout de Wompi (`signature:integrity` de 64 hex, `redirect-url` al frontend) |
+| Pendiente | Pagar en el navegador el Web Checkout (firma de integridad) y recibir el evento firmado: requiere la URL de eventos en el panel de Wompi |

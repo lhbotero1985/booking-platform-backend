@@ -117,8 +117,13 @@ pagos `PENDING`.
   con los tokens `fake_tok_ok` y `fake_tok_fails`.
 - QA puede usar el sandbox de Wompi (W5: secretos en el `.env` del servidor y URL de eventos
   registrada). Pasar a producción es un recurso pago y requiere autorización.
-- **Pendiente de verificar en el sandbox (W5):**
-  - si `POST /transactions` con fuente de pago exige también `acceptance_token`;
-  - el formato de la respuesta de `GET /transactions?reference=`;
+- **Verificado en el sandbox (W5, 2026-12-12):** guardar la fuente de pago (Nequi) y cobrarla con
+  `POST /transactions` tal como lo envía el adaptador: aprobado (Nequi `3991111111`) y rechazado
+  (Nequi `3992222222`, cuyo token sí queda `APPROVED`: el rechazo llega en el cobro). Un token de
+  aceptación alterado → `INVALID_ACCEPTANCE`.
+- **Pendiente de verificar en el sandbox:**
+  - el Web Checkout con la firma de integridad y el evento firmado (requiere pagar en el navegador y
+    la URL de eventos registrada en el panel);
+  - el formato de la respuesta de `GET /transactions?reference=` (conciliación de un pago pendiente);
   - el uso de `recurrent: true` (COF). Hoy no se envía.
 - La factura electrónica DIAN de la suscripción sigue pendiente (P39).
