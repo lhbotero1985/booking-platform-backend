@@ -184,13 +184,41 @@ type ClinicalToken struct {
 
 // Payments configures the payment gateway of the plans (ADR-0024).
 type Payments struct {
-	// Gateway: "fake" (simulated; the default outside production, refused in production) or ""
-	// (payments not available). Wompi or Mercado Pago will be added when negotiated.
+	// Gateway: "fake" (simulated; the default outside production, refused in production),
+	// "wompi" (ADR-0036) or "" (payments not available).
 	Gateway string
-	// WebhookSecret signs the gateway's events; empty with "fake" gets a random one per process.
+	// WebhookSecret signs the simulated gateway's events; empty with "fake" gets a random one per
+	// process.
 	WebhookSecret string
 	// ReturnURL is the frontend's page the payer comes back to (it receives ?businessId=&paymentId=).
 	ReturnURL string
+	// Wompi configures the Wompi gateway (only with Gateway "wompi").
+	Wompi Wompi
+}
+
+// Wompi environments (ADR-0036): each has its API and the prefixes of its keys.
+const (
+	WompiSandbox    = "sandbox"
+	WompiProduction = "production"
+)
+
+// Wompi holds the keys and secrets of the Wompi gateway (ADR-0036). The values are never logged
+// nor echoed in errors.
+type Wompi struct {
+	// Env is WompiSandbox or WompiProduction (required in production).
+	Env             string
+	PublicKey       string
+	PrivateKey      string
+	EventsSecret    string
+	IntegritySecret string
+}
+
+// APIBaseURL is the Wompi API of the environment.
+func (w Wompi) APIBaseURL() string {
+	if w.Env == WompiProduction {
+		return "https://production.wompi.co/v1"
+	}
+	return "https://sandbox.wompi.co/v1"
 }
 
 // Load reads configuration using getenv (usually os.Getenv) and validates it.
@@ -322,8 +350,10 @@ func (p *parser) payments(cfg *Config) {
 	case "none":
 		gw = ""
 	case "", "fake":
+	case "wompi":
+		cfg.Payments.Wompi = p.wompi(cfg.Env)
 	default:
-		p.fail("PAYMENT_GATEWAY", `must be "fake" or "none"`)
+		p.fail("PAYMENT_GATEWAY", `must be "fake", "wompi" or "none"`)
 	}
 	if gw == "fake" && cfg.Env == EnvProduction {
 		p.fail("PAYMENT_GATEWAY", "the simulated gateway is not allowed in production")
@@ -336,6 +366,46 @@ func (p *parser) payments(cfg *Config) {
 		(u.Scheme != "https" && (cfg.Env.IsDeployed() || u.Scheme != "http")) {
 		p.fail("PAYMENT_RETURN_URL", "must be an absolute URL (https when deployed) without query or fragment")
 	}
+}
+
+// wompi reads WOMPI_* (ADR-0036): all four keys are required and their prefixes must belong to
+// WOMPI_ENV, so a sandbox key never reaches production nor the other way round. Values are never
+// echoed.
+func (p *parser) wompi(env Env) Wompi {
+	w := Wompi{
+		Env:             strings.ToLower(p.str("WOMPI_ENV", WompiSandbox)),
+		PublicKey:       p.str("WOMPI_PUBLIC_KEY", ""),
+		PrivateKey:      p.str("WOMPI_PRIVATE_KEY", ""),
+		EventsSecret:    p.str("WOMPI_EVENTS_SECRET", ""),
+		IntegritySecret: p.str("WOMPI_INTEGRITY_SECRET", ""),
+	}
+	var stage string
+	switch w.Env {
+	case WompiSandbox:
+		stage = "test"
+		if env == EnvProduction {
+			p.fail("WOMPI_ENV", "must be production in production")
+		}
+	case WompiProduction:
+		stage = "prod"
+	default:
+		p.fail("WOMPI_ENV", `must be "sandbox" or "production"`)
+		return w
+	}
+	for _, k := range []struct{ key, value, prefix string }{
+		{"WOMPI_PUBLIC_KEY", w.PublicKey, "pub_" + stage + "_"},
+		{"WOMPI_PRIVATE_KEY", w.PrivateKey, "prv_" + stage + "_"},
+		{"WOMPI_EVENTS_SECRET", w.EventsSecret, stage + "_events_"},
+		{"WOMPI_INTEGRITY_SECRET", w.IntegritySecret, stage + "_integrity_"},
+	} {
+		switch {
+		case k.value == "":
+			p.fail(k.key, "is required with PAYMENT_GATEWAY=wompi")
+		case !strings.HasPrefix(k.value, k.prefix) || len(k.value) == len(k.prefix):
+			p.fail(k.key, "must start with "+k.prefix+" (WOMPI_ENV="+w.Env+")")
+		}
+	}
+	return w
 }
 
 // clinicalToken reads CLINICAL_TOKEN_*; the key's value is never echoed.

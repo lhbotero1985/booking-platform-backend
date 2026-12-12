@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"log/slog"
 	"strings"
 	"testing"
@@ -462,7 +463,7 @@ func TestLoadPayments(t *testing.T) {
 		want string
 	}{
 		"fake in production":       {map[string]string{"APP_ENV": "production", "PAYMENT_GATEWAY": "fake"}, "not allowed in production"},
-		"unknown gateway":          {map[string]string{"APP_ENV": "development", "PAYMENT_GATEWAY": "wompi"}, "PAYMENT_GATEWAY"},
+		"unknown gateway":          {map[string]string{"APP_ENV": "development", "PAYMENT_GATEWAY": "payu"}, "PAYMENT_GATEWAY"},
 		"return URL with query":    {map[string]string{"APP_ENV": "development", "PAYMENT_RETURN_URL": "https://a.test/p?x=1"}, "PAYMENT_RETURN_URL"},
 		"http return URL deployed": {map[string]string{"APP_ENV": "qa", "PAYMENT_RETURN_URL": "http://a.test/p"}, "PAYMENT_RETURN_URL"},
 	} {
@@ -476,6 +477,67 @@ func TestLoadPayments(t *testing.T) {
 	g.payments(&c)
 	if c.Payments.Gateway != "" || len(g.errs) != 0 {
 		t.Errorf("production default = %+v %v", c.Payments, g.errs)
+	}
+}
+
+// Wompi (ADR-0036): the four keys are required and their prefixes must match WOMPI_ENV; production
+// only takes production keys. The values are synthetic (never real keys in tests).
+func TestLoadWompi(t *testing.T) {
+	sandbox := map[string]string{
+		"APP_ENV": "development", "PAYMENT_GATEWAY": "wompi",
+		"WOMPI_PUBLIC_KEY": "pub_test_x1", "WOMPI_PRIVATE_KEY": "prv_test_x2",
+		"WOMPI_EVENTS_SECRET": "test_events_x3", "WOMPI_INTEGRITY_SECRET": "test_integrity_x4",
+	}
+	with := func(base map[string]string, kv ...string) map[string]string {
+		out := map[string]string{}
+		for k, v := range base {
+			out[k] = v
+		}
+		for i := 0; i < len(kv); i += 2 {
+			out[kv[i]] = kv[i+1]
+		}
+		return out
+	}
+	cfg, err := Load(envFrom(sandbox))
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := cfg.Payments.Wompi
+	if cfg.Payments.Gateway != "wompi" || w.Env != WompiSandbox || w.PublicKey != "pub_test_x1" || w.PrivateKey != "prv_test_x2" ||
+		w.EventsSecret != "test_events_x3" || w.IntegritySecret != "test_integrity_x4" || w.APIBaseURL() != "https://sandbox.wompi.co/v1" {
+		t.Errorf("sandbox = %+v", cfg.Payments)
+	}
+	prod := with(sandbox, "WOMPI_ENV", "production", "WOMPI_PUBLIC_KEY", "pub_prod_x1", "WOMPI_PRIVATE_KEY", "prv_prod_x2",
+		"WOMPI_EVENTS_SECRET", "prod_events_x3", "WOMPI_INTEGRITY_SECRET", "prod_integrity_x4")
+	if cfg, err = Load(envFrom(prod)); err != nil || cfg.Payments.Wompi.APIBaseURL() != "https://production.wompi.co/v1" {
+		t.Errorf("production keys = %+v %v", cfg.Payments.Wompi, err)
+	}
+	for name, tc := range map[string]struct {
+		env  map[string]string
+		want string
+	}{
+		"missing private key":     {with(sandbox, "WOMPI_PRIVATE_KEY", ""), "WOMPI_PRIVATE_KEY: is required"},
+		"production key, sandbox": {with(sandbox, "WOMPI_PRIVATE_KEY", "prv_prod_x2"), "WOMPI_PRIVATE_KEY: must start with prv_test_"},
+		"bare prefix":             {with(sandbox, "WOMPI_EVENTS_SECRET", "test_events_"), "WOMPI_EVENTS_SECRET"},
+		"unknown env":             {with(sandbox, "WOMPI_ENV", "staging"), "WOMPI_ENV"},
+		"sandbox key, production": {with(prod, "WOMPI_INTEGRITY_SECRET", "test_integrity_x4"), "WOMPI_INTEGRITY_SECRET"},
+	} {
+		_, err := Load(envFrom(tc.env))
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: %v, want %q", name, err, tc.want)
+			continue
+		}
+		for _, secret := range []string{"x2", "x3", "x4"} {
+			if strings.Contains(err.Error(), secret) {
+				t.Errorf("%s: the error echoes a value: %v", name, err)
+			}
+		}
+	}
+	// Sandbox keys are refused in production (a production deploy with test keys).
+	g := &parser{getenv: envFrom(sandbox)}
+	g.wompi(EnvProduction)
+	if len(g.errs) == 0 || !strings.Contains(errors.Join(g.errs...).Error(), "must be production in production") {
+		t.Errorf("sandbox in production = %v", g.errs)
 	}
 }
 
