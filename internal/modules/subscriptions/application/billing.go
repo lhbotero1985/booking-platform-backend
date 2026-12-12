@@ -62,6 +62,8 @@ type ChargeRequest struct {
 	Amount      int64
 	Currency    string
 	Description string
+	// CustomerEmail receives the gateway's receipt (an owner of the business; may be empty).
+	CustomerEmail string
 }
 
 // ChargeResult is the gateway's answer to a charge: APPROVED, DECLINED or ERROR, or PENDING when

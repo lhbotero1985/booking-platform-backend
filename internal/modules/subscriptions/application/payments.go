@@ -228,15 +228,24 @@ func (s *Service) fits(ctx context.Context, businessID uuid.UUID, plan domain.Pl
 // HandlePaymentEvent applies a notification of the gateway named gateway (public webhook). An
 // event already received, about an unknown reference or about a decided payment changes nothing;
 // an approval whose amount or currency differs from the payment is refused (audited) and the
-// payment marked ERROR. ErrPaymentsDisabled for another gateway, ErrInvalidSignature.
+// payment marked ERROR. A verified event payments do not track changes nothing either.
+// ErrPaymentsDisabled for another gateway, ErrInvalidSignature.
 func (s *Service) HandlePaymentEvent(ctx context.Context, gateway string, body []byte, header func(string) string) error {
 	if s.gateway == nil || gateway != s.gateway.Name() {
 		return ErrPaymentsDisabled
 	}
 	ev, err := s.gateway.ParseEvent(body, header)
+	if errors.Is(err, ErrUnsupportedEvent) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
+	return s.applyEvent(ctx, gateway, ev)
+}
+
+// applyEvent applies a verified event of the gateway (the webhook's or the reconciliation's).
+func (s *Service) applyEvent(ctx context.Context, gateway string, ev GatewayEvent) error {
 	return s.store.WithinTx(ctx, func(ctx context.Context, tx Tx) error {
 		now := s.clock.Now()
 		fresh, err := tx.RecordPaymentEvent(ctx, gateway, ev.ID, ev.Reference, string(ev.Status), now)
