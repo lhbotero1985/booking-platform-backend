@@ -80,6 +80,8 @@ type Service struct {
 	// gateway collects the payments (nil: payments not available); see SetPayments.
 	gateway   PaymentGateway
 	returnURL string
+	// emails reads the e-mails the gateway needs (nil: none sent); see SetEmails.
+	emails Emails
 	// purger deletes the businesses whose retention ended (nil: only notices); see SetPurger.
 	purger BusinessPurger
 	// pauses: the businesses their owner paused are not renewed (ADR-0029); see SetPauses.

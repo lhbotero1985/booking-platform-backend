@@ -4279,9 +4279,12 @@ paths:
         the period becomes credit and pays part of the new one (`creditApplied`). The response
         brings the gateway's page (`checkoutUrl`) where the owner pays; the gateway's notification
         activates the plan. When the credit pays it all, nothing is charged: the payment is
-        `APPROVED` and `checkoutUrl` null. 503 `PAYMENTS_UNAVAILABLE` without a gateway, 502
-        `PAYMENT_GATEWAY_ERROR` when it fails. While a real gateway is negotiated, QA uses a
-        simulated one (`/payments/fake-checkout/{reference}`). Audited.
+        `APPROVED` and `checkoutUrl` null. With Wompi (ADR-0036) and a stored payment method
+        (`PUT .../subscription/payment-method`), the method is charged instead: `checkoutUrl` is null
+        and the payment comes back `APPROVED`, `DECLINED` (the subscription does not change) or
+        `PENDING` (poll `GET /business/{businessId}/payments/{paymentId}`). 503 `PAYMENTS_UNAVAILABLE`
+        without a gateway, 502 `PAYMENT_GATEWAY_ERROR` when it fails. DEV, CI and the E2E use a
+        simulated gateway (`/payments/fake-checkout/{reference}`). Audited.
       security:
         - bearerAuth: []
         - sessionCookie: []
@@ -4459,6 +4462,178 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+    put:
+      tags: [Subscriptions]
+      operationId: savePaymentMethod
+      summary: Store the payment method of the automatic renewal (OWNER)
+      description: |
+        ADR-0036. The client tokenizes a card or a Nequi account directly with the gateway (card data
+        never reaches this API; see `GET .../payment-method/setup`) and sends the token here with the
+        acceptance tokens of the gateway's terms and of the processing of personal data. The gateway
+        stores the method (Wompi: a payment source) and it replaces the previous one; the renewals
+        and, with Wompi, the checkout charge it. A `PAST_DUE` subscription is charged again on the next
+        billing run. It does not resume a canceled renewal (`POST .../subscription/resume`). With the
+        simulated gateway the token is `fake_tok_ok` (charges approved) or `fake_tok_fails` (charges
+        declined). 409 `PAYMENT_METHOD_DECLINED` when the gateway refuses the method, 409
+        `INVALID_ACCEPTANCE` when the acceptance is missing or expired (ask the setup again), 502
+        `PAYMENT_GATEWAY_ERROR`, 503 `PAYMENTS_UNAVAILABLE`. Audited.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      parameters:
+        - name: businessId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [type, token, termsAcceptanceToken, personalDataAcceptanceToken]
+              properties:
+                type:
+                  description: "`INVALID_METHOD_TYPE` otherwise."
+                  type: string
+                  enum: [CARD, NEQUI]
+                token:
+                  description: The gateway's token (`tok_…`, `nequi_…`); `INVALID_TOKEN` otherwise.
+                  type: string
+                  maxLength: 512
+                termsAcceptanceToken:
+                  description: "`termsAcceptanceToken` of the setup, once the payer accepted (`INVALID_TOKEN`)."
+                  type: string
+                  maxLength: 4096
+                personalDataAcceptanceToken:
+                  description: "`personalDataAcceptanceToken` of the setup, once the payer accepted (`INVALID_TOKEN`)."
+                  type: string
+                  maxLength: 4096
+                brand:
+                  description: Card brand the gateway returned when tokenizing (label only; `INVALID_BRAND`).
+                  type: string
+                  maxLength: 20
+                lastFour:
+                  description: Last four digits the gateway returned when tokenizing (label only; `INVALID_LAST_FOUR`).
+                  type: string
+                  pattern: "^[0-9]{4}$"
+      responses:
+        "200":
+          description: Stored; also in `GET /business/{businessId}` (`subscription.paymentMethod`).
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [paymentMethod]
+                properties:
+                  paymentMethod:
+                    description: How the owner sees it ("VISA •••• 4242", "Nequi •••• 1703", "Tarjeta").
+                    type: string
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "502":
+          description: The payment gateway failed (`PAYMENT_GATEWAY_ERROR`); nothing was stored.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "503":
+          description: Payments are not available (`PAYMENTS_UNAVAILABLE`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /api/v1/business/{businessId}/subscription/payment-method/setup:
+    get:
+      tags: [Subscriptions]
+      operationId: paymentMethodSetup
+      summary: What the client needs to tokenize a payment method (OWNER)
+      description: |
+        ADR-0036. The gateway's public key and API (Wompi sandbox or production) and its two documents
+        with their acceptance tokens: the payer must accept both explicitly (unchecked boxes linking
+        `termsUrl` and `personalDataUrl`). The tokens expire: ask it right before showing the form.
+        With the simulated gateway `gateway` is `fake` and the other fields are empty (the client
+        sends `fake_tok_ok` or `fake_tok_fails` without calling a gateway). Not cached. 502
+        `PAYMENT_GATEWAY_ERROR`, 503 `PAYMENTS_UNAVAILABLE`.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      parameters:
+        - name: businessId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The setup.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [gateway, publicKey, apiBaseUrl, termsUrl, termsAcceptanceToken, personalDataUrl, personalDataAcceptanceToken]
+                properties:
+                  gateway:
+                    type: string
+                    enum: [wompi, fake]
+                  publicKey:
+                    description: Public key of the gateway (`pub_test_…`/`pub_prod_…`; not a secret).
+                    type: string
+                  apiBaseUrl:
+                    description: The gateway's API the client tokenizes with (`https://sandbox.wompi.co/v1` or production).
+                    type: string
+                  termsUrl:
+                    type: string
+                  termsAcceptanceToken:
+                    type: string
+                  personalDataUrl:
+                    type: string
+                  personalDataAcceptanceToken:
+                    type: string
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "502":
+          description: The payment gateway failed (`PAYMENT_GATEWAY_ERROR`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "503":
+          description: Payments are not available (`PAYMENTS_UNAVAILABLE`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
   /api/v1/business/{businessId}/payments:
     get:
       tags: [Subscriptions]

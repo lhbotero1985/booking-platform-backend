@@ -38,7 +38,15 @@ const (
 // failingCard marks the tokens whose charges the simulator declines.
 const failingCard = "fake_tok_declines_"
 
-// Gateway implements application.PaymentGateway.
+// Tokens a client sends to store a method with the simulator (ADR-0036): TokenOK stores a method
+// whose charges are approved, TokenFails one whose charges are declined; anything else is
+// declined when storing it.
+const (
+	TokenOK    = "fake_tok_ok"
+	TokenFails = "fake_tok_fails"
+)
+
+// Gateway implements application.PaymentGateway and application.MethodGateway.
 type Gateway struct {
 	secret       []byte
 	checkoutBase string
@@ -125,6 +133,31 @@ func (g *Gateway) Charge(_ context.Context, r application.ChargeRequest) (applic
 		st = domain.PaymentDeclined
 	}
 	return application.ChargeResult{Status: st, Transaction: "fake_tx_" + random(12)}, nil
+}
+
+// MethodSetup implements application.MethodGateway: no keys nor documents (the client does not
+// call a real gateway; it sends TokenOK or TokenFails).
+func (g *Gateway) MethodSetup(context.Context) (application.MethodSetup, error) {
+	return application.MethodSetup{Gateway: Name}, nil
+}
+
+// SaveMethod implements application.MethodGateway.
+func (g *Gateway) SaveMethod(_ context.Context, r application.SaveMethodRequest) (application.SavedMethod, error) {
+	label := "VISA •••• 4242"
+	if r.Type == application.MethodNequi {
+		label = "Nequi •••• 1111"
+	}
+	switch r.Token {
+	case TokenOK:
+		return application.SavedMethod{Token: "fake_tok_" + random(12), Label: label}, nil
+	case TokenFails:
+		if r.Type != application.MethodNequi {
+			label = "VISA •••• 0002"
+		}
+		return application.SavedMethod{Token: failingCard + random(12), Label: label}, nil
+	default:
+		return application.SavedMethod{}, application.ErrMethodDeclined
+	}
 }
 
 // Sign returns the value of SignatureHeader for body (tests send their own events).

@@ -64,3 +64,33 @@ func TestSignedEventsRoundTrip(t *testing.T) {
 		t.Error("random secrets must differ")
 	}
 }
+
+// ADR-0036: the simulator stores the methods of TokenOK (approved charges) and TokenFails
+// (declined charges) and declines any other token.
+func TestFakeSaveMethod(t *testing.T) {
+	ctx := context.Background()
+	g := New("s", "https://api.test")
+	if s, err := g.MethodSetup(ctx); err != nil || s.Gateway != Name || s.PublicKey != "" {
+		t.Errorf("setup = %+v %v", s, err)
+	}
+	ok, err := g.SaveMethod(ctx, application.SaveMethodRequest{Type: application.MethodCard, Token: TokenOK})
+	if err != nil || ok.Label != "VISA •••• 4242" {
+		t.Fatalf("ok = %+v %v", ok, err)
+	}
+	if res, _ := g.Charge(ctx, application.ChargeRequest{Token: ok.Token}); res.Status != domain.PaymentApproved {
+		t.Errorf("charge of the ok method = %s", res.Status)
+	}
+	fails, err := g.SaveMethod(ctx, application.SaveMethodRequest{Type: application.MethodCard, Token: TokenFails})
+	if err != nil || fails.Label != "VISA •••• 0002" {
+		t.Fatalf("fails = %+v %v", fails, err)
+	}
+	if res, _ := g.Charge(ctx, application.ChargeRequest{Token: fails.Token}); res.Status != domain.PaymentDeclined {
+		t.Errorf("charge of the failing method = %s", res.Status)
+	}
+	if n, _ := g.SaveMethod(ctx, application.SaveMethodRequest{Type: application.MethodNequi, Token: TokenOK}); n.Label != "Nequi •••• 1111" {
+		t.Errorf("nequi = %+v", n)
+	}
+	if _, err := g.SaveMethod(ctx, application.SaveMethodRequest{Type: application.MethodCard, Token: "tok_test_x"}); !errors.Is(err, application.ErrMethodDeclined) {
+		t.Errorf("unknown token = %v", err)
+	}
+}

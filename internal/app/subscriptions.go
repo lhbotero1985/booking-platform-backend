@@ -38,7 +38,12 @@ func NewSubscriptionsService(pool *pgxpool.Pool, authz application.Authorizer) *
 	if err != nil {
 		panic(fmt.Sprintf("subscriptions: River insert client: %v", err)) // static configuration
 	}
-	return application.NewService(postgres.NewStore(pool, inserter), authz, clock.System{})
+	svc := application.NewService(postgres.NewStore(pool, inserter), authz, clock.System{})
+	// The identity service is also where the gateway's e-mails come from (ADR-0036).
+	if e, ok := authz.(application.Emails); ok {
+		svc.SetEmails(e)
+	}
+	return svc
 }
 
 // LinkPlanLimits connects plans and professionals (ADR-0023): the professionals module bounds the

@@ -209,7 +209,7 @@ func (s *Service) renew(ctx context.Context, businessID uuid.UUID) error {
 	}
 	res, chargeErr := s.gateway.Charge(ctx, ChargeRequest{
 		Reference: pay.Reference, Token: token, Amount: pay.Amount, Currency: pay.Currency,
-		Description: "Renovación " + pay.PlanKey + " · " + periodName(pay.Period),
+		Description: "Renovación " + pay.PlanKey + " · " + periodName(pay.Period), CustomerEmail: s.ownerEmail(ctx, businessID),
 	})
 	if chargeErr != nil {
 		res = ChargeResult{Status: domain.PaymentError}
