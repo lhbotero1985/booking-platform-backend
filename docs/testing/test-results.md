@@ -1996,6 +1996,7 @@ pruebas usan un servidor `httptest` con llaves sintéticas.
 | `go test ./internal/modules/subscriptions/...` | ✅ | Adaptador Wompi (vector de firma de la documentación, eventos alterados, VOIDED, cobro con sondeo, 4xx→ERROR, 5xx→error), fake, método de pago, conciliación |
 | `go test ./internal/app/` | ✅ | `TestContractPaymentMethod`, `TestContractPayments`, `TestEveryRouteIsDocumented` |
 | `go test -tags=integration -run 'TestWompiOnPostgres\|TestBillingOnPostgres' ./internal/app/` | ✅ | Guardar método, cobro en checkout, evento firmado, conciliación, en Postgres real |
+| `task test:integration` | ✅ exit 0 | 55 paquetes ok (migración 00056) |
 | `golangci-lint run` | ✅ | 0 issues |
 | `go vet ./...` / `go build ./...` | ✅ | |
 | `task sqlc:check` | ✅ | migración 00056 |
