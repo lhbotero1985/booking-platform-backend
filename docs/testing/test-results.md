@@ -1984,3 +1984,20 @@ HTTPS con datos sintéticos (`clcqa-*@example.test`): `python -I clc_qa_e2e.py` 
 | PC-C17 | El token de paciente trae su ficha (`pcs`) de ese negocio; queda ligado sin código, ve la atención firmada y no adjuntos, y "quién vio mi historia"; el enlace queda auditado una vez y no se duplica; otra cuenta no trae fichas, no ve consultorios y no abre esa historia (404) |
 | PC-C10 | Exportaciones del día sin enlace; enlace nuevo, distinto, para quien la pidió; la dueña (no la pidió) 403 |
 | PC-C2 | Los códigos vistos (`FORBIDDEN`, `NOT_FOUND`, `UNAUTHENTICATED`) están en `ProblemCode`. Logs sin el documento ni textos clínicos |
+
+## 2026-12-12 · 11B.4 Pasarela Wompi (W0–W4)
+
+Rama `feature/wompi-gateway`, Go 1.27.5 (`GOTOOLCHAIN=auto`). La API de Wompi no se llamó: las
+pruebas usan un servidor `httptest` con llaves sintéticas.
+
+| Comando | Resultado | Nota |
+|---|---|---|
+| `go test -p 4 ./...` | ✅ | 48 paquetes ok |
+| `go test ./internal/modules/subscriptions/...` | ✅ | Adaptador Wompi (vector de firma de la documentación, eventos alterados, VOIDED, cobro con sondeo, 4xx→ERROR, 5xx→error), fake, método de pago, conciliación |
+| `go test ./internal/app/` | ✅ | `TestContractPaymentMethod`, `TestContractPayments`, `TestEveryRouteIsDocumented` |
+| `go test -tags=integration -run 'TestWompiOnPostgres\|TestBillingOnPostgres' ./internal/app/` | ✅ | Guardar método, cobro en checkout, evento firmado, conciliación, en Postgres real |
+| `golangci-lint run` | ✅ | 0 issues |
+| `go vet ./...` / `go build ./...` | ✅ | |
+| `task sqlc:check` | ✅ | migración 00056 |
+| `task vuln` | ✅ | No vulnerabilities found (con 1.27.4: 6 de la biblioteca estándar) |
+| gitleaks (copia de los archivos versionados) | ✅ | no leaks found; canario con `prv_test_…` y `test_events_…` sintéticos: 2 detectados |
