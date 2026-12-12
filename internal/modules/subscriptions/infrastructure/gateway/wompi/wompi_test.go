@@ -169,13 +169,13 @@ func TestParseEvent(t *testing.T) {
 
 // wompiAPI fakes the endpoints of Wompi's API the gateway calls.
 type wompiAPI struct {
-	t        *testing.T
-	polls    atomic.Int32
-	finalAt  int32 // the poll at which the transaction becomes final
-	final    string
-	create   func(w http.ResponseWriter, body map[string]any)
-	source   func(w http.ResponseWriter, body map[string]any)
-	txByRef  []map[string]any
+	t       *testing.T
+	polls   atomic.Int32
+	finalAt int32 // the poll at which the transaction becomes final
+	final   string
+	create  func(w http.ResponseWriter, body map[string]any)
+	source  func(w http.ResponseWriter, body map[string]any)
+	txByRef []map[string]any
 }
 
 func (a *wompiAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
