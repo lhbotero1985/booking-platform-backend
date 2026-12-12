@@ -94,6 +94,9 @@ type PaymentsTx interface {
 	PaymentsOfBusiness(ctx context.Context, businessID uuid.UUID, limit int) ([]domain.Payment, error)
 	// RecordPaymentEvent stores an event; false if it was already received.
 	RecordPaymentEvent(ctx context.Context, gateway, eventID, reference, status string, at time.Time) (bool, error)
+	// PendingPayments returns the references of the PENDING payments of a gateway created between
+	// from and to (oldest first; the reconciliation, ADR-0036).
+	PendingPayments(ctx context.Context, gateway string, from, to time.Time, limit int) ([]string, error)
 }
 
 // SetPayments plugs the payment gateway (composition root only, before serving); returnURL is the

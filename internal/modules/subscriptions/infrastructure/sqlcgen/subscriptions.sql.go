@@ -484,6 +484,47 @@ func (q *Queries) PaymentsOfBusiness(ctx context.Context, arg PaymentsOfBusiness
 	return items, nil
 }
 
+const pendingGatewayPayments = `-- name: PendingGatewayPayments :many
+SELECT reference FROM payments
+WHERE status = 'PENDING' AND gateway = $1
+  AND created_at >= $2::timestamptz AND created_at <= $3::timestamptz
+ORDER BY created_at
+LIMIT $4
+`
+
+type PendingGatewayPaymentsParams struct {
+	Gateway     string
+	CreatedFrom time.Time
+	CreatedTo   time.Time
+	MaxRows     int32
+}
+
+// The reconciliation (ADR-0036): PENDING payments of a gateway created between two instants.
+func (q *Queries) PendingGatewayPayments(ctx context.Context, arg PendingGatewayPaymentsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, pendingGatewayPayments,
+		arg.Gateway,
+		arg.CreatedFrom,
+		arg.CreatedTo,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var reference string
+		if err := rows.Scan(&reference); err != nil {
+			return nil, err
+		}
+		items = append(items, reference)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const planByKey = `-- name: PlanByKey :one
 SELECT key, name, max_professionals, monthly_price_minor, annual_price_minor, currency, sort_order, active,
     created_at, updated_at

@@ -15,10 +15,16 @@ import (
 )
 
 type fakeService struct {
-	n            int
-	err          error
-	expires      int
-	billingCalls int
+	n              int
+	err            error
+	expires        int
+	billingCalls   int
+	reconcileCalls int
+}
+
+func (f *fakeService) ReconcilePayments(context.Context) (int, error) {
+	f.reconcileCalls++
+	return f.n, f.err
 }
 
 func (f *fakeService) ExpireDueTrials(context.Context) (int, error) {
@@ -51,7 +57,13 @@ func TestWorkers(t *testing.T) {
 	if err := (&BillingWorker{svc: f}).Work(ctx, &river.Job[BillingArgs]{}); err != nil || f.billingCalls != 1 {
 		t.Fatalf("billing: %v, calls %d", err, f.billingCalls)
 	}
+	if err := (&ReconcileWorker{svc: f, logger: logger}).Work(ctx, &river.Job[ReconcileArgs]{}); err != nil || f.reconcileCalls != 1 {
+		t.Fatalf("reconcile: %v, calls %d", err, f.reconcileCalls)
+	}
 	f.err = errors.New("db down")
+	if err := (&ReconcileWorker{svc: f, logger: logger}).Work(ctx, &river.Job[ReconcileArgs]{}); !errors.Is(err, f.err) {
+		t.Errorf("reconcile error not propagated: %v", err)
+	}
 	if err := (&ExpireTrialsWorker{svc: f, logger: logger}).Work(ctx, &river.Job[ExpireTrialsArgs]{}); !errors.Is(err, f.err) {
 		t.Errorf("error not propagated (River must retry): %v", err)
 	}
@@ -79,8 +91,11 @@ func TestWorkers(t *testing.T) {
 	if (SendNoticeArgs{}).Kind() != "subscriptions.notice" || (SendNoticeArgs{}).InsertOpts().Queue != jobs.QueueNotifications {
 		t.Error("notice args")
 	}
-	if len(PeriodicJobs()) != 2 {
-		t.Error("the hourly expiry and billing must be scheduled")
+	if len(PeriodicJobs()) != 3 {
+		t.Error("the hourly expiry and billing and the reconciliation must be scheduled")
+	}
+	if o := (ReconcileArgs{}).InsertOpts(); (ReconcileArgs{}).Kind() != "subscriptions.reconcile" || o.Queue != jobs.QueueMaintenance || o.UniqueOpts.ByPeriod != ReconcileEvery {
+		t.Errorf("reconcile opts = %+v", o)
 	}
 	workers := river.NewWorkers()
 	if err := Register(workers, f, s, logger); err != nil {

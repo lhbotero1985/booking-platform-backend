@@ -46,6 +46,25 @@ func (BillingArgs) InsertOpts() river.InsertOpts {
 	}
 }
 
+// ReconcileArgs runs the reconciliation of pending payments with the gateway (ADR-0036). It
+// carries no data.
+type ReconcileArgs struct{}
+
+// Kind implements river.JobArgs.
+func (ReconcileArgs) Kind() string { return "subscriptions.reconcile" }
+
+// InsertOpts implements river.JobArgsWithInsertOpts: unique per ReconcileEvery.
+func (ReconcileArgs) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{
+		Queue:       jobs.QueueMaintenance,
+		MaxAttempts: 3,
+		UniqueOpts:  river.UniqueOpts{ByPeriod: ReconcileEvery},
+	}
+}
+
+// ReconcileEvery is how often the pending payments are looked up at the gateway.
+const ReconcileEvery = 15 * time.Minute
+
 // SendNoticeArgs sends a notice of the subscription to the owners of a business; Date is the
 // date the notice is about (end of the demo, next charge, deletion).
 type SendNoticeArgs struct {
@@ -66,6 +85,7 @@ func (SendNoticeArgs) InsertOpts() river.InsertOpts {
 type Service interface {
 	ExpireDueTrials(ctx context.Context) (int, error)
 	RunBilling(ctx context.Context) error
+	ReconcilePayments(ctx context.Context) (int, error)
 }
 
 // NoticeSender sends a notice by email to the owners of a business.
@@ -106,6 +126,25 @@ func (w *BillingWorker) Work(ctx context.Context, _ *river.Job[BillingArgs]) err
 	return nil
 }
 
+// ReconcileWorker looks the pending payments up at the gateway (events that never arrived).
+type ReconcileWorker struct {
+	river.WorkerDefaults[ReconcileArgs]
+	svc    Service
+	logger *slog.Logger
+}
+
+// Work implements river.Worker.
+func (w *ReconcileWorker) Work(ctx context.Context, _ *river.Job[ReconcileArgs]) error {
+	n, err := w.svc.ReconcilePayments(ctx)
+	if n > 0 {
+		w.logger.InfoContext(ctx, "payments reconciled", slog.Int("count", n))
+	}
+	if err != nil {
+		return fmt.Errorf("reconcile payments: %w", err)
+	}
+	return nil
+}
+
 // NoticeWorker sends the notices.
 type NoticeWorker struct {
 	river.WorkerDefaults[SendNoticeArgs]
@@ -128,11 +167,14 @@ func Register(workers *river.Workers, svc Service, sender NoticeSender, logger *
 	if err := river.AddWorkerSafely(workers, &BillingWorker{svc: svc}); err != nil {
 		return err
 	}
+	if err := river.AddWorkerSafely(workers, &ReconcileWorker{svc: svc, logger: logger}); err != nil {
+		return err
+	}
 	return river.AddWorkerSafely(workers, &NoticeWorker{sender: sender})
 }
 
 // PeriodicJobs returns the module's scheduled jobs: demo expiry and billing every hour, also at
-// startup.
+// startup, and the reconciliation of payments every ReconcileEvery.
 func PeriodicJobs() []*river.PeriodicJob {
 	return []*river.PeriodicJob{
 		river.NewPeriodicJob(river.PeriodicInterval(time.Hour),
@@ -140,6 +182,9 @@ func PeriodicJobs() []*river.PeriodicJob {
 			&river.PeriodicJobOpts{RunOnStart: true}),
 		river.NewPeriodicJob(river.PeriodicInterval(time.Hour),
 			func() (river.JobArgs, *river.InsertOpts) { return BillingArgs{}, nil },
+			&river.PeriodicJobOpts{RunOnStart: true}),
+		river.NewPeriodicJob(river.PeriodicInterval(ReconcileEvery),
+			func() (river.JobArgs, *river.InsertOpts) { return ReconcileArgs{}, nil },
 			&river.PeriodicJobOpts{RunOnStart: true}),
 	}
 }
