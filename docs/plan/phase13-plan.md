@@ -38,7 +38,7 @@ al crecer se pasa a Pro.
 ```mermaid
 flowchart TB
     Internet -->|443/80| CADDY
-    subgraph D[Droplet booka-prod · ufw: 22, 80, 443]
+    subgraph D[Droplet booking-prod · ufw: 22, 80, 443]
       CADDY[caddy · TLS Let's Encrypt] --> API[booka api]
       CADDY --> WEB[portales web: business, admin, clinical]
       CADDY --> CAPI[clinical api]
@@ -49,7 +49,7 @@ flowchart TB
     end
     PG --- VOL[(Volume 50 GB)]
     CPG --- VOL
-    D -->|pg_dump cifrado, diario| SPACES[(Spaces booka-prod-backups)]
+    D -->|pg_dump cifrado, diario| SPACES[(Spaces booking-prod-backups)]
     GH[GitHub Actions · release-prod manual] -->|SSH, digest validado en QA| D
 ```
 
@@ -79,9 +79,9 @@ Correo (Resend): registros SPF/DKIM que entrega Resend (subdominio `send.booka.c
 
 | # | Tarea | Quién |
 |---|---|---|
-| 1 | Crear Droplet `booka-prod` (`s-2vcpu-4gb`, `nyc3`, Ubuntu 24.04, backups + monitoring, llave SSH del administrador) | Claude (MCP de DigitalOcean) |
-| 2 | Crear Volume de 50 GB en `nyc3` y adjuntarlo a `booka-prod` | Usuario (panel; el MCP no gestiona volúmenes) |
-| 3 | Crear Spaces `booka-prod-backups` en `nyc3` (privado) y una llave de acceso limitada a ese bucket | Usuario (panel) |
+| 1 | Crear Droplet `booking-prod` (`s-2vcpu-4gb`, `nyc3`, Ubuntu 24.04, backups + monitoring, llave SSH del administrador) | Claude (MCP de DigitalOcean) |
+| 2 | Crear Volume de 50 GB en `nyc3` y adjuntarlo a `booking-prod` | Usuario (panel; el MCP no gestiona volúmenes) |
+| 3 | Crear Spaces `booking-prod-backups` en `nyc3` (privado) y una llave de acceso limitada a ese bucket | Usuario (panel) |
 | 4 | Registros A en GoDaddy para los dominios de §3 | Usuario (Claude entrega la tabla exacta con la IP) |
 | 5 | Dominio en Resend y registros SPF/DKIM/DMARC en GoDaddy | Usuario (el MCP de Resend requiere autenticarse primero) |
 

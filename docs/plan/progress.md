@@ -2080,3 +2080,15 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   revisados a mano en Mailpit). Detalle en `docs/testing/test-results.md`.
 - **Próximos pasos:** planes de B3+B4 y D1 (fase 12) y decisiones del usuario para la fase 13
   (Droplet, PostgreSQL administrado, Spaces, proveedor de correo, subdominios, llaves Wompi).
+
+## 2026-12-13 · Fase 13 · 13.1/13.2 — Servidor de producción
+
+- **Estado:** 🟡 En curso (autorizado por el usuario 2026-12-12).
+- **Hecho:** Droplet `booking-prod` (id 629314029, `s-2vcpu-4gb`, `nyc3`, Ubuntu 24.04.5, IP
+  `64.225.24.107`, tags `booking`/`prod`, monitoring, backups activados). `bootstrap.sh` pasos 1 y
+  `--lock-root`: swap 2 GB, usuario `deploy`, ufw (22/80/443), fail2ban, actualizaciones
+  automáticas, Docker 29.10.2 + Compose 5.8.1.
+- **Verificado:** `ssh deploy@` con llave OK; root por SSH rechazado; login sin llave rechazado;
+  `ufw status` solo 22, 80, 443.
+- **Pendiente del usuario:** mover el Droplet al proyecto de booking en DO; Volume 50 GB; Spaces
+  `booking-prod-backups`; registros DNS en GoDaddy; dominio en Resend.
