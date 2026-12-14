@@ -2164,3 +2164,54 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   y red de prueba borradas. Detalle en `test-results.md` de los dos repositorios.
 - **Siguiente:** PR de los dos repositorios (autorización); 13.4.
 
+## 2026-12-14 · Fase 13 · 13.4 — Primer despliegue en PROD
+
+- **Estado:** ✅ Booka (`c13de02`) y Booka Clínica (`4c3559f`) corriendo en `booking-prod`.
+  Autorizado por el usuario ("empieza la etapa 13.4, genera todo tú").
+- **Servidor:** `/etc/booking/environment` = `prod`, `age` 1.1.1, scripts `booking-deploy`,
+  `booka-web-deploy`, `booking-backup`, `clinical-deploy`, `clinical-backup`; temporizadores de
+  respaldo 03:15 (Booka) y 03:45 UTC (Clínica, override en el servidor).
+- **Llaves:** pareja `age` generada en el equipo del usuario (`C:\Users\PC-1\booka-prod-keys\`,
+  fuera de los repositorios; el servidor solo tiene la pública; ida y vuelta probada). Copia de la
+  llave maestra de Clínica en la misma carpeta (hash igual al del servidor). Booka:
+  `CLINICAL_TOKEN_KEY_ID=clinical-prod1` y su semilla generadas en el servidor;
+  `CLINICAL_ANCHOR_PUBLIC_KEY` desde Clínica.
+- **CI:** llaves SSH nuevas por repositorio con comando forzado (`booking-deploy` /
+  `clinical-deploy`); GitHub Environment `prod` (solo rama `main`) con `PROD_SSH_KEY`,
+  `PROD_SSH_KNOWN_HOSTS` y `PROD_SSH_HOST` en los dos repositorios. Privadas borradas del equipo.
+- **`qa` → `main`:** PR #138 (Booka, `e68ddad`) y clinical #21 (`1e94ab2`) con merge commit, CI
+  en verde.
+- **Primer despliegue (manual):** imágenes copiadas desde QA (mismo contenido: capas y etiquetas
+  idénticas). Migraciones 56 (Booka) y 45 (Clínica). TLS válido en los 7 dominios.
+- **PROD vacío (regla del usuario):** Booka 0 negocios, usuarios, clientes y citas (catálogos:
+  3 planes, 16 tipos, 4 ciudades); Clínica 0 prestadores y pacientes.
+- **Hallazgo:** `booking-backup verify` fallaba (carrera con el arranque inicial de la imagen
+  PostGIS, que crea la extensión mientras ya acepta conexiones). Corregido en los dos scripts
+  (`feature/backup-verify-init-race`) e instalado; los dos verifican OK.
+- **Pendiente:** `RESEND_API_KEY` real (hay un marcador; sin correo hasta ponerla); portales web (agente del frontend);
+  cuenta y `grant-platform-admin`; 13.5 (restauración desde Spaces, monitoreo).
+
+## 2026-12-14 · Fase 13 · 13.5 — Restauración desde Spaces y monitoreo
+
+- **Estado:** ✅ (autorizado por el usuario).
+- **Restauración fuera del servidor:** los últimos respaldos de `booking` y `clinical` se bajaron
+  de Spaces, se descifraron con la llave `age` del usuario en su equipo y se restauraron en bases
+  desechables sin red: Booka 52 tablas / goose 56, Clínica 46 / 45 (igual que PROD). Archivos y
+  contenedores borrados. Hecho con PROD vacío; con datos reales, repetir en el servidor o en un
+  entorno igual de controlado.
+- **Monitoreo:** `.github/workflows/prod-uptime.yml` cada 15 min: `/readyz` de las dos APIs y
+  vigencia ≥ 14 días de los 7 certificados; un fallo avisa al dueño del repositorio (GitHub).
+  Corre desde `main` (requiere el próximo `qa → main`). El monitoring del Droplet (gráficas)
+  está activo en DO; alertas por correo de DO quedan opcionales (requieren el correo del usuario).
+- **Pendiente:** `RESEND_API_KEY` real; portales web (frontend); cuenta de administrador.
+
+## 2026-12-14 · Fase 13 · Correo de PROD (Resend)
+
+- **Estado:** ✅ Clave de Resend `booka-prod-smtp` (solo envío, solo `booka.com.co`) creada con el
+  conector a pedido del usuario y escrita directo en `/opt/booking/prod/.env` (0600); no está en
+  Git ni en los mensajes.
+- **Hallazgo:** DigitalOcean bloquea la salida a los puertos 25/465/587 (cuentas nuevas): el SMTP
+  en 465 no conectaba. Resend acepta 2465 (TLS implícito): `docker-compose.prod.yml` pasa a
+  `SMTP_PORT: "2465"` (aplicado también en el servidor hasta el próximo despliegue).
+- **Verificado:** login SMTP en 2465 OK; correo de prueba de `no-reply@booka.com.co` a
+  `delivered@resend.dev` (dirección de prueba de Resend) → **delivered**.

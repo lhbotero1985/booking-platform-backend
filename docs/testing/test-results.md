@@ -2115,3 +2115,38 @@ Rama `feature/phase13-prod-stack` (desde `qa` `ee56712`).
 | Renombrar `clinical_runtime` → `app_runtime` en `booking-prod-db` | ✅ | Base `clinical` con 0 tablas antes; el rol entra con su contraseña, `CONNECT` a `clinical` sí y a `booking` no; privilegios por defecto conservados |
 | Stack PROD de Booka Clínica (shellcheck, actionlint, compose config, build, `migrate status`/`up` en base desechable) | ✅ | Ver `docs/testing/test-results.md` de `clinical-platform-backend` (2026-12-14) |
 
+## 2026-12-14 · Fase 13 · 13.4 — Primer despliegue en PROD
+
+| Prueba | Resultado | Detalle |
+|---|---|---|
+| Ida y vuelta `age` (cifrar en el servidor, descifrar en el equipo del usuario) | ✅ | |
+| Contenido de la imagen de Booka en PROD vs QA | ✅ | Capas (`RootFS.Layers`) y etiquetas idénticas; versión `c13de02` |
+| `migrate up` Booka / Clínica | ✅ | 56 / 45 aplicadas |
+| `/readyz` y `/healthz` (127.0.0.1:8080 y :8081) | ✅ | `c13de02` / `4c3559f` |
+| HTTPS en los 7 dominios (`--resolve` a la IP pública) | ✅ | Certificados válidos; `api` 200, `api-clinica` 200, `www`/raíz 308 → `app`; portales 502 (sin desplegar) |
+| PROD vacío | ✅ | Booka: negocios 0, usuarios 0, clientes 0, citas 0. Clínica: prestadores 0, pacientes 0 |
+| Permisos `app_runtime` en PROD | ✅ | UPDATE `access_log` no; DELETE `river_job` sí; DELETE `patients` no |
+| JWKS de Booka | ✅ | Publica `clinical-prod1` |
+| `booking-backup` / `clinical-backup` (diario) | ✅ | 4 objetos cifrados en Spaces (`booking/db`, `booking/media`, `clinical/db`, `clinical/files`) |
+| `booking-backup verify` (1.ª) | ❌ | `duplicate key … pg_extension_name_index (postgis)`: la restauración empezó durante el arranque inicial de la imagen PostGIS |
+| `booking-backup verify` / `clinical-backup verify` (tras la corrección) | ✅ | 52 tablas, goose 56 / 46 tablas, goose 45; sin contenedores restantes |
+| `booking-backup lifecycle` | ❌ AccessDenied | La llave limitada no puede cambiar la configuración del bucket; pendiente con una llave temporal |
+| Regla de 30 días con llave temporal de acceso total | ✅ `PUT_OK` | La llave temporal fue directo de `doctl` al servidor (sin pantalla), se usó una vez y se borró en DO y en el servidor (`shred`); queda solo `booking-prod-backups-rw` |
+
+## 2026-12-14 · Fase 13 · 13.5 — Restauración desde Spaces y monitoreo
+
+| Prueba | Resultado | Detalle |
+|---|---|---|
+| Descarga de `booking/db/daily-20261214T181618Z.dump.age` y `clinical/db/daily-20261214T181628Z.dump.age` | ✅ | 180 942 y 771 192 bytes (iguales a Spaces) |
+| `age -d` con la llave del usuario + `pg_restore --exit-on-error` en contenedores desechables sin red | ✅ | Booka 52 tablas, goose 56; Clínica 46 tablas, goose 45 (= PROD) |
+| `actionlint prod-uptime.yml` | ✅ | |
+| Chequeos del workflow ejecutados a mano | ✅ | `api` y `api-clinica` `/readyz` 200; 7 certificados con 89 días |
+
+## 2026-12-14 · Fase 13 · Correo de PROD
+
+| Prueba | Resultado | Detalle |
+|---|---|---|
+| Conexión a `smtp.resend.com` desde `booking-prod` | ❌ 465 / ❌ 587 / ✅ 2465 / ✅ 2587 | DigitalOcean bloquea la salida SMTP estándar |
+| Login SMTP con la clave de PROD en 2465 | ✅ | |
+| API reiniciada con `SMTP_PORT=2465` | ✅ | `/readyz` ready |
+| Envío de prueba a `delivered@resend.dev` | ✅ delivered | Remitente `no-reply@booka.com.co`; estado consultado en Resend |

@@ -39,7 +39,8 @@ x-app-env: &app-env
   # Resend over SMTP with implicit TLS (P13). The user name is the literal "resend"; the password
   # is a Resend API key with sending access to booka.com.co only.
   SMTP_HOST: smtp.resend.com
-  SMTP_PORT: "465"
+  # 2465 (implicit TLS, like 465): DigitalOcean blocks outbound 25/465/587 on new accounts.
+  SMTP_PORT: "2465"
   SMTP_TLS: tls
   SMTP_USERNAME: resend
   SMTP_PASSWORD: ${RESEND_API_KEY:?missing}

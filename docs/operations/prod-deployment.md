@@ -29,7 +29,7 @@ Secretos en el servidor (dueño `deploy`, 0600), nunca en Git ni en el chat:
 | | QA | PROD |
 |---|---|---|
 | Base de datos | Contenedor PostGIS | Clúster administrado, TLS `verify-full` por la red privada |
-| Correo | Mailpit (nada sale) | Resend por SMTP (TLS implícito, 465) |
+| Correo | Mailpit (nada sale) | Resend por SMTP (TLS implícito, puerto 2465: DO bloquea 25/465/587) |
 | Pagos | Wompi sandbox | `none` hasta cargar las llaves de producción de Wompi; luego `wompi` |
 | WhatsApp | Número de prueba + lista blanca | Apagado hasta la verificación de Meta (P17) |
 | Booka Clínica | Otro servidor (`medical-qa`) | Mismo servidor, su propio proyecto Compose unido a la red `booking-prod_default`; este Caddy atiende `api-clinica` |
@@ -72,7 +72,10 @@ impresa o en USB): sin ella los respaldos de Spaces no se pueden leer, y con ell
 # En el equipo del usuario (Docker): genera la pareja; NO compartir booka-backup-key.txt
 docker run --rm alpine:3.22 sh -c 'apk add -q age && age-keygen' > booka-backup-key.txt
 grep -o 'age1[0-9a-z]*' booka-backup-key.txt | ssh deploy@$HOST 'cat > /opt/booking/prod/backup-recipient.txt'
-ssh deploy@$HOST 'booking-backup lifecycle'   # Spaces borra lo que tenga más de 30 días
+# Spaces borra lo que tenga más de 30 días. La llave limitada del servidor NO puede cambiar la
+# configuración del bucket (AccessDenied): ejecutarlo una vez con una llave de acceso total
+# temporal (en spaces.env o con --env-file) y borrar esa llave después.
+ssh deploy@$HOST 'booking-backup lifecycle'
 ```
 
 ### 3.2 Secretos que pone el usuario en `/opt/booking/prod/.env`
@@ -158,6 +161,13 @@ etiqueta la misma imagen como `prod-<sha>` (no la recompila; GHCR la conserva) y
 versión de migración (lo hace solo los domingos). Probar una restauración completa desde Spaces
 antes de abrir (13.5).
 
-## 7. Registro
+## 7. Monitoreo
+
+`prod-uptime` (GitHub Actions, cada 15 min, desde `main`): `/readyz` de Booka y Booka Clínica y
+vigencia ≥ 14 días de los certificados de los 7 dominios. Un fallo avisa al dueño del repositorio.
+Gráficas del Droplet: monitoring de DigitalOcean. Respaldos: `last-backup` en
+`/opt/{booking,clinical}/prod/backups/` y `systemctl list-timers`.
+
+## 8. Registro
 
 `/opt/booking/prod/deployments.log` y el resumen de cada ejecución de `release-prod`.
