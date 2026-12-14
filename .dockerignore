@@ -1,4 +1,4 @@
-# Solo go.mod, go.sum, cmd/, internal/, db/ y el stack QA entran a la imagen (ver Dockerfile).
+# Solo go.mod, go.sum, cmd/, internal/, db/ y los stacks QA y PROD entran a la imagen (ver Dockerfile).
 .git
 .github
 .env
@@ -10,6 +10,9 @@ deploy
 # Stack QA dentro de la imagen: el script de despliegue del servidor lo extrae (T3.5).
 !deploy/compose/docker-compose.qa.yml
 !deploy/compose/qa
+# Stack PROD (fase 13): producción promueve la misma imagen validada en QA.
+!deploy/compose/docker-compose.prod.yml
+!deploy/compose/prod
 *.md
 *.out
 coverage.*

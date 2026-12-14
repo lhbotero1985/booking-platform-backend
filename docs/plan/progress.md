@@ -2071,3 +2071,96 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   - S2: riesgo aceptado, pendiente (P60).
 - **Pruebas:** ver `test-results.md`.
 - **Próximos pasos:** merge a `qa` y E2E (con autorización); luego B3 + B4 y D1.
+
+## 2026-12-12 · Fase 12 · C1/C2 — Despliegue a QA y E2E
+
+- **Estado:** ✅ PR #136 fusionado a `qa` (`ee56712`) con autorización del usuario; release-qa ✅.
+- **Pruebas:** E2E en QA 364 PASS / 16 FAIL, sin fallos del backend (13 de la página de pago
+  simulada, que no existe con Wompi; 3 de enlaces por no pasar `APP_URL`/`RESCHEDULE_URL`, enlaces
+  revisados a mano en Mailpit). Detalle en `docs/testing/test-results.md`.
+- **Próximos pasos:** planes de B3+B4 y D1 (fase 12) y decisiones del usuario para la fase 13
+  (Droplet, PostgreSQL administrado, Spaces, proveedor de correo, subdominios, llaves Wompi).
+
+## 2026-12-13 · Fase 13 · 13.1/13.2 — Servidor de producción
+
+- **Estado:** 🟡 En curso (autorizado por el usuario 2026-12-12).
+- **Hecho:** Droplet `booking-prod` (id 629314029, `s-2vcpu-4gb`, `nyc3`, Ubuntu 24.04.5, IP
+  `64.225.24.107`, tags `booking`/`prod`, monitoring, backups activados). `bootstrap.sh` pasos 1 y
+  `--lock-root`: swap 2 GB, usuario `deploy`, ufw (22/80/443), fail2ban, actualizaciones
+  automáticas, Docker 29.10.2 + Compose 5.8.1.
+- **Verificado:** `ssh deploy@` con llave OK; root por SSH rechazado; login sin llave rechazado;
+  `ufw status` solo 22, 80, 443.
+- **Pendiente del usuario:** mover el Droplet al proyecto de booking en DO; Volume 50 GB; Spaces
+  `booking-prod-backups`; registros DNS en GoDaddy; dominio en Resend.
+
+## 2026-12-14 · Fase 13 · 13.1 — PostgreSQL administrado
+
+- **Estado:** ✅ (cambio del usuario: base administrada en vez de contenedor + Volume; P18).
+- **Hecho:** clúster `booking-prod-db` (id 798ec8dd…, PostgreSQL 17.12, `db-s-1vcpu-1gb`, `nyc3`,
+  VPC por defecto, tags `booking`/`prod`, proyecto `booking-platform`); trusted sources solo el
+  Droplet `booking-prod`. `deploy/server/prod-db-setup.sh` (desde el servidor): bases `booking`
+  (postgis 3.6.4, btree_gist, citext) y `clinical` (btree_gist, citext), roles
+  `booking_migrator`/`booking_runtime` y `clinical_migrator`/`clinical_runtime` (sin `DELETE`
+  para el runtime clínico). Secretos solo en el servidor (`/opt/booking/secrets`, 0600).
+- **Verificado:** cada runtime entra solo a su base; `booking_runtime`→`clinical`,
+  `clinical_runtime`→`booking`, `clinical_migrator`→`booking` y runtime→`defaultdb` rechazados
+  ("User does not have CONNECT privilege"); `doadmin` sigue con acceso.
+- **Siguiente:** Spaces, DNS y Resend (usuario); 13.3 configuración de PROD en código.
+
+## 2026-12-14 · Fase 13 · 13.1 — Spaces
+
+- **Estado:** ✅ Bucket `booking-prod-backups` (`nyc3`, privado: solo el dueño tiene permisos),
+  proyecto `booking-platform`. Llave `booking-prod-backups-rw` limitada a ese bucket
+  (`readwrite`), guardada solo en el servidor (`/opt/booking/secrets/spaces.env`, 0600).
+- **Cómo:** `doctl` 2.18 (el 1.112 no maneja Spaces) crea una llave temporal de acceso total →
+  el servidor crea el bucket con `amazon/aws-cli` → llave limitada → la temporal se borró en DO y
+  su archivo con `shred`. Ninguna llave pasó por el chat ni por la pantalla.
+- **Verificado:** la llave limitada sube, lista y borra en el bucket; `ListBuckets` → AccessDenied.
+
+## 2026-12-14 · Fase 13 · 13.1 — DNS y Resend
+
+- **Estado:** ✅ DNS (GoDaddy, usuario): `booka.com.co`, `www`, `app`, `admin`, `clinica`, `api`,
+  `api-clinica` → `64.225.24.107` (verificado con `getent` desde el servidor).
+- Resend (Claude, conector): dominio `booka.com.co`, `us-east-1`, solo envío, **sin seguimiento
+  de aperturas ni de clics** (el de clics reescribiría los enlaces con token). DKIM
+  (`resend._domainkey`, valor idéntico), MX y SPF en `send`, CNAME `rsend` → estado
+  **verified**.
+- **Hallazgo:** `_dmarc` tiene dos registros (el que GoDaddy ya traía, `p=quarantine` con reportes
+  a GoDaddy, y el `p=none` nuevo). Dos registros DMARC invalidan la política (RFC 7489 §6.6.3):
+  el usuario debe dejar uno solo.
+- **Pendiente:** llave de API de Resend con permiso solo de envío para `booka.com.co`; la crea el
+  usuario y se carga en el `.env` de PROD sin pasar por el chat (13.4).
+
+## 2026-12-14 · Fase 13 · 13.3 — Stack de producción (backend)
+
+- **Estado:** ✅ Código listo en `feature/phase13-prod-stack` (sin desplegar).
+- **Archivos:** `deploy/compose/docker-compose.prod.yml`, `deploy/compose/prod/Caddyfile`,
+  `deploy/compose/prod/web/docker-compose.yml`, `deploy/docker/Dockerfile`, `.dockerignore`,
+  `deploy/server/deploy.sh`, `deploy/server/web-deploy.sh`, `deploy/server/prod-env.sh`,
+  `deploy/server/backup-prod.sh`, `deploy/server/prod-db-setup.sh`,
+  `deploy/server/systemd/booking-backup.service`, `.github/workflows/release-prod.yml`,
+  `.github/workflows/release-qa.yml` (valida también el stack PROD de la imagen),
+  `docs/operations/prod-deployment.md`.
+- **Pruebas:** ver `docs/testing/test-results.md` (2026-12-14). Destacado: con la imagen nueva en
+  `booking-prod`, la configuración de producción carga y `migrate status` conecta al clúster con
+  `verify-full`; las 56 migraciones se aplican sin errores en una base temporal del clúster con el
+  rol migrador (borrada después).
+- **En el servidor:** `/opt/booking/prod/.env` generado (secretos de terceros vacíos) y CA del
+  clúster en `/opt/booking/secrets/do-ca.crt`. Nada desplegado; imagen de prueba borrada.
+- **Siguiente:** stack PROD de Booka Clínica (su repositorio); luego 13.4 (preparación única del
+  servidor, llaves de CI, `qa → main`, primer despliegue).
+
+## 2026-12-14 · Fase 13 · 13.3 — Stack de producción de Booka Clínica
+
+- **Estado:** ✅ en `clinical-platform-backend`, rama `feature/phase13-prod-stack` (`9285d59`). Sin
+  PR (requiere autorización). Nada desplegado.
+- **Hallazgo y corrección:** las migraciones clínicas otorgan y quitan permisos a un rol llamado
+  `app_runtime` (como en su QA) y se saltan esos pasos si no existe. Con `clinical_runtime`, PROD
+  habría quedado sin DELETE en las tablas de River y con UPDATE en `access_log`, `data_keys` y las
+  notas firmadas. Se renombró el rol en el clúster a `app_runtime` (base vacía; contraseña y
+  privilegios por defecto intactos) y `deploy/server/prod-db-setup.sh` ya lo crea con ese nombre.
+- **Verificado en el servidor:** `migrate status` contra `clinical` (45 pendientes); `migrate up`
+  en una base desechable (45 aplicadas) con los permisos esperados para `app_runtime`; base, imagen
+  y red de prueba borradas. Detalle en `test-results.md` de los dos repositorios.
+- **Siguiente:** PR de los dos repositorios (autorización); 13.4.
+

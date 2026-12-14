@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# QA deployment of the frontend web portals (booking-platform-frontend, phase F2). Installed on
+# QA/PROD deployment of the frontend web portals (booking-platform-frontend, phase F2). Installed on
 # the server as /usr/local/bin/booka-web-deploy (root-owned) and bound to the frontend's CI SSH
 # key with `restrict,command="..."` in authorized_keys: that key can run only this script.
 #
@@ -15,8 +15,14 @@
 set -euo pipefail
 umask 027
 
-DIR=/opt/booking/qa
-COMPOSE_FILE=$DIR/qa/web/docker-compose.yml
+# The server's environment, as in booking-deploy: /etc/booking/environment ("qa" or "prod").
+ENV_NAME=$(cat /etc/booking/environment 2>/dev/null || echo qa)
+case $ENV_NAME in
+  qa | prod) ;;
+  *) echo "invalid /etc/booking/environment: '$ENV_NAME'" >&2; exit 1 ;;
+esac
+DIR=/opt/booking/$ENV_NAME
+COMPOSE_FILE=$DIR/$ENV_NAME/web/docker-compose.yml
 ENV_FILE=$DIR/.env
 STATE_FILE=$DIR/web-images.env
 LOG_FILE=$DIR/deployments.log
@@ -38,6 +44,8 @@ case $app in
   clinical-web) host_var=CLINICAL_DOMAIN; default_host=booka-clinica-qa.duckdns.org ;;
   *) die "unknown portal '$app'" ;;
 esac
+# The QA defaults keep an older QA .env working; PROD always names its hosts in .env.
+[[ $ENV_NAME == qa ]] || default_host=""
 repo=$REPO_PREFIX/$app
 [[ $image =~ ^${repo//./\\.}@sha256:[0-9a-f]{64}$ ]] || die "image must be $repo@sha256:<digest>"
 [[ $version =~ ^[0-9a-f]{7,40}$ ]] || die "invalid version"
@@ -58,7 +66,8 @@ var=$(tr 'a-z-' 'A-Z_' <<<"$app")_IMAGE # BUSINESS_WEB_IMAGE / ADMIN_WEB_IMAGE /
 previous=$(env_value "$var" "$STATE_FILE")
 host=$(env_value "$host_var" "$ENV_FILE")
 host=${host:-$default_host}
-project=booka-qa-$app
+[[ -n $host ]] || die "$host_var missing in $ENV_FILE"
+project=booka-$ENV_NAME-$app
 log "deploying $app $image (version $version, actor $actor); current: ${previous:-none}"
 
 workdir=$(mktemp -d)

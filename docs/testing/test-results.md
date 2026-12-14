@@ -2066,3 +2066,52 @@ Rama `feature/phase12-load-security`, Go 1.27.5.
 | `task test:integration` | ✅ exit 0 | 55 paquetes ok (las reservas ya pasan por el bloqueo por cliente y el conteo nuevos) |
 | `golangci-lint run` / `go vet ./...` / `task sqlc:check` | ✅ | 0 issues |
 | `task vuln` | ✅ | No vulnerabilities found |
+
+## 2026-12-12 · Fase 12 — E2E en QA tras el PR #136
+
+QA en `ee56712` (release-qa ✅), con `PAYMENT_GATEWAY=wompi`. Script de `origin/qa`, sin
+`ADMIN_EMAIL` (bloque de alta de negocios en SKIP).
+
+| Prueba | Resultado | Nota |
+|---|---|---|
+| E2E en QA (`scripts/e2e-qa.sh`) | ⚠️ 364 PASS / 16 FAIL | Ningún fallo es del backend:<br>• 13 en cadena de la página simulada `/payments/fake-checkout` (404 con Wompi; ver `qa-deployment.md`: con Wompi esa parte se valida a mano).<br>• 3 de enlaces del correo (`verify-email`, `reset-password`, `Reagendar`): la corrida no pasó `APP_URL`/`RESCHEDULE_URL`. Revisado en Mailpit: los enlaces apuntan a `https://booka-app-qa.duckdns.org/…`, que es el `PUBLIC_APP_URL` y el `APPOINTMENT_RESCHEDULE_URL` configurados. |
+| Tope de citas activas (S3) en el E2E | ✅ | El flujo de reservas del E2E no llega al tope (≤ 5 citas por cuenta y negocio) |
+
+Dos corridas previas se descartaron por el entorno local, no por la API: el túnel a Mailpit se
+cerró y, después, `--dns 8.8.8.8` impedía resolver `host.docker.internal` (se corrige con
+`--add-host host.docker.internal:host-gateway`). Los correos sí llegaban a Mailpit.
+
+Comando usado (Windows, DNS local inestable):
+
+```bash
+ssh -N -L 0.0.0.0:18025:127.0.0.1:8025 deploy@HOST &
+docker run --rm --dns 8.8.8.8 --add-host host.docker.internal:host-gateway \
+  --add-host booking-platform-col.duckdns.org:HOST -v "<scripts>:/s:ro" alpine:3.22 sh -c \
+  "apk add -q bash curl jq coreutils && APP_URL=https://booka-app-qa.duckdns.org \
+   RESCHEDULE_URL=https://booka-app-qa.duckdns.org/citas/reagendar \
+   bash /s/e2e-qa.sh https://booking-platform-col.duckdns.org http://host.docker.internal:18025"
+```
+
+## 2026-12-14 · Fase 13 · 13.3 — Stack de producción
+
+Rama `feature/phase13-prod-stack` (desde `qa` `ee56712`).
+
+| Prueba | Resultado | Nota |
+|---|---|---|
+| `shellcheck` de `deploy.sh`, `web-deploy.sh`, `prod-env.sh`, `backup-prod.sh`, `prod-db-setup.sh`, `backup.sh`, `qa-env.sh` | ✅ | 0 avisos |
+| `actionlint` de `release-prod.yml` y `release-qa.yml` | ✅ | exit 0 |
+| `docker compose config` de `docker-compose.prod.yml` (con perfil `tools`) y `prod/web/docker-compose.yml` | ✅ | URL del migrador con `sslmode=verify-full&sslrootcert=…` |
+| `caddy validate` del Caddyfile PROD (caddy 2.11.9) | ✅ | Valid configuration |
+| `docker build` de la imagen | ✅ | Lleva `/deploy/qa/…` y `/deploy/prod/{docker-compose.yml, prod/Caddyfile, prod/web/docker-compose.yml}` (el primer intento falló: `.dockerignore` excluía `deploy/compose/prod`; corregido) |
+| Imagen en `booking-prod`: `docker compose run --rm migrate status` con el `.env` de PROD | ✅ | Configuración de producción válida; conexión al clúster con TLS `verify-full` (CA del clúster); 56 migraciones pendientes, ninguna aplicada |
+| `migrate up` en una base temporal `booking_migtest` del clúster (dueño `booking_migrator`, extensiones creadas por `doadmin`) | ✅ | 56 migraciones, 54 tablas, 0 errores; base borrada |
+| TLS a la base con `psql` (`verify-full`, host privado) | ✅ | TLSv1.3 |
+
+## 2026-12-14 · Fase 13 · 13.3 — Booka Clínica y rol `app_runtime`
+
+| Prueba | Resultado | Detalle |
+|---|---|---|
+| `shellcheck deploy/server/prod-db-setup.sh` (runtime clínico `app_runtime`) | ✅ | Sin avisos |
+| Renombrar `clinical_runtime` → `app_runtime` en `booking-prod-db` | ✅ | Base `clinical` con 0 tablas antes; el rol entra con su contraseña, `CONNECT` a `clinical` sí y a `booking` no; privilegios por defecto conservados |
+| Stack PROD de Booka Clínica (shellcheck, actionlint, compose config, build, `migrate status`/`up` en base desechable) | ✅ | Ver `docs/testing/test-results.md` de `clinical-platform-backend` (2026-12-14) |
+

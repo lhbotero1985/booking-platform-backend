@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# QA deployment entry point (T3.5). Installed on the server as /usr/local/bin/booking-deploy
+# QA/PROD deployment entry point (T3.5, phase 13). Installed on the server as /usr/local/bin/booking-deploy
 # (root-owned) and bound to the CI SSH key with `restrict,command="..."` in authorized_keys,
 # so the CI key can run only this script and nothing else.
 #
@@ -13,10 +13,22 @@
 # Steps: pull -> pre-deploy pg_dump -> stack files -> migrations -> up -> smoke tests.
 # Any failure after the stack changes rolls back to the previous image and stack files.
 # Migrations are not rolled back (expand -> migrate -> contract, docs/architecture/database.md).
+#
+# The server states its environment in /etc/booking/environment ("qa" or "prod"; root-owned,
+# written by the runbook). Without that file it is QA. PROD differs only in the stack directory
+# (/deploy/prod in the image) and in the pre-deploy backup (managed PostgreSQL, not a container).
 set -euo pipefail
 umask 027
 
-DIR=/opt/booking/qa
+ENV_NAME=$(cat /etc/booking/environment 2>/dev/null || echo qa)
+case $ENV_NAME in
+  qa | prod) ;;
+  *) echo "invalid /etc/booking/environment: '$ENV_NAME'" >&2; exit 1 ;;
+esac
+DIR=/opt/booking/$ENV_NAME
+# PROD: client of the managed cluster (pg_dump must not be older than the server, 17).
+PG_CLIENT=postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
+DB_CA=/opt/booking/secrets/do-ca.crt
 REPO=ghcr.io/lhbotero1985/booking-platform-backend
 REGISTRY=${REPO%%/*}
 ENV_FILE=$DIR/.env
@@ -68,9 +80,9 @@ log "pulled"
 # --- 2. stack files from the image -------------------------------------------------------
 cid=$(docker create "$image")
 mkdir "$workdir/stack"
-docker cp --quiet "$cid:/deploy/qa/." "$workdir/stack/" || { docker rm "$cid" >/dev/null; die "no stack files in image"; }
+docker cp --quiet "$cid:/deploy/$ENV_NAME/." "$workdir/stack/" || { docker rm "$cid" >/dev/null; die "no $ENV_NAME stack files in image"; }
 docker rm "$cid" >/dev/null
-[[ -f $workdir/stack/docker-compose.yml ]] || die "image has no /deploy/qa/docker-compose.yml"
+[[ -f $workdir/stack/docker-compose.yml ]] || die "image has no /deploy/$ENV_NAME/docker-compose.yml"
 API_IMAGE=$image docker compose --env-file "$ENV_FILE" -f "$workdir/stack/docker-compose.yml" \
   config --quiet || die "invalid compose file in image"
 
@@ -91,8 +103,18 @@ copy_tree() {
 # --- 3. backup before migrating ----------------------------------------------------------
 install -d -m 700 "$BACKUP_DIR"
 dump=$BACKUP_DIR/predeploy-$(date -u +%Y%m%dT%H%M%SZ)-$version.dump
-docker compose exec -T postgres pg_dump -U booking_admin -d booking -Fc >"$dump" ||
-  { rm -f "$dump"; die "pre-deploy backup failed"; }
+predeploy_dump() {
+  if [[ $ENV_NAME == qa ]]; then
+    docker compose exec -T postgres pg_dump -U booking_admin -d booking -Fc
+  else
+    # The database owner (migrator role) over the private network, TLS verify-full. The password
+    # travels in the environment, never in a command line.
+    PGPASSWORD=$(env_value DB_MIGRATOR_PASSWORD) docker run --rm -i -e PGPASSWORD \
+      -v "$DB_CA:/ca.crt:ro" "$PG_CLIENT" pg_dump -Fc \
+      "host=$(env_value DB_HOST) port=$(env_value DB_PORT) dbname=booking user=booking_migrator sslmode=verify-full sslrootcert=/ca.crt"
+  fi
+}
+predeploy_dump >"$dump" || { rm -f "$dump"; die "pre-deploy backup failed"; }
 chmod 600 "$dump"
 find "$BACKUP_DIR" -maxdepth 1 -name 'predeploy-*.dump' -printf '%T@ %p\n' | sort -rn |
   tail -n +$((KEEP_BACKUPS + 1)) | cut -d' ' -f2- | xargs -r rm -f
@@ -100,14 +122,15 @@ log "backup $(basename "$dump") ($(du -h "$dump" | cut -f1))"
 
 # --- 4. switch stack files (keeping the current ones for rollback) -------------------------
 rm -rf "$DIR/rollback"
-mkdir -p "$DIR/rollback/qa"
+mkdir -p "$DIR/rollback/$ENV_NAME"
 cp -p "$DIR/docker-compose.yml" "$DIR/rollback/"
-cp -rp "$DIR/qa/." "$DIR/rollback/qa/"
-old_caddyfile=$(sha256sum "$DIR/qa/Caddyfile" | cut -d' ' -f1)
+cp -rp "$DIR/$ENV_NAME/." "$DIR/rollback/$ENV_NAME/"
+caddyfile=$DIR/$ENV_NAME/Caddyfile
+old_caddyfile=$(sha256sum "$caddyfile" | cut -d' ' -f1)
 copy_tree "$workdir/stack" "$DIR"
 
 restart_caddy_if_changed() {
-  if [[ $(sha256sum "$DIR/qa/Caddyfile" | cut -d' ' -f1) != "$old_caddyfile" ]]; then
+  if [[ $(sha256sum "$caddyfile" | cut -d' ' -f1) != "$old_caddyfile" ]]; then
     docker compose restart caddy >/dev/null
     log "Caddyfile changed: caddy restarted"
   fi

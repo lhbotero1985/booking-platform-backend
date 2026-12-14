@@ -66,6 +66,26 @@ jobs:
             POSTGRES_ADMIN_PASSWORD=x APP_MIGRATOR_PASSWORD=x APP_RUNTIME_PASSWORD=x \
             docker compose -f "$out/docker-compose.yml" config --quiet
           find "$out" -printf '%M %p\n'
+          # PROD (phase 13) promotes this same image: its stack must be there and valid too.
+          prod=$(mktemp -d)
+          cid=$(docker create "$TAG")
+          docker cp --quiet "$cid:/deploy/prod/." "$prod/"
+          docker rm "$cid" >/dev/null
+          test -f "$prod/docker-compose.yml" && test -f "$prod/prod/Caddyfile"
+          test -f "$prod/prod/web/docker-compose.yml"
+          API_IMAGE="$TAG" DB_HOST=db.example.test DB_RUNTIME_PASSWORD=x DB_MIGRATOR_PASSWORD=x \
+            PUBLIC_APP_URL=https://app.example.test SITE_DOMAIN=api.example.test \
+            CORS_ALLOWED_ORIGINS=https://app.example.test RESEND_API_KEY=x ROOT_DOMAIN=example.test \
+            APP_DOMAIN=app.example.test ADMIN_DOMAIN=admin.example.test \
+            CLINICAL_DOMAIN=clinica.example.test CLINICAL_API_DOMAIN=api-clinica.example.test \
+            docker compose -f "$prod/docker-compose.yml" config --quiet
+          docker run --rm -v "$prod/prod:/c:ro" -e ROOT_DOMAIN=example.test \
+            -e SITE_DOMAIN=api.example.test -e APP_DOMAIN=app.example.test \
+            -e ADMIN_DOMAIN=admin.example.test -e CLINICAL_DOMAIN=clinica.example.test \
+            -e CLINICAL_API_DOMAIN=api-clinica.example.test \
+            caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 \
+            caddy validate --config /c/Caddyfile --adapter caddyfile
+          find "$prod" -printf '%M %p\n'
       - name: trivy image (HIGH/CRITICAL with a fix available blocks the release)
         env:
           TAG: ${{ steps.meta.outputs.tag }}

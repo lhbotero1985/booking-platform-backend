@@ -1,6 +1,17 @@
 # Siguiente tarea
 
 ## Última tarea completada
+**2026-12-14 — Fase 13 (producción), ambiente y 13.3 del backend:** Droplet `booking-prod`
+(`64.225.24.107`), PostgreSQL administrado `booking-prod-db` (bases `booking` y `clinical`),
+Spaces `booking-prod-backups`, DNS de `booka.com.co` y Resend verificados. Stack PROD, scripts y
+`release-prod` en `feature/phase13-prod-stack` (`docs/operations/prod-deployment.md`).
+Booka Clínica: su stack PROD en `feature/phase13-prod-stack` de `clinical-platform-backend`
+(`9285d59`); runtime clínico renombrado a `app_runtime` (lo exigen sus migraciones).
+**Sigue:** PR de las dos ramas (autorización); 13.4 (preparación única
+del servidor, llave age de respaldos, llaves de CI, `RESEND_API_KEY`, `qa → main` con merge commit,
+primer despliegue); fase 12 restante (B3+B4, D1) antes de abrir.
+**Para el usuario:** dejar un solo registro DMARC en GoDaddy.
+
 **2026-12-12 — Fase 12 mínima: C1 y C2** en `feature/phase12-load-security`: k6 contra QA (cero
 dobles reservas, p95 104 ms) y revisión OWASP (`docs/testing/security-review-2026-12.md`).
 Corregidos S1, S3, S4 y S5 en la misma rama; S2 queda como riesgo aceptado (P60).

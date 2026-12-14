@@ -288,3 +288,25 @@ Decisiones relevantes no arquitectónicas (las arquitectónicas tienen ADR en `d
     - límite de búsqueda de miembros: 20 y luego 30 por hora.
   - **S2 queda como riesgo aceptado y pendiente (P60).**
 
+
+## 2026-12-12 — Fase 13: ambiente de producción (usuario)
+
+- Droplet único `booka-prod` `s-2vcpu-4gb` (`nyc3`) para Booka y Booka Clínica, con bases
+  PostgreSQL separadas en contenedores sobre un Volume de 50 GB (P18: no Managed, por costo).
+- Respaldos: Spaces (pg_dump diario cifrado, 30 días) + Backups semanales del Droplet (P38, P44).
+- Correo de PROD: Resend por SMTP con `booka.com.co` (P13).
+- Booka Clínica sale en la fase 13; riesgos legales y P60 registrados en `phase13-plan.md` §5.
+- Orden: primero el ambiente, después los despliegues. Plan en `docs/plan/phase13-plan.md`.
+- 2026-12-14 (usuario): **PostgreSQL administrado** (`booking-prod-db`, US$ 15/mes) en lugar de
+  contenedor + Volume, para no perder hasta 24 h de datos (recuperación a un punto en el tiempo de
+  7 días). Un clúster con dos bases y roles separados; Clínica puede pasar a su propio clúster si
+  se requiere aislamiento físico. Sin Volume; total ≈ US$ 49/mes.
+
+## 2026-12-14 · PROD arranca vacío
+
+**Decisión del usuario:** lo que llegue a la base de PROD no debe contener ningún negocio ni nada
+relacionado con las pruebas hechas en QA. **Aplicación:** no se copia la base, las imágenes ni
+los respaldos de QA; PROD se crea solo con migraciones (estructura + catálogos de referencia;
+verificado: los `INSERT` de las migraciones son catálogos o rellenos desde tablas vacías). El
+runbook incluye una comprobación de conteos en 0 tras el primer `migrate up` (Booka y Clínica).
+
