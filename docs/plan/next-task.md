@@ -1,6 +1,11 @@
 # Siguiente tarea
 
 ## Última tarea completada
+**2026-12-14 — P-24 backend:** la etiqueta de la tarjeta sale de lo que Wompi devuelve al crear la
+fuente (`bin` → marca, `last_four`) en `feature/p24-card-label`. **Sigue:** PR a `qa`
+(autorización) y validar en QA guardando una tarjeta sandbox sin `brand`/`lastFour`.
+El frontend no necesita cambios.
+
 **2026-12-14 — Fase 13 · 13.4: Booka y Booka Clínica en PROD** (`c13de02` / `4c3559f`), base
 vacía verificada, respaldos cifrados en Spaces funcionando. **Sigue:** el usuario pone
 `RESEND_API_KEY` (hoy un marcador); PR `feature/backup-verify-init-race`

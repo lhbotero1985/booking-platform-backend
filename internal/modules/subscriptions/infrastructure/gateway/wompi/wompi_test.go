@@ -308,6 +308,11 @@ func TestMethodSetupAndSave(t *testing.T) {
 			_, _ = io.WriteString(w, `{"data":{"id":3892,"type":"NEQUI","status":"AVAILABLE","public_data":{"type":"NEQUI","phone_number":"3105671703"}}}`)
 			return
 		}
+		if body["token"] == "tok_test_2" {
+			// The shape of the sandbox's answer (2026-12-14): BIN and last four, no brand.
+			_, _ = io.WriteString(w, `{"data":{"id":3893,"type":"CARD","status":"AVAILABLE","public_data":{"bin":"512345","last_four":"0008","card_holder":"Prueba","type":"CARD"}}}`)
+			return
+		}
 		_, _ = io.WriteString(w, `{"data":{"id":3891,"type":"CARD","status":"AVAILABLE","public_data":{"type":"CARD"}}}`)
 	}
 	card := application.SaveMethodRequest{
@@ -321,6 +326,14 @@ func TestMethodSetupAndSave(t *testing.T) {
 	if sent["type"] != "CARD" || sent["token"] != "tok_test_1" || sent["customer_email"] != "dueno@example.test" ||
 		sent["acceptance_token"] != "tok-terms" || sent["accept_personal_auth"] != "tok-data" {
 		t.Errorf("payment source = %v", sent)
+	}
+	// Wompi's BIN and last four win over the client's hint, and fill it when it is missing.
+	for _, hint := range [][2]string{{"", ""}, {"visa", "4242"}} {
+		wompiCard := card
+		wompiCard.Token, wompiCard.Brand, wompiCard.LastFour = "tok_test_2", hint[0], hint[1]
+		if got, err := g.SaveMethod(context.Background(), wompiCard); err != nil || got.Token != "CARD:3893" || got.Label != "MASTERCARD •••• 0008" {
+			t.Errorf("card with Wompi data, hint %v = %+v %v", hint, got, err)
+		}
 	}
 	nequi := card
 	nequi.Type, nequi.Token, nequi.Brand, nequi.LastFour = "NEQUI", "nequi_test_1", "", ""
@@ -391,11 +404,24 @@ func TestAPIErrorHidesBody(t *testing.T) {
 	}
 }
 
+func TestCardBrand(t *testing.T) {
+	for bin, want := range map[string]string{
+		"424242": "VISA", "41111111": "VISA", "512345": "MASTERCARD", "552233": "MASTERCARD", "222100": "MASTERCARD",
+		"272099": "MASTERCARD", "272100": "", "340000": "AMEX", "371449": "AMEX", "300000": "DINERS", "361234": "DINERS",
+		"601100": "DISCOVER", "650000": "DISCOVER", "990000": "", "42424": "", "42424a": "", "": "",
+	} {
+		if got := wompi.CardBrand(bin); got != want {
+			t.Errorf("CardBrand(%q) = %q, want %q", bin, got, want)
+		}
+	}
+}
+
 func TestLabel(t *testing.T) {
 	for _, tc := range []struct{ kind, brand, last, phone, want string }{
 		{"CARD", "MASTERCARD", "0001", "", "MASTERCARD •••• 0001"},
 		{"CARD", "visa", "42", "", "Tarjeta"},
-		{"CARD", "<script>", "4242", "", "Tarjeta"},
+		{"CARD", "<script>", "4242", "", "Tarjeta •••• 4242"},
+		{"CARD", "", "4242", "", "Tarjeta •••• 4242"},
 		{"CARD", "", "", "", "Tarjeta"},
 		{"NEQUI", "", "", "310 567 1703", "Nequi •••• 1703"},
 		{"NEQUI", "", "", "", "Nequi"},

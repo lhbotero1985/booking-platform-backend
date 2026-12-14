@@ -2215,3 +2215,19 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   `SMTP_PORT: "2465"` (aplicado también en el servidor hasta el próximo despliegue).
 - **Verificado:** login SMTP en 2465 OK; correo de prueba de `no-reply@booka.com.co` a
   `delivered@resend.dev` (dirección de prueba de Resend) → **delivered**.
+
+## 2026-12-14 · Fase 11B · P-24 — Marca y últimos cuatro de la tarjeta desde Wompi
+
+- **Estado:** ✅ En `feature/p24-card-label` (pendiente PR a `qa`, requiere autorización).
+- **Prueba en sandbox (desde el servidor de QA, llaves `*_test_` sin mostrarlas):** tarjeta 4242
+  tokenizada → `POST /payment_sources` devuelve `public_data` con `bin`, `last_four`,
+  `card_holder` y `validity_ends_at`, **sin marca** (la documentación solo muestra `type`).
+  `GET /payment_sources/{id}` existe y devuelve lo mismo. La fuente de prueba no se pudo anular
+  (Wompi solo anula fuentes de `PREAUTHORIZATION`): queda en el comercio sandbox, sin efecto.
+- **Cambio:** `wompi.go` lee `bin` y `last_four`; `CardBrand` deduce la marca del BIN; los datos de
+  Wompi priman sobre los del cliente. Etiqueta «Tarjeta •••• 4242» si no hay marca reconocible.
+  El BIN no se guarda ni se registra. ADR-0036 actualizado.
+- **Archivos:** `internal/modules/subscriptions/infrastructure/gateway/wompi/wompi.go`,
+  `wompi_test.go`, `docs/adr/0036-wompi-gateway.md`.
+- **Pruebas:** `task check` (build, vet, lint 0 issues, test) ✅; `govulncheck` ✅ tras reintentar
+  por DNS local.
