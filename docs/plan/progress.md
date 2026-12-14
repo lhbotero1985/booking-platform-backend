@@ -2116,3 +2116,17 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   el servidor crea el bucket con `amazon/aws-cli` → llave limitada → la temporal se borró en DO y
   su archivo con `shred`. Ninguna llave pasó por el chat ni por la pantalla.
 - **Verificado:** la llave limitada sube, lista y borra en el bucket; `ListBuckets` → AccessDenied.
+
+## 2026-12-14 · Fase 13 · 13.1 — DNS y Resend
+
+- **Estado:** ✅ DNS (GoDaddy, usuario): `booka.com.co`, `www`, `app`, `admin`, `clinica`, `api`,
+  `api-clinica` → `64.225.24.107` (verificado con `getent` desde el servidor).
+- Resend (Claude, conector): dominio `booka.com.co`, `us-east-1`, solo envío, **sin seguimiento
+  de aperturas ni de clics** (el de clics reescribiría los enlaces con token). DKIM
+  (`resend._domainkey`, valor idéntico), MX y SPF en `send`, CNAME `rsend` → estado
+  **verified**.
+- **Hallazgo:** `_dmarc` tiene dos registros (el que GoDaddy ya traía, `p=quarantine` con reportes
+  a GoDaddy, y el `p=none` nuevo). Dos registros DMARC invalidan la política (RFC 7489 §6.6.3):
+  el usuario debe dejar uno solo.
+- **Pendiente:** llave de API de Resend con permiso solo de envío para `booka.com.co`; la crea el
+  usuario y se carga en el `.env` de PROD sin pasar por el chat (13.4).
