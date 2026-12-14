@@ -2150,3 +2150,12 @@ Rama `feature/phase13-prod-stack` (desde `qa` `ee56712`).
 | Login SMTP con la clave de PROD en 2465 | ✅ | |
 | API reiniciada con `SMTP_PORT=2465` | ✅ | `/readyz` ready |
 | Envío de prueba a `delivered@resend.dev` | ✅ delivered | Remitente `no-reply@booka.com.co`; estado consultado en Resend |
+
+## 2026-12-14 · Fase 11B · P-24 — Etiqueta de tarjeta desde Wompi
+
+| Comando | Resultado | Observaciones |
+|---|---|---|
+| Sonda sandbox en QA (`/tokens/cards` → `/payment_sources` → `GET /payment_sources/{id}`) | ✅ | `public_data`: `bin 424242`, `last_four 4242`, sin `brand`. `void` → 422 (solo `PREAUTHORIZATION`). |
+| `go test ./internal/modules/subscriptions/...` | ✅ ok | Nuevos: `TestCardBrand`; `SaveMethod` con datos de Wompi (prima sobre la pista del cliente); casos «Tarjeta •••• 4242». |
+| `task check` | ✅ build, vet, lint (0 issues), test | `vuln` falló por DNS local (`vuln.go.dev`); reintentado aparte. |
+| `govulncheck ./...` | ✅ No vulnerabilities found | |

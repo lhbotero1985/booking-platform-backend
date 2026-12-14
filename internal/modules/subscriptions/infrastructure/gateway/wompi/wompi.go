@@ -341,6 +341,8 @@ func (g *Gateway) SaveMethod(ctx context.Context, r application.SaveMethodReques
 			Status     string      `json:"status"`
 			PublicData struct {
 				PhoneNumber string `json:"phone_number"`
+				BIN         string `json:"bin"`
+				LastFour    string `json:"last_four"`
 			} `json:"public_data"`
 		} `json:"data"`
 	}
@@ -362,9 +364,19 @@ func (g *Gateway) SaveMethod(ctx context.Context, r application.SaveMethodReques
 	if out.Data.Status != "AVAILABLE" {
 		return application.SavedMethod{}, application.ErrMethodDeclined
 	}
+	// Wompi's card data wins over the client's hint: its public_data carries the BIN and the
+	// last four (not the brand, which the BIN tells).
+	pd := out.Data.PublicData
+	brand, lastFour := r.Brand, r.LastFour
+	if b := CardBrand(pd.BIN); b != "" {
+		brand = b
+	}
+	if lastFourRe.MatchString(pd.LastFour) {
+		lastFour = pd.LastFour
+	}
 	return application.SavedMethod{
 		Token: r.Type + ":" + strconv.FormatInt(id, 10),
-		Label: Label(r.Type, r.Brand, r.LastFour, out.Data.PublicData.PhoneNumber),
+		Label: Label(r.Type, brand, lastFour, pd.PhoneNumber),
 	}, nil
 }
 
@@ -372,10 +384,35 @@ var (
 	brandRe    = regexp.MustCompile(`^[A-Za-z][A-Za-z ]{1,19}$`)
 	lastFourRe = regexp.MustCompile(`^[0-9]{4}$`)
 	digitsRe   = regexp.MustCompile(`[^0-9]`)
+	binRe      = regexp.MustCompile(`^[0-9]{6,8}$`)
 )
 
-// Label is how the owner sees a stored method: "VISA •••• 4242" (the client's hint of a card,
-// "Tarjeta" without a valid one) or "Nequi •••• 1703" (the phone Wompi returns).
+// CardBrand is the brand of a card's BIN (its first 6 to 8 digits); "" when the BIN is not
+// valid or its brand is not one of the major networks.
+func CardBrand(bin string) string {
+	if !binRe.MatchString(bin) {
+		return ""
+	}
+	p2, _ := strconv.Atoi(bin[:2])
+	p3, _ := strconv.Atoi(bin[:3])
+	p4, _ := strconv.Atoi(bin[:4])
+	switch {
+	case bin[0] == '4':
+		return "VISA"
+	case p2 >= 51 && p2 <= 55, p4 >= 2221 && p4 <= 2720:
+		return "MASTERCARD"
+	case p2 == 34, p2 == 37:
+		return "AMEX"
+	case p3 >= 300 && p3 <= 305, p2 == 36, p2 == 38, p2 == 39:
+		return "DINERS"
+	case p4 == 6011, p3 >= 644 && p3 <= 649, p2 == 65:
+		return "DISCOVER"
+	}
+	return ""
+}
+
+// Label is how the owner sees a stored method: "VISA •••• 4242", "Tarjeta •••• 4242" without a
+// valid brand, "Tarjeta" without valid last four, or "Nequi •••• 1703" (the phone Wompi returns).
 func Label(kind, brand, lastFour, phone string) string {
 	if kind == application.MethodNequi {
 		if d := digitsRe.ReplaceAllString(phone, ""); len(d) >= 4 {
@@ -383,11 +420,13 @@ func Label(kind, brand, lastFour, phone string) string {
 		}
 		return "Nequi"
 	}
-	brand = strings.TrimSpace(brand)
-	if brandRe.MatchString(brand) && lastFourRe.MatchString(lastFour) {
+	if !lastFourRe.MatchString(lastFour) {
+		return "Tarjeta"
+	}
+	if brand = strings.TrimSpace(brand); brandRe.MatchString(brand) {
 		return strings.ToUpper(brand) + " •••• " + lastFour
 	}
-	return "Tarjeta"
+	return "Tarjeta •••• " + lastFour
 }
 
 // LookupTransaction implements application.TransactionLookup: the transactions of a reference;
