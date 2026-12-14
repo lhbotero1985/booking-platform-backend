@@ -115,6 +115,18 @@ ssh deploy@$HOST "cd /opt/booking/prod && cid=\$(docker create $IMG) && docker c
 ssh deploy@$HOST 'curl -s 127.0.0.1:8080/readyz; curl -s https://api.booka.com.co/healthz'
 ```
 
+**PROD arranca vacío (regla del usuario, 2026-12-14).** No se copia nada de QA: ni la base ni
+las imágenes ni los respaldos. Solo se aplican las migraciones, que crean la estructura y cargan
+catálogos de referencia (países, divisiones, ciudades, tipos de negocio, planes). Ningún negocio,
+usuario, cliente ni cita de las pruebas de QA. Comprobación tras el primer `migrate up` (todo en 0):
+
+```bash
+ssh deploy@$HOST '. /opt/booking/secrets/booking-db.env; H=$(sed "s#.*@##; s#/.*##" /opt/booking/secrets/doadmin.url);
+  PGPASSWORD=$MIGRATOR_PASSWORD docker run --rm -e PGPASSWORD -v /opt/booking/secrets/do-ca.crt:/ca.crt:ro postgres:17-alpine \
+  psql "host=${H%:*} port=${H##*:} dbname=booking user=booking_migrator sslmode=verify-full sslrootcert=/ca.crt" -At \
+  -c "select (select count(*) from businesses),(select count(*) from users),(select count(*) from customers),(select count(*) from appointments)"'
+```
+
 Administrador de la plataforma (la cuenta debe existir y tener el correo verificado; queda
 auditado):
 

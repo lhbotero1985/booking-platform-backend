@@ -301,3 +301,12 @@ Decisiones relevantes no arquitectónicas (las arquitectónicas tienen ADR en `d
   contenedor + Volume, para no perder hasta 24 h de datos (recuperación a un punto en el tiempo de
   7 días). Un clúster con dos bases y roles separados; Clínica puede pasar a su propio clúster si
   se requiere aislamiento físico. Sin Volume; total ≈ US$ 49/mes.
+
+## 2026-12-14 · PROD arranca vacío
+
+**Decisión del usuario:** lo que llegue a la base de PROD no debe contener ningún negocio ni nada
+relacionado con las pruebas hechas en QA. **Aplicación:** no se copia la base, las imágenes ni
+los respaldos de QA; PROD se crea solo con migraciones (estructura + catálogos de referencia;
+verificado: los `INSERT` de las migraciones son catálogos o rellenos desde tablas vacías). El
+runbook incluye una comprobación de conteos en 0 tras el primer `migrate up` (Booka y Clínica).
+
