@@ -1,0 +1,150 @@
+# Release to PROD (phase 13, ADR-0017): manual only. Promotes the very image that release-qa built,
+# scanned and deployed to QA (same digest, no rebuild) once its commit is on main.
+#
+#   gh workflow run release-prod --ref main -f version=<7-char commit of the QA deployment>
+#
+# Gates: run from main; the commit is on main; QA has a successful deployment of that commit; the
+# image qa-<version> exists in GHCR. The server's forced command (booking-deploy) then takes a
+# pre-deploy dump, migrates, restarts, smoke-tests and rolls back by itself on failure.
+name: release-prod
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Commit (7 hex characters) already deployed and validated in QA"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-prod
+  cancel-in-progress: false # never interrupt a deployment
+
+env:
+  IMAGE_REPO: ghcr.io/lhbotero1985/booking-platform-backend
+  PROD_URL: https://api.booka.com.co
+
+jobs:
+  promote:
+    name: promote (gates, tag prod-<version>)
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      deployments: read
+      packages: write # adds the prod-<version> tag to the existing image
+    outputs:
+      image: ${{ steps.image.outputs.image }}
+      version: ${{ steps.commit.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: the commit is on main
+        id: commit
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          [[ $VERSION =~ ^[0-9a-f]{7}$ ]] || { echo "version must be 7 hex characters"; exit 1; }
+          sha=$(git rev-parse --verify --quiet "$VERSION^{commit}") || { echo "unknown commit $VERSION"; exit 1; }
+          git merge-base --is-ancestor "$sha" HEAD || { echo "$VERSION is not on main"; exit 1; }
+          echo "sha=$sha" >>"$GITHUB_OUTPUT"
+          echo "version=$VERSION" >>"$GITHUB_OUTPUT"
+      - name: QA has a successful deployment of that commit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          ok=false
+          for id in $(gh api "repos/$GITHUB_REPOSITORY/deployments?environment=qa&sha=$SHA" --jq '.[].id'); do
+            state=$(gh api "repos/$GITHUB_REPOSITORY/deployments/$id/statuses" --jq '.[0].state')
+            [[ $state == success ]] && { ok=true; break; }
+          done
+          $ok || { echo "no successful QA deployment of $SHA: deploy and validate it in QA first"; exit 1; }
+      - name: image qa-<version> → digest, tagged prod-<version>
+        id: image
+        env:
+          VERSION: ${{ steps.commit.outputs.version }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          digest=$(docker buildx imagetools inspect "$IMAGE_REPO:qa-$VERSION" --format '{{json .Manifest}}' | jq -r .digest)
+          [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "image qa-$VERSION not found"; exit 1; }
+          # Same manifest, new tag: the digest does not change. A prod-* tag also keeps the image out
+          # of release-qa's pruning (it deletes versions whose tags are all qa-*).
+          docker buildx imagetools create --tag "$IMAGE_REPO:prod-$VERSION" "$IMAGE_REPO@$digest"
+          docker logout ghcr.io
+          echo "image=$IMAGE_REPO@$digest" >>"$GITHUB_OUTPUT"
+          {
+            echo "### Promotion"
+            echo "\`qa-$VERSION\` → \`prod-$VERSION\` = \`$IMAGE_REPO@$digest\`"
+          } >>"$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    name: deploy to PROD
+    needs: promote
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: prod
+      url: ${{ env.PROD_URL }}
+    permissions:
+      contents: read
+      packages: read # the server pulls with this job's ephemeral token
+    steps:
+      - name: SSH key and pinned host key
+        env:
+          SSH_KEY: ${{ secrets.PROD_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.PROD_SSH_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          (umask 077 && printf '%s\n' "$SSH_KEY" >~/.ssh/prod_deploy)
+          printf '%s\n' "$KNOWN_HOSTS" >~/.ssh/known_hosts
+      - name: deploy (server - pull, backup, migrate, restart, smoke tests, rollback)
+        env:
+          HOST: ${{ vars.PROD_SSH_HOST }}
+          IMAGE: ${{ needs.promote.outputs.image }}
+          VERSION: ${{ needs.promote.outputs.version }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # The server's forced command ignores anything but "deploy <image> <version> <actor>";
+          # the registry token travels on stdin, never in a command line.
+          printf '%s\n' "$REGISTRY_TOKEN" | ssh -i ~/.ssh/prod_deploy -o IdentitiesOnly=yes \
+            -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 \
+            "deploy@$HOST" "deploy $IMAGE $VERSION $GITHUB_ACTOR"
+      - name: public smoke test (HTTPS)
+        env:
+          VERSION: ${{ needs.promote.outputs.version }}
+        run: |
+          for _ in $(seq 1 10); do
+            got=$(curl -fsS --max-time 10 "$PROD_URL/healthz" | jq -r .version) || got=""
+            [[ $got == "$VERSION" ]] && break
+            sleep 3
+          done
+          [[ $got == "$VERSION" ]] || { echo "public /healthz version '$got', want '$VERSION'"; exit 1; }
+          curl -fsS --max-time 10 "$PROD_URL/readyz"
+      - name: deployment record
+        if: always()
+        env:
+          IMAGE: ${{ needs.promote.outputs.image }}
+          VERSION: ${{ needs.promote.outputs.version }}
+          STATUS: ${{ job.status }}
+        run: |
+          {
+            echo "### Deployment PROD"
+            echo "| Field | Value |"
+            echo "|---|---|"
+            echo "| Date (UTC) | $(date -u +%Y-%m-%dT%H:%M:%SZ) |"
+            echo "| Version | \`$VERSION\` |"
+            echo "| Image | \`$IMAGE\` |"
+            echo "| Actor | $GITHUB_ACTOR |"
+            echo "| Result | $STATUS |"
+          } >>"$GITHUB_STEP_SUMMARY"
+      - name: remove SSH key
+        if: always()
+        run: rm -f ~/.ssh/prod_deploy

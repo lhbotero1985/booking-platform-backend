@@ -28,6 +28,9 @@ RUN mkdir -p /out/data/media
 FROM build AS stack
 COPY deploy/compose/docker-compose.qa.yml /deploy/qa/docker-compose.yml
 COPY deploy/compose/qa /deploy/qa/qa
+# PROD (phase 13) promotes the very image validated in QA, so every image carries both stacks.
+COPY deploy/compose/docker-compose.prod.yml /deploy/prod/docker-compose.yml
+COPY deploy/compose/prod /deploy/prod/prod
 RUN find /deploy -type d -exec chmod 0755 {} +  && find /deploy -type f -exec chmod 0644 {} +  && chmod 0755 /deploy/qa/qa/initdb/*.sh
 
 # ---- runtime --------------------------------------------------------------

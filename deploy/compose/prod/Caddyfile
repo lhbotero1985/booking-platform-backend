@@ -1,0 +1,123 @@
+# Caddy — PROD entry point (phase 13). Automatic HTTPS (Let's Encrypt, HTTP-01) for every host
+# of booka.com.co. The only service that publishes ports (80/443). Security headers come from
+# the APIs and the portals; Caddy adds HSTS and removes its own Server header.
+{
+	admin off
+	# No access log here: the APIs already log every request (with redaction).
+	servers {
+		protocols h1 h2 h3
+		timeouts {
+			read_header 10s
+			read_body 2m
+			write 6m
+			idle 2m
+		}
+	}
+}
+
+# Headers shared by every site. The whole zone is ours: HSTS covers the subdomains (no preload
+# until the domain has run on HTTPS for a while).
+(hardening) {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+		-Via
+	}
+}
+
+# Body limits of Booka: image uploads up to 5 MiB plus the multipart envelope (the API's own
+# bound, P-13); every other request stays at 2 MB.
+(booka-body) {
+	@upload {
+		method PUT POST
+		path_regexp ^/api/v1/business/[^/]+/(logo|cover|professionals/[^/]+/(photo|portfolio))$
+	}
+	@other {
+		not {
+			method PUT POST
+			path_regexp ^/api/v1/business/[^/]+/(logo|cover|professionals/[^/]+/(photo|portfolio))$
+		}
+	}
+	# Both limits wrap the body: the matchers keep them apart, or the 2 MB one would also apply.
+	request_body @upload {
+		max_size 6MiB
+	}
+	request_body @other {
+		max_size 2MB
+	}
+}
+
+(booka-api) {
+	reverse_proxy api:8080 {
+		# Caddy sets X-Forwarded-For to the real client; the API trusts it only from this
+		# container's fixed address.
+		header_down -Server
+		# Single upstream: retry while the API restarts (deployments) instead of failing fast.
+		lb_try_duration 10s
+		lb_try_interval 250ms
+	}
+}
+
+# Booka API: mobile app, email links, webhooks of Wompi and WhatsApp.
+{$SITE_DOMAIN} {
+	import hardening
+	import booka-body
+	import booka-api
+}
+
+# Web portals of the frontend (booking-platform-frontend, ADR-F003/F006): each portal has its own
+# host and /api/* on that same origin goes to the API, so the HttpOnly session cookie stays per
+# portal. They run in their own Compose projects (prod/web/docker-compose.yml) on this network;
+# until one is deployed its host answers 502 without affecting the others.
+(portal) {
+	import hardening
+	import booka-body
+
+	handle /api/* {
+		import booka-api
+	}
+
+	handle {
+		reverse_proxy {args[0]}:3000 {
+			header_down -Server
+			lb_try_duration 5s
+			lb_try_interval 250ms
+		}
+	}
+}
+
+{$APP_DOMAIN} {
+	import portal business-web
+}
+
+{$ADMIN_DOMAIN} {
+	import portal admin-web
+}
+
+# Booka Clínica portal (frontend ADR-F010): /api/* here only signs in and issues the clinical
+# token; the browser calls the clinical API on its own host.
+{$CLINICAL_DOMAIN} {
+	import portal clinical-web
+}
+
+# Booka Clínica API (clinical-platform-backend, its own Compose project on this server, joined to
+# this network as "clinical-api"). Attachments and photos take up to 20 MiB plus the multipart
+# envelope; the clinical API enforces its own limits.
+{$CLINICAL_API_DOMAIN} {
+	import hardening
+	request_body {
+		max_size 25MiB
+	}
+	reverse_proxy clinical-api:8080 {
+		header_down -Server
+		lb_try_duration 10s
+		lb_try_interval 250ms
+	}
+}
+
+# booka.com.co and www: no public site yet; everything goes to the customers' portal.
+{$ROOT_DOMAIN}, www.{$ROOT_DOMAIN} {
+	import hardening
+	redir https://{$APP_DOMAIN}{uri} 308
+}
