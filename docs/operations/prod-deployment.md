@@ -72,7 +72,10 @@ impresa o en USB): sin ella los respaldos de Spaces no se pueden leer, y con ell
 # En el equipo del usuario (Docker): genera la pareja; NO compartir booka-backup-key.txt
 docker run --rm alpine:3.22 sh -c 'apk add -q age && age-keygen' > booka-backup-key.txt
 grep -o 'age1[0-9a-z]*' booka-backup-key.txt | ssh deploy@$HOST 'cat > /opt/booking/prod/backup-recipient.txt'
-ssh deploy@$HOST 'booking-backup lifecycle'   # Spaces borra lo que tenga más de 30 días
+# Spaces borra lo que tenga más de 30 días. La llave limitada del servidor NO puede cambiar la
+# configuración del bucket (AccessDenied): ejecutarlo una vez con una llave de acceso total
+# temporal (en spaces.env o con --env-file) y borrar esa llave después.
+ssh deploy@$HOST 'booking-backup lifecycle'
 ```
 
 ### 3.2 Secretos que pone el usuario en `/opt/booking/prod/.env`

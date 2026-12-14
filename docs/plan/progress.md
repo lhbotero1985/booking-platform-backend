@@ -2164,3 +2164,30 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   y red de prueba borradas. Detalle en `test-results.md` de los dos repositorios.
 - **Siguiente:** PR de los dos repositorios (autorización); 13.4.
 
+## 2026-12-14 · Fase 13 · 13.4 — Primer despliegue en PROD
+
+- **Estado:** ✅ Booka (`c13de02`) y Booka Clínica (`4c3559f`) corriendo en `booking-prod`.
+  Autorizado por el usuario ("empieza la etapa 13.4, genera todo tú").
+- **Servidor:** `/etc/booking/environment` = `prod`, `age` 1.1.1, scripts `booking-deploy`,
+  `booka-web-deploy`, `booking-backup`, `clinical-deploy`, `clinical-backup`; temporizadores de
+  respaldo 03:15 (Booka) y 03:45 UTC (Clínica, override en el servidor).
+- **Llaves:** pareja `age` generada en el equipo del usuario (`C:\Users\PC-1\booka-prod-keys\`,
+  fuera de los repositorios; el servidor solo tiene la pública; ida y vuelta probada). Copia de la
+  llave maestra de Clínica en la misma carpeta (hash igual al del servidor). Booka:
+  `CLINICAL_TOKEN_KEY_ID=clinical-prod1` y su semilla generadas en el servidor;
+  `CLINICAL_ANCHOR_PUBLIC_KEY` desde Clínica.
+- **CI:** llaves SSH nuevas por repositorio con comando forzado (`booking-deploy` /
+  `clinical-deploy`); GitHub Environment `prod` (solo rama `main`) con `PROD_SSH_KEY`,
+  `PROD_SSH_KNOWN_HOSTS` y `PROD_SSH_HOST` en los dos repositorios. Privadas borradas del equipo.
+- **`qa` → `main`:** PR #138 (Booka, `e68ddad`) y clinical #21 (`1e94ab2`) con merge commit, CI
+  en verde.
+- **Primer despliegue (manual):** imágenes copiadas desde QA (mismo contenido: capas y etiquetas
+  idénticas). Migraciones 56 (Booka) y 45 (Clínica). TLS válido en los 7 dominios.
+- **PROD vacío (regla del usuario):** Booka 0 negocios, usuarios, clientes y citas (catálogos:
+  3 planes, 16 tipos, 4 ciudades); Clínica 0 prestadores y pacientes.
+- **Hallazgo:** `booking-backup verify` fallaba (carrera con el arranque inicial de la imagen
+  PostGIS, que crea la extensión mientras ya acepta conexiones). Corregido en los dos scripts
+  (`fix/backup-verify-init-race`) e instalado; los dos verifican OK.
+- **Pendiente:** `RESEND_API_KEY` real (hay un marcador; sin correo hasta ponerla); regla de 30
+  días de Spaces (requiere llave de acceso total temporal); portales web (agente del frontend);
+  cuenta y `grant-platform-admin`; 13.5 (restauración desde Spaces, monitoreo).

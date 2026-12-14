@@ -2115,3 +2115,19 @@ Rama `feature/phase13-prod-stack` (desde `qa` `ee56712`).
 | Renombrar `clinical_runtime` → `app_runtime` en `booking-prod-db` | ✅ | Base `clinical` con 0 tablas antes; el rol entra con su contraseña, `CONNECT` a `clinical` sí y a `booking` no; privilegios por defecto conservados |
 | Stack PROD de Booka Clínica (shellcheck, actionlint, compose config, build, `migrate status`/`up` en base desechable) | ✅ | Ver `docs/testing/test-results.md` de `clinical-platform-backend` (2026-12-14) |
 
+## 2026-12-14 · Fase 13 · 13.4 — Primer despliegue en PROD
+
+| Prueba | Resultado | Detalle |
+|---|---|---|
+| Ida y vuelta `age` (cifrar en el servidor, descifrar en el equipo del usuario) | ✅ | |
+| Contenido de la imagen de Booka en PROD vs QA | ✅ | Capas (`RootFS.Layers`) y etiquetas idénticas; versión `c13de02` |
+| `migrate up` Booka / Clínica | ✅ | 56 / 45 aplicadas |
+| `/readyz` y `/healthz` (127.0.0.1:8080 y :8081) | ✅ | `c13de02` / `4c3559f` |
+| HTTPS en los 7 dominios (`--resolve` a la IP pública) | ✅ | Certificados válidos; `api` 200, `api-clinica` 200, `www`/raíz 308 → `app`; portales 502 (sin desplegar) |
+| PROD vacío | ✅ | Booka: negocios 0, usuarios 0, clientes 0, citas 0. Clínica: prestadores 0, pacientes 0 |
+| Permisos `app_runtime` en PROD | ✅ | UPDATE `access_log` no; DELETE `river_job` sí; DELETE `patients` no |
+| JWKS de Booka | ✅ | Publica `clinical-prod1` |
+| `booking-backup` / `clinical-backup` (diario) | ✅ | 4 objetos cifrados en Spaces (`booking/db`, `booking/media`, `clinical/db`, `clinical/files`) |
+| `booking-backup verify` (1.ª) | ❌ | `duplicate key … pg_extension_name_index (postgis)`: la restauración empezó durante el arranque inicial de la imagen PostGIS |
+| `booking-backup verify` / `clinical-backup verify` (tras la corrección) | ✅ | 52 tablas, goose 56 / 46 tablas, goose 45; sin contenedores restantes |
+| `booking-backup lifecycle` | ❌ AccessDenied | La llave limitada no puede cambiar la configuración del bucket; pendiente con una llave temporal |

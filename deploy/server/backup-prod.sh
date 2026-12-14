@@ -83,10 +83,18 @@ cmd_verify() {
   trap "docker rm -f $name >/dev/null 2>&1 || true" EXIT
   docker run -d --name "$name" --network none -e POSTGRES_PASSWORD="$pw" -e POSTGRES_DB=booking \
     --tmpfs /var/lib/postgresql/data:size=2g --memory 512m "$PG_VERIFY" >/dev/null
-  for _ in $(seq 1 60); do
-    docker exec "$name" pg_isready -U postgres -d booking >/dev/null 2>&1 && break
+  # The image's entrypoint first runs a temporary server for its init scripts (PostGIS creates its
+  # extensions there) and then restarts: wait for the end of that phase, not just for a server.
+  local ready=false
+  for _ in $(seq 1 90); do
+    if docker logs "$name" 2>&1 | grep -q "PostgreSQL init process complete" &&
+      docker exec "$name" pg_isready -U postgres -d booking >/dev/null 2>&1; then
+      ready=true
+      break
+    fi
     sleep 2
   done
+  $ready || die "verify: the throwaway database did not start"
   docker exec -i "$name" pg_restore -U postgres -d booking --no-owner --no-acl --exit-on-error <"$file" ||
     die "restore failed"
   got=$(snapshot docker exec -i "$name" psql -U postgres -d booking)
