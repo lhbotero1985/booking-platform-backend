@@ -2141,3 +2141,12 @@ Rama `feature/phase13-prod-stack` (desde `qa` `ee56712`).
 | `age -d` con la llave del usuario + `pg_restore --exit-on-error` en contenedores desechables sin red | ✅ | Booka 52 tablas, goose 56; Clínica 46 tablas, goose 45 (= PROD) |
 | `actionlint prod-uptime.yml` | ✅ | |
 | Chequeos del workflow ejecutados a mano | ✅ | `api` y `api-clinica` `/readyz` 200; 7 certificados con 89 días |
+
+## 2026-12-14 · Fase 13 · Correo de PROD
+
+| Prueba | Resultado | Detalle |
+|---|---|---|
+| Conexión a `smtp.resend.com` desde `booking-prod` | ❌ 465 / ❌ 587 / ✅ 2465 / ✅ 2587 | DigitalOcean bloquea la salida SMTP estándar |
+| Login SMTP con la clave de PROD en 2465 | ✅ | |
+| API reiniciada con `SMTP_PORT=2465` | ✅ | `/readyz` ready |
+| Envío de prueba a `delivered@resend.dev` | ✅ delivered | Remitente `no-reply@booka.com.co`; estado consultado en Resend |

@@ -29,7 +29,7 @@ Secretos en el servidor (dueño `deploy`, 0600), nunca en Git ni en el chat:
 | | QA | PROD |
 |---|---|---|
 | Base de datos | Contenedor PostGIS | Clúster administrado, TLS `verify-full` por la red privada |
-| Correo | Mailpit (nada sale) | Resend por SMTP (TLS implícito, 465) |
+| Correo | Mailpit (nada sale) | Resend por SMTP (TLS implícito, puerto 2465: DO bloquea 25/465/587) |
 | Pagos | Wompi sandbox | `none` hasta cargar las llaves de producción de Wompi; luego `wompi` |
 | WhatsApp | Número de prueba + lista blanca | Apagado hasta la verificación de Meta (P17) |
 | Booka Clínica | Otro servidor (`medical-qa`) | Mismo servidor, su propio proyecto Compose unido a la red `booking-prod_default`; este Caddy atiende `api-clinica` |

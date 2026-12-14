@@ -2204,3 +2204,14 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   Corre desde `main` (requiere el próximo `qa → main`). El monitoring del Droplet (gráficas)
   está activo en DO; alertas por correo de DO quedan opcionales (requieren el correo del usuario).
 - **Pendiente:** `RESEND_API_KEY` real; portales web (frontend); cuenta de administrador.
+
+## 2026-12-14 · Fase 13 · Correo de PROD (Resend)
+
+- **Estado:** ✅ Clave de Resend `booka-prod-smtp` (solo envío, solo `booka.com.co`) creada con el
+  conector a pedido del usuario y escrita directo en `/opt/booking/prod/.env` (0600); no está en
+  Git ni en los mensajes.
+- **Hallazgo:** DigitalOcean bloquea la salida a los puertos 25/465/587 (cuentas nuevas): el SMTP
+  en 465 no conectaba. Resend acepta 2465 (TLS implícito): `docker-compose.prod.yml` pasa a
+  `SMTP_PORT: "2465"` (aplicado también en el servidor hasta el próximo despliegue).
+- **Verificado:** login SMTP en 2465 OK; correo de prueba de `no-reply@booka.com.co` a
+  `delivered@resend.dev` (dirección de prueba de Resend) → **delivered**.
