@@ -4,17 +4,21 @@ Estado: **Propuesta — Fase 0.** ADR-0012 y ADR-0013. La base mínima (gitleaks
 plantilla de PR) se incorpora en Fase 0; el pipeline completo, en Fase 1; despliegue QA, en
 Fase 3; PROD, en Fase 13.
 
-## 1. Flujo Git
+## 1. Flujo Git (ADR-0017)
 
-- **Trunk-based**: `main` siempre desplegable a QA.
-- Ramas cortas: `feat/<tarea>`, `fix/…`, `docs/…`, `chore/…`, `ci/…`.
-- Conventional Commits; un PR por tarea del roadmap, referenciando su ID (`T1.3`).
-- Reglas de protección de `main` en GitHub (configurar al crear el repo):
-  - PR obligatorio, 1 aprobación (el propietario), resolución de conversaciones.
-  - Checks obligatorios: `ci / build-test`, `ci / lint`, `security / secrets`, `security / vuln`.
-  - Sin force-push ni borrado; historial lineal (squash merge).
-  - Commits firmados (recomendado, ❓).
-- Releases: tags SemVer `vX.Y.Z` → imagen inmutable; PROD despliega solo tags ya validados en QA.
+- Ramas permanentes: `main` (estable, producción) y `qa` (integración y validación en QA).
+- Ramas temporales: `feature/<tarea>` (nacen de `qa`) y `hotfix/<tema>` (nacen de `main`).
+- No se desarrolla sobre `main` ni `qa`. Todo entra por Pull Request con CI verde y
+  autorización explícita del usuario.
+- `feature/*` → PR → `qa` → imagen `vX.Y.Z-rc.N` → despliegue QA → validación → PR `qa` →
+  `main` → tag `vX.Y.Z` sobre el **mismo digest** → despliegue PROD (Fase 13).
+- Hotfix: `hotfix/*` → PR → `main` → back-merge obligatorio a `qa`.
+- Conventional Commits; un PR por tarea del roadmap, referenciando su ID (`T1.5`).
+- Protección de `main` y `qa`: PR obligatorio, checks obligatorios (`ci`, `security`), sin
+  push directo, sin force-push ni borrado. Requiere GitHub Pro/Team en repos privados (P23).
+- Commits firmados (recomendado, ❓).
+- Versiones desplegadas, pruebas y resultados se registran en `docs/operations/*` y
+  `docs/testing/test-results.md`.
 
 ## 2. Seguridad en cada etapa ("shift left")
 
@@ -29,8 +33,8 @@ Fase 3; PROD, en Fase 13.
 | PR – IaC / Docker | Misconfiguraciones | Trivy `config` (Dockerfile, compose) |
 | Build | Imagen mínima | Multi-stage, `distroless/static` no-root, `CGO_ENABLED=0`, `-trimpath` |
 | Build | Vulnerabilidades de imagen | Trivy `image` (falla en HIGH/CRITICAL con fix disponible) |
-| Build | Cadena de suministro | SBOM (Syft, SPDX) adjunto al release; firma de imagen con cosign keyless (OIDC) ❓ |
-| Deploy | Secretos | GitHub Environments (`qa`, `prod`) con revisores requeridos; secretos por ambiente |
+| Build | Cadena de suministro | SBOM CycloneDX (Trivy) como artefacto del workflow; se publica la misma imagen escaneada, referenciada por digest; firma con cosign keyless ❓ (PROD) |
+| Deploy | Secretos | GitHub Environments (`qa`, `prod`) con política de rama; secretos por ambiente (revisores requeridos no disponibles en repos privados del plan Free) |
 | Deploy | Verificación | Migraciones → smoke tests → registro del despliegue |
 | Runtime | Superficie | Firewall, SSH solo con llave, puertos de BD cerrados, Caddy TLS, contenedores no-root, `read_only` |
 | Runtime | Detección | Logs estructurados, auditoría, alertas de health check |
@@ -41,9 +45,13 @@ Fase 3; PROD, en Fase 13.
 - Acciones de terceros **fijadas por SHA** (Dependabot las actualiza). En Fase 0 el workflow de
   gitleaks usa tags de versión; se fijan por SHA en Fase 1.
 - Sin `pull_request_target` con checkout de código del PR.
-- Despliegues solo desde `main`/tags y con GitHub Environment protegido.
-- Acceso al Droplet por SSH con llave dedicada de despliegue (usuario `deploy`, sin sudo
-  general) guardada como secreto del Environment.
+- Despliegues solo desde la rama del ambiente (`qa` → QA; `main` → PROD, ADR-0017) mediante la
+  política de rama del Environment.
+- Acceso al Droplet por SSH con llave dedicada de CI guardada como secreto del Environment y
+  restringida en `authorized_keys` (`restrict,command=`) a un script fijo de root que solo
+  acepta imágenes de este repositorio en GHCR por digest; host key fijada en un secreto.
+- Token de registro: el `GITHUB_TOKEN` efímero del job, enviado por stdin; el servidor no guarda
+  credenciales de GHCR.
 - Imágenes en **GHCR** (`ghcr.io/<owner>/booking-platform-backend`) referenciadas por digest.
 
 ## 4. Pipelines
@@ -59,15 +67,15 @@ flowchart LR
     S[gitleaks]
     TR[trivy config]
   end
-  CI -->|merge a main| IMG[build imagen + trivy image + SBOM + push GHCR]
-  IMG -->|aprobación env qa| QA[deploy-qa.yml]
-  QA -->|tag vX.Y.Z + aprobación env prod| PROD[deploy-prod.yml: misma imagen]
+  CI -->|merge a qa| IMG[release-qa.yml: build + trivy image + SBOM + push GHCR]
+  IMG -->|env qa| QA[deploy: booking-deploy en el servidor]
+  QA -->|PR qa→main + env prod| PROD[release-prod: mismo digest]
 ```
 
-Archivos previstos: `.github/workflows/ci.yml`, `security.yml` (programado semanal + PR),
-`release-image.yml`, `deploy-qa.yml`, `deploy-prod.yml`.
+Archivos: `.github/workflows/ci.yml`, `security.yml` (programado semanal + PR), `release-qa.yml`
+(T3.4/T3.5); `release-prod.yml` en la Fase 13.
 
-## 5. Lo que existe hoy (Fase 0)
+## 5. Lo que existe hoy (T1.8)
 
 Todos en la raíz de este repositorio (`booking-platform-backend`, ADR-0016). El repositorio
 frontend tendrá su propia configuración equivalente.
@@ -77,10 +85,20 @@ frontend tendrá su propia configuración equivalente.
 | `.gitignore`, `.gitattributes`, `.editorconfig` | Evitar secretos/binarios versionados; LF consistente |
 | `.pre-commit-config.yaml` | Hook gitleaks local |
 | `.gitleaks.toml` | Configuración de gitleaks (reglas por defecto + token de sesión propio) |
-| `.github/workflows/secret-scan.yml` | gitleaks en cada push/PR |
-| `.github/dependabot.yml` | Actualizaciones de GitHub Actions |
+| `.github/workflows/ci.yml` | PR y push a `qa`/`main`: `test` (build, vet, `go mod verify`, unitarias con `-race`, cobertura), `integration` (testcontainers PostGIS, `-race`), `lint` (golangci-lint v2.15.0 con gosec/depguard, `sqlc vet` + `sqlc diff`) |
+| `.github/workflows/security.yml` | PR, push a `qa`/`main`, semanal y manual: `secrets` (gitleaks historial completo), `vuln` (govulncheck), `container` (Trivy config + build + Trivy imagen HIGH/CRITICAL) |
+| `.github/dependabot.yml` | Actualizaciones (Actions por SHA, gomod, docker, compose) contra `qa` |
 | `.github/pull_request_template.md` | Checklist de calidad y seguridad por PR |
 | `SECURITY.md` | Política de reporte de vulnerabilidades |
+
+Fijación de versiones:
+- Acciones por SHA de commit con la versión en comentario: checkout v7.0.1, setup-go v7.0.0
+  (v7.1.0 descartada por tener < 2 semanas), upload-artifact v7.0.2, golangci-lint-action v9.3.0.
+- Escáneres como imágenes Docker fijadas por digest (no como acciones): gitleaks v8.30.1,
+  Trivy 0.76.2. Las mismas versiones se usan localmente (`task secrets`, `task trivy`).
+- Herramientas Go fijadas: golangci-lint v2.15.0, sqlc v1.31.1, govulncheck v1.10.0.
+- Las imágenes referenciadas dentro de `run:` no las actualiza Dependabot: revisarlas en cada
+  cierre de fase.
 
 ## 6. Publicación en GitHub (cuando el usuario lo autorice)
 

@@ -42,11 +42,13 @@ flowchart LR
 |---|---|---|---|
 | 1 | **Identity & Access** (`identity`) | Usuarios, credenciales, sesiones, recuperación de contraseña, membresías y roles, auditoría | `User`, `Session`, `Membership` |
 | 2 | **Geography** (`geography`) | Países, divisiones administrativas, ciudades, zonas horarias | `Country`, `AdministrativeDivision`, `City` (datos de referencia) |
-| 3 | **Businesses** (`businesses`) | Negocio, ubicación, estado, configuración de reservas y notificaciones | `Business` |
+| 3 | **Businesses** (`businesses`) | Negocio, ubicación, estado, configuración de reservas y notificaciones, tipos de negocio (ADR-0022) | `Business`, `BusinessType` (referencia) |
 | 4 | **Professionals** (`professionals`) | Perfil del profesional, horario semanal, descansos recurrentes, ausencias | `Professional` |
 | 5 | **Catalog** (`catalog`) | Categorías, servicios (individuales/combinados), precios, duraciones, profesionales habilitados | `ServiceCategory`, `Service` |
-| 6 | **Scheduling** (`scheduling`) | Disponibilidad, citas, bloqueos, clientes del negocio, historial, enlaces compartidos | `Appointment`, `TimeBlock`, `BusinessClient` |
+| 6 | **Scheduling** (`scheduling`) | Disponibilidad, citas, bloqueos, clientes del negocio, historial, enlaces compartidos, reseñas y calificaciones (ADR-0021) | `Appointment`, `TimeBlock`, `BusinessClient`, `Review` |
+| 7b | **Subscriptions** (`subscriptions`) | Demo, planes, estado de la suscripción de cada negocio, límite de profesionales, pagos con la pasarela (simulada por ahora) y prorrateo (ADR-0018, ADR-0023, ADR-0024) | `Subscription`, `Plan` (referencia), `Payment` |
 | 7 | **Notifications** (`notifications`) | WhatsApp, push, dispositivos, consentimientos, preferencias, plantillas, webhooks | `Device`, `Consent`, `NotificationMessage` |
+| 8 | **App versions** (`appversions`) | Versión mínima y última de cada app móvil por plataforma; responde 426 a las apps viejas (G-17, ADR-0033) | `Policy` |
 
 Relaciones (context map):
 
@@ -61,6 +63,8 @@ flowchart TD
     PRO -->|horario, descansos, ausencias| SCH
     BUS -->|tz, intervalo, buffer, políticas| SCH
     SCH -->|eventos de dominio| NOT[Notifications]
+    SCH -->|calificaciones (Ratings)| BUS
+    SCH -->|calificaciones (Ratings)| CAT
     IAM -->|dispositivos de usuario| NOT
 ```
 
@@ -104,7 +108,8 @@ booking-platform-backend/
 │   │   ├── config/  db/  logging/  httpx/  clock/  ids/  jobs/  audit/  ratelimit/
 │   └── modules/
 │       ├── identity/  geography/  businesses/  professionals/
-│       └── catalog/   scheduling/  notifications/
+│       ├── catalog/   scheduling/  notifications/
+│       └── subscriptions/  appversions/
 ├── db/
 │   ├── migrations/            # Goose (SQL), embebidas en el binario
 │   └── queries/<modulo>/*.sql # SQLC

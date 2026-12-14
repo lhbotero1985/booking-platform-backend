@@ -5,10 +5,13 @@
 package config
 
 import (
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/netip"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -41,13 +44,181 @@ type HTTP struct {
 	ShutdownTimeout    time.Duration
 	MaxBodyBytes       int64
 	CORSAllowedOrigins []string
+	// TrustedProxies are the reverse proxies (Caddy) whose X-Forwarded-For is believed.
+	// Empty: the TCP peer is the client.
+	TrustedProxies []netip.Prefix
 }
+
+// Database holds PostgreSQL settings. URLs contain credentials: never log them.
+type Database struct {
+	// URL is used by the runtime (API and worker), with DML-only privileges in QA/PROD.
+	URL string
+	// MigratorURL is used only by "migrate"; falls back to URL when empty.
+	MigratorURL    string
+	MaxConns       int32
+	ConnectTimeout time.Duration
+}
+
+// Worker holds settings for cmd/worker.
+type Worker struct {
+	// ShutdownTimeout is how long running jobs may finish after SIGTERM before being canceled.
+	ShutdownTimeout time.Duration
+}
+
+// Argon2 holds password hashing cost (ADR-0006). Bounds match the hasher's accepted limits.
+type Argon2 struct {
+	MemoryKiB   uint32
+	Iterations  uint32
+	Parallelism uint8
+	// MaxConcurrent caps simultaneous hash computations (each allocates MemoryKiB).
+	MaxConcurrent int
+}
+
+// RateLimit configures the in-memory limits (security.md §3). Limits are per client key (IPv4
+// address or IPv6 /64) except the login backoff, which is per email+client.
+type RateLimit struct {
+	// APIPerMinute / APIBurst: general limit for every route except health probes.
+	APIPerMinute int
+	APIBurst     int
+	// AuthPerMinute / AuthBurst: strict limit shared by login, register, email verification and
+	// password endpoints.
+	AuthPerMinute int
+	AuthBurst     int
+	// MaxKeys bounds each in-memory table (memory DoS protection).
+	MaxKeys int
+	// LoginBackoffThreshold consecutive failures start the backoff (1 s, doubling) capped at
+	// LoginBackoffMax.
+	LoginBackoffThreshold int
+	LoginBackoffMax       time.Duration
+}
+
+// SMTP configures transactional email. QA/PROD must use TLS (starttls or tls).
+type SMTP struct {
+	Host     string
+	Port     int
+	From     string
+	Username string
+	Password string
+	TLSMode  string
+}
+
+// Notifications switches the delivery channels per environment (notifications.md §3, T7.1).
+type Notifications struct {
+	// EmailEnabled: false skips every appointment email (T7.6; default true).
+	EmailEnabled bool
+	// WhatsAppEnabled: false skips every WhatsApp message (default; DEV).
+	WhatsAppEnabled bool
+	// WhatsAppAllowlist: when set, the only numbers (E.164) WhatsApp may write to (QA).
+	WhatsAppAllowlist []string
+	// T7.9 (P16, the platform pays WhatsApp): messages a business may send per month unless the
+	// platform administrator set its own cap (default 500; 0 = no default cap), and messages the
+	// whole platform may send per day (default 0 = no cap).
+	WhatsAppMonthlyLimit int
+	WhatsAppDailyLimit   int
+	// WhatsApp Cloud API (T7.2). Without an access token the simulated sender is used. Outside
+	// production a token requires WhatsAppAllowlist, so QA never writes to a synthetic number.
+	WhatsAppAccessToken       string // secret: never logged nor echoed in errors
+	WhatsAppPhoneNumberID     string
+	WhatsAppBusinessAccountID string
+	WhatsAppAPIBaseURL        string // https://graph.facebook.com
+	WhatsAppGraphVersion      string // v23.0
+	// Webhook (T7.5): App Secret of the Meta app (checks X-Hub-Signature-256) and the verify
+	// token Meta sends when the URL is registered. Both secret; both or none (none: 404).
+	WhatsAppAppSecret          string
+	WhatsAppWebhookVerifyToken string
+}
+
+// WhatsAppConfigured reports whether the Meta credentials are present.
+func (n Notifications) WhatsAppConfigured() bool { return n.WhatsAppAccessToken != "" }
 
 // Config is the full process configuration.
 type Config struct {
-	Env      Env
-	LogLevel slog.Level
-	HTTP     HTTP
+	Env       Env
+	LogLevel  slog.Level
+	HTTP      HTTP
+	Database  Database
+	Worker    Worker
+	Argon2    Argon2
+	SMTP      SMTP
+	RateLimit RateLimit
+	// Notifications switches WhatsApp and push.
+	Notifications Notifications
+	// AppDownloadURL is where GET /app redirects (store page of the app, P40); empty shows a
+	// "coming soon" page.
+	AppDownloadURL string
+	// PublicAPIURL is the public origin of this API: the links of the appointment emails open its
+	// pages (T7.7). AppointmentRescheduleURL, optional, is the frontend's page that picks a new
+	// time (it receives ?token=); without it the API's page points to the app.
+	PublicAPIURL             string
+	AppointmentRescheduleURL string
+	// AppointmentReviewURL, optional, is the frontend's page where the customer reviews a
+	// completed appointment (it receives ?appointmentId=; 2026-11-28).
+	AppointmentReviewURL string
+	// PublicAppURL is the base URL of the client app used in email links (/verify-email, …).
+	PublicAppURL string
+	// MediaDir is the directory of the images of businesses and professionals (server's disk,
+	// decision of the user 2026-11-27).
+	MediaDir string
+	// Payments of the plans (11B.2, ADR-0024).
+	Payments Payments
+	// ClinicalToken signs the tokens of Booka Clínica (ADR-0034).
+	ClinicalToken ClinicalToken
+}
+
+// ClinicalToken configures the Ed25519 key that signs the tokens of Booka Clínica (ADR-0034).
+// Without a key the tokens are disabled, except in development and test, where cmd/api uses a
+// random key per process.
+type ClinicalToken struct {
+	// SigningKey is the 32-byte Ed25519 seed (CLINICAL_TOKEN_SIGNING_KEY, base64url). Secret:
+	// never logged nor echoed in errors.
+	SigningKey []byte
+	// KeyID identifies the key in the JWKS and in each token (rotation).
+	KeyID string
+	// TTL is how long a token is valid (1 to 15 minutes; default 5).
+	TTL time.Duration
+	// AnchorPublicKey is the 32-byte Ed25519 public key of Booka Clínica that signs the anchors
+	// of its access log (CLINICAL_ANCHOR_PUBLIC_KEY, base64url; C3.0, CQ7). Without it the anchor
+	// routes answer 404.
+	AnchorPublicKey []byte
+}
+
+// Payments configures the payment gateway of the plans (ADR-0024).
+type Payments struct {
+	// Gateway: "fake" (simulated; the default outside production, refused in production),
+	// "wompi" (ADR-0036) or "" (payments not available).
+	Gateway string
+	// WebhookSecret signs the simulated gateway's events; empty with "fake" gets a random one per
+	// process.
+	WebhookSecret string
+	// ReturnURL is the frontend's page the payer comes back to (it receives ?businessId=&paymentId=).
+	ReturnURL string
+	// Wompi configures the Wompi gateway (only with Gateway "wompi").
+	Wompi Wompi
+}
+
+// Wompi environments (ADR-0036): each has its API and the prefixes of its keys.
+const (
+	WompiSandbox    = "sandbox"
+	WompiProduction = "production"
+)
+
+// Wompi holds the keys and secrets of the Wompi gateway (ADR-0036). The values are never logged
+// nor echoed in errors.
+type Wompi struct {
+	// Env is WompiSandbox or WompiProduction (required in production).
+	Env             string
+	PublicKey       string
+	PrivateKey      string
+	EventsSecret    string
+	IntegritySecret string
+}
+
+// APIBaseURL is the Wompi API of the environment.
+func (w Wompi) APIBaseURL() string {
+	if w.Env == WompiProduction {
+		return "https://production.wompi.co/v1"
+	}
+	return "https://sandbox.wompi.co/v1"
 }
 
 // Load reads configuration using getenv (usually os.Getenv) and validates it.
@@ -66,10 +237,95 @@ func Load(getenv func(string) string) (Config, error) {
 			ShutdownTimeout:    p.duration("HTTP_SHUTDOWN_TIMEOUT", 20*time.Second),
 			MaxBodyBytes:       p.int64("HTTP_MAX_BODY_BYTES", 1<<20),
 			CORSAllowedOrigins: p.list("CORS_ALLOWED_ORIGINS"),
+			TrustedProxies:     p.prefixes("TRUSTED_PROXIES"),
+		},
+		Database: Database{
+			URL:            p.postgresURL("DATABASE_URL", true),
+			MigratorURL:    p.postgresURL("DATABASE_MIGRATOR_URL", false),
+			MaxConns:       int32(p.intRange("DB_MAX_CONNS", 10, 1, 100)), //nolint:gosec // bounded to [1,100]
+			ConnectTimeout: p.duration("DB_CONNECT_TIMEOUT", 5*time.Second),
+		},
+		Worker: Worker{
+			ShutdownTimeout: p.duration("WORKER_SHUTDOWN_TIMEOUT", 30*time.Second),
+		},
+		//nolint:gosec // every value is bounded by intRange before the conversion
+		Argon2: Argon2{
+			MemoryKiB:     uint32(p.intRange("ARGON2_MEMORY_KIB", 64*1024, 19*1024, 256*1024)),
+			Iterations:    uint32(p.intRange("ARGON2_ITERATIONS", 3, 2, 10)),
+			Parallelism:   uint8(p.intRange("ARGON2_PARALLELISM", 2, 1, 16)),
+			MaxConcurrent: int(p.intRange("ARGON2_MAX_CONCURRENT", 4, 1, 64)),
+		},
+		SMTP: SMTP{
+			Host:     p.str("SMTP_HOST", "localhost"),
+			Port:     int(p.intRange("SMTP_PORT", 1025, 1, 65535)),
+			From:     p.str("SMTP_FROM", "Booka <no-reply@booking.local>"),
+			Username: p.str("SMTP_USERNAME", ""),
+			Password: p.str("SMTP_PASSWORD", ""),
+			TLSMode:  p.str("SMTP_TLS", "none"),
+		},
+		RateLimit: RateLimit{
+			APIPerMinute:          int(p.intRange("RATE_LIMIT_API_PER_MINUTE", 300, 10, 100_000)),
+			APIBurst:              int(p.intRange("RATE_LIMIT_API_BURST", 100, 1, 100_000)),
+			AuthPerMinute:         int(p.intRange("RATE_LIMIT_AUTH_PER_MINUTE", 10, 1, 1_000)),
+			AuthBurst:             int(p.intRange("RATE_LIMIT_AUTH_BURST", 10, 1, 1_000)),
+			MaxKeys:               int(p.intRange("RATE_LIMIT_MAX_KEYS", 100_000, 1_000, 10_000_000)),
+			LoginBackoffThreshold: int(p.intRange("LOGIN_BACKOFF_THRESHOLD", 5, 1, 100)),
+			LoginBackoffMax:       p.duration("LOGIN_BACKOFF_MAX", 15*time.Minute),
+		},
+		PublicAppURL: p.str("PUBLIC_APP_URL", "http://localhost:3000"),
+		MediaDir:     p.str("MEDIA_DIR", "./data/media"),
+		Payments: Payments{
+			WebhookSecret: strings.TrimSpace(p.getenv("PAYMENT_WEBHOOK_SECRET")),
+			ReturnURL:     p.str("PAYMENT_RETURN_URL", ""),
+		},
+		AppDownloadURL: p.str("APP_DOWNLOAD_URL", ""),
+		PublicAPIURL:   strings.TrimRight(p.str("PUBLIC_API_URL", "http://localhost:8080"), "/"),
+
+		AppointmentRescheduleURL: p.str("APPOINTMENT_RESCHEDULE_URL", ""),
+		AppointmentReviewURL:     p.str("APPOINTMENT_REVIEW_URL", ""),
+		Notifications: Notifications{
+			EmailEnabled:               p.boolean("NOTIFICATIONS_EMAIL_ENABLED", true),
+			WhatsAppEnabled:            p.boolean("WHATSAPP_ENABLED", false),
+			WhatsAppAllowlist:          p.phones("WHATSAPP_ALLOWLIST"),
+			WhatsAppMonthlyLimit:       int(p.intRange("WHATSAPP_MONTHLY_LIMIT", 500, 0, 100000)),
+			WhatsAppDailyLimit:         int(p.intRange("WHATSAPP_DAILY_LIMIT", 0, 0, 1000000)),
+			WhatsAppAccessToken:        strings.TrimSpace(p.getenv("WHATSAPP_ACCESS_TOKEN")),
+			WhatsAppPhoneNumberID:      p.str("WHATSAPP_PHONE_NUMBER_ID", ""),
+			WhatsAppBusinessAccountID:  p.str("WHATSAPP_BUSINESS_ACCOUNT_ID", ""),
+			WhatsAppAPIBaseURL:         strings.TrimRight(p.str("WHATSAPP_API_BASE_URL", "https://graph.facebook.com"), "/"),
+			WhatsAppGraphVersion:       p.str("WHATSAPP_GRAPH_VERSION", "v23.0"),
+			WhatsAppAppSecret:          strings.TrimSpace(p.getenv("WHATSAPP_APP_SECRET")),
+			WhatsAppWebhookVerifyToken: strings.TrimSpace(p.getenv("WHATSAPP_WEBHOOK_VERIFY_TOKEN")),
 		},
 	}
+	if cfg.Database.MigratorURL == "" {
+		cfg.Database.MigratorURL = cfg.Database.URL
+	}
+	p.payments(&cfg)
+	cfg.ClinicalToken = p.clinicalToken()
 
 	p.validateOrigins(cfg.Env, cfg.HTTP.CORSAllowedOrigins)
+	p.validateSMTP(cfg.Env, cfg.SMTP)
+	p.validatePublicURL(cfg.Env, "PUBLIC_APP_URL", cfg.PublicAppURL)
+	p.validatePublicURL(cfg.Env, "PUBLIC_API_URL", cfg.PublicAPIURL)
+	for name, u := range map[string]string{"APPOINTMENT_RESCHEDULE_URL": cfg.AppointmentRescheduleURL, "APPOINTMENT_REVIEW_URL": cfg.AppointmentReviewURL} {
+		if u == "" {
+			continue
+		}
+		if pu, err := url.Parse(u); err != nil || pu.Scheme != "https" || pu.Host == "" || pu.RawQuery != "" || pu.Fragment != "" {
+			p.fail(name, "must be an absolute https URL without query or fragment")
+		}
+	}
+	p.validateWhatsApp(cfg.Env, cfg.Notifications)
+	p.validateWebhook(cfg.Notifications)
+	if u := cfg.AppDownloadURL; u != "" {
+		if pu, err := url.Parse(u); err != nil || pu.Scheme != "https" || pu.Host == "" {
+			p.fail("APP_DOWNLOAD_URL", "must be an absolute https URL")
+		}
+	}
+	if m := cfg.RateLimit.LoginBackoffMax; m < time.Second || m > 24*time.Hour {
+		p.fail("LOGIN_BACKOFF_MAX", "must be between 1s and 24h")
+	}
 	if cfg.HTTP.MaxBodyBytes <= 0 {
 		p.fail("HTTP_MAX_BODY_BYTES", "must be greater than zero")
 	}
@@ -79,6 +335,116 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 	return cfg, nil
 }
+
+// payments reads PAYMENT_GATEWAY (default "fake" outside production) and validates the payments.
+func (p *parser) payments(cfg *Config) {
+	def := "fake"
+	if cfg.Env == EnvProduction {
+		def = ""
+	}
+	gw := strings.ToLower(strings.TrimSpace(p.getenv("PAYMENT_GATEWAY")))
+	if p.getenv("PAYMENT_GATEWAY") == "" {
+		gw = def
+	}
+	switch gw {
+	case "none":
+		gw = ""
+	case "", "fake":
+	case "wompi":
+		cfg.Payments.Wompi = p.wompi(cfg.Env)
+	default:
+		p.fail("PAYMENT_GATEWAY", `must be "fake", "wompi" or "none"`)
+	}
+	if gw == "fake" && cfg.Env == EnvProduction {
+		p.fail("PAYMENT_GATEWAY", "the simulated gateway is not allowed in production")
+	}
+	cfg.Payments.Gateway = gw
+	if cfg.Payments.ReturnURL == "" {
+		cfg.Payments.ReturnURL = strings.TrimRight(cfg.PublicAppURL, "/") + "/pagos/resultado"
+	}
+	if u, err := url.Parse(cfg.Payments.ReturnURL); err != nil || u.Host == "" || u.RawQuery != "" || u.Fragment != "" ||
+		(u.Scheme != "https" && (cfg.Env.IsDeployed() || u.Scheme != "http")) {
+		p.fail("PAYMENT_RETURN_URL", "must be an absolute URL (https when deployed) without query or fragment")
+	}
+}
+
+// wompi reads WOMPI_* (ADR-0036): all four keys are required and their prefixes must belong to
+// WOMPI_ENV, so a sandbox key never reaches production nor the other way round. Values are never
+// echoed.
+func (p *parser) wompi(env Env) Wompi {
+	w := Wompi{
+		Env:             strings.ToLower(p.str("WOMPI_ENV", WompiSandbox)),
+		PublicKey:       p.str("WOMPI_PUBLIC_KEY", ""),
+		PrivateKey:      p.str("WOMPI_PRIVATE_KEY", ""),
+		EventsSecret:    p.str("WOMPI_EVENTS_SECRET", ""),
+		IntegritySecret: p.str("WOMPI_INTEGRITY_SECRET", ""),
+	}
+	var stage string
+	switch w.Env {
+	case WompiSandbox:
+		stage = "test"
+		if env == EnvProduction {
+			p.fail("WOMPI_ENV", "must be production in production")
+		}
+	case WompiProduction:
+		stage = "prod"
+	default:
+		p.fail("WOMPI_ENV", `must be "sandbox" or "production"`)
+		return w
+	}
+	for _, k := range []struct{ key, value, prefix string }{
+		{"WOMPI_PUBLIC_KEY", w.PublicKey, "pub_" + stage + "_"},
+		{"WOMPI_PRIVATE_KEY", w.PrivateKey, "prv_" + stage + "_"},
+		{"WOMPI_EVENTS_SECRET", w.EventsSecret, stage + "_events_"},
+		{"WOMPI_INTEGRITY_SECRET", w.IntegritySecret, stage + "_integrity_"},
+	} {
+		switch {
+		case k.value == "":
+			p.fail(k.key, "is required with PAYMENT_GATEWAY=wompi")
+		case !strings.HasPrefix(k.value, k.prefix) || len(k.value) == len(k.prefix):
+			p.fail(k.key, "must start with "+k.prefix+" (WOMPI_ENV="+w.Env+")")
+		}
+	}
+	return w
+}
+
+// clinicalToken reads CLINICAL_TOKEN_*; the key's value is never echoed.
+func (p *parser) clinicalToken() ClinicalToken {
+	ct := ClinicalToken{
+		KeyID: p.str("CLINICAL_TOKEN_KEY_ID", ""),
+		TTL:   p.duration("CLINICAL_TOKEN_TTL", 5*time.Minute),
+	}
+	if ct.TTL < time.Minute || ct.TTL > 15*time.Minute {
+		p.fail("CLINICAL_TOKEN_TTL", "must be between 1m and 15m")
+	}
+	if pub := strings.TrimRight(strings.TrimSpace(p.getenv("CLINICAL_ANCHOR_PUBLIC_KEY")), "="); pub != "" {
+		key, err := base64.RawURLEncoding.DecodeString(pub)
+		if err != nil || len(key) != 32 {
+			p.fail("CLINICAL_ANCHOR_PUBLIC_KEY", "must be a 32-byte Ed25519 public key in base64url")
+		} else {
+			ct.AnchorPublicKey = key
+		}
+	}
+	raw := strings.TrimRight(strings.TrimSpace(p.getenv("CLINICAL_TOKEN_SIGNING_KEY")), "=")
+	if raw == "" {
+		if ct.KeyID != "" {
+			p.fail("CLINICAL_TOKEN_SIGNING_KEY", "is required when CLINICAL_TOKEN_KEY_ID is set")
+		}
+		return ct
+	}
+	key, err := base64.RawURLEncoding.DecodeString(raw)
+	if err != nil || len(key) != 32 {
+		p.fail("CLINICAL_TOKEN_SIGNING_KEY", "must be a 32-byte Ed25519 seed in base64url (value not shown)")
+		return ct
+	}
+	if !clinicalKeyID.MatchString(ct.KeyID) {
+		p.fail("CLINICAL_TOKEN_KEY_ID", "is required with the key: 1-64 letters, digits, '.', '_' or '-'")
+	}
+	ct.SigningKey = key
+	return ct
+}
+
+var clinicalKeyID = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
 
 type parser struct {
 	getenv func(string) string
@@ -148,11 +514,65 @@ func (p *parser) int64(key string, def int64) int64 {
 	return n
 }
 
+func (p *parser) intRange(key string, def, minV, maxV int64) int64 {
+	n := p.int64(key, def)
+	if n < minV || n > maxV {
+		p.fail(key, fmt.Sprintf("must be between %d and %d", minV, maxV))
+		return def
+	}
+	return n
+}
+
+// postgresURL validates a connection URL without ever echoing it (it carries a password).
+func (p *parser) postgresURL(key string, required bool) string {
+	v := strings.TrimSpace(p.getenv(key))
+	if v == "" {
+		if required {
+			p.fail(key, "is required (postgres://user:password@host:port/db)")
+		}
+		return ""
+	}
+	u, err := url.Parse(v)
+	if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") || u.Host == "" || strings.Trim(u.Path, "/") == "" {
+		p.fail(key, "must be a postgres:// URL with host and database name (value not shown)")
+		return ""
+	}
+	return v
+}
+
 func (p *parser) list(key string) []string {
 	var out []string
 	for item := range strings.SplitSeq(p.getenv(key), ",") {
 		if item = strings.TrimSpace(item); item != "" {
 			out = append(out, item)
+		}
+	}
+	return out
+}
+
+func (p *parser) boolean(key string, def bool) bool {
+	switch v := strings.ToLower(strings.TrimSpace(p.getenv(key))); v {
+	case "":
+		return def
+	case "true", "1", "yes":
+		return true
+	case "false", "0", "no":
+		return false
+	default:
+		p.fail(key, fmt.Sprintf("invalid boolean %q (true or false)", v))
+		return def
+	}
+}
+
+// e164 is an international phone number: + and 8 to 15 digits.
+var e164 = regexp.MustCompile(`^\+[1-9][0-9]{7,14}$`)
+
+// phones parses a comma-separated list of E.164 numbers; the values are never echoed in errors.
+func (p *parser) phones(key string) []string {
+	out := p.list(key)
+	for i, n := range out {
+		if !e164.MatchString(n) {
+			p.fail(key, fmt.Sprintf("entry %d is not an E.164 number (+ and 8 to 15 digits)", i+1))
 		}
 	}
 	return out
@@ -182,4 +602,114 @@ func (p *parser) validateOrigins(env Env, origins []string) {
 			p.fail(key, fmt.Sprintf("origin %q has unsupported scheme", o))
 		}
 	}
+}
+
+func (p *parser) validateSMTP(env Env, s SMTP) {
+	switch s.TLSMode {
+	case "none", "starttls", "tls":
+	default:
+		p.fail("SMTP_TLS", fmt.Sprintf("unsupported value %q (none, starttls, tls)", s.TLSMode))
+	}
+	// QA delivers to Mailpit on the private compose network (no real email leaves QA, decision of
+	// 2026-11-19); production must reach a real provider over TLS.
+	if env == EnvProduction && s.TLSMode == "none" {
+		p.fail("SMTP_TLS", "must be starttls or tls in production")
+	}
+	if (s.Username == "") != (s.Password == "") {
+		p.fail("SMTP_USERNAME", "SMTP_USERNAME and SMTP_PASSWORD must be set together")
+	}
+}
+
+func (p *parser) validatePublicURL(env Env, key, raw string) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") || u.RawQuery != "" || u.Fragment != "" {
+		p.fail(key, "must be an absolute http(s) URL without query or fragment")
+		return
+	}
+	if env.IsDeployed() && u.Scheme != "https" {
+		p.fail(key, fmt.Sprintf("must use https in %s", env))
+	}
+}
+
+var (
+	metaID       = regexp.MustCompile(`^[0-9]{5,30}$`)
+	graphVersion = regexp.MustCompile(`^v[0-9]{1,3}\.[0-9]$`)
+	metaToken    = regexp.MustCompile(`^[A-Za-z0-9_-]{20,1000}$`)
+)
+
+var (
+	appSecret   = regexp.MustCompile(`^[0-9a-f]{32}$`)
+	verifyToken = regexp.MustCompile(`^[A-Za-z0-9_-]{16,200}$`)
+)
+
+// validateWebhook: the webhook's secrets go together; values are never echoed.
+func (p *parser) validateWebhook(n Notifications) {
+	switch {
+	case n.WhatsAppAppSecret == "" && n.WhatsAppWebhookVerifyToken == "":
+		return
+	case !appSecret.MatchString(n.WhatsAppAppSecret):
+		p.fail("WHATSAPP_APP_SECRET", "must be the 32-character App Secret of the Meta app (and is required with WHATSAPP_WEBHOOK_VERIFY_TOKEN)")
+	}
+	if !verifyToken.MatchString(n.WhatsAppWebhookVerifyToken) {
+		p.fail("WHATSAPP_WEBHOOK_VERIFY_TOKEN", "must be 16-200 letters, digits, - or _ (and is required with WHATSAPP_APP_SECRET)")
+	}
+}
+
+// validateWhatsApp checks the Meta settings only when a token is set; values are never echoed.
+func (p *parser) validateWhatsApp(env Env, n Notifications) {
+	if !n.WhatsAppConfigured() {
+		if n.WhatsAppPhoneNumberID != "" {
+			p.fail("WHATSAPP_ACCESS_TOKEN", "is required when WHATSAPP_PHONE_NUMBER_ID is set")
+		}
+		return
+	}
+	if !metaToken.MatchString(n.WhatsAppAccessToken) {
+		p.fail("WHATSAPP_ACCESS_TOKEN", "has an invalid format")
+	}
+	if !metaID.MatchString(n.WhatsAppPhoneNumberID) {
+		p.fail("WHATSAPP_PHONE_NUMBER_ID", "must be the numeric phone number id from Meta (not the phone number)")
+	}
+	if n.WhatsAppBusinessAccountID != "" && !metaID.MatchString(n.WhatsAppBusinessAccountID) {
+		p.fail("WHATSAPP_BUSINESS_ACCOUNT_ID", "must be numeric")
+	}
+	if !graphVersion.MatchString(n.WhatsAppGraphVersion) {
+		p.fail("WHATSAPP_GRAPH_VERSION", "must look like v23.0")
+	}
+	if u, err := url.Parse(n.WhatsAppAPIBaseURL); err != nil || u.Host == "" || u.Path != "" || u.RawQuery != "" ||
+		(u.Scheme != "https" && (env.IsDeployed() || u.Scheme != "http")) {
+		p.fail("WHATSAPP_API_BASE_URL", "must be an https origin (http only outside QA/PROD)")
+	}
+	if env != EnvProduction && len(n.WhatsAppAllowlist) == 0 {
+		p.fail("WHATSAPP_ALLOWLIST", fmt.Sprintf("is required in %s when WhatsApp credentials are set", env))
+	}
+}
+
+// prefixes parses a comma-separated list of IP addresses or CIDR prefixes. Catch-all prefixes
+// are rejected: trusting every peer would let any client choose its own IP.
+func (p *parser) prefixes(key string) []netip.Prefix {
+	var out []netip.Prefix
+	for _, v := range p.list(key) {
+		var pfx netip.Prefix
+		if strings.Contains(v, "/") {
+			parsed, err := netip.ParsePrefix(v)
+			if err != nil {
+				p.fail(key, fmt.Sprintf("invalid prefix %q", v))
+				continue
+			}
+			pfx = parsed.Masked()
+		} else {
+			ip, err := netip.ParseAddr(v)
+			if err != nil {
+				p.fail(key, fmt.Sprintf("invalid address %q", v))
+				continue
+			}
+			pfx = netip.PrefixFrom(ip.Unmap(), ip.Unmap().BitLen())
+		}
+		if pfx.Bits() == 0 {
+			p.fail(key, fmt.Sprintf("%q would trust every client", v))
+			continue
+		}
+		out = append(out, pfx)
+	}
+	return out
 }

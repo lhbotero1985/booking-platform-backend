@@ -1,0 +1,174 @@
+# SQLC: Go tipado desde SQL (ADR-0003). Regenerar con `task sqlc`; verificar con `task sqlc:check`.
+# El esquema se lee de las migraciones Goose (sqlc ignora las secciones Down).
+# Cada módulo añadirá su propia entrada en "sql": queries en db/queries/<modulo>/ y paquete
+# generado en internal/modules/<modulo>/infrastructure/sqlcgen, con las mismas opciones "gen.go".
+version: "2"
+
+# Mapeo de tipos común a todos los paquetes generados.
+overrides:
+  go:
+    overrides:
+      - db_type: uuid
+        go_type: github.com/google/uuid.UUID
+      - db_type: uuid
+        nullable: true
+        go_type:
+          import: github.com/google/uuid
+          type: UUID
+          pointer: true
+      - db_type: timestamptz
+        go_type: time.Time
+      - db_type: timestamptz
+        nullable: true
+        go_type:
+          type: time.Time
+          pointer: true
+
+sql:
+  # Consultas técnicas de plataforma (sin lógica de negocio).
+  - name: platform
+    engine: postgresql
+    schema: db/migrations
+    queries: db/queries/platform
+    gen:
+      go:
+        package: platformq
+        out: internal/platform/db/platformq
+        sql_package: pgx/v5
+        emit_interface: true
+        emit_empty_slices: true
+        emit_pointers_for_null_types: true
+        # Only generate structs used by this package's queries (the schema also contains
+        # River's tables and, later, other modules' tables).
+        omit_unused_structs: true
+
+  # Identity & Access module (ADR-0006/0007).
+  - name: identity
+    engine: postgresql
+    schema: db/migrations
+    queries: db/queries/identity
+    gen:
+      go:
+        package: sqlcgen
+        out: internal/modules/identity/infrastructure/sqlcgen
+        sql_package: pgx/v5
+        emit_interface: true
+        emit_empty_slices: true
+        emit_pointers_for_null_types: true
+        omit_unused_structs: true
+
+  # Geography module (T4.1): countries, administrative divisions, cities.
+  - name: geography
+    engine: postgresql
+    schema: db/migrations
+    queries: db/queries/geography
+    gen:
+      go:
+        package: sqlcgen
+        out: internal/modules/geography/infrastructure/sqlcgen
+        sql_package: pgx/v5
+        emit_interface: true
+        emit_empty_slices: true
+        emit_pointers_for_null_types: true
+        omit_unused_structs: true
+
+  # Businesses module (T4.2): the tenant root.
+  - name: businesses
+    engine: postgresql
+    schema: db/migrations
+    queries: db/queries/businesses
+    gen:
+      go:
+        package: sqlcgen
+        out: internal/modules/businesses/infrastructure/sqlcgen
+        sql_package: pgx/v5
+        emit_interface: true
+        emit_empty_slices: true
+        emit_pointers_for_null_types: true
+        omit_unused_structs: true
+
+  # Subscriptions module (T4.3b, ADR-0018).
+  - name: subscriptions
+    engine: postgresql
+    schema: db/migrations
+    queries: db/queries/subscriptions
+    gen:
+      go:
+        package: sqlcgen
+        out: internal/modules/subscriptions/infrastructure/sqlcgen
+        sql_package: pgx/v5
+        emit_interface: true
+        emit_empty_slices: true
+        emit_pointers_for_null_types: true
+        omit_unused_structs: true
+
+  # Professionals module (T5.2).
+  - name: professionals
+    engine: postgresql
+    schema: db/migrations
+    queries: db/queries/professionals
+    gen:
+      go:
+        package: sqlcgen
+        out: internal/modules/professionals/infrastructure/sqlcgen
+        sql_package: pgx/v5
+        emit_interface: true
+        emit_empty_slices: true
+        emit_pointers_for_null_types: true
+        omit_unused_structs: true
+
+  # Catalog module (T5.5).
+  - name: catalog
+    engine: postgresql
+    schema: db/migrations
+    queries: db/queries/catalog
+    gen:
+      go:
+        package: sqlcgen
+        out: internal/modules/catalog/infrastructure/sqlcgen
+        sql_package: pgx/v5
+        emit_interface: true
+        emit_empty_slices: true
+        emit_pointers_for_null_types: true
+        omit_unused_structs: true
+  - name: scheduling
+    engine: postgresql
+    schema: db/migrations
+    queries: db/queries/scheduling
+    gen:
+      go:
+        package: sqlcgen
+        out: internal/modules/scheduling/infrastructure/sqlcgen
+        sql_package: pgx/v5
+        emit_interface: true
+        emit_empty_slices: true
+        emit_pointers_for_null_types: true
+        omit_unused_structs: true
+  - name: notifications
+    engine: postgresql
+    schema: db/migrations
+    queries: db/queries/notifications
+    gen:
+      go:
+        package: sqlcgen
+        out: internal/modules/notifications/infrastructure/sqlcgen
+        sql_package: pgx/v5
+        emit_interface: true
+        emit_empty_slices: true
+        emit_pointers_for_null_types: true
+        omit_unused_structs: true
+
+  # App versions module (G-17): the minimum and latest version of each mobile app per platform.
+  - name: appversions
+    engine: postgresql
+    schema: db/migrations
+    queries: db/queries/appversions
+    gen:
+      go:
+        package: sqlcgen
+        out: internal/modules/appversions/infrastructure/sqlcgen
+        sql_package: pgx/v5
+        emit_interface: true
+        emit_empty_slices: true
+        emit_pointers_for_null_types: true
+        omit_unused_structs: true

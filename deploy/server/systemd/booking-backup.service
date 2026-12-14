@@ -1,0 +1,21 @@
+# Daily backup of the QA stack (T3.6) or of PROD (phase 13, backup-prod.sh). Installed in
+# /etc/systemd/system/.
+[Unit]
+Description=booking-platform PostgreSQL backup
+Wants=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+User=deploy
+Group=deploy
+ExecStart=/usr/local/bin/booking-backup daily
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectHome=read-only
+# /opt/booking/qa or /opt/booking/prod: the same unit serves both servers (phase 13).
+ReadWritePaths=/opt/booking
+TimeoutStartSec=30min

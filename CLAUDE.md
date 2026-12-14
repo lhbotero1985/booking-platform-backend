@@ -17,7 +17,9 @@ Repositorio Git **privado e independiente**: `booking-platform-backend/` es la r
 (ADR-0016). El frontend tendrá su propio repositorio (`booking-platform-frontend`). La carpeta
 `booking-platform/` es solo el workspace local (contiene `README.md` y
 `booking-platform.code-workspace`, que no se versionan en ningún repo). Toda la configuración
-Git/DevSecOps (`.github/`, `.gitleaks.toml`, etc.) vive en este repositorio.
+Git/DevSecOps (`.github/`, `.gitleaks.toml`, etc.) vive en este repositorio. **Booka Clínica**
+(historia clínica) vive en otro backend y repositorio, `clinical-platform-backend` (ADR-0034):
+este backend nunca guarda ni lee datos clínicos.
 
 ## Estado actual
 
@@ -52,7 +54,10 @@ REST + OpenAPI 3.1 · Docker / Docker Compose · GitHub Actions · DigitalOcean 
 - SQL: solo consultas parametrizadas vía SQLC. Toda consulta de datos de negocio filtra por
   `business_id`.
 - Commits: Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `test:`, `ci:`, `refactor:`).
-- Ramas: `main` protegida; trabajo en `feat/…`, `fix/…`, `docs/…`; PR obligatorio con CI verde.
+- Ramas (ADR-0017): `main` (producción) y `qa` (integración/QA) protegidas; desarrollo solo en
+  `feature/<tarea>` (nace de `qa`) y `hotfix/<tema>` (nace de `main`). Flujo:
+  `feature/*` → PR → `qa` → despliegue QA → validación → PR `qa` → `main` → PROD con el mismo
+  artefacto. Hotfix → `main` y back-merge a `qa`.
 
 ## Reglas obligatorias (resumen del prompt maestro)
 
@@ -67,8 +72,12 @@ REST + OpenAPI 3.1 · Docker / Docker Compose · GitHub Actions · DigitalOcean 
 6. No declarar terminada una tarea con errores críticos.
 7. Actualizar Markdown tras cada tarea (`progress.md`, `next-task.md`, decisiones, ADR).
 8. No modificar arquitectura aprobada sin consultar.
-9. No ejecutar comandos destructivos, no crear recursos pagos, no hacer **push** ni desplegar
-   sin autorización. Commits locales: solo cuando el usuario lo autorice para la tarea.
+9. No ejecutar comandos destructivos ni crear recursos pagos. No desarrollar sobre `main` ni `qa`.
+   **Autorizaciones (decisión del usuario, 2026-11-19):**
+   - **Commit y push en ramas `feature/*`: autorización permanente. NO preguntar antes de
+     hacerlos**; solo informarlos en el resumen de la tarea.
+   - Requieren autorización explícita en el chat, por tarea: crear Pull Requests, merges,
+     borrado de ramas, despliegues y cualquier cambio directo sobre `main` o `qa`.
 10. No almacenar secretos en Git (gitleaks en pre-commit y CI). No usar datos reales fuera de PROD.
 11. No modificar archivos fuera de `booking-platform-backend` sin autorización explícita.
 
@@ -118,7 +127,7 @@ DOCUMENTACIÓN · SIGUIENTE TAREA.
 
 ## Comandos
 
-Toolchain local: Go 1.27.4, golangci-lint 2.x, govulncheck, sqlc, goose, Task (go-task).
+Toolchain local: Go 1.27.5, golangci-lint 2.x, govulncheck, sqlc, goose, Task (go-task).
 Ruta del módulo Go: `github.com/lhbotero1985/booking-platform-backend`.
 
 | Comando | Qué hace |
@@ -130,11 +139,20 @@ Ruta del módulo Go: `github.com/lhbotero1985/booking-platform-backend`.
 | `task lint` / `task fmt` | golangci-lint (gosec, depguard de arquitectura…) / formateo |
 | `task vuln` | govulncheck |
 | `task secrets` | gitleaks vía Docker (requiere Docker Desktop en ejecución) |
+| `task shellcheck` | shellcheck de los scripts de despliegue vía Docker |
 | `task up` / `task down` / `task logs` | Entorno DEV (PostGIS en `127.0.0.1:55432`, API en `127.0.0.1:8080`); requiere `.env` copiado de `.env.example` |
 | `task docker:build` | Imagen `booking-platform-backend:dev` (distroless, nonroot) |
 | `task trivy` | Trivy config + imagen (HIGH/CRITICAL) |
 
-Pendientes de tareas posteriores: `task test:integration` (T1.4), `task sqlc` (T1.5).
+| `task migrate -- up\|down\|status` | Migraciones Goose en el entorno DEV (contenedor `api migrate …`) |
+| `task test:integration` | Pruebas con PostgreSQL real (testcontainers, build tag `integration`; requiere Docker) |
+
+| `task sqlc` / `task sqlc:check` | Genera código desde `db/queries` / verifica que esté al día (`sqlc vet` + `sqlc diff`) |
+
+Flujo Git (ADR-0017): `feature/<tarea>` → PR a `qa` → validación en QA → PR `qa` → `main`.
+Commit y push en `feature/*` sin preguntar (autorización permanente, regla 9). Si Claude Code
+muestra un diálogo de confirmación para `git push`, es la regla `ask` local del usuario: puede
+cambiarla a `allow` con `/permissions`.
 
 Notas del entorno local:
 - PostgreSQL nativo de Windows ocupa el puerto 5432; por eso DEV usa 55432.

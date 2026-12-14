@@ -1,0 +1,192 @@
+-- Subscriptions module (T4.3b, ADR-0018). One row per business.
+
+-- name: InsertSubscription :exec
+INSERT INTO subscriptions (business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, owner_id, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8);
+
+-- name: SubscriptionByBusiness :one
+SELECT business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, billing_period, period_start,
+    period_end, period_amount_minor, credit_minor, payment_token, payment_method_label, renewal_failures, next_charge_at,
+    trial_notice_at, deletion_notice_at, cancel_at_period_end, created_at, updated_at
+FROM subscriptions
+WHERE business_id = $1;
+
+-- name: SubscriptionByBusinessForUpdate :one
+SELECT business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, billing_period, period_start,
+    period_end, period_amount_minor, credit_minor, payment_token, payment_method_label, renewal_failures, next_charge_at,
+    trial_notice_at, deletion_notice_at, cancel_at_period_end, created_at, updated_at
+FROM subscriptions
+WHERE business_id = $1
+FOR UPDATE;
+
+-- name: UpdateSubscription :one
+-- Returns the status before the update (the history of the metrics, ADR-0027); no row if the
+-- subscription does not exist.
+WITH prev AS (SELECT p.business_id, p.status FROM subscriptions p WHERE p.business_id = @business_id FOR UPDATE)
+UPDATE subscriptions
+SET status = @status, trial_ends_at = @trial_ends_at, expired_at = @expired_at, plan_key = @plan_key,
+    billing_period = @billing_period, period_start = @period_start, period_end = @period_end,
+    period_amount_minor = @period_amount_minor, credit_minor = @credit_minor, payment_token = @payment_token,
+    payment_method_label = @payment_method_label, renewal_failures = @renewal_failures,
+    next_charge_at = @next_charge_at, trial_notice_at = @trial_notice_at, deletion_notice_at = @deletion_notice_at,
+    cancel_at_period_end = @cancel_at_period_end,
+    updated_at = @updated_at
+FROM prev
+WHERE subscriptions.business_id = prev.business_id
+RETURNING prev.status AS previous_status;
+
+-- name: ExpireDueTrials :many
+-- Batch for the hourly job; SKIP LOCKED lets two workers run without blocking each other.
+UPDATE subscriptions s
+SET status = 'EXPIRED', expired_at = sqlc.arg(now)::timestamptz, updated_at = sqlc.arg(now)::timestamptz
+WHERE s.business_id IN (
+    SELECT business_id FROM subscriptions
+    WHERE status = 'TRIALING' AND trial_ends_at <= sqlc.arg(now)::timestamptz
+    ORDER BY trial_ends_at
+    LIMIT sqlc.arg(max_rows)
+    FOR UPDATE SKIP LOCKED)
+RETURNING s.business_id;
+
+-- name: SubscriptionsOf :many
+SELECT business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, billing_period, period_start,
+    period_end, period_amount_minor, credit_minor, payment_token, payment_method_label, renewal_failures, next_charge_at,
+    trial_notice_at, deletion_notice_at, cancel_at_period_end, created_at, updated_at
+FROM subscriptions
+WHERE business_id = ANY(sqlc.arg(business_ids)::uuid[]);
+
+-- One demo per account (ADR-0023).
+
+-- name: LockOwnerTrial :exec
+-- Serializes the creations of one account's businesses (transaction-scoped advisory lock).
+SELECT pg_advisory_xact_lock(hashtextextended('subscriptions.trial:' || sqlc.arg(owner_id)::uuid::text, 0));
+
+-- name: OwnerHadTrial :one
+SELECT EXISTS (SELECT 1 FROM subscriptions WHERE trial_owner_id = $1);
+
+-- name: OwnerHasPendingPayment :one
+-- Whether one of the account's businesses was never paid (it blocks creating another).
+SELECT EXISTS (SELECT 1 FROM subscriptions WHERE owner_id = $1 AND status = 'PENDING_PAYMENT');
+
+-- Plans (ADR-0023).
+
+-- name: ListPlans :many
+SELECT key, name, max_professionals, monthly_price_minor, annual_price_minor, currency, sort_order, active,
+    created_at, updated_at
+FROM plans
+WHERE active OR NOT sqlc.arg(only_active)::boolean
+ORDER BY sort_order, name;
+
+-- name: PlanByKey :one
+SELECT key, name, max_professionals, monthly_price_minor, annual_price_minor, currency, sort_order, active,
+    created_at, updated_at
+FROM plans
+WHERE key = $1;
+
+-- name: PlanByKeyForUpdate :one
+SELECT key, name, max_professionals, monthly_price_minor, annual_price_minor, currency, sort_order, active,
+    created_at, updated_at
+FROM plans
+WHERE key = $1
+FOR UPDATE;
+
+-- name: UpdatePlan :exec
+UPDATE plans
+SET name = $2, max_professionals = $3, monthly_price_minor = $4, annual_price_minor = $5, sort_order = $6,
+    active = $7, updated_at = $8
+WHERE key = $1;
+
+-- Payments (11B.2, ADR-0024).
+
+-- name: InsertPayment :exec
+INSERT INTO payments (id, business_id, reference, kind, plan_key, billing_period, price_minor, credit_applied_minor,
+    amount_minor, currency, status, gateway, gateway_transaction, checkout_url, payment_method_label, created_by,
+    created_at, updated_at, decided_at)
+VALUES (@id, @business_id, @reference, @kind, @plan_key, @billing_period, @price_minor, @credit_applied_minor,
+    @amount_minor, @currency, @status, @gateway, @gateway_transaction, @checkout_url, @payment_method_label, @created_by,
+    @created_at, @updated_at, @decided_at);
+
+-- name: UpdatePayment :exec
+UPDATE payments
+SET status = @status, gateway_transaction = @gateway_transaction, checkout_url = @checkout_url,
+    payment_method_label = @payment_method_label, updated_at = @updated_at, decided_at = @decided_at
+WHERE id = @id;
+
+-- name: PaymentByReference :one
+SELECT id, business_id, reference, kind, plan_key, billing_period, price_minor, credit_applied_minor, amount_minor,
+    currency, status, gateway, gateway_transaction, checkout_url, payment_method_label, created_by, created_at,
+    updated_at, decided_at
+FROM payments
+WHERE reference = $1;
+
+-- name: PaymentByReferenceForUpdate :one
+SELECT id, business_id, reference, kind, plan_key, billing_period, price_minor, credit_applied_minor, amount_minor,
+    currency, status, gateway, gateway_transaction, checkout_url, payment_method_label, created_by, created_at,
+    updated_at, decided_at
+FROM payments
+WHERE reference = $1
+FOR UPDATE;
+
+-- name: PaymentOfBusiness :one
+SELECT id, business_id, reference, kind, plan_key, billing_period, price_minor, credit_applied_minor, amount_minor,
+    currency, status, gateway, gateway_transaction, checkout_url, payment_method_label, created_by, created_at,
+    updated_at, decided_at
+FROM payments
+WHERE business_id = $1 AND id = $2;
+
+-- name: PaymentsOfBusiness :many
+SELECT id, business_id, reference, kind, plan_key, billing_period, price_minor, credit_applied_minor, amount_minor,
+    currency, status, gateway, gateway_transaction, checkout_url, payment_method_label, created_by, created_at,
+    updated_at, decided_at
+FROM payments
+WHERE business_id = $1
+ORDER BY created_at DESC, id DESC
+LIMIT $2;
+
+-- name: PendingGatewayPayments :many
+-- The reconciliation (ADR-0036): PENDING payments of a gateway created between two instants.
+SELECT reference FROM payments
+WHERE status = 'PENDING' AND gateway = @gateway
+  AND created_at >= sqlc.arg(created_from)::timestamptz AND created_at <= sqlc.arg(created_to)::timestamptz
+ORDER BY created_at
+LIMIT sqlc.arg(max_rows);
+
+-- name: InsertPaymentEvent :execrows
+-- Webhooks are retried: an event already received inserts nothing.
+INSERT INTO payment_events (gateway, event_id, reference, status, received_at)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (gateway, event_id) DO NOTHING;
+
+-- Renewals, notices and retention (11B.3, ADR-0025): the hourly job's batches.
+
+-- name: DueRenewals :many
+SELECT business_id FROM subscriptions
+WHERE billing_period IS NOT NULL AND period_end <= sqlc.arg(now)::timestamptz
+  AND ((status = 'ACTIVE' AND (next_charge_at IS NULL OR next_charge_at <= sqlc.arg(now)::timestamptz))
+    OR (status = 'PAST_DUE' AND next_charge_at <= sqlc.arg(now)::timestamptz))
+ORDER BY period_end
+LIMIT sqlc.arg(max_rows);
+
+-- name: TrialsEndingBy :many
+SELECT business_id FROM subscriptions
+WHERE status = 'TRIALING' AND trial_notice_at IS NULL AND trial_ends_at <= sqlc.arg(until)::timestamptz
+ORDER BY trial_ends_at
+LIMIT sqlc.arg(max_rows);
+
+-- name: DeletionNoticesDue :many
+-- Businesses whose data is deleted within the notice lead (expired, or never paid). A business
+-- that ever had Booka Clínica is never deleted (C1.5).
+SELECT business_id FROM subscriptions
+WHERE deletion_notice_at IS NULL
+  AND ((status = 'EXPIRED' AND expired_at <= sqlc.arg(since)::timestamptz)
+    OR (status = 'PENDING_PAYMENT' AND created_at <= sqlc.arg(since)::timestamptz))
+  AND NOT EXISTS (SELECT 1 FROM clinical_products c WHERE c.business_id = subscriptions.business_id)
+ORDER BY created_at
+LIMIT sqlc.arg(max_rows);
+
+-- name: PurgesDue :many
+SELECT business_id FROM subscriptions
+WHERE ((status = 'EXPIRED' AND expired_at <= sqlc.arg(cutoff)::timestamptz)
+    OR (status = 'PENDING_PAYMENT' AND created_at <= sqlc.arg(cutoff)::timestamptz))
+  AND NOT EXISTS (SELECT 1 FROM clinical_products c WHERE c.business_id = subscriptions.business_id)
+ORDER BY created_at
+LIMIT sqlc.arg(max_rows);

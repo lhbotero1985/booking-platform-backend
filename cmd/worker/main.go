@@ -1,24 +1,162 @@
 // Command worker runs River background jobs (notifications, reminders, maintenance).
 //
-// T1.1 skeleton: the River client and workers are added in T1.6.
+// It refuses to start while migrations are pending (the job tables may not exist yet); the
+// container orchestrator restarts it until `api migrate up` has run.
 package main
 
 import (
+	"context"
+	"errors"
 	"log/slog"
 	"os"
+	"os/signal"
+	"syscall"
+	"time"
 	_ "time/tzdata" // embedded IANA database: results must not depend on the host OS (ADR-0005)
 
+	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/riverqueue/river"
+
+	"github.com/lhbotero1985/booking-platform-backend/internal/app"
+	businessesworker "github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/infrastructure/worker"
+	identityworker "github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/infrastructure/worker"
+	notificationsworker "github.com/lhbotero1985/booking-platform-backend/internal/modules/notifications/infrastructure/worker"
+	subscriptionsworker "github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/infrastructure/worker"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/buildinfo"
+	"github.com/lhbotero1985/booking-platform-backend/internal/platform/config"
+	"github.com/lhbotero1985/booking-platform-backend/internal/platform/db"
+	"github.com/lhbotero1985/booking-platform-backend/internal/platform/jobs"
+	"github.com/lhbotero1985/booking-platform-backend/internal/platform/logging"
+	"github.com/lhbotero1985/booking-platform-backend/internal/platform/migrate"
 )
 
 func main() {
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	if err := run(); err != nil {
+		slog.New(slog.NewJSONHandler(os.Stderr, nil)).Error("worker stopped", slog.String("error", err.Error()))
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	cfg, err := config.Load(os.Getenv)
+	if err != nil {
+		return err
+	}
+	logger := logging.New(os.Stdout, cfg.LogLevel)
 	info := buildinfo.Get()
 
-	logger.Info("worker starting",
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	pool, err := db.NewPool(ctx, db.PoolConfig{
+		URL:             cfg.Database.URL,
+		MaxConns:        cfg.Database.MaxConns,
+		ConnectTimeout:  cfg.Database.ConnectTimeout,
+		ApplicationName: "booking-worker",
+	})
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
+	sqlDB := stdlib.OpenDBFromPool(pool)
+	defer sqlDB.Close()
+	migrator, err := migrate.New(sqlDB)
+	if err != nil {
+		return err
+	}
+	if err := migrator.Check(ctx); err != nil {
+		if errors.Is(err, migrate.ErrPending) {
+			return errors.New("pending migrations: run `api migrate up` before starting the worker")
+		}
+		return err
+	}
+
+	// Use cases enqueue follow-up jobs transactionally through an insert-only client (the worker
+	// client cannot exist yet: it needs the registered workers).
+	inserter, err := jobs.NewInsertClient(pool, logger)
+	if err != nil {
+		return err
+	}
+	identitySvc, err := app.NewIdentityService(cfg, pool, inserter, logger, nil) // the worker checks no passwords
+	if err != nil {
+		return err
+	}
+
+	workers := river.NewWorkers()
+	if err := jobs.RegisterPlatformWorkers(workers, logger); err != nil {
+		return err
+	}
+	if err := identityworker.Register(workers, identitySvc); err != nil {
+		return err
+	}
+	subscriptionsSvc := app.NewSubscriptionsService(pool, identitySvc)
+	// Messages name the business and the professional (T7.3).
+	businessesSvc := app.NewBusinessesService(pool, identitySvc, app.NewGeographyService(pool, identitySvc), subscriptionsSvc)
+	professionalsSvc := app.NewProfessionalsService(pool, identitySvc)
+	app.LinkPlanLimits(subscriptionsSvc, professionalsSvc)
+	// The hourly stamp of the completed setups asks the catalog (task M3).
+	app.LinkPublicCatalog(businessesSvc, app.NewCatalogService(pool, identitySvc, businessesSvc, professionalsSvc), professionalsSvc, businessesSvc)
+	if err := businessesworker.Register(workers, businessesSvc, logger); err != nil {
+		return err
+	}
+	// Renewals, notices and retention (ADR-0025).
+	notices, err := app.LinkBilling(cfg, pool, subscriptionsSvc, identitySvc, businessesSvc)
+	if err != nil {
+		return err
+	}
+	subscriptionsSvc.SetPauses(businessesSvc) // a business its owner paused is not renewed (ADR-0029)
+	// Deleted accounts: anonymized after 30 days, with the businesses they owned alone (ADR-0029).
+	if err := app.LinkAccountDeletion(cfg, pool, identitySvc, subscriptionsSvc, logger); err != nil {
+		return err
+	}
+	if err := identityworker.RegisterPurge(workers, identitySvc); err != nil {
+		return err
+	}
+	if err := subscriptionsworker.Register(workers, subscriptionsSvc, notices, logger); err != nil {
+		return err
+	}
+	schedulingReader := app.NewSchedulingReader(pool, identitySvc, businessesSvc, professionalsSvc)
+	notificationsSvc, err := app.NewNotificationsService(cfg, pool, inserter, schedulingReader, businessesSvc,
+		app.NewEmailRecipients(identitySvc, professionalsSvc), identitySvc, logger)
+	if err != nil {
+		return err
+	}
+	// A confirmation or cancellation from WhatsApp (T7.5) is recorded like any other change.
+	app.LinkNotifications(schedulingReader, notificationsSvc)
+	if err := notificationsworker.Register(workers, notificationsSvc); err != nil {
+		return err
+	}
+	periodic := append(append(subscriptionsworker.PeriodicJobs(), businessesworker.PeriodicJobs()...), identityworker.PeriodicJobs()...)
+	client, err := jobs.NewWorkerClient(pool, logger, workers, river.Config{PeriodicJobs: periodic})
+	if err != nil {
+		return err
+	}
+
+	// Start with a context that is not canceled by the signal: shutdown is driven explicitly
+	// below so running jobs get a soft stop first.
+	if err := client.Start(context.WithoutCancel(ctx)); err != nil {
+		return err
+	}
+	logger.Info("worker started",
+		slog.String("env", string(cfg.Env)),
 		slog.String("version", info.Version),
 		slog.String("commit", info.Commit),
-		slog.String("go", info.GoVersion),
 	)
-	logger.Warn("river worker not implemented yet (phase 1, task T1.6)")
+
+	<-ctx.Done()
+	logger.Info("worker shutting down", slog.Duration("timeout", cfg.Worker.ShutdownTimeout))
+
+	softCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cfg.Worker.ShutdownTimeout)
+	defer cancel()
+	if err := client.Stop(softCtx); err != nil {
+		logger.Warn("soft stop timed out, canceling running jobs", slog.String("error", err.Error()))
+		hardCtx, hardCancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer hardCancel()
+		if err := client.StopAndCancel(hardCtx); err != nil {
+			return err
+		}
+	}
+	logger.Info("worker stopped cleanly")
+	return nil
 }

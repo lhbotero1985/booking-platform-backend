@@ -37,7 +37,12 @@ stateDiagram-v2
     NO_SHOW --> [*]
 ```
 
-Implementación: tabla de transiciones en el dominio
+**Implementado en T6.6** (`scheduling/domain/transitions.go`): cancelar y reprogramar solo antes
+de la hora de inicio; "no vino" desde la hora de inicio y libera el resto del horario; solo el
+OWNER reasigna a otro profesional; reprogramación por el negocio → pendiente si el cliente tiene
+cuenta, confirmada si no.
+
+Implementación original propuesta: tabla de transiciones en el dominio
 (`map[Status]map[Action]Status` + guardas temporales y de actor). Cualquier transición no listada
 devuelve `ErrInvalidTransition` → HTTP 409.
 
@@ -48,7 +53,7 @@ devuelve `ErrInvalidTransition` → HTTP 409.
 | Reservar | Sí (para sí mismo) | Sí (manual) | Sí (manual) | No |
 | Confirmar | Sí | Sí | Sí | No |
 | Cancelar | Sí, hasta `cancellationCutoffHours` | Sí | Sí | No |
-| Reprogramar | Sí, hasta `rescheduleCutoffHours` | Sí | Sí | No |
+| Reprogramar | Sí, hasta `rescheduleCutoffHours` y hasta `maxCustomerReschedules` veces por cita (T7.8) | Sí (sin límite; no cuenta) | Sí (sin límite; no cuenta) | No |
 | Iniciar / Completar / No-show | No | Sí | Sí | No |
 | Ver historial | Propio | De sus citas | Del negocio | Auditoría |
 
@@ -83,7 +88,7 @@ sequenceDiagram
 3. **Reprogramación**: misma cita (mismo `id`), nuevo `startAt`/`endAt`; se registra en
    `appointment_events`; se invalidan recordatorios y tokens de acción anteriores (por `version`).
    Se puede cambiar de profesional dentro del mismo negocio si está habilitado para el servicio.
-   No cambia el servicio (para eso: cancelar y reservar). ❓ Estado tras reprogramar: propuesta
+   No cambia el servicio (para eso: cancelar y reservar). Estado tras reprogramar (P7, decidido 2026-11-24):
    → vuelve a `PENDING_CONFIRMATION` si reprograma el negocio; queda `CONFIRMED` si reprograma
    el propio cliente.
 4. **Cancelación**: registra quién, por qué y cuándo. Libera el horario inmediatamente (el

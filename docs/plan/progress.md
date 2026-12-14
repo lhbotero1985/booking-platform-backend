@@ -113,3 +113,2054 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - **Problemas:** DNS intermitente en la máquina (Docker y Go); se mitiga con reintentos.
   Push a GitHub aún pendiente (lo debe ejecutar el usuario).
 - **Próximos pasos:** T1.4.
+
+## 2026-11-19 · Fase 1 · Primer push a GitHub
+
+- Regla `ask` para `Bash(git push *)` en `.claude/settings.local.json` (local, ignorado por Git):
+  cada push muestra una confirmación al usuario.
+- `git push -u origin main` ✅ — `main` publicado en GitHub con 7 commits (hasta T1.3).
+- Pendiente: revisar el resultado del workflow `security` (gitleaks) en GitHub Actions.
+
+## 2026-11-19 · Fase 1 · T1.4 — Base de datos, migraciones y readiness
+
+- **Estado:** ✅ Completada (rama `feat/t1.4-database`)
+- **Flujo Git:** desde esta tarea, cada tarea en rama `feat/…` → PR a `main` (ADR-0013).
+  QA es un ambiente que despliega desde `main`, no una rama (explicado al usuario).
+- **Archivos:** `internal/platform/db/` (pool, WithTx, errores PG), `internal/platform/migrate/`,
+  `internal/platform/pgtest/` (testcontainers, solo tag `integration`), `db/migrations/`
+  (`embed.go`, `00001_extensions.sql`), `internal/platform/config` (DATABASE_URL,
+  DATABASE_MIGRATOR_URL, DB_MAX_CONNS, DB_CONNECT_TIMEOUT), `internal/app/http.go` (`/readyz`,
+  `Deps`), `cmd/api/main.go` (subcomandos serve / migrate up|down|status), Dockerfile (COPY db),
+  compose (DATABASE_URL), `.env.example`, Taskfile (`migrate`, `test:integration`),
+  `.golangci.yml` (build tag integration, exclusión G101 en tests).
+- **Dependencias nuevas:** pgx v5.13.0, goose v3.30.1, testcontainers-go v0.45.0 (+ postgres).
+- **Decisiones:** la API arranca sin BD y `/readyz` lo reporta; `migrate down` prohibido en QA/PROD;
+  el Down de 00001 no elimina postgis; timeouts de sesión (statement 15 s, idle in tx 30 s);
+  roles `app_migrator`/`app_runtime` diferidos a Fase 3.
+- **Pruebas:** ver `test-results.md` (unitarias, integración con PG real, E2E compose).
+- **Problemas:** DNS intermitente en Docker y Go (reintentos).
+- **Próximos pasos:** PR de la rama a `main`; T1.5 (SQLC).
+
+## 2026-11-19 · Estrategia de ramas (ADR-0017)
+
+- **Estado:** ✅ Documentada (sin cambios en GitHub)
+- El usuario definió `main` / `qa` / `feature/*` / `hotfix/*`; reemplaza el flujo trunk-based de
+  ADR-0013. Archivos: `docs/adr/0017-branching-strategy-main-qa.md`, `docs/adr/README.md`,
+  `docs/adr/0013-…` (nota), `docs/architecture/devsecops.md` §1, `CLAUDE.md`, `decisions.md`,
+  `pending-questions.md` (P23–P26).
+- Nueva regla: ningún merge, commit, push, PR ni despliegue sin autorización explícita.
+- Pendiente de autorización: crear `qa` desde `main`, renombrar `feat/t1.4-database`,
+  protección de ramas (requiere GitHub Pro en repo privado), PR de T1.4 → `qa`.
+
+## 2026-11-19 · Fase 1 · T1.5 — SQLC
+
+- **Estado:** ✅ Implementada y probada en `feature/t1.5-sqlc` (creada desde `feat/t1.4-database`).
+  **Sin commit**: pendiente de autorización del usuario.
+- **Archivos:** `sqlc.yaml`, `db/queries/platform/extensions.sql`,
+  `internal/platform/db/platformq/` (generado), `internal/platform/db/db_integration_test.go`,
+  `Taskfile.yml` (`sqlc`, `sqlc:check`), `CLAUDE.md`.
+- **Decisiones:** esquema leído de las migraciones Goose; driver pgx/v5; overrides globales
+  uuid → google/uuid, timestamptz → time.Time (punteros si nullable); un paquete generado por
+  módulo.
+- **Pruebas:** ver `test-results.md`.
+- **Próximos pasos:** autorización de commit/push/PR; luego T1.6 (River).
+
+## 2026-11-19 · Integración en `qa` y ajustes de GitHub
+
+- Rama `qa` creada desde `main`; `feat/t1.4-database` renombrada a `feature/t1.4-database`.
+- GitHub CLI 2.105.0 instalado y autenticado.
+- PR #3 (T1.4) → `qa`: gitleaks ✅, squash merge `e8b33e6`.
+- PR #4 (T1.5, apilado) cerrado automáticamente por GitHub al borrarse su base; rama rebasada
+  sobre `qa` (build, vet, lint, tests, `sqlc diff` ✅) y reemplazado por PR #5 → `qa`:
+  gitleaks ✅, squash merge `67f3739`.
+- PRs #1 (PostGIS 17→18) y #2 (actions/checkout 4→7) de Dependabot cerrados: apuntaban a
+  `main` y #1 es un salto mayor de PostgreSQL. `.github/dependabot.yml` ajustado
+  (`target-branch: qa`, ignorar mayores de postgis) en `feature/dependabot-qa`.
+- Protección de ramas: ninguna (decisión del usuario).
+- Nota: `main` local tiene 2 commits de docs no publicados, ya incluidos en `qa` vía #3; se
+  alineará con `origin/main` en el primer PR `qa` → `main`.
+## 2026-11-19 · Fase 1 · T1.6 — River
+
+- **Estado:** ✅ Implementada y probada en `feature/t1.6-river` (desde `qa`). **Sin commit**:
+  pendiente de autorización.
+- **Archivos:** `internal/platform/jobs/` (clientes insert/worker, colas default/notifications/
+  maintenance, `PingArgs`/`PingWorker`, pruebas de integración), `db/migrations/00002_river.sql`
+  (generado con River CLI v0.51.2, sin la versión 1), `cmd/worker/main.go`,
+  `internal/platform/config` (`WORKER_SHUTDOWN_TIMEOUT`), `internal/platform/pgtest` (reintentos),
+  `sqlc.yaml` (`omit_unused_structs`), compose (servicio `worker`), `.env.example`.
+- **Dependencias nuevas:** river v0.51.2 + riverpgxv5.
+- **Decisiones:** esquema River como migración Goose (un solo sistema de migraciones); worker
+  no arranca con migraciones pendientes; soft stop con timeout y luego cancelación; la API aún
+  no usa el cliente de inserción (llegará con los módulos que encolan).
+- **Pruebas:** ver `test-results.md`.
+- **Pendiente de autorización:** commit/push/PR de T1.6; merge del PR #6 (Dependabot).
+- **Próximos pasos:** T1.7 (OpenAPI 3.1).
+
+## 2026-11-19 · Integración de T1.6 y PR #6
+
+- PR #6 (Dependabot → `qa`) squash merge `1eaf3af`.
+- T1.6: commit, rebase sobre `qa` (conflictos solo de docs, conservadas ambas partes), PR #7,
+  gitleaks ✅, squash merge `e90d6a3`. El clasificador de permisos bloqueó `--delete-branch`;
+  la rama `feature/t1.6-river` quedó en local y remoto (borrado pendiente de confirmación).
+
+## 2026-11-19 · Fase 1 · T1.7 — Contrato OpenAPI 3.1
+
+- **Estado:** ✅ Implementada y probada en `feature/t1.7-openapi` (desde `qa`). **Sin commit**:
+  pendiente de autorización.
+- **Archivos:** `api/openapi.yaml`, `api/spec.go` (embed), `api/spec_test.go`,
+  `internal/app/contract_test.go`, `Taskfile.yml` (`openapi:lint`; `test:integration` con
+  `DOCKER_HOST` explícito), `go.mod`/`go.sum` (libopenapi, libopenapi-validator).
+- **Decisiones:** validación del spec y del contrato en Go (sin imagen Docker extra); 404/405
+  como respuestas genéricas `Problem` no listadas por operación; esquemas de seguridad
+  declarados (bearer opaco, cookie `__Host-session`) para aplicarse desde la Fase 2.
+- **Pruebas:** ver `test-results.md`.
+- **Próximos pasos:** T1.8 (GitHub Actions CI).
+
+## 2026-11-19 · Integración de T1.7 y limpieza de ramas
+
+- PR #8 (T1.7) → `qa`: gitleaks ✅, squash merge `768a8d1`.
+- Ramas fusionadas borradas (local y remoto) tras verificar que su contenido coincide con el
+  squash en `qa`: `feature/t1.6-river`, `feature/t1.7-openapi`; local `feature/dependabot-qa`.
+- El usuario pidió no mostrar diálogos de confirmación para acciones ya autorizadas en el chat.
+  Claude no puede ampliar sus propios permisos (bloqueado); el usuario debe cambiar la regla
+  `ask` → `allow` con `/permissions`.
+
+## 2026-11-19 · Fase 1 · T1.8 — GitHub Actions
+
+- **Estado:** 🟡 Implementada y validada localmente en `feature/t1.8-ci`; PR abierto para
+  ejecutar el pipeline real (criterio de aceptación). Merge pendiente de autorización.
+- **Archivos:** `.github/workflows/ci.yml`, `.github/workflows/security.yml` (reemplaza
+  `secret-scan.yml`), `Taskfile.yml` y `.pre-commit-config.yaml` (gitleaks v8.30.1, Trivy 0.76.2),
+  `docs/architecture/devsecops.md` §5.
+- **Decisiones:** acciones fijadas por SHA; escáneres como imágenes por digest; versión de
+  setup-go con ≥ 2 semanas; `-race` también en integración; security semanal.
+
+## 2026-11-19 · Fase 1 · Integración de T1.8
+
+- PR #9 (T1.8) → `qa`: los 6 jobs en verde; squash merge `bbf7626`; workflows `ci` y
+  `security` también en verde sobre `qa`. Rama `feature/t1.8-ci` borrada (local y remoto).
+- Commit y push en `feature/*`: autorización permanente del usuario (CLAUDE.md regla 9).
+
+## 2026-11-19 · Fase 1 · T1.9 — Seguridad básica y cierre de fase
+
+- **Estado:** ✅ Implementada en `feature/t1.9-phase1-closure`. Integración local no verificable
+  (Docker Desktop detenido); queda a cargo del CI del PR.
+- **Archivos:** `internal/app/server.go` (`NewHTTPServer`, `MaxHeaderBytes`), `cmd/api/main.go`
+  (usa `NewHTTPServer`), `tests/security/baseline_test.go`, `Taskfile.yml` (`test:security`),
+  `docs/plan/phase-1-closure.md`, `docs/plan/roadmap.md` (desglose Fase 2), `test-results.md`.
+- **Resultado:** Fase 1 completa; **pendiente de aprobación del usuario** para cerrarla e
+  iniciar la Fase 2.
+
+## 2026-11-19 · Cierre de la Fase 1
+
+- PR #10 (T1.9) → `qa`: 6/6 checks ✅, squash merge `1caba7d`.
+- **Fase 1 aprobada por el usuario.** Inicio de la Fase 2 autorizado.
+
+## 2026-11-19 · Fase 2 · T2.1 — Esqueleto del módulo identity
+
+- **Estado:** ✅ Completada en `feature/t2.1-identity-skeleton` (commit y push con autorización
+  permanente; PR y merge pendientes de autorización).
+- **Archivos:** `db/migrations/00003_identity.sql`, `db/queries/identity/*.sql`, `sqlc.yaml`
+  (entrada identity), `internal/modules/identity/{domain,application,interfaces/http,contract}/doc.go`,
+  `internal/modules/identity/infrastructure/sqlcgen` (generado),
+  `internal/modules/identity/infrastructure/schema_integration_test.go`, `.golangci.yml`
+  (reglas application-layer, identity-module-boundary, identity-domain-inward,
+  identity-application-inward), docs.
+- **Decisiones:** expiración evaluada con el `now` de la aplicación (reloj inyectable) y no con
+  `now()` de PostgreSQL; FK de `business_id` diferida a la Fase 4; CHECKs de defensa en
+  profundidad (hash PHC argon2id, SHA-256 de tokens, E.164, formato de acción de auditoría).
+
+## 2026-11-19 · Fase 2 · T2.1 integrada
+
+- PR #11 → `qa`: 6/6 ✅, squash merge `a305183`. Rama `feature/t1.9-phase1-closure` borrada.
+
+## 2026-11-19 · Fase 2 · T2.2 — Dominio de identidad y Argon2id
+
+- **Estado:** ✅ Completada en `feature/t2.2-identity-domain-argon2` (commit y push; PR y merge
+  pendientes de autorización).
+- **Archivos:** `identity/domain/{errors,email,password,user}.go` + pruebas y fuzzing,
+  `identity/application/ports.go` (`PasswordHasher`), `identity/infrastructure/argon2/` +
+  pruebas, fuzzing y benchmarks, `internal/platform/config` (`ARGON2_*`), `.env.example`.
+- **Decisiones:** `Password` no imprimible; límites de costo al decodificar hashes (anti-DoS);
+  semáforo de concurrencia; `VerifyDummy` para no revelar emails registrados por tiempo de
+  respuesta; política NIST sin reglas de composición; t=3 por defecto con calibración en QA.
+
+## 2026-11-19 · Fase 2 · T2.2 integrada
+
+- PR #12 → `qa`: 6/6 ✅, squash merge `ebc7f98`. Rama `feature/t2.1-identity-skeleton` borrada.
+- Usuario: **verificación de email obligatoria** antes del primer login. Autorización permanente
+  de commit/push escrita en `CLAUDE.md` (regla 9) y ADR-0017.
+
+## 2026-11-19 · Fase 2 · T2.3 — Registro y verificación de email
+
+- **Estado:** ✅ Completada en `feature/t2.3-register-verify-login` (commit y push; PR y merge
+  pendientes de autorización). Login se movió a T2.4 (desglose actualizado en el roadmap).
+- **Archivos:** migración `00004_email_verification.sql`, consultas, `platform/clock`,
+  `platform/mail` (SMTP), dominio (`VerifyEmail`, `Token`), aplicación (puertos, errores de
+  validación, `registration.go`, `apptest`), infraestructura (`postgres` store, `worker` job),
+  `interfaces/http` (handlers), `internal/app` (módulos, `NewIdentityService`), `cmd/api`,
+  `cmd/worker`, `httpx.DecodeJSON` (415), OpenAPI, config (`SMTP_*`, `PUBLIC_APP_URL`), compose
+  (Mailpit, límites de memoria), `.env.example`, `.gitleaks.toml`.
+- **Hallazgo corregido:** límite de memoria de la API (256 MiB) = Argon2 64 MiB × 4 concurrentes →
+  riesgo de OOM; API a 512 MiB y `ARGON2_MAX_CONCURRENT=2` en DEV.
+
+## 2026-11-19 · Fase 2 · T2.3 integrada
+
+- Decisión del usuario: **QA simula los correos con Mailpit** (TLS SMTP obligatorio solo en
+  PROD; UI de Mailpit en QA solo por túnel SSH). PR #13 → `qa`: 6/6 ✅, merge `969d6eb`.
+  Rama `feature/t2.2-identity-domain-argon2` borrada.
+
+## 2026-11-19 · Fase 2 · T2.4 — Login, sesiones y middleware de autenticación
+
+- **Estado:** ✅ Completada en `feature/t2.4-login-sessions` (commit y push; PR y merge
+  pendientes de autorización).
+- **Archivos:** `identity/domain/session.go`, `identity/contract/principal.go`,
+  `identity/application/session.go` (+ puertos, `apptest`), `identity/infrastructure/postgres`
+  (sesiones), `identity/interfaces/http/auth.go` (login, logout, logout-all, `/me`,
+  `RequireAuth` con CSRF por Origin), OpenAPI, `tests/security/auth_timing_test.go`,
+  `.env.example` (`CORS_ALLOWED_ORIGINS` DEV).
+- **Pendiente para Fase 3:** IP real detrás de Caddy (X-Forwarded-For solo desde el proxy).
+
+## 2026-11-19 · Fase 2 · T2.4 integrada
+
+- PR #14 → `qa`: 6/6 ✅, squash merge `7264966`. Rama `feature/t2.3-register-verify-login` borrada.
+
+## 2026-11-19 · Fase 2 · T2.5 — Recuperación y cambio de contraseña
+
+- **Estado:** ✅ Completada en `feature/t2.5-password-reset` (commit y push; PR y merge pendientes
+  de autorización).
+- **Archivos:** `db/queries/identity/password_reset.sql`, `identity/application/password.go`
+  (+ puertos, `apptest`, `newToken` compartido), `identity/infrastructure/postgres` (reset, revocar
+  otras sesiones), `identity/infrastructure/worker` (3 jobs de email), `identity/interfaces/http/password.go`,
+  OpenAPI (3 operaciones), pruebas.
+- **Endpoints:** `POST /api/v1/auth/password/forgot`, `POST /api/v1/auth/password/reset`,
+  `POST /api/v1/me/password`.
+
+## 2026-11-19 · Fase 2 · T2.5 integrada
+
+- PR #17 → `qa`: 6/6 ✅, squash merge `af1a4ae`. Ramas `feature/t2.4-login-sessions` y
+  `feature/t2.5-password-reset` borradas. PR de Dependabot #15 (`actions/checkout` 4→7) y #16
+  (`postgis` 17→18) cerrados con autorización: apuntaban a `main` porque la configuración que los
+  dirige a `qa` aún no está en `main`.
+
+## 2026-11-19 · Fase 2 · T2.6 — RBAC y autorización por recurso
+
+- **Estado:** ✅ Completada en `feature/t2.6-rbac` (commit y push; PR y merge pendientes de
+  autorización).
+- **Archivos:** `internal/platform/authz` (sentinelas), `internal/platform/httpx/authz.go`
+  (`WriteAuthzProblem`, código `FORBIDDEN`), `identity/contract/authz.go` (roles, conjuntos,
+  `Authorizer`, políticas puras), `identity/application/authz.go` (`RequireBusinessRole`,
+  `RequirePlatformAdmin`, `MyMemberships`; puerto `ActiveMembershipsByUser`),
+  `identity/infrastructure/postgres` (consulta de membresías), `apptest` (membresías),
+  `identity/interfaces/http/memberships.go`, OpenAPI, `docs/architecture/security.md` (matriz).
+- **Endpoint:** `GET /api/v1/me/memberships`.
+- **Notas:** el patrón se prueba de extremo a extremo con rutas de prueba (403 mismo negocio,
+  404 otro negocio idéntico a ruta inexistente, revocación inmediata) sin adelantar la Fase 4.
+  La gestión de membresías (invitar, cambiar rol, revocar) llega con los negocios en la Fase 4.
+
+## 2026-11-19 · Fase 2 · T2.6 integrada
+
+- PR #18 → `qa`: 6/6 ✅, squash merge `76fc4f9`. Rama `feature/t2.6-rbac` borrada.
+
+## 2026-11-19 · Fase 2 · T2.7 — Rate limiting y defensa contra fuerza bruta
+
+- **Estado:** ✅ Completada en `feature/t2.7-rate-limiting` (commit y push; PR y merge pendientes
+  de autorización).
+- **Archivos:** `internal/platform/ratelimit` (token bucket y backoff), `internal/platform/httpx/ratelimit.go`
+  (`ClientIP`, `ClientKey`, `RateLimit`, `WriteRateLimited`), `internal/platform/config`
+  (`RATE_LIMIT_*`, `LOGIN_BACKOFF_*`), `internal/app` (`NewRateLimiters`, límite general con sondas
+  exentas), `cmd/api`, `cmd/worker`, `identity/application/throttle.go` (+ `Login`,
+  `ChangePassword`), `identity/interfaces/http` (límite estricto, 429), OpenAPI (`TooManyRequests`
+  en 7 operaciones), `tests/security/bruteforce_test.go`, `.env.example`, `security.md`.
+- **Comportamiento:** general 300/min (ráfaga 100) por cliente; estricto 10/min (ráfaga 10)
+  compartido por los endpoints de credenciales y email; backoff de login desde el 5.º fallo
+  (1 s → 15 min); 429 `RATE_LIMITED` con `Retry-After`, idéntico exista o no la cuenta.
+- **Abiertos:** P28 (ataques distribuidos), P29 (NAT); IP real detrás de Caddy en la Fase 3.
+
+## 2026-11-19 · Fase 2 · T2.7 integrada
+
+- PR #19 → `qa`: 6/6 ✅, squash merge `9129419`. La rama `feature/t2.7-rate-limiting` sigue
+  existiendo (borrado pendiente de autorización).
+
+## 2026-11-19 · Fase 2 · T2.8 — Auditoría básica
+
+- **Estado:** ✅ Completada en `feature/t2.8-audit` (commit y push; PR y merge pendientes de
+  autorización).
+- **Archivos:** `internal/platform/reqctx` (nuevo), `httpx/requestid.go` (request ID e IP en
+  `reqctx`), `db/queries/identity/memberships_audit.sql` (`occurred_at` desde la aplicación) +
+  sqlc, `identity/application/audit.go` (eventos, resultados, motivos, constructor,
+  `auditDetached`, `emailFingerprint`), casos de uso instrumentados (`registration.go`,
+  `session.go`, `password.go`, `authz.go`), puerto `Tx.AppendAudit`, `postgres` y `apptest`,
+  `contract.Authorizer.RequirePlatformAdmin(ctx, p)`, pruebas, `security.md`.
+- **Notas:** en DEV la IP auditada es la puerta de enlace de Docker; la IP real llega con Caddy
+  (Fase 3). Retención/consulta en la Fase 12 (P30).
+
+## 2026-11-19 · Fase 2 · T2.8 integrada
+
+- PR #20 → `qa`: 6/6 ✅, squash merge `54f8513`. Rama `feature/t2.7-rate-limiting` borrada.
+
+## 2026-11-19 · Fase 2 · T2.9 — Suite de seguridad y cierre de fase
+
+- **Estado:** ✅ Completada en `feature/t2.9-security-closure` (commit y push; PR y merge
+  pendientes de autorización). **Fase 2 pendiente de aprobación.**
+- **Archivos:** `tests/security/auth_suite_test.go` (8 pruebas nuevas sobre el stack HTTP
+  completo), `identity/infrastructure/worker/worker_test.go` (0 % → 100 %),
+  `docs/plan/phase-2-closure.md` (entregables, checklist, revisión ASVS L2 V2/V3/V4, riesgos).
+- **Hallazgos:** brechas ASVS frente a la política aprobada → P31 (mínimo 12 y lista de
+  contraseñas filtradas), P32 (MFA para administradores), P33 (listado de sesiones). No se
+  modificó la arquitectura aprobada: requieren decisión del usuario.
+
+## 2026-11-19 · Fase 2 · T2.9 integrada y decisiones de cierre
+
+- PR #21 → `qa`: 6/6 ✅, squash merge `32f7128`. Ramas `feature/t2.8-audit` y
+  `feature/t2.9-security-closure` borradas.
+- Decisiones del usuario: P31 → mínimo 8 y lista pequeña (se pidió 7; se advirtió que queda bajo
+  NIST y el usuario eligió 8); P32 y P33 → Fase 12; **cierre de la Fase 2 aprobado**.
+
+## 2026-11-19 · Fase 2 · T2.10 — Política de contraseñas (mínimo 8)
+
+- **Estado:** ✅ Completada en `feature/t2.10-password-policy` (commit y push; PR y merge
+  pendientes de autorización).
+- **Archivos:** `identity/domain/password.go` (`MinPasswordLength = 8`, 30 contraseñas comunes de
+  8–9 caracteres añadidas), `domain_test.go`, `api/openapi.yaml` (`minLength: 8` en 3 campos),
+  `security.md`, `domain-model.md`, `phase-2-closure.md` (aprobada), roadmap, decisiones,
+  preguntas pendientes.
+- **Compatibilidad:** sin migración; las contraseñas existentes siguen siendo válidas.
+
+## 2026-11-22 · Fase 2 · T2.10 integrada
+
+- PR #22 → `qa`: 6/6 ✅, squash merge `d982e06`. Rama `feature/t2.10-password-policy` borrada.
+
+## 2026-11-22 · Fase 3 · T3.1 — Preparación y endurecimiento del servidor QA
+
+- **Estado:** ✅ Completada en `feature/t3.1-qa-server-bootstrap` (commit y push; PR y merge
+  pendientes de autorización). Desglose de la Fase 3 aprobado por el usuario.
+- **Infraestructura:** Droplet creado por el usuario; renombrado a `booking-qa` (autorizado). Las
+  etiquetas no se pueden gestionar con las herramientas MCP disponibles (el usuario puede
+  agregarlas en el panel). Redimensión a 2 GB pendiente de confirmar el precio real (P34).
+- **Archivos:** `deploy/server/bootstrap.sh`, `docs/operations/server-bootstrap.md`,
+  `.github/workflows/ci.yml` (shellcheck), `Taskfile.yml` (`task shellcheck`), roadmap (Fase 3),
+  `deployment.md`, `qa-deployment.md`, decisiones, preguntas P34–P36.
+- **Problemas:** Docker Desktop estaba detenido para shellcheck local → se inició y se reintentó.
+
+## 2026-11-22 · Fase 3 · T3.1 integrada y decisiones
+
+- PR #23 → `qa`: 6/6 ✅ (incluye shellcheck), squash merge `c4952dd`.
+- Decisiones del usuario: P34 seguir con 1 GB y validar; P35 DuckDNS
+  `booking-platform-col.duckdns.org` (resuelve a `174.138.92.121`, verificado); P36 solo `ufw`.
+
+## 2026-11-22 · Fase 3 · T3.2 — Stack QA en Docker Compose
+
+- **Estado:** ✅ Completada en `feature/t3.2-qa-compose-stack` (commit y push; PR y merge
+  pendientes de autorización). **Stack desplegado y funcionando en el servidor QA.**
+- **Archivos:** `deploy/compose/docker-compose.qa.yml`, `deploy/compose/qa/initdb/10-app-roles.sh`,
+  `deploy/server/qa-env.sh`, `Taskfile.yml` (shellcheck de todos los scripts),
+  `docs/operations/qa-deployment.md`, `database.md`, roadmap, decisiones, preguntas P34–P36.
+- **Despliegue:** imagen `booking-platform-backend:qa-c4952dd` transferida por SSH; secretos
+  generados en el servidor; migraciones 00001–00004 aplicadas con `app_migrator`.
+- **Problemas:** fallo DNS local al construir la imagen (reintento OK); reloj del PC del usuario
+  ~3,5 min adelantado (el servidor está sincronizado por NTP).
+
+## 2026-11-22 · Fase 3 · T3.2 integrada
+
+- PR #24 → `qa`: 6/6 ✅, squash merge `9bacd39`. Rama `feature/t3.1-qa-server-bootstrap` borrada.
+- El usuario pidió configurar el despliegue desde GitHub al servidor (T3.4 + T3.5, tras T3.3).
+
+## 2026-11-28 · Fuera de fase · Tipos de negocio y filtro de la búsqueda (G-07, G-08)
+
+- **Estado:** ✅ en `qa` (PR #86, 2026-11-28, autorizado por el usuario) y validado en QA: E2E 275/275.
+- **Decisiones del usuario:** lista administrable; hasta 3 tipos por negocio; obligatorio al crear;
+  lista inicial de 10.
+- **Hecho:** migración 00031 (`business_types` con la lista inicial, `businesses.type_keys` con
+  `CHECK` e índice GIN); `types` obligatorio al crear (autoservicio y administrador) y editable con
+  `PATCH /business/{id}`; `types` en `Business` y `PublicBusiness`; `GET /business-types`;
+  `GET|POST /admin/business-types`, `PATCH /admin/business-types/{key}`; filtro `type` en
+  `GET /businesses`. ADR-0022. OpenAPI: **124 operaciones**. README, overview, modelo de dominio y
+  base de datos actualizados.
+- **Cambio para el frontend:** crear un negocio exige `types`.
+- **QA (2026-11-28):** CI 6/6; `release-qa` ✅; migración 00031 aplicada (10 tipos activos);
+  `/readyz` 200. 1.ª corrida del E2E: 274 PASS y 1 fallo del script (la comprobación «crear sin
+  tipo» gastaba un alta más y chocó con el límite de 10 por minuto: 429); se cambió por un `PATCH`
+  que deja el negocio sin tipos (400 `REQUIRED`). 2.ª corrida: **275 PASS, 0 FAIL**.
+
+## 2026-11-28 · Fuera de fase · Reseñas y calificaciones (G-18)
+
+- **Estado:** ✅ en `qa` (PR #84, 2026-11-28, autorizado por el usuario) y validado en QA: E2E 266/266.
+- **Decisiones del usuario:** solo con cita completada (30 días); negocio y profesional aparte; el
+  dueño responde y el administrador oculta; invitación por correo al completar la cita.
+- **Hecho:** módulo `scheduling` (dominio, casos de uso, SQL) y contrato `scheduling.Ratings`;
+  `GET|PUT|DELETE /me/appointments/{id}/review`; `GET /businesses/{slug}/reviews`;
+  `GET /business/{id}/reviews`; `PUT|DELETE …/reviews/{reviewId}/reply`;
+  `POST /admin/reviews/{reviewId}/hide|unhide`; `rating` en `PublicBusiness` (detalle y búsqueda) y
+  en los profesionales del catálogo; `review` y `reviewableUntil` en `MyAppointment`; correo
+  `APPOINTMENT_REVIEW_REQUEST` y variable `APPOINTMENT_REVIEW_URL`. Migración 00030. ADR-0021.
+  OpenAPI: **120 operaciones**.
+- **QA (2026-11-28):** CI 6/6; `release-qa` ✅ (`405961b`); migración 00030 aplicada (tabla
+  `appointment_reviews`); `/readyz` 200; E2E 266 PASS, 0 FAIL. Documentación general actualizada
+  (README, overview, modelo de dominio, roadmap).
+- **P45 resuelta (2026-11-28):** página `…/citas/calificar` configurada en QA y texto del correo
+  aprobado por el usuario.
+
+## 2026-11-27 · Fuera de fase · Imágenes del negocio y portafolio de los profesionales
+
+- **Estado:** ✅ en `qa` (PR #82, 2026-11-28, autorizado por el usuario) y validado en QA: E2E 257/257.
+- **Decisiones del usuario:** imágenes en el disco del servidor por ahora; el profesional maneja su
+  portafolio y el dueño el de cualquiera; logo y portada solo el dueño; 10 imágenes por profesional.
+- **Hecho:** `internal/platform/media` (procesar, guardar, servir); `PUT|DELETE /business/{id}/logo`
+  y `/cover`; `GET|POST|PATCH|DELETE …/professionals/{pid}/portfolio`; `logoUrl`/`coverUrl` en
+  `Business` y `PublicBusiness`; `portfolio` en el catálogo público; `GET /media/{key}`. Migración
+  00029. Volumen `media` en los compose de QA y DEV; la imagen Docker crea `/data/media` a nombre de
+  `nonroot`. ADR-0020. OpenAPI: **111 operaciones**.
+- **QA (2026-11-28):** CI 6/6; `release-qa` ✅ (`75a37dd`); migración 00029 aplicada; volumen
+  `booking-qa_media` a nombre de `65532:65532`; `/readyz` 200; E2E 257 PASS, 0 FAIL.
+- **Pendiente:** P44 (respaldo del volumen o Spaces antes de PROD).
+
+## 2026-11-27 · Fuera de fase · P-12 — Estadísticas del negocio y consolidadas
+
+- **Estado:** ✅ en `qa` junto con P-11 (PR #80, un solo PR por decisión del usuario), desplegado
+  y validado en QA: E2E 248/248 (tras corregir una espera del script en el bloque de enlaces del
+  correo).
+- **Hecho:** `GET /api/v1/business/{businessId}/stats` y `GET /api/v1/me/stats` (OpenAPI: **102
+  operaciones**; esquemas `BusinessStats` y `StatsFigures`). Reglas en `scheduling/domain/stats.go`
+  (cifras, series con todos los periodos, minutos de trabajo menos descansos y ausencias con el
+  mismo cálculo de horario del motor). Contrato nuevo `professionals.Schedules` (horario actual y
+  ausencias de cada perfil) y `identity.Memberships`; dos consultas SQL (citas del rango y primera
+  visita completada de cada cliente) y el índice `appointments_business_start_idx`
+  (migración 00028).
+- **Decisiones del usuario:** ocupación con el horario actual; ausencias del cliente fuera de los
+  minutos ocupados; profesionales inactivos con su horario desde que se creó el perfil; rango
+  futuro con citas agendadas pero ingresos solo de las completadas; precio al agendar; `/me/stats`
+  en cero sin negocios; sin acceso del administrador.
+
+## 2026-11-27 · Fuera de fase · P-11 — Un dueño puede crear más negocios
+
+- **Estado:** ✅ en `qa` (PR #80 con P-12), validado en QA (E2E 248/248).
+- **Decisiones del usuario:** durante la demo una cuenta puede tener **hasta 2 negocios propios**;
+  cada uno con su demo de 7 días; tope configurable (`OWNED_BUSINESS_LIMIT`, por defecto 2).
+- **Hecho:** `ClaimOwnership` cuenta los negocios propios (bloqueo de la cuenta, igual que antes);
+  409 `OWNED_BUSINESS_LIMIT` reemplaza a `ALREADY_OWNER`; `Idempotency-Key` opcional en
+  `POST /api/v1/businesses` (migración 00027 `business_creation_keys`; clave por cuenta; la clave de
+  una petición fallida no queda guardada); variable en `.env.example` y en el compose de QA.
+  Enmienda en ADR-0018.
+- **E2E:** el usuario de prueba crea su segundo negocio (repetición con la misma clave → el mismo),
+  ambos en sus membresías, el tercero 409. Cada corrida deja dos negocios de prueba cuya demo vence.
+
+## 2026-11-27 · Operación QA · Botón «Reagendar» de los correos hacia el portal
+
+- **Estado:** `.env` de QA con `APPOINTMENT_RESCHEDULE_URL=https://booka-app-qa.duckdns.org/citas/reagendar`
+  (respaldo `.env.bak-reschedule`); compose corregido en `qa` (PR #78, `efd1ea6`), desplegado y
+  validado: E2E 239 PASS, 0 fallos; el botón «Reagendar» abre el portal.
+- **Hallazgo:** el compose de QA no pasaba `APPOINTMENT_RESCHEDULE_URL` ni `APP_DOWNLOAD_URL` a los
+  contenedores, así que ponerlas en el `.env` no tenía efecto (los contenedores no se recrearon).
+  Ahora ambas van en `x-app-env` (vacías por defecto). Como `deploy.sh` toma el compose de la
+  imagen, el cambio llega a QA con el despliegue del merge.
+- **Verificado antes:** el portal sirve `/citas/reagendar` (200, `Referrer-Policy: no-referrer`;
+  una ruta inexistente da 404).
+- **E2E:** nueva comprobación opcional `RESCHEDULE_URL`: el botón «Reagendar» del correo apunta a
+  esa página con `?token=`.
+
+## 2026-11-26 · Fuera de fase · P-9 y P-10 — Horas libres del personal y citas de un cliente
+
+- **Estado:** ✅ en `qa` (PR #76) y validada en QA: E2E 241/241. Aprobadas por el usuario con: respetar el límite de días; historial con
+  próximas y pasadas por separado.
+- **Hecho:** `GET /api/v1/business/{businessId}/availability` (mismo motor que la reserva del
+  personal: sin anticipación mínima, publicado o no, con horizonte; `excludeAppointmentId`;
+  PROFESSIONAL solo la suya) y `GET /api/v1/business/{businessId}/customers/{customerId}/appointments`
+  (`scope=upcoming|past`, cursor; PROFESSIONAL solo su agenda). Consultas SQL nuevas sobre el
+  índice `appointments_customer_idx` (sin migración). OpenAPI: **100 operaciones**.
+- **Hallazgos:** el texto de P-9 decía "ignora el límite de días", pero la reserva del personal
+  lo aplica; se respetó (decisión del usuario). La suite de aislamiento detectó validación antes
+  de autorización (400 en vez de 404 en un negocio ajeno); corregido. El E2E esperaba el enlace
+  de verificación en el dominio de la API; ahora usa `APP_URL` (P-6).
+
+## 2026-11-26 · Fuera de fase · P-6 — Correos de identidad con la marca Booka
+
+- **Estado:** ✅ en `qa` (PR #73) y validada en Mailpit de QA; `PUBLIC_APP_URL` de QA →
+  `https://booka-app-qa.duckdns.org` (autorizado): los enlaces abren el portal.
+  Propuesta P-6 del frontend, aprobada por el usuario con la opción A.
+- **Hecho:** paquete compartido `internal/platform/mail/brand` (diseño de Booka: logo, tarjeta,
+  botón principal, enlace también como texto, notas y pie; HTML + texto, todo escapado; solo
+  enlaces http(s)). Los tres correos de identity (verificación, recuperación, contraseña cambiada)
+  salen en HTML y texto (multipart); el puerto `Mailer` de identity pasa a `SendMessage`. La hora
+  del aviso de contraseña cambiada se muestra en hora de Colombia (la cuenta no tiene zona).
+- **Sin cambios** de API, tokens ni de los correos de citas (siguen con su plantilla).
+- **Pendiente:** en QA, `PUBLIC_APP_URL=https://booka-app-qa.duckdns.org` cuando el frontend
+  publique `/verify-email` y `/reset-password` (cambio en el servidor, requiere autorización);
+  revisar los tres correos en Mailpit tras el merge.
+
+## 2026-11-25 · Fase 7 · T7.10 — Cierre de la Fase 7
+
+- **Estado:** ✅ **Fase 7 aprobada por el usuario (2026-11-25)**; PR de T7.10 a `qa` autorizado.
+  El usuario se dedica ahora al frontend; la siguiente fase de backend queda sin iniciar.
+- **Hecho:** pruebas de seguridad de punta a punta de los enlaces del correo (sin pistas entre
+  códigos inutilizables, abrir no cambia nada, sin reflejo de la URL, límite de intentos, códigos
+  fuera de los logs) y del webhook (firmas falsas o alteradas, verify token); cobertura;
+  documento de cierre.
+- **Hallazgo propio:** al integrar el PR #65 quedé en su rama y el commit de T7.9 se creó allí; lo
+  detecté al crear el PR, lo llevé a su rama (árbol idéntico) antes de abrir el PR #70.
+- **Pendiente externo:** las 6 plantillas de WhatsApp de Booka siguen `PENDING` en Meta.
+
+## 2026-11-25 · Fase 7 · T7.9 — Preferencias de notificación y control de costos
+
+- **Estado:** ✅ en `qa` (PR #70) y validada en QA: E2E 231/231.
+- **Hecho:** preferencias del cliente por cuenta (WhatsApp y/o correo, al menos uno; recordatorios);
+  correos del especialista sí/no (especialista o dueño); tope mensual de WhatsApp por negocio
+  (admin de la plataforma, 500 por defecto) y tope diario global opcional; aplicados al enviar con
+  motivos `CUSTOMER_OPTED_OUT`, `REMINDERS_OFF`, `PROFESSIONAL_OPTED_OUT`,
+  `MONTHLY_LIMIT_REACHED`, `DAILY_LIMIT_REACHED`; migración 00026; 6 operaciones nuevas en
+  OpenAPI; E2E.
+- **Hallazgos:** la suite de aislamiento entre negocios detectó que la validación del cuerpo iba
+  antes de la autorización (un extraño recibía 400 en vez de 404): ahora se autoriza primero. La
+  prueba de migración de T7.8 suponía que 00025 era la última: ahora baja hasta deshacerla.
+- **Otros:** PR #65 del agente del frontend (reintentos del smoke test por Caddy) integrado en
+  `qa` tras resolver un conflicto en `test-results.md`; el script ya estaba instalado en el
+  servidor (mismo SHA-256).
+
+## 2026-11-25 · Fase 7 · T7.8 — Límite de reprogramaciones por cita
+
+- **Estado:** ✅ en `qa` (PR #68) y validada en QA: E2E 218/218.
+- **Hecho:** `bookingPolicy.maxCustomerReschedules` (0–10, 0 = sin límite, por defecto 2) en la
+  gestión y la vista pública del negocio; contador `customerReschedules` en la cita (migración
+  00025, reconstruido desde el historial); 409 `RESCHEDULE_LIMIT_REACHED` para el cliente (app,
+  API y enlace del correo); el negocio mueve sin límite y sus cambios no cuentan; el correo omite
+  "Reagendar" al llegar al límite y dice cuántos cambios quedan; resultado
+  `RESCHEDULE_LIMIT_REACHED` en `appointment-links` y página "Ya no puedes cambiar la hora por
+  aquí". E2E QA: el dueño fija 1 → segundo cambio del cliente 409.
+- **Integración previa:** `qa` traía los PR #62–#64 (frontend) y #67 (ajuste del E2E de T7.7).
+
+## 2026-11-25 · Fase 7 · T7.7 — Acciones desde el correo
+
+- **Estado:** ✅ en `qa` (PR #66) y validada en QA: E2E 214/214.
+- **Hecho:** botones Confirmar / Reagendar / Cancelar en los correos al cliente; códigos de un
+  solo uso (acción `RESCHEDULE`, migración 00024); páginas de dos toques `/citas/*`; API
+  `appointment-links/lookup|apply` para la pantalla de reagendar del frontend;
+  `scheduling.RescheduleAsCustomer`; `PUBLIC_API_URL` y `APPOINTMENT_RESCHEDULE_URL`; E2E del
+  flujo completo con los enlaces reales del correo en Mailpit. 92 rutas documentadas.
+- **Hallazgos:** la base en memoria de las pruebas no unía transacciones anidadas (un enlace
+  confirma la cita y ese cambio encola mensajes) y se bloqueaba; ahora se une como Postgres. La
+  regla de OpenAPI (errores en `problem+json`) llevó a responder 200 en las páginas. El servicio
+  `migrate` de QA valida la configuración completa: también recibe `PUBLIC_API_URL`.
+
+## 2026-11-25 · Fase 7 · T7.6 — Correos de citas (Booka)
+
+- **Estado:** ✅ validada en QA: PR #61 (squash `3cf9b43`), CI 6/6, E2E 209/209. Pendiente: el
+  usuario aprobó el diseño (2026-11-25).
+- **Hecho:** canal `EMAIL` (migración 00023); plan de mensajes con correo al cliente y al barbero
+  (solo lo que hizo el cliente) y comprobante de la cancelación del cliente; dirección resuelta al
+  enviar (`identity.Accounts`, ficha del cliente, cuenta del barbero); plantilla HTML + texto con la
+  marca Booka; SMTP `multipart/alternative`; interruptor `NOTIFICATIONS_EMAIL_ENABLED`; remitente
+  `Booka QA`; E2E con verificación en Mailpit.
+- **Hallazgos:** `html/template` bloquea los enlaces `tel:` (se arma solo con dígitos y se marca
+  como seguro); el enlace de WhatsApp sale del teléfono del negocio.
+- **Ramas:** `feature/t7.6-push` borrada (autorizada). `feature/t7.6-appointment-emails` sigue en
+  GitHub (integrada; borrarla requiere autorización).
+- **Incidente:** el primer despliegue falló (SSH sin respuesta) porque el droplet estaba apagado
+  para cambiarle recursos; al encenderlo se relanzó con éxito. El tamaño quedó igual (1 vCPU,
+  2 GB, 70 GB).
+
+## 2026-11-25 · Fase 7 · T7.5 — Webhook de WhatsApp
+
+- **Previo:** el usuario cargó en el servidor `WHATSAPP_APP_SECRET` y
+  `WHATSAPP_WEBHOOK_VERIFY_TOKEN` (verificados sin ver valores: formato correcto, 6 variables,
+  archivo `600`).
+- **Estado:** ✅ validada en QA: PR #60 (squash `8363924`), CI 6/6, E2E 203/203. Parte B hecha: el
+  usuario registró el webhook en Meta y se suscribió a `messages`; la verificación de Meta llegó y
+  se respondió 200 (2026-11-25 12:56 UTC). Pendiente: la prueba real de botones cuando Meta apruebe
+  las plantillas.
+- **Hecho:** `GET/POST /webhooks/whatsapp` (verificación y firma), `webhook_events`,
+  `appointment_action_tokens`, índice único de `provider_message_id` (migración 00022); estados
+  de entrega; botones del recordatorio con códigos de un solo uso; confirmación/cancelación como
+  el cliente (`scheduling.CustomerReplies`); respuestas de sesión; jobs
+  `process_webhook_item` y `send_reply`; el worker enlaza scheduling → notifications. 85 rutas.
+- **Hallazgos:** gosec marcó el eco del `hub.challenge` (ahora solo número); el Meta falso de una
+  prueba de T7.3 devolvía siempre el mismo id (ahora único por el nuevo índice).
+
+## 2026-11-25 · Fase 7 · T7.4 — Recordatorios
+
+- **Previo:** el usuario aprobó el texto de `recordatorio_cita` y decidió: sin recordatorio para
+  citas confirmadas; inmediato si se agenda dentro de la ventana.
+- **Estado:** ✅ PR #59 → `qa`: CI 6/6, squash `195faad`; `release-qa` ✅; E2E en QA **200/200**.
+  El usuario creó `recordatorio_cita` en Meta (en revisión, como las 5 de T7.3).
+- **Hecho:** tipo `APPOINTMENT_REMINDER`, `send_at` y unicidad por tipo (migración 00021); plan
+  del recordatorio en la transacción del cambio con job River programado; revalidación al vencer
+  (`APPOINTMENT_CONFIRMED`); plantilla con sus parámetros; `sendAt` en la vista del personal;
+  `BookingPolicy` con la configuración de recordatorios. Los avisos inmediatos ya no llevan hora
+  de programación (se detectó con el reloj fijo de las pruebas).
+
+## 2026-11-25 · Fase 7 · T7.3 — Mensajes de la cita
+
+- **Previo:** el usuario confirmó que recibió el "Hello World" de T7.2; aprobó los 5 textos y los
+  creó en Meta (Utilidad, Spanish; "En revisión"); decidió que los botones Confirmar / Cancelar
+  vayan solo en el recordatorio (T7.4).
+- **Estado:** ✅ PR #58 → `qa` (merge autorizado sin esperar a Meta): CI 6/6, squash `641e69c`;
+  `release-qa` ✅; E2E en QA **198/198** (sin envío real). Pendiente: E2E con `WHATSAPP_TEST_PHONE`
+  cuando Meta apruebe las plantillas (siguen "En revisión").
+- **Hecho:** `AppointmentState` con cliente, servicio, barbero, negocio, zona y motivo; contenido y
+  fecha en español; las 5 plantillas con sus parámetros; tipo `APPOINTMENT_CREATED_BY_BUSINESS`
+  (migración 00020); `GET /app` con `APP_DOWNLOAD_URL`; el worker lee negocios y profesionales.
+
+## 2026-11-25 · Fase 7 · T7.2 — Cliente de WhatsApp Cloud API
+
+- **Previo:** el usuario creó la app de Meta "booking-platform", registró su celular como
+  destinatario de prueba (recibió el "Hello World"), generó un token permanente de usuario del
+  sistema y cargó las 4 variables en `/opt/booking/qa/.env` (verificadas sin ver valores:
+  formato correcto, archivo `600`). Decidió dejar el token en el servidor (no en GitHub) y no rotar
+  las contraseñas de la base expuestas en una captura (riesgo aceptado).
+- **Estado:** ✅ en `feature/t7.2-whatsapp-cloud-api` (commit y push; PR pendiente de autorización).
+- **Hecho:** cliente `infrastructure/whatsapp` (plantilla `hello_world` hasta T7.3, clasificación de
+  errores de Meta, sin datos sensibles en errores); configuración `WHATSAPP_ACCESS_TOKEN`,
+  `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_BUSINESS_ACCOUNT_ID`, `WHATSAPP_API_BASE_URL`,
+  `WHATSAPP_GRAPH_VERSION` con validación (lista blanca obligatoria fuera de PROD); elección
+  Meta/simulado en el composition root; credenciales solo al worker en QA; E2E adaptado a la lista
+  blanca y sección opcional con envío real; guía en `qa-deployment.md`.
+- **Cierre:** PR #57 → `qa` autorizado: CI 6/6 ✅ (tras corregir un falso positivo de gitleaks),
+  squash `d9b29bb`; `release-qa` ✅; worker con `provider=meta`; E2E en QA **203/203** con un
+  WhatsApp real aceptado por Meta.
+
+## 2026-11-24 · Fase 7 · T7.1 — Base de notificaciones
+
+- **Previo:** PR #55 (T6.8) → `qa`: CI 6/6 ✅, squash `f7ce6f9`, rama borrada; `release-qa` ✅;
+  E2E en QA **194/194**. Desglose de la Fase 7 aprobado (decisiones en `decisions.md`).
+- **Estado:** ✅ en `feature/t7.1-notifications-foundation` (commit y push; PR pendiente de
+  autorización).
+- **Hecho:** módulo `notifications`; tabla `notification_messages` (migración 00019); contrato
+  `scheduling.EventListener` llamado en la transacción de cada cambio; job River
+  `notifications.send_message` con revalidación de la cita; envío simulado; `WHATSAPP_ENABLED` /
+  `WHATSAPP_ALLOWLIST`; ruta `GET …/appointments/{appointmentId}/notifications` (82 rutas).
+- **Pruebas:** dominio 100 %, aplicación 92,2 %; integración con PostgreSQL y River reales (el
+  mensaje se deshace con el cambio; el worker real entrega); mutación detectada; E2E con 3
+  comprobaciones nuevas.
+- **Cierre:** PR #56 → `qa` autorizado: CI 6/6 ✅, squash `20ed86f`, rama borrada; `release-qa` ✅;
+  E2E en QA **197/197**.
+
+## 2026-11-24 · Fase 6 · T6.8 — Cierre de la Fase 6
+
+- **Previo:** PR #54 (T6.7) → `qa`: CI 6/6 ✅, squash `b112f37`, rama borrada; `release-qa` ✅;
+  E2E en QA **194/194**.
+- **Estado:** ✅ en `feature/t6.8-phase6-closure`. **Fase 6 aprobada por el usuario
+  (2026-11-24)**. P40 decidido (WhatsApp con el enlace de la app al agendar manualmente).
+- **Revisión de las 7 pruebas de concurrencia del diseño:** 5 existían; faltaban las
+  confirmaciones concurrentes (`TestConcurrentConfirmationsOnPostgres`) y la reserva en el cambio
+  de horario de verano (`TestBookingAcrossDST`): agregadas y en verde.
+- **Cobertura:** la aplicación de negocios había bajado a 81,9 % (funciones nuevas solo con
+  integración) → pruebas unitarias agregadas, 90,2 %.
+- **Aislamiento y credenciales:** guiadas por el contrato, cubren solas todas las rutas nuevas
+  (39 + 24 operaciones; 66 autenticadas).
+
+## 2026-11-24 · Fase 6 · T6.7 — Coherencia de la agenda
+
+- **Previo:** PR #53 (T6.6) → `qa`: CI 6/6 ✅, squash `3106e54`, rama borrada; `release-qa` ✅
+  (migración 18); E2E en QA **185/185**.
+- **Estado:** ✅ en `feature/t6.7-agenda-coherence` (commit y push; PR pendiente).
+- **Archivos:** contrato nuevo `scheduling/contract` (`AgendaGuard`); `scheduling/application/
+  guard.go` (conflictos, por reasignar), query `ActiveAppointmentsDuring`; professionals: bloqueo en
+  ausencias, `ConflictError`, `SetAgendaGuard`, verificación en ausencias y horario, HTTP 409 con
+  la lista; `httpx.Problem.Conflicts`; `internal/app` (`LinkAgendaGuard`, dependencia `Bookable`);
+  depguard (professionals puede usar `scheduling/contract`); OpenAPI (81 rutas); pruebas; E2E;
+  Postman (paso 12).
+- **Hallazgo:** la primera versión de la prueba de carrera reserva ∥ ausencia no detectaba la
+  mutación "sin bloqueo" (ventana demasiado estrecha). Se hizo determinista con una pausa de 100 ms
+  en el contrato entre la verificación y la escritura: ahora la mutación falla en la 1.ª ronda.
+
+## 2026-11-24 · Fase 6 · T6.6 — Cambios de estado de la cita
+
+- **Previo:** PR #52 (T6.5) → `qa`: CI 6/6 ✅, squash `66d3020`, rama borrada; `release-qa` ✅;
+  E2E en QA **174/174**.
+- **Plan aprobado por el usuario** (flujos, estados, permisos y 3 decisiones; "no vino" libera
+  el horario).
+- **Estado:** ✅ en `feature/t6.6-appointment-changes` (commit y push; PR pendiente).
+- **Archivos:** migración `00018_appointment_changes.sql`; queries (`LockAppointment`,
+  `UpdateAppointment` con versión, `AppointmentEvents`, id en citas activas); dominio
+  `transitions.go`; aplicación `changes.go`; store PostgreSQL y en memoria; HTTP `changes.go` (10
+  rutas); contrato `businesses.BookingPolicy` con los límites de horas; OpenAPI (80 rutas); pruebas
+  (dominio, aplicación, contrato, PostgreSQL con concurrencia, aislamiento); E2E; Postman (paso 11).
+- **Hallazgos:** mutación sin orden fijo de bloqueos → deadlock detectado por PostgreSQL (la
+  prueba de reasignaciones cruzadas lo atrapa). Dos fallos de mis pruebas corregidos antes de
+  correrlas (destinos ocupados entre sí; "no vino" sobre una hora ya pasada).
+
+## 2026-11-24 · Fase 6 · T6.5 — Agenda y mis citas
+
+- **Previo:** PR #51 (T6.4) → `qa`: CI 6/6 ✅, squash `15ac654`, rama borrada; `release-qa` ✅;
+  E2E en QA **166/166** (registro con celular, cita manual rápida, 403 agenda ajena, 409).
+- **Estado:** ✅ en `feature/t6.5-agenda` (commit y push; PR pendiente).
+- **Archivos:** queries `AgendaAppointments`, `CustomerUpcomingAppointments`,
+  `CustomerPastAppointments`; `domain/view.go`; `application/agenda.go`; store PostgreSQL y en
+  memoria; `interfaces/http/agenda.go`; contratos `Roster` y `BusinessSummaries`; OpenAPI (3
+  operaciones, esquemas `Agenda`, `AgendaItem`, `MyAppointment`, `MyAppointmentList`; 70 rutas);
+  pruebas; E2E; Postman (paso 10); P40 en preguntas pendientes.
+- **Problemas:** heredocs del shell (scripts a archivo); el entorno local temporal tomó los
+  puertos por defecto (el DEV original estaba apagado, sin conflicto).
+
+## 2026-11-24 · Fase 6 · T6.4 — Clientes del negocio y citas manuales
+
+- **Previo:** PR #50 (T6.3) → `qa`: CI 6/6 ✅, squash `c05c951`, rama borrada; `release-qa` ✅;
+  E2E en QA **157/157** (reserva, repetición, 409, 422, disponibilidad).
+- **Decisión del usuario:** celular obligatorio al crear la cuenta (commit `7ce0354` en esta rama).
+- **Estado:** ✅ en `feature/t6.4-manual-appointments` (commits y push; PR pendiente).
+- **Archivos:** registro con celular (identity, OpenAPI, pruebas que registran cuentas);
+  migración `00017_customers.sql`; queries de clientes; scheduling (`domain/customer.go`,
+  `application/customers.go`, `application/manual.go`, enlace del cliente en la reserva desde la
+  app, `interfaces/http/staff.go`, doble en memoria); contratos `businesses.BookingPolicyOf` y
+  `professionals.Agenda.ProfessionalUserID`; OpenAPI (4 operaciones, esquemas `Customer` y
+  `CustomerList`; 67 rutas); pruebas; E2E; Postman (paso 9); docs.
+- **Ajuste del usuario (cita rápida):** el barbero escribe nombre, celular y correo (opcional)
+  del cliente en la misma cita; se reutiliza por celular o se crea. Migración 00017 con `email`
+  (aún no aplicada en QA, se ajustó antes del merge).
+- **Problemas:** la cita manual validaba campos y clave antes de autorizar (otro negocio habría
+  respondido 400): detectado por la suite de aislamiento, ahora la autorización va primero. Un
+  fallo de DNS al construir la imagen local dejó la imagen anterior; se reconstruyó.
+
+## 2026-11-24 · Fase 6 · T6.3 — Reserva del cliente
+
+- **Previo:** PR #49 (T6.2) → `qa`: CI 6/6 ✅, squash `d90bd71`, rama borrada; `release-qa` ✅.
+  E2E en QA **142/143**: la única falla fue del script (esperaba intervalo de 10 min, pero el
+  mismo E2E lo cambia a 15; la API respondió 32 horas correctas). Corregido en esta rama.
+- **Estado:** ✅ en `feature/t6.3-customer-booking` (commit y push; PR pendiente).
+- **Archivos:** migración `00016_appointments.sql`; `db/queries/scheduling` + `sqlc.yaml`;
+  identity (teléfono: dominio, query, caso de uso, `PUT /me/phone`, contrato `Customers`);
+  contratos ampliados (`PublicBookingPolicyOf`, snapshot `catalog.BookableService`,
+  `professionals.Agenda.LockAgenda`); scheduling (dominio `Appointment`, `booking.go`,
+  disponibilidad con citas activas, store PostgreSQL, doble en memoria `schedtest`, HTTP
+  `POST /appointments`); OpenAPI (2 operaciones, esquema `Appointment`, respuestas 422/503; 63
+  rutas); pruebas; E2E; colección de Postman (paso 8: reservar); docs.
+- **Hallazgo:** la matriz de credenciales de seguridad era una lista manual sin las rutas de la
+  Fase 5; ahora se arma desde OpenAPI (48 operaciones autenticadas, todas 401).
+- **Problemas:** heredocs largos del shell (scripts a archivo); mutaciones sobre archivos nuevos
+  no se restauraban con `git checkout` (restaurados a mano y verificados); el E2E local no aplica
+  (DEV usa enlaces `http://`), la validación E2E es en QA.
+
+## 2026-11-24 · Fase 6 · T6.2 — Disponibilidad pública
+
+- **Previo:** PR #48 (T6.1) → `qa`: CI 6/6 ✅, squash `3df9ed4`, rama borrada.
+- **Estado:** ✅ en `feature/t6.2-public-availability` (commit y push; PR pendiente).
+- **Archivos:** contratos `businesses.PublicBooking`, `catalog.Booking` (+ `ErrNotBookable`),
+  `professionals.Agenda` (+ `DayAgenda`, `ErrProfessionalNotFound`) y sus implementaciones;
+  `scheduling/application/service.go`, `scheduling/interfaces/http/handler.go`,
+  `internal/app/scheduling.go`, `cmd/api`, OpenAPI (1 operación + esquema, 61 rutas), pruebas
+  (unitarias, contrato, seguridad, integración), E2E, colección de Postman
+  `docs/testing/postman/booking-platform-qa.postman_collection.json`, docs.
+- **Pedido del usuario:** colección de Postman para validar en QA. Verificada con Newman contra un
+  entorno local temporal (proyecto Docker aparte; el DEV existente tiene datos viejos que impiden
+  la migración 6 y no se tocó): 3 corridas, 22 peticiones, 35 comprobaciones, 0 fallos. La
+  verificación encontró y corrigió 3 errores **de la colección** (slug dentro de `business`, URL
+  de QA fija en un script, 409 de "ya tengo negocio" borraba el id).
+- **Problemas:** DEV local con datos de fases antiguas (FK de memberships en la migración 6);
+  pendiente decidir si recrear su volumen (destructivo, solo datos sintéticos).
+
+## 2026-11-24 · Fase 6 · T6.1 — Motor de disponibilidad
+
+- **Previo:** PR #47 (T5.8) → `qa`: CI 6/6 ✅, squash `7a04094`, rama borrada; `release-qa` ✅;
+  E2E en QA **135/135**. **Fase 5 aprobada.** Desglose de la Fase 6 aprobado con decisiones del
+  usuario (P7, P8, P9, P11, P12 y retiro de barbero con citas por reasignar).
+- **Estado:** ✅ en `feature/t6.1-availability-engine` (commit y push; PR pendiente).
+- **Archivos:** `internal/modules/scheduling/domain/availability.go` (+ pruebas), `.golangci.yml`
+  (fronteras de `scheduling`), roadmap, decisiones, preguntas, `availability-engine.md`,
+  `booking-lifecycle.md`.
+- **Problemas:** la regla del diseño "hora inexistente +1 h" hacía retroceder la conversión en
+  Santiago (00:30 → 01:30, después de 01:00); se cambió a "instante del salto" (decisión
+  registrada).
+
+## 2026-11-24 · Fase 5 · T5.8 — Suite de aislamiento, E2E y cierre de la Fase 5
+
+- **Previo:** PR #46 (T5.7) → `qa`: CI 6/6 ✅, squash `acceb44`, rama borrada; `release-qa` ✅.
+  E2E en QA **135/135** (no aparece recién creado, aparece con oferta, catálogo público).
+- **Estado:** ✅ en `feature/t5.8-phase5-closure` (commit y push; PR pendiente). **Fase 5 aprobada por el
+  usuario (2026-11-24)**; siguiente: desglose de la Fase 6.
+- **Archivos:** `tests/security/tenant_isolation_test.go` (IDOR dentro del propio negocio en las
+  16 operaciones con ids de hijos + referencias ajenas en el cuerpo), `docs/plan/phase-5-closure.md`,
+  roadmap, decisiones, resultados de pruebas.
+- **Verificación:** mutación temporal (`ServiceByID` sin filtro por negocio) → la prueba nueva
+  falla con 200 en GET/PATCH del servicio ajeno; restaurado.
+- **Problemas:** govulncheck falló una vez por DNS (conocido); reintento OK.
+
+## 2026-11-24 · Fase 5 · T5.7 — Vista pública de profesionales y servicios
+
+- **Previo:** PR #45 (T5.6) → `qa`: CI 6/6 ✅, squash `1f9c95b`, rama borrada; `release-qa` ✅
+  (migración 15). E2E en QA **129/130**: la única falla fue del script ("Corte + barba" como
+  expresión regular, el `+` es comodín); la API respondió bien. Corregido en esta rama.
+- **Estado:** ✅ en `feature/t5.7-public-catalog` (commit y push; PR pendiente).
+- **Archivos:** contratos `businesses.PublicDirectory`, `professionals.Bookable`,
+  `catalog.Offerings`; `businesses/application/public.go` (filtro y `PublicBusinessID`),
+  `professionals` (`BookableProfessionals` + query), `catalog/application/public.go`,
+  `catalog/interfaces/http/public.go`, query `ActiveAssignmentsIn`, `internal/app/catalog.go`
+  (`LinkPublicCatalog`), `cmd/api`, `.golangci.yml`, `pgtest.SeedYumboID`, OpenAPI (1
+  operación + esquema), pruebas (contrato, seguridad, integración), E2E, docs.
+- **Problemas:** las pruebas de búsqueda existentes creaban negocios sin oferta → actualizadas
+  para ofrecer servicios (y comprobar que un negocio sin barbero no aparece).
+
+## 2026-11-24 · Fase 5 · T5.6 — Servicios que presta cada profesional
+
+- **Previo:** PR #44 (T5.5) → `qa`: CI 6/6 ✅, squash `59447a3`, rama borrada; `release-qa` ✅
+  (migración 14); E2E en QA **126/126**.
+- **Estado:** ✅ en `feature/t5.6-professional-services` (commit y push; PR pendiente).
+- **Archivos:** migración `00015_service_professionals.sql`; `professionals/contract`
+  (`Directory`) e `IsProfessionalOf`; catalog: `application/professional_services.go`,
+  `postgres/professional_services.go`, `http/professional_services.go`, queries, catalogtest;
+  wiring (`internal/app/catalog.go`, `cmd/api`, pruebas), `.golangci.yml`, OpenAPI (2
+  operaciones + 1 esquema), pruebas, E2E, docs.
+- **Problemas:** sqlc no acepta un comentario entre `-- name:` y la consulta → comentario antes.
+
+## 2026-11-24 · Fase 5 · T5.5 — Catálogo de servicios
+
+- **Previo:** PR #43 (T5.4) → `qa`: CI 6/6 ✅, squash `facfa0c`, rama borrada; `release-qa` ✅
+  (migración 13); E2E en QA **118/118**.
+- **Decisión del usuario:** confirmadas las reglas del catálogo (duración en múltiplos de 5,
+  precio en pesos enteros, solo el responsable gestiona).
+- **Estado:** ✅ en `feature/t5.5-catalog` (commit y push; PR pendiente).
+- **Archivos:** migración `00014_catalog.sql`; módulo nuevo `internal/modules/catalog/` (domain,
+  application + catalogtest, postgres, sqlcgen, HTTP); `businesses/contract` (`Currencies`) y
+  `CurrencyOf`; `internal/app/catalog.go`, `cmd/api`, `.golangci.yml` (fronteras de catalog),
+  `sqlc.yaml`, OpenAPI (8 operaciones + 8 esquemas, etiqueta Catalog), pruebas, E2E, docs.
+- **Problemas:** la prueba de aislamiento habría aceptado un 404 por un `{categoryId}` sin
+  sustituir → ahora falla si queda un placeholder sin resolver.
+
+## 2026-11-24 · Fase 5 · T5.4 — Ausencias e incapacidades
+
+- **Previo:** PR #42 (T5.3) → `qa`: CI 6/6 ✅, squash `14a4b39`, rama borrada; `release-qa` ✅ al
+  primer intento (migración 12); E2E en QA **110/110**.
+- **Decisión del usuario:** ausencia = fecha y hora de inicio y fin + motivo; OWNER para todos,
+  barbero las suyas; sin solapes garantizado por la BD; citas manuales en Fase 6.
+- **Estado:** ✅ en `feature/t5.4-absences` (commit y push; PR pendiente).
+- **Archivos:** migración `00013_professional_absences.sql`, `domain/absence.go`,
+  `application/absences.go`, `postgres/absences.go`, `http/absences.go`, queries, proftest,
+  OpenAPI (4 operaciones + 3 esquemas), pruebas de contrato/aislamiento/integración, E2E, docs.
+- **Problemas:** la prueba del CHECK de 366 días usaba marzo→marzo (365 días) → 367 días.
+
+## 2026-11-24 · Fase 5 · T5.3 — Horario semanal y descansos
+
+- **Previo:** PR #41 (T5.2) → `qa`: CI 6/6 ✅, squash `1c05c0c`, rama borrada. `release-qa`: el
+  primer intento de despliegue falló en el `docker pull` del servidor (`no matching manifest …
+  not found`, justo tras publicar en GHCR; la imagen era un manifiesto simple válido y nada se
+  tocó en el servidor); al relanzar el job ✅ (migración 11). E2E en QA **101/101**.
+- **Decisión del usuario:** el OWNER define franjas y descansos de cada barbero; el barbero
+  puede modificar sus propias franjas, descansos, incapacidades y agendar citas manualmente.
+- **Estado:** ✅ en `feature/t5.3-weekly-schedule` (commit y push; PR pendiente).
+- **Archivos:** migración `00012_professional_schedules.sql`, `domain/schedule.go`,
+  `application/schedule.go`, `postgres/schedule.go`, `http/schedule.go`, queries, proftest,
+  OpenAPI (2 operaciones + 4 esquemas), pruebas de contrato/aislamiento/integración, E2E, docs.
+- **Problemas:** sqlc no admite repetir un parámetro con nombre en la misma consulta →
+  `time '00:00' + make_interval(mins => @x)`.
+
+## 2026-11-24 · Fase 5 · T5.2 — Profesionales
+
+- **Previo:** PR #40 (T5.1) → `qa`: 6/6 ✅, `a92de2c`, desplegado (migración 10: en QA quedan
+  solo OWNER y PROFESSIONAL); E2E **95/95**.
+- **Estado:** ✅ en `feature/t5.2-professionals` (commit y push; PR pendiente).
+- **Archivos:** migración `00011_professionals.sql`, módulo `internal/modules/professionals/`
+  (domain, application + proftest con doble de identity por contrato, store, HTTP), identity
+  contract `MemberEnsurer` y `MembershipChecker` (+ query `ActiveMembersAmong`),
+  `internal/app/professionals.go`, `cmd/api`, `.golangci.yml`, `sqlc.yaml`, OpenAPI (4
+  operaciones), pruebas, E2E, docs.
+- **Problemas:** depguard bloqueó que las pruebas de professionals importaran la aplicación de
+  identity → doble de identity solo por contrato en `proftest`.
+
+## 2026-11-24 · Fase 5 · T5.1 — Quitar el rol MANAGER
+
+- **Previo:** PR #39 (T4.7) → `qa`: 6/6 ✅, `5a9843e`, desplegado; flujo del dueño validado en
+  vivo sin administrador; E2E **93/93**. **Fase 4 aprobada.** Desglose de la Fase 5 aprobado con
+  las decisiones del usuario (actores, cuenta obligatoria del barbero, permisos del barbero,
+  precio y duración únicos, combos como servicio).
+- **Estado:** ✅ en `feature/t5.1-remove-manager-role` (commit y push; PR pendiente).
+- **Archivos:** migración `00010_remove_manager_role.sql` (MANAGER → PROFESSIONAL, CHECK solo
+  OWNER/PROFESSIONAL), identity contract/domain (sin `RoleManager` ni `RolesManagement`;
+  `RolesStaff` = OWNER, PROFESSIONAL), listado de miembros solo OWNER, query de orden, OpenAPI
+  (enums), pruebas, E2E, docs de seguridad, dominio y API.
+
+## 2026-11-24 · Fase 4 · T4.7 — Cierre de la fase
+
+- **Previo:** PR #38 (T4.6) → `qa`: 6/6 ✅, `f4db9ea`, desplegado (migración 9); E2E en QA
+  **92/92**.
+- **Estado:** ✅ en `feature/t4.7-phase-4-closure` (commit y push; PR y aprobación pendientes).
+- **Archivos:** `httpx.Router.Patterns()`, `internal/app/http.go` (`newRouter`),
+  `internal/app/contract_routes_test.go`, `tests/security/tenant_isolation_test.go`, pruebas
+  de `subscriptions` (`SummaryOf`, `EntitledAmong`), `docs/plan/phase-4-closure.md`.
+- **Resultado:** 39 rutas, todas documentadas; 6 operaciones `{businessId}` aisladas.
+- **Revisión del usuario (no aprobó a la primera):** pidió validar que el dueño crea su barbería
+  y empieza la demo sin que el administrador haga nada. Validado en vivo en QA (cuenta nueva,
+  sin administrador: activa, demo, visible en la búsqueda). Ajuste aprobado: el alta por el
+  administrador (opción de soporte) también nace `ACTIVE` con demo; documento de cierre
+  reordenado con el flujo del dueño primero.
+
+## 2026-11-24 · Fase 4 · T4.6 — Búsqueda pública de negocios
+
+- **Previo:** PR #37 (T4.5) → `qa`: 6/6 ✅, `78ebf6f`, desplegado (migración 8); E2E en QA
+  **87/87** (barbero agregado, cambio de rol, retiro, último OWNER).
+- **Estado:** ✅ en `feature/t4.6-public-search` (commit y push; PR pendiente).
+- **Archivos:** migración `00009_business_search.sql`, query `SearchActiveBusinesses`,
+  subscriptions `EntitledAmong` (+ query `SubscriptionsOf`), businesses `application/public.go`
+  (búsqueda con cursor y filtro por lote), `interfaces/http/public.go`, wiring, OpenAPI (2
+  operaciones), pruebas, E2E.
+- **Problemas:** el cursor se basaba en `strings.ToLower` de Go → se cambió a la clave que
+  calcula PostgreSQL (`lower(name)`) para que coincida siempre; dos expectativas de prueba
+  corregidas (orden por intercalación de la base; un ejemplo de `_` que sí aparecía en el texto).
+
+## 2026-11-24 · Fase 4 · T4.5 — Miembros del negocio
+
+- **Previo:** PR #36 (T4.4) → `qa`: 6/6 ✅, `ffb2eae`, desplegado; E2E en QA **79/79**.
+  Decisión del usuario: siempre un responsable (OWNER), que puede agregar más responsables,
+  barberos, y gestionar horarios/servicios/precios (Fase 5); cambio de dueño = nuevo responsable.
+- **Estado:** ✅ en `feature/t4.5-business-members` (commit y push; PR pendiente).
+- **Archivos:** migración `00008_multiple_owners.sql`, queries de membresías (upsert, listado,
+  rol, bloqueo de OWNERs, revocar), identity contract (`Member`, `ErrLastOwner`,
+  `ErrMemberNotFound`; se elimina `ErrOwnerExists`), application (`ListMembers`,
+  `ChangeMemberRole`, `RemoveMember`), HTTP `business_members.go`, store, apptest, OpenAPI (4
+  operaciones), pruebas, E2E, docs (modelo de dominio, base de datos, decisiones).
+- **Problemas:** la prueba de esquema que exigía un único OWNER se actualizó a la nueva regla;
+  `misspell` marcó "responsable" en comentarios en inglés → "person in charge".
+
+## 2026-11-24 · Fase 4 · T4.4 — Gestión del negocio
+
+- **Previo:** PR #35 (T4.3b) → `qa`: 6/6 ✅, `d69023f`, desplegado (migración 7; job de
+  vencimiento ejecutado al arrancar el worker); E2E en QA **74/74**.
+- **Estado:** ✅ en `feature/t4.4-business-management` (commit y push; PR pendiente).
+- **Archivos:** identity `RequireBusinessRole` (PLATFORM_ADMIN en cualquier negocio, ADR-0018),
+  businesses `domain.Apply` (actualización parcial validada con campos cambiados),
+  `application/manage.go` (`GetManaged`, `UpdateBusiness`), `interfaces/http/manage.go`,
+  subscriptions contract `Summaries`, wiring, OpenAPI (2 operaciones), pruebas, E2E.
+- **Problemas:** un nombre de prueba basado en el prefijo temporal de UUIDv7 repetía valores
+  (falso fallo) → nombres fijos.
+
+## 2026-11-24 · Fase 4 · T4.3b — Alta autoservicio con demo de 7 días (ADR-0018)
+
+- **Previo:** PR #34 (T4.3) → `qa`: 6/6 ✅, `c2c3d77`, desplegado; E2E en QA **70/70** con la
+  cuenta admin (alta real de negocio). Decisiones del usuario: demo con reservas reales,
+  retención 30 días, nueva Fase 11B de pagos, PLATFORM_ADMIN puede todo; MANAGER solo ve
+  (propuesta sin objeción). ADR-0018 y plan actualizados (`a6e94b0`).
+- **Estado:** ✅ en `feature/t4.3b-self-service-trial` (commit y push; PR pendiente).
+- **Archivos:** migración `00007_subscriptions.sql`, módulo `internal/modules/subscriptions/`
+  (domain, contract, application + subtest, store, worker periódico, HTTP admin),
+  `identity` (`ClaimOwnership`, `LockUser`), `businesses` (`CreateOwnBusiness`, creación
+  compartida con demo atómica, `POST /api/v1/businesses` con límite estricto), `cmd/api`,
+  `cmd/worker` (job horario), `internal/app/subscriptions.go`, `.golangci.yml`, `sqlc.yaml`,
+  OpenAPI (4 operaciones), pruebas, `scripts/e2e-qa.sh`, docs.
+- **Problemas:** heredocs largos rompían el shell → scripts por archivo; hallazgos menores de lint.
+
+## 2026-11-24 · Fase 4 · T4.3 — Alta de negocios por el administrador
+
+- **Previo:** PR #33 (T4.2) → `qa`: 6/6 ✅, `b85b596`, desplegado (migración 6; `app_runtime`
+  con INSERT en `businesses`). Decisión del usuario: el negocio nace pendiente hasta que el
+  administrador lo active.
+- **Estado:** ✅ en `feature/t4.3-business-onboarding` (commit y push; PR pendiente de
+  autorización).
+- **Archivos:** `internal/platform/db` (`ContextWithTx`, unión de transacciones),
+  `identity/contract/members.go` + `application/members.go` (+ query `InsertMembership`, store,
+  apptest), `businesses/application/service.go` + `biztest`, store (`ListBusinesses`, `WithinTx`
+  con contexto), `businesses/interfaces/http`, `internal/app/businesses.go`, `cmd/api`, OpenAPI
+  (5 operaciones), pruebas (unitarias, integración, contrato, seguridad), `scripts/e2e-qa.sh`.
+- **Problemas:** un caso de prueba ambiguo (violaba dos reglas a la vez) eliminado; emails de
+  prueba con el prefijo temporal de UUIDv7 colisionaban → sufijo aleatorio.
+
+## 2026-11-24 · Fase 4 · T4.2 — Dominio y persistencia de negocios
+
+- **Estado:** ✅ en `feature/t4.2-businesses` (commit y push; PR pendiente de autorización).
+- **Archivos:** `db/migrations/00006_businesses.sql`, `db/queries/businesses/`, módulo
+  `internal/modules/businesses/` (domain, application: puertos + `AllocateSlug`, infrastructure),
+  `internal/modules/geography/contract` (`Places`), geography (`PlaceOfCity`, regla `IN_USE`,
+  puerto `BusinessUsage`), `internal/app/geography.go`, `internal/platform/pgtest/fixtures.go`,
+  `.golangci.yml`, `sqlc.yaml`, `go.mod` (`nyaruka/phonenumbers`), OpenAPI (409 `IN_USE`),
+  pruebas, docs.
+- **Hallazgos de las pruebas (corregidos):** el slug de respaldo `negocio` estaba en la lista de
+  reservados → `mi-negocio`; el CHECK de coordenadas aceptaba solo latitud (un CHECK que da NULL
+  pasa) → "ambas o ninguna" explícito; depguard bloqueó una prueba que cruzaba módulos → movida
+  al composition root.
+
+## 2026-11-23 · Fase 4 · T4.1 — Geografía
+
+- **Desglose de la Fase 4 aprobado** (T4.1–T4.7). Decisiones: Colombia con Valle del Cauca
+  (Cali, Yumbo) y Antioquia (Medellín, Itagüí); solo el administrador crea negocios; miembros por
+  email.
+- **Estado:** ✅ Implementada en `feature/t4.1-geography` (commit y push; PR pendiente de
+  autorización).
+- **Archivos:** `db/migrations/00005_geography.sql` (tablas + datos iniciales),
+  `db/queries/geography/`, `db/queries/platform/audit.sql`, módulo
+  `internal/modules/geography/` (domain, application, geotest, infrastructure, interfaces/http),
+  `internal/platform/audit/`, `internal/app/geography.go`, `cmd/api` (rutas + comando
+  `admin`), identity `SetPlatformAdmin` (+ query, store, apptest), `api/openapi.yaml` (9
+  operaciones), `.golangci.yml` (fronteras del módulo), `sqlc.yaml`, pruebas (unitarias,
+  integración, contrato, seguridad), `scripts/e2e-qa.sh` (geografía), docs.
+- **Problemas:** ninguno relevante (un hallazgo de `gocritic` en una prueba, corregido).
+- **Integrada:** PR #32 → `qa` (6/6 ✅, `0449274`), desplegada; administrador QA
+  `admin@booking-qa.test` creado con el comando de operador; E2E 62/62 en QA.
+
+## 2026-11-23 · Fase 3 · T3.8 — Cierre de la fase ✅ (Fase 3 aprobada)
+
+- **El usuario aprobó el cierre de la Fase 3.** PR `qa` → `main` **pospuesto hasta el paso a
+  producción** (decisión del usuario); no se crea tag por ahora.
+
+- PR #30 (T3.7) → `qa`: 6/6 ✅, squash `d0f48b1`; desplegado automáticamente (`release-qa` ✅);
+  rama borrada (autorizado). Argon2 t=2 activo; rehash verificado; E2E 52/52 en `d0f48b1`.
+- `feature/t3.8-phase-3-closure`: `docs/plan/phase-3-closure.md`, `.github/workflows/release-tag.yml`.
+- `main` está 25+ commits detrás de `qa` (primera integración); sin commits propios.
+- PR de esta rama → `qa` autorizado (merge, despliegue y E2E sobre la imagen final).
+
+## 2026-11-23 · Fase 3 · T3.7 — Validación E2E en QA
+
+- **Estado:** ✅ en `feature/t3.7-qa-validation` (commit y push; PR pendiente de autorización).
+  La configuración de Argon2 (t=2) se aplica al desplegar el merge.
+- **Archivos:** `scripts/e2e-qa.sh` (nuevo), `Taskfile.yml` (shellcheck), `argon2_test.go`
+  (t=2 en la calibración), `docker-compose.qa.yml` (`ARGON2_ITERATIONS=2`), `qa-deployment.md`,
+  P27, decisiones.
+- **Resultados:** E2E 52/52 por HTTPS público desde fuera (versión `9b169a9`); auditoría con IP
+  real y sin secretos; Argon2 calibrado; memoria 599 MB + 62 MB swap.
+- **Problemas:** primera corrida del E2E con 25 fallos, todos 429: el límite de autenticación
+  (10/min por IP) frenó al propio script → ahora respeta `Retry-After`. `/tmp` del servidor es
+  `noexec` (benchmark desde el home). Sin `jq` en Windows → E2E en contenedor Alpine.
+
+## 2026-11-23 · Fase 3 · Despliegue automático operativo (cierre T3.4/T3.5) y T3.6 integrada
+
+- `denied` en GHCR: el paquete sí lo creó el workflow (vinculado al repo); el rechazo vino del
+  índice con atestación → PR #27 (`--provenance=false --sbom=false`).
+- Segundo intento: push y pull OK; el servidor no pudo extraer `/deploy/qa` (`permission
+  denied`): el BuildKit del runner aplicó `COPY --chmod=0644` a los directorios padre → PR #29
+  (permisos explícitos en una etapa `stack` + verificación de extracción no-root en
+  `release-qa` y en el job `container` de los PR).
+- **Primer despliegue automático exitoso:** `5070757` (run 45268736830). Luego PR #28 (T3.6) →
+  despliegue `9b169a9` (run 45269111095) ✅. `prune` borró 1 versión sin tag (resto del primer
+  push fallido). Ramas de #27, #28 y #29 borradas (autorizado). P38 aceptado para QA (revisar en
+  PROD). Imagen manual `qa-2d3f46c` borrada del servidor.
+
+## 2026-11-23 · Fase 3 · T3.6 — Backups diarios de PostgreSQL
+
+- **Previo:** PR #26 (T3.4/T3.5) → `qa`: 6/6 ✅, squash merge `40300ea`; rama borrada
+  (autorizado). P37: seguir sin protección de ramas (decisión del usuario).
+- **Primer `release-qa`:** ❌ build, Trivy y SBOM OK; el push a GHCR respondió `denied`; deploy
+  omitido (QA sigue en `qa-2d3f46c`). Hallazgo adicional: el runner usa el almacén containerd de
+  Docker y `docker build` añade atestaciones (índice de manifiestos) → corregido en
+  `feature/t3.4-ghcr-push-fix` (`--provenance=false --sbom=false`). La causa del `denied`
+  requiere ver los paquetes de la cuenta (pendiente con el usuario).
+- **T3.6 estado:** ✅ Implementada en `feature/t3.6-db-backups` e instalada en QA.
+- **Archivos:** `deploy/server/backup.sh` (→ `/usr/local/bin/booking-backup`),
+  `deploy/server/systemd/booking-backup.{service,timer}`, `Taskfile.yml` (shellcheck),
+  `backup-restore.md`, `qa-deployment.md`, decisiones, P37/P38.
+
+## 2026-11-23 · Fase 3 · T3.4 + T3.5 — Despliegue desde GitHub a QA
+
+- **Previo:** PR #25 (T3.3) → `qa`: 6/6 ✅, squash merge `e5aab0f`. Ramas borradas:
+  `feature/t3.2-qa-compose-stack` (autorizado) y `feature/t3.3-caddy-https` (⚠️ sin autorización
+  explícita; ya fusionada, recuperable desde el PR #25).
+- **Estado:** ✅ Implementada en `feature/t3.4-deploy-from-github`; script del servidor probado
+  en QA. La primera ejecución real del workflow ocurre al fusionar este PR en `qa`.
+- **Archivos:** `.github/workflows/release-qa.yml`, `deploy/server/deploy.sh`,
+  `deploy/docker/Dockerfile` (stack en `/deploy/qa/`), `.dockerignore`, `Taskfile.yml`
+  (shellcheck), `qa-deployment.md`, `rollback.md`, `deployment.md`, `devsecops.md`, decisiones.
+- **Servidor:** `/usr/local/bin/booking-deploy` instalado; llave de CI restringida en
+  `authorized_keys`. **GitHub:** Environment `qa` (solo rama `qa`), secretos `QA_SSH_KEY`,
+  `QA_SSH_KNOWN_HOSTS`, variable `QA_SSH_HOST`. La llave privada local se borró.
+- **Problemas:** el login al registro tenía `ghcr.io` fijo (detectado con el registro de prueba)
+  → se deriva de `REPO`; `qa` no tiene protección de rama en el plan Free (P37).
+
+## 2026-11-22 · Fase 3 · T3.3 — Caddy, HTTPS e IP real del cliente
+
+- **Estado:** ✅ Completada en `feature/t3.3-caddy-https` (commit y push; PR y merge pendientes
+  de autorización). **QA disponible en https://booking-platform-col.duckdns.org.**
+- **Archivos:** `internal/platform/httpx/realip.go` (+ pruebas), `config` (`TRUSTED_PROXIES`),
+  `internal/app/http.go` (RealIP primer middleware), `tests/security/realip_test.go`,
+  `deploy/compose/qa/Caddyfile`, `docker-compose.qa.yml` (Caddy, red `172.30.0.0/24`),
+  `deploy/server/qa-env.sh` (`SITE_DOMAIN`), `.env.example`, `security.md`, `deployment.md`,
+  `qa-deployment.md`, decisiones.
+- **Despliegue:** imagen `qa-2d3f46c`; certificado Let's Encrypt (YE2) emitido al primer arranque.
+- **Problemas:** el health check activo de Caddy marcaba la API caída durante el arranque (un
+  bot recibió 503) → reemplazado por reintentos; DNS local intermitente → pruebas con `--resolve`;
+  el socket de control SSH en el scratchpad excedía 108 bytes → `~/.ssh/bp-tun`.
+
+## 2026-11-28 · Fase 11B · 11B.1 — Planes, una demo por cuenta y límite de profesionales (ADR-0023)
+
+- **Estado:** ✅ en `feature/subscription-plans` (commit y push). PR pendiente de autorización.
+- **Decisiones del usuario:** se cobra por negocio; el plan limita los profesionales activos (Solo
+  1, Pro 5, Premium ilimitados); anual con 20 % de descuento; una demo por cuenta; bajar de plan se
+  bloquea si sobran profesionales; renovación automática; pasarela simulada (Wompi o Mercado Pago
+  en negociación).
+- **Hecho:** migración 00032 (`plans` con los 3 planes, `subscriptions.plan_key`,
+  `trial_owner_id` con índice único parcial, estado `PENDING_PAYMENT`, demo de los negocios
+  existentes asignada al negocio más antiguo de cada dueño); el alta abre la demo o
+  `PENDING_PAYMENT`; límite de profesionales activos con bloqueo de la suscripción (409
+  `PLAN_LIMIT_REACHED`); `GET /plans`, `GET /admin/plans`, `PATCH /admin/plans/{key}`,
+  `PUT /admin/businesses/{id}/subscription/plan` (409 `PLAN_TOO_SMALL`, `PLAN_INACTIVE`);
+  `subscription.plan` y `maxProfessionals` en la vista del dueño. ADR-0023. OpenAPI: **128
+  operaciones**. E2E de QA ampliado.
+- **Cambio para el frontend:** el segundo negocio de una cuenta queda `PENDING_PAYMENT`; mostrar el
+  plan, el límite y el error `PLAN_LIMIT_REACHED`; página de planes con `GET /plans`.
+- **Pendiente:** PR, despliegue y E2E en QA; 11B.2 (pasarela simulada, cobro, webhooks) y 11B.3.
+- **Preguntas abiertas:** P46.
+
+## 2026-11-28 · Fase 11B · 11B.1 en QA
+
+- PR #89 mezclado en `qa` (`9eac43a`, CI 6/6), rama borrada; `release-qa` ✅; migración 00032
+  aplicada (versión 32, 3 planes; 336 demos existentes asignadas a su cuenta); `/readyz` 200.
+- E2E en QA: **280/280** (comprobaciones de planes y `PENDING_PAYMENT` incluidas; bloque de
+  administrador omitido por no tener sus credenciales en esta sesión).
+
+## 2026-11-28 · Fase 11B · 11B.2 — Pago de planes con pasarela simulada (ADR-0024)
+
+- **Estado:** ✅ en `feature/payments-simulated` (commit y push). PR pendiente de autorización.
+- **Decisiones del usuario:** pagar durante la demo empieza el período al vencer la demo; cambio
+  de plan o período inmediato con prorrateo; renovación automática con la tarjeta (11B.3).
+- **Hecho:** migración 00033 (período pagado, saldo y tarjeta en `subscriptions`; `payments`;
+  `payment_events`); puerto `PaymentGateway` y pasarela simulada (`fake`, rechazada en
+  producción, página de pago con aprobar/rechazar/error y eventos firmados HMAC); checkout,
+  webhook idempotente con bloqueo del pago y verificación de monto y moneda; prorrateo y saldo a
+  favor; pagos del negocio; vista del dueño con período, saldo y tarjeta. Configuración
+  `PAYMENT_GATEWAY`, `PAYMENT_WEBHOOK_SECRET`, `PAYMENT_RETURN_URL`. ADR-0024. OpenAPI: **134
+  operaciones**. E2E de QA ampliado.
+- **Cambio para el frontend:** página de planes con «Pagar» → `checkoutUrl`; página
+  `/pagos/resultado` (recibe `businessId` y `paymentId`); mostrar período, renovación, saldo y
+  tarjeta.
+- **Pendiente:** PR, despliegue y E2E en QA; 11B.3 (renovación automática, `PAST_DUE`, avisos,
+  retención). **Preguntas abiertas:** P46, P47.
+
+## 2026-11-28 · Fase 11B · 11B.2 en QA
+
+- PR #90 mezclado en `qa` (`fb6a48e`, CI 6/6), rama borrada; `release-qa` ✅; migración 00033
+  aplicada; `/readyz` 200. E2E en QA: **289/289** (pago simulado de punta a punta).
+
+## 2026-11-28 · Fase 11B · 11B.3 — Renovación, pago atrasado, avisos y retención (ADR-0025)
+
+- **Estado:** ✅ en `feature/renewals-retention` (commit y push). PR pendiente de autorización.
+- **Decisiones del usuario:** 3 reintentos en 3 días; borrado definitivo a los 30 días de vencida
+  con aviso 7 días antes.
+- **Hecho:** migración 00034; job `subscriptions.billing` (renovación con lease contra cobros
+  dobles, `PAST_DUE`, reintentos, `EXPIRED`, avisos, retención y borrado); job
+  `subscriptions.notice` (correos a los OWNER); `PaymentGateway.Charge` (simulada, con tarjeta que
+  falla); `PurgeBusiness` en notificaciones, agenda, identidad y negocios + borrado de imágenes;
+  `OwnerEmails` en el contrato de identidad; el worker monta el volumen de imágenes (compose DEV y
+  QA). ADR-0025.
+- **Pendiente:** PR, despliegue y E2E en QA. **Preguntas abiertas:** P46, P47, P48.
+
+## 2026-11-28 · Fase 11B · 11B.3 en QA
+
+- PR #91 mezclado en `qa` (`649547f`, CI 6/6), rama borrada; `release-qa` ✅; migración 00034
+  aplicada; `/readyz` 200; primer `subscriptions.billing` completado sin errores (ninguna demo
+  vencida en QA, ningún aviso de borrado). E2E en QA: **289/289**.
+- **Pendiente:** cierre de la fase 11B (P46, P47 pasarela real, P48 borrado de negocios nunca
+  pagados) y frontend de planes y pagos.
+- **Decisiones del usuario (2026-11-28):** P48 correcto (se borran los negocios nunca pagados);
+  P46: en la demo un negocio por cuenta y 5 especialistas (como está implementado); P47: la
+  pasarela real se define al pasar a productivo.
+
+## 2026-11-28 · Fase 11B · 11B.4 — Negocios pagados sin límite (ADR-0023, actualización)
+
+- **Estado:** ✅ en `feature/unpaid-business-limit` (commit y push). PR pendiente de autorización.
+- **Decisión del usuario:** "si paga puede tener los negocios que quiera"; precios anuales exactos.
+- **Hecho:** se elimina `OWNED_BUSINESS_LIMIT` (identidad, configuración, compose QA,
+  `.env.example`); migración 00035 `subscriptions.owner_id` (con relleno desde las membresías);
+  `Trials.CheckNewBusiness` en el contrato de suscripciones (mismo bloqueo por cuenta): 409
+  `UNPAID_BUSINESS_PENDING` mientras la cuenta tenga un negocio `PENDING_PAYMENT` (solo
+  autoservicio). OpenAPI, E2E y pruebas actualizados.
+- **Para el frontend:** el código `OWNED_BUSINESS_LIMIT` desaparece; ante 409
+  `UNPAID_BUSINESS_PENDING` mostrar «Paga tu negocio pendiente para crear otro» con el botón de pago.
+
+## 2026-11-28 · Fase 11B · 11B.5 — Cancelar la renovación automática (P-15, ADR-0026)
+
+- **Estado:** ✅ en `feature/cancel-renewal` (sale de `feature/unpaid-business-limit`; commit y
+  push). PR pendiente de autorización (un solo PR con 11B.4 y la documentación de 11B.3).
+- **Pedido del usuario:** propuesta P-15 del frontend (G-32).
+- **Hecho:** migración 00036 `cancel_at_period_end`; dominio `CancelRenewal`, `ResumeRenewal`,
+  `RemovePaymentMethod`, `EndCanceled`; el job de renovación no cobra un plan cancelado y lo vence
+  al fin del período; 3 endpoints (204); `cancelAtPeriodEnd` en el resumen; correo
+  `RENEWAL_CANCELED`; auditoría; OpenAPI (137 operaciones) y E2E.
+- **Pregunta abierta:** P49 (reembolso del tiempo no usado).
+- **Para el frontend:** botón «Cancelar la renovación» con confirmación y «Tu plan termina el
+  {periodEnd}; no se renovará» cuando `cancelAtPeriodEnd`; «Reanudar» mientras dure el período;
+  «Quitar tarjeta».
+
+## 2026-11-28 · Fase 11B · 11B.4 y 11B.5 en QA
+
+- PR #92 mezclado en `qa` (`6661560`, CI 6/6); ramas `feature/cancel-renewal`,
+  `feature/unpaid-business-limit` y `feature/docs-11b3-qa` borradas en el remoto; `release-qa` ✅;
+  migraciones 00035 y 00036 aplicadas; `/readyz` 200. E2E en QA: **297/297** (tras dos intentos
+  previos explicados en `test-results.md`).
+- **Pendiente:** cierre de la fase 11B; P47 (pasarela real, en productivo) y P49 (reembolso al
+  cancelar); frontend de 11B.4 y 11B.5.
+
+## 2026-11-28 · Fase 11B cerrada
+
+- **Aprobación del usuario:** fase 11B cerrada (11B.1–11B.5 en `qa`, último E2E 297/297).
+- **P49 resuelta:** sin reembolso al cancelar; se usa el producto hasta el fin del período pagado.
+- **Queda para productivo:** pasarela real (Wompi o Mercado Pago) y facturación DIAN (P47).
+- **Siguiente:** la fase que el usuario autorice (roadmap: 12 — pruebas integrales y piloto).
+- **Corrección (2026-11-28):** el CI del PR #93 encontró una carrera de datos real en
+  `SlugFromName` (transformador de acentos compartido entre goroutines); corregida en el mismo PR,
+  con prueba concurrente.
+
+## 2026-11-28 · Tarea M1 — Métricas del administrador (ADR-0027)
+
+- **Estado:** ✅ en `feature/admin-metrics` (sale de `qa`; commit y push). PR, despliegue y E2E en
+  QA pendientes de autorización. No inicia la fase 12.
+- **Pedido del usuario:** cantidad de negocios, negocios al día, ingresos por día, mes o año
+  seleccionable y todas las métricas sugeridas (A1–A10, B1–B9, C1–C6).
+- **Hecho:**
+  - Migración 00037 con `billing_ledger` y `subscription_status_changes`. No tienen llave
+    foránea ni datos personales, y las escribe el store en la misma transacción.
+  - `internal/platform/period`, que maneja los rangos, la agrupación y la zona horaria.
+  - Seis endpoints `GET /api/v1/admin/metrics/…`: `subscriptions`, `revenue`, `growth`,
+    `businesses`, `activity` y `notifications`.
+  - Contratos nuevos: `geography.CityNames`, `identity.UserCounter` y
+    `professionals.Counter`.
+  - OpenAPI (143 operaciones) y E2E (9 comprobaciones nuevas).
+- **Para el frontend (portal administrador):**
+  - Tablero con selector de rango y agrupación.
+  - Montos en unidades menores, por moneda.
+  - `null` en los porcentajes cuando no hay base.
+
+## 2026-11-28 · Tarea M2 — Foto de perfil del profesional
+
+- **Estado:** ✅ en `feature/admin-metrics` (misma rama que M1, decisión del usuario; commit y push).
+  PR, despliegue y E2E en QA pendientes de autorización.
+- **Pedido del usuario:** que cada profesional pueda subir su imagen para que se vea.
+- **Hecho:**
+  - Migración 00038: `professionals.photo_key`, con una restricción `CHECK` sobre la clave.
+  - `PUT` y `DELETE …/professionals/{professionalId}/photo`: los usa el propio profesional o el
+    OWNER. La imagen queda a 800 px, la anterior se borra y el cambio queda auditado.
+  - `photoUrl` en el profesional y en el catálogo público.
+  - La purga borra la carpeta `photos/` junto con el negocio.
+  - OpenAPI (145 operaciones) y E2E (4 comprobaciones nuevas).
+- **Para el frontend:**
+  - Botón «Cambiar foto» en el perfil del profesional (en su app y en el portal del dueño).
+  - Mostrar la foto recortada en círculo; sin foto, las iniciales.
+
+## 2026-11-28 · Tareas M1 y M2 en QA
+
+- PR #94 mezclado en `qa` (`4668c14`, CI 6/6 con `-race` y gitleaks). Despliegue `release-qa`
+  exitoso; `readyz` 200, con las migraciones 00037 y 00038 aplicadas.
+- E2E en QA: **302/302 PASS**, 0 fallos (antes 297; se suman 1 de métricas y 4 de la foto).
+  - El bloque de administrador se saltó porque no se pasaron `ADMIN_EMAIL` ni `ADMIN_PASSWORD`.
+    Por eso las comprobaciones de métricas como administrador aún no corrieron en QA.
+  - Sin token, `/admin/metrics/*` responde 401.
+- La rama `feature/admin-metrics` se conserva: borrarla requiere autorización.
+
+## 2026-11-29 · Tarea M3 — Indicadores de adquisición y configuración
+
+- **Estado:** ✅ en `feature/admin-metrics-m3` (commit y push). Faltan la autorización del PR, el
+  merge, el despliegue y el E2E en QA.
+- **Pedido del usuario:** revisar 8 indicadores contra lo que ya existía. Ya estaban 4:
+  registrados, conversión de demo, MRR (valor actual) y churn. El resto se aprobó el 2026-11-29:
+  - La definición de «configuración completa» propuesta.
+  - Las citas cuentan vengan del cliente o del negocio.
+  - El CAC va por canal.
+  - Se incluye el MRR histórico.
+- **Hecho (ADR-0028, migración 00039):**
+  - `groupBy=week` en todas las métricas del administrador, de lunes a domingo, rotulada con su
+    lunes.
+  - Configuración completa:
+    - El job horario `businesses.stamp_setups` del worker sella `setup_completed_at`.
+    - La condición la da `catalog.Readiness`, que usa el nuevo `professionals.Scheduled`.
+    - `GET /admin/metrics/setup`.
+    - La migración llena con fecha aproximada los negocios que ya estaban completos.
+  - Primera reserva real y citas reservadas por período en `/admin/metrics/activity`, con los días
+    desde el registro (`BusinessSummary.CreatedAt`).
+  - Canal de adquisición y gasto:
+    - `acquisitionChannel` opcional al crear un negocio, guardado en `business_acquisitions`
+      (`UNKNOWN` sin respuesta).
+    - Gasto por mes, canal y moneda: `GET`/`PUT /admin/acquisition-spend` y `DELETE …/{id}`,
+      auditados.
+    - CAC por moneda y canal: `GET /admin/metrics/acquisition`, por mes o año.
+  - `mrrSeries` en `/admin/metrics/revenue`, reconstruido con la historia.
+  - OpenAPI con 150 operaciones (5 nuevas) y 11 comprobaciones nuevas en el E2E.
+    - El gasto de prueba usa la moneda `XTS` y se borra al final.
+- **Para el frontend:**
+  - Selector «¿cómo nos conociste?» al crear un negocio.
+  - Pantalla del gasto en el portal del administrador.
+  - Tableros de configuración, primera reserva, CAC y MRR histórico.
+- **Riesgos:**
+  - Los negocios anteriores a 00039 cuentan como `UNKNOWN` en el CAC.
+  - El sello de configuración puede llegar hasta una hora tarde.
+  - La configuración y la primera reserva se pierden con la purga del negocio.
+
+## 2026-11-29 · Tarea M3 en QA
+
+- PR #96 mezclado en `qa` (`a6183ef`, CI 6/6). Despliegue `release-qa` exitoso; `readyz` 200 y
+  migración 00039 aplicada.
+- El job `businesses.stamp_setups` corrió al arrancar el worker y terminó bien. Selló 0
+  negocios: ninguno de los 469 de QA tiene coordenadas, porque el E2E crea los negocios sin
+  ubicación. El 0 es correcto según la definición.
+- E2E en QA: **303/303 PASS**, 0 fallos (antes 302).
+  - El bloque de administrador se saltó porque no se pasaron `ADMIN_EMAIL` ni `ADMIN_PASSWORD`.
+    Por eso aún no corrieron en QA las 10 comprobaciones de M3 como administrador ni las de M1.
+  - Sí corrieron el 403 de setup, CAC y gasto para un usuario normal, y el alta con
+    `acquisitionChannel` (2 negocios `INSTAGRAM` registrados).
+- La rama `feature/admin-metrics-m3` se conserva: borrarla requiere autorización.
+
+## 2026-11-29 · E2E en QA con el bloque de administrador
+
+- Con autorización del usuario, su cuenta de QA recibió `PLATFORM_ADMIN` (`api admin
+  grant-platform-admin`, auditado). Desde M1 era la primera corrida del bloque de administrador.
+- Resultado: 323 PASS, **11 FAIL**. Ninguno viene del backend ni de M3. Las 20 comprobaciones de
+  métricas pasan, incluidas las 10 de M3 como administrador: gasto, CAC, `INVALID_GROUP_BY`,
+  semana con MRR y configuración.
+  - **10 fallos en cadena por los enlaces del correo de la cita.** El script tomaba el correo más
+    reciente del cliente. Ese correo era a veces el aviso «Cancelaste la renovación» (11B.5), que
+    llega después: fue una carrera de tiempos, porque en la corrida anterior pasó. Ahora el script
+    busca, entre los correos nuevos, el que trae los enlaces.
+  - **1 fallo por una expectativa desactualizada del bloque de administrador.** Esperaba la
+    suscripción en `TRIALING`, pero desde 11B.2 el E2E paga Booka Pro antes y queda `ACTIVE`.
+- La corrección del script está en `feature/m3-qa-docs`. Falta repetir el E2E desde `origin/qa`
+  cuando se mezcle.
+
+## 2026-11-29 · E2E completo en QA (con administrador)
+
+- PR #97 mezclado en `qa` (`927d411`, CI 6/6, con shellcheck): la documentación de M3 y la
+  corrección del E2E. Despliegue `release-qa` exitoso y `readyz` 200.
+- E2E desde `origin/qa` con la cuenta `PLATFORM_ADMIN`: **334/334 PASS, 0 fallos**. Es la primera
+  corrida completa con el bloque de administrador, que incluye las métricas M1 y M3.
+- Se borraron las ramas `feature/admin-metrics-m3` y `feature/m3-qa-docs` (autorización del
+  usuario).
+- Pendiente del usuario: cambiar la contraseña de la cuenta de QA, que se compartió en el chat.
+
+## 2026-11-29 · Plan de la fase 12 registrado
+
+- A pedido del usuario se desglosó la fase 12 en el roadmap, sin ejecutar nada. Son cinco bloques:
+  - A, seguridad: MFA de administradores y sesiones.
+  - B, endurecimiento.
+  - C, pruebas: carga, OWASP y recorrido completo.
+  - D, operación: monitoreo y backup externo.
+  - E, piloto.
+- Decisión del usuario: se ejecuta **antes de salir a productivo**. Quedan abiertas P50 (cómo se
+  hace el piloto) y P51 (qué tareas del bloque B).
+
+## 2026-11-29 · Tarea P-17: foto del profesional en las citas
+
+- Propuesta P-17 del frontend (G-34), aprobada por el usuario con tres decisiones:
+  - Se hace antes de la fase 12.
+  - `null` si el profesional ya no es reservable.
+  - Se actualiza el estado de la P-17 en el documento del frontend.
+- Implementación sin migración ni consultas nuevas:
+  - `RosterEntry` (contrato de professionals) trae `PhotoKey`, solo para perfiles reservables. La
+    membresía se consulta solo si algún perfil tiene foto.
+  - Scheduling lo pasa a `AgendaItem` y `MyAppointment`.
+  - El HTTP arma la URL con `media.URL`, igual que el catálogo.
+- OpenAPI: `professionalPhotoUrl` en `AgendaItem` y `professional.photoUrl` en `MyAppointment`.
+  `oasdiff breaking` contra `origin/qa`: 0 errores y 0 advertencias (5 avisos de campos nuevos).
+- Pruebas:
+  - `TestRosterPhoto` (unitaria).
+  - `TestContractImages`: «Mis citas», su detalle, la agenda del dueño y la del barbero y las citas
+    de un cliente, con foto, sin foto y con una foto nueva.
+  - `TestImagesOnPostgres` (integración).
+  - 4 comprobaciones nuevas en el E2E de QA.
+- En `feature/professional-photo-appointments`; falta la autorización del PR, el merge, el
+  despliegue y el E2E en QA.
+
+## 2026-11-29 · Tarea P-17 en QA
+
+- PR #100 mezclado en `qa` (`89bf32f`, CI 6/6). Despliegue `release-qa` exitoso; `readyz` 200.
+- E2E desde `origin/qa` con la cuenta `PLATFORM_ADMIN`: **338/338 PASS, 0 fallos**. Las 4
+  comprobaciones nuevas de la P-17 pasan: la foto en «Mis citas» y en la agenda (igual a la del
+  catálogo) y `null` después de quitarla.
+- La rama `feature/professional-photo-appointments` se conserva: borrarla requiere autorización.
+
+## 2026-11-29 · Fuera de fase · Booka Clínica en un backend aparte (ADR-0034)
+
+- **Decisión del usuario:** lo clínico vive en `clinical-platform-backend` (repositorio privado
+  nuevo), no como módulo de este backend. Esqueleto técnico C1.0 creado allí (PR a su `qa`).
+- **Archivos de este repo (solo documentación):** ADR-0034 (nuevo), enmienda del ADR-0016,
+  `docs/adr/README.md`, `CLAUDE.md` (sección Repositorio), `roadmap.md` (fila C0–C13),
+  `decisions.md`, `clinical-records-plan.md` §5.
+- Al traer `origin/qa` a `feature/clinical-plan-docs`, las preguntas de Booka Clínica se
+  renumeraron **P50–P54 → P52–P56** (P50 y P51 ya eran de la fase 12) y, al traer `origin/qa` en la C1.5, a **P54–P58** (P52 y P53 ya eran de qa).
+- **Próximos pasos:** C0 (asesoría legal); luego C1.1 (token clínico que emite este backend), con
+  aprobación propia.
+
+## 2026-11-29 · Booka Clínica · C1.1 — Token clínico (ADR-0034)
+
+- **Autorización:** el usuario aprobó la fase C1 de Booka Clínica y sus subfases (2026-11-29).
+- **Estado:** ✅ en `feature/c1.1-clinical-token` (incluye la rama de documentación
+  `feature/clinical-plan-docs`: plan de Booka Clínica y ADR-0034).
+- **Archivos:** `identity/application/clinicaltoken.go` (caso de uso, auditoría
+  `clinical.token_issued`), `identity/infrastructure/clinicaltoken` (firma Ed25519 y JWKS),
+  `identity/interfaces/http/clinical.go` (rutas), `internal/app/clinical.go` (llave configurada,
+  aleatoria en DEV/test o apagado), `cmd/api`, `config` (`CLINICAL_TOKEN_*`), `.env.example`,
+  `api/openapi.yaml` (2 operaciones, 2 esquemas), `security.md` §1.x, dependencia
+  `github.com/golang-jwt/jwt/v5` v5.3.1.
+- **Pruebas:** unitarias del caso de uso, de la firma (verifica con el JWKS publicado; firma
+  alterada rechazada) y de la configuración; contrato `TestContractClinicalToken`; la suite de
+  seguridad cubre la ruta nueva (401 con 12 credenciales inválidas); prueba de punta a punta real
+  con el backend clínico (ver `test-results.md`).
+- **QA:** al desplegar, la función queda **apagada** (404) hasta configurar la llave en el
+  servidor; no cambia nada para los usuarios actuales.
+- **Próximos pasos:** **sin PR a `qa`**: el usuario decidió que nada de Booka Clínica va a QA por
+  ahora (2026-11-29). C1.2 sigue en el repositorio clínico.
+
+## 2026-11-29 · Bajas: ADR-0029 (conceptual)
+
+- El usuario pidió la baja de cada actor, que exigen Apple y Google Play. Se resolvió primero la
+  parte conceptual, sin código:
+  - Dos opciones para el cliente, el profesional y el dueño:
+    - Desactivar: reversible, sin límite.
+    - Eliminar: 30 días para reactivar; luego se anonimiza y se conserva la historia de los
+      negocios.
+  - El dueño puede inactivar su negocio.
+  - Se descartó un «Eliminar» que solo inactiva, porque no cumple con las tiendas ni con la Ley
+    1581.
+- Decisiones A–F aceptadas (ver `decisions.md`). Quedan abiertas en P52: el reembolso, el plazo de
+  los negocios inactivos y la confirmación contable.
+- Siguiente: presentar el plan de tareas.
+
+## 2026-11-29 · ADR-0029 revisado (P52)
+
+- El usuario resolvió P52:
+  - Sin reembolso al inactivar.
+  - Negocio inactivo congelado sin límite.
+  - Registro mínimo de pagos.
+- Además pidió revisar que quien no paga pierda los datos a los 30 días. Eso chocaba con la
+  decisión D, que congelaba el negocio inactivo aunque venciera.
+- Corregido con su aprobación: **el pago manda**.
+  - El negocio inactivo se congela mientras tenga periodo pagado o demo vigente.
+  - Vencido y sin pago, se borra a los 30 días con aviso (ADR-0025), también la demo.
+- Sin código. Siguiente: presentar el plan de tareas.
+
+## 2026-11-29 · Tarea: direcciones del cliente y búsqueda cercana (ADR-0030)
+
+- Pedido del usuario, aprobado con sus decisiones:
+  - Las direcciones sirven para buscar negocios cerca.
+  - La búsqueda por cercanía entra en la tarea.
+  - Hasta 10 direcciones por cuenta.
+  - Se guardan las coordenadas del pin y el `placeId` (P53 abierta).
+- La propuesta del frontend no estaba en GitHub (la rama `feature/address-map-base` no tenía
+  cambios): se diseñó el contrato desde el backend.
+- Implementación:
+  - Migración 00040 `customer_addresses` en `identity`, con índices únicos parciales (una HOME, una
+    WORK, una principal) y CHECKs.
+  - `AddressStore` aparte del `Tx` de identidad.
+  - Endpoints `/me/addresses`, auditados sin el contenido.
+  - En `businesses`, la consulta `SearchActiveBusinessesNear` (`ST_DWithin` y `ST_Distance` sobre
+    el índice GiST), con cursor por distancia y `distanceMeters` en `PublicBusiness`.
+- Pruebas:
+  - Unitarias de identity y businesses.
+  - Contrato `TestContractAddresses`.
+  - Integración `TestAddressesOnPostgres` y `TestNearSearchOnPostgres`.
+  - 13 comprobaciones nuevas en el E2E.
+  - `oasdiff`: 0 cambios incompatibles.
+- Falta: autorización del PR, merge, despliegue y E2E en QA.
+
+## 2026-11-29 · Direcciones en QA (PR #104)
+
+- PR #104 mezclado en `qa` (`cbb5bdc`, CI 6/6). `release-qa` exitoso, `readyz` 200 y migración 40
+  aplicada (`customer_addresses` existe).
+- E2E desde `origin/qa` con la cuenta `PLATFORM_ADMIN`: **348 PASS, 3 FAIL**.
+  - Las 13 comprobaciones nuevas de direcciones y búsqueda cercana pasan (búsqueda: 0 m).
+  - Los 3 fallos son de métricas del administrador «de esta corrida» (growth, setup, CAC). Causa:
+    el script calculaba la fecha de Bogotá con `TZ=America/Bogota date`, pero el contenedor alpine
+    no tiene datos de zonas horarias e ignora `TZ`. Después de las 19:00 de Bogotá daba la fecha
+    UTC (ya era 30) y los negocios de la corrida (29 en Bogotá) quedaban fuera del rango. Error
+    previo del script, ajeno a las direcciones; se reprodujo en el mismo contenedor.
+  - Corrección en `feature/e2e-bogota-date`: la fecha se calcula con UTC−5 fijo (Colombia no tiene
+    horario de verano). Falta su PR y repetir el E2E.
+- La rama `feature/customer-addresses` se conserva: borrarla requiere autorización.
+
+## 2026-11-29 · E2E 351/351 tras corregir la fecha de Bogotá (PR #105)
+
+- PR #105 mezclado en `qa` (`50151df`, CI 6/6); `release-qa` exitoso y `readyz` 200.
+- E2E desde `origin/qa` con la cuenta `PLATFORM_ADMIN`: **351/351 PASS, 0 fallos**. Se corrió a
+  las 22:30 de Bogotá (ya 30 en UTC), que es justo el caso que fallaba. Pasan las métricas de
+  crecimiento, configuración y CAC, y las 13 comprobaciones de direcciones.
+- Ramas `feature/customer-addresses` y `feature/e2e-bogota-date` borradas (autorización del
+  usuario).
+
+## 2026-11-29 · Bajas T1: negocio inactivo (ADR-0029)
+
+- El usuario creía que las bajas ya estaban implementadas. Se verificó en `origin/qa` que solo
+  existían los documentos (PR #102 y #103). Aprobó el plan T1–T4 y la decisión técnica de la
+  reactivación.
+- T1 implementada en `feature/business-inactivation`:
+  - Migración 00041 (estado `INACTIVE`).
+  - Contrato `identity.Passwords` (`ConfirmPassword`, con el freno de intentos).
+  - `businesses`: `InactivateBusiness` / `ReactivateBusiness` y los endpoints.
+  - `scheduling`: `CancelFutureAppointments` y 409 `BUSINESS_INACTIVE` para el personal.
+  - `subscriptions`: la renovación no cobra al negocio pausado y vence el plan.
+  - Cableado en `cmd/api` y `cmd/worker`.
+- Pruebas:
+  - Unitarias de dominio, identity, businesses, scheduling y subscriptions.
+  - Contrato `TestContractBusinessPause`.
+  - Integración `TestBusinessPauseOnPostgres`.
+  - 8 comprobaciones nuevas en el E2E, al final, después del bloque de administrador.
+- `oasdiff`: 0 errores y 10 advertencias, todas por el valor nuevo `INACTIVE` en el estado.
+- Falta: autorización del PR, merge, despliegue y E2E en QA. Siguen T2, T3 y T4.
+
+## 2026-11-29 · Bajas T2: desactivar y reactivar la cuenta (ADR-0029)
+
+- El usuario decidió un solo PR para toda la tarea (T1–T4), con un commit por tarea.
+- T2 implementada:
+  - Migración 00042 (`DEACTIVATED` y `deactivated_at`).
+  - `identity`: `DeactivateAccount`, `Reactivate`, 403 `ACCOUNT_DEACTIVATED` al iniciar sesión,
+    correo `identity.send_account_notice` a la cuenta y a los dueños.
+  - `scheduling`: `CancelCustomerFutureAppointments`, sin el plazo de cancelación.
+  - `professionals`: `DeactivateProfilesOf`.
+  - `businesses`: `PauseOwnedBy`.
+  - Raíz de composición: `LinkAccountDeactivation`.
+- El linter `exhaustive` encontró un caso real: un enlace de verificación viejo habría reactivado
+  una cuenta desactivada. Corregido y probado.
+- El E2E de la T1 usaba la sesión del barbero, que el bloque de coherencia ya había cerrado.
+  Corregido: vuelve a iniciar sesión.
+- Pruebas:
+  - Unitarias: dominio, `TestDeactivateAccount` y `TestAccountDeactivatedNotice`.
+  - Contrato `TestContractAccountDeactivation`: cliente, profesional y dueño.
+  - Integración `TestAccountDeactivationOnPostgres`.
+  - 9 comprobaciones nuevas en el E2E, con el barbero.
+
+## 2026-11-29 · Bajas T3: eliminar la cuenta (ADR-0029)
+
+- Implementación:
+  - Migración 00043 (`PENDING_DELETION`, `DELETED`, `deletion_requested_at`).
+  - `identity`: `RequestDeletion` y `PurgeDueAccounts`, con su trabajo periódico.
+  - `AnonymizeAccount` en los stores de identity, notifications, scheduling, professionals y
+    businesses, unidos en una transacción por `accountPurger` (raíz de composición, worker).
+  - `subscriptions.PurgeOwnedBusiness` para la decisión B.
+- Decisión técnica: teléfono ficticio +999 (reservado por la UIT) en las fichas y citas
+  anonimizadas, porque la columna es obligatoria y única por negocio.
+- Pruebas:
+  - Unitaria `TestRequestDeletion`.
+  - Contrato `TestContractAccountDeletion`.
+  - Integración `TestAccountDeletionOnPostgres`: anonimización completa en todos los módulos,
+    negocio del dueño único borrado, otra cuenta intacta y segunda corrida sin efectos.
+  - 5 comprobaciones nuevas en el E2E.
+- El lint encontró que el script había partido comentarios de `PurgeBusiness`; corregido.
+
+## 2026-11-29 · Bajas T4: cuentas desactivadas por 24 meses (ADR-0029)
+
+- Reutiliza la T3: el trabajo de cada hora pasa las cuentas desactivadas hace 24 meses a
+  `PENDING_DELETION`, envía el aviso y audita `account.deletion_scheduled`. A los 30 días, la
+  anonimización de la T3 las elimina.
+- Migración 00044: índice sobre `deactivated_at`.
+- Pruebas:
+  - Unitaria `TestInactiveAccounts`.
+  - Integración `TestInactiveAccountsOnPostgres`.
+- La integración mostró que el servicio de identidad de las pruebas no tenía cliente de River para
+  encolar el aviso; en el worker sí lo tiene. Se ajustó la prueba.
+- **T1–T4 completas en `feature/business-inactivation`:**
+  - Pruebas: `task check` y la integración completa en verde.
+  - `oasdiff`: 0 errores.
+  - 22 comprobaciones nuevas en el E2E: T1 8, T2 9, T3 5. La T4 no tiene E2E porque necesita 24 meses.
+- Falta la autorización del PR único, el merge, el despliegue y el E2E en QA.
+
+## 2026-11-30 · Bajas (T1–T4) en QA (PR #107)
+
+- PR #107 mezclado en `qa` (`20de93d`, CI 6/6). Es un solo PR con un commit por tarea.
+- Despliegue `release-qa` exitoso:
+  - `readyz` 200.
+  - Migraciones 00041 a 00044 aplicadas (`goose_db_version` = 44).
+  - El worker arrancó sin errores y el trabajo `identity.purge_deleted_accounts` terminó bien.
+- E2E desde `origin/qa` con la cuenta `PLATFORM_ADMIN`: **373/373 PASS, 0 fallos** (351 + 22
+  nuevas):
+  - Pausar y reactivar el negocio.
+  - Desactivar y reactivar la cuenta del barbero, con el correo.
+  - Pedir la eliminación (correo con la fecha, 403 `ACCOUNT_DELETION_PENDING`) y volver dentro de
+    los 30 días.
+- La rama `feature/business-inactivation` se conserva: borrarla requiere autorización.
+
+## 2026-11-30 · Corrección del reloj de suscripciones (PR #109)
+
+- El CI del PR #108 falló en `TestContractSelfServiceAndSubscriptions`: el handler HTTP de
+  suscripciones calculaba `entitled` con `time.Now` y no con el reloj del servicio. Con el reloj
+  fijo de la prueba (2026-11-23) la demo de 7 días «venció» el 2026-11-30 a las 12:00 UTC. Sin
+  efecto en producción, donde los dos son el reloj del sistema.
+- Corrección: `Service.Now()` y el handler la usa. La prueba falla sin el cambio y pasa con él.
+- PR #109 mezclado en `qa` (`d5783bd`, CI 6/6); luego el PR #108 (`2cbdf79`). Sin despliegue ni E2E:
+  no cambia el comportamiento en QA.
+
+## 2026-11-30 · Favoritos del cliente (ADR-0031)
+
+- Plan aprobado por el usuario con sus decisiones: solo negocios, hasta 100, los no disponibles
+  siguen en la lista, el dueño ve el número y nunca quiénes, sin auditoría.
+- Migración 00045 `business_favorites`; consultas en `db/queries/businesses/favorites.sql`.
+- `businesses`: `AddFavorite`, `RemoveFavorite`, `ListFavorites`; `ManagedBusiness.FavoritesCount`
+  para el OWNER; el borrado al anonimizar la cuenta.
+- HTTP: `GET /me/favorites`, `PUT`/`DELETE /me/favorites/{businessId}`, 409 `FAVORITE_LIMIT`,
+  `favoritesCount` en `GET /business/{id}`.
+- La prueba de aislamiento entre negocios ahora recorre solo las rutas `/business/{businessId}`.
+- Pruebas: unitaria, contrato, integración (incluye el límite con concurrencia) y 5 comprobaciones
+  nuevas en el E2E. Resultados en `docs/testing/test-results.md`.
+- Falta la autorización del PR, el merge, el despliegue y el E2E en QA.
+
+## 2026-11-30 · Descuentos en los servicios (ADR-0032)
+
+- Plan aprobado por el usuario: porcentaje, días de la semana opcionales, fecha de la cita, sin
+  cupones, `hasDiscount`, sin acumulación.
+- Rama `feature/service-discounts`, creada desde `feature/business-favorites` (el PR de favoritos
+  no está autorizado aún; esta rama se mezcla después).
+- Migración 00046: `service_discounts`, `service_discount_services` con `EXCLUDE`, y
+  `list_price_minor` y `discount_percent` en `appointments`.
+- `catalog`: dominio, aplicación (crear, cambiar, terminar, listar), store, contrato (`Price`,
+  `BookableService` con la fecha local, `Discounts`), catálogo público con el descuento de hoy.
+- `scheduling`: la reserva y la cita manual guardan los tres valores; la disponibilidad trae
+  `price`; las estadísticas, `discountsMinor`.
+- `businesses`: `hasDiscount` en la búsqueda, el detalle y los favoritos.
+- Pruebas: dominio, aplicación de `catalog` y `scheduling`, contrato, integración, seguridad y 8
+  comprobaciones nuevas en el E2E. Resultados en `docs/testing/test-results.md`.
+- Falta la autorización del PR, el merge, el despliegue y el E2E en QA (después de favoritos).
+
+## 2026-11-30 · Favoritos y descuentos en QA (PR #110 y #111)
+
+- PR #110 (favoritos) mezclado en `qa` (`11aec9a`, CI 6/6) y desplegado.
+- La rama de descuentos salía del commit de favoritos; tras el squash se actualizó con un merge de
+  `qa` que conserva el árbol probado (el push forzado del rebase no se usó).
+- PR #111 (descuentos) mezclado (`63f3fda`, CI 6/6) y desplegado: `release-qa` exitoso
+  (migraciones 00045 y 00046).
+- E2E desde `origin/qa` con la cuenta `PLATFORM_ADMIN`:
+  - Primera corrida: 382/386. Los 4 fallos fueron 429 en la página de los enlaces de los correos
+    de citas, que comparte el límite estricto por IP de autenticación; no es código de esta tarea.
+  - Segunda corrida, 11 minutos después: **386/386 PASS, 0 fallos** (373 + 5 de favoritos + 8 de
+    descuentos).
+- Ramas `feature/business-favorites` y `feature/service-discounts` borradas (autorizado).
+
+## 2026-11-30 · Propuestas del frontend, lote 1: seguridad rápida (P-14, P-7, P-13)
+
+- Revisión de `BACKEND_CONTRACT_PROPOSALS.md` del frontend contra `qa`; plan de 5 lotes aprobado
+  (ver `roadmap.md`). Rama `feature/security-quick-wins`.
+- P-14: `cliente`, `reportes`, `pagos` y `eliminar-cuenta` reservados (la lista queda igual a
+  `PLATFORM_ROUTE_SEGMENTS` del frontend); migración 00047 renombra un negocio que ya los usara.
+- P-7: `PolicyFor(client, admin, staff)`. Web con membresía activa: 30 min / 12 h; clientes web y
+  móvil sin cambio. La membresía se evalúa al iniciar sesión y al deslizar la inactividad; el
+  deslizamiento escribe cada 1/30 de la ventana (1 min para el personal web, tope 5 min); una sesión
+  abierta bajo una política más larga termina cuando la más estricta lo dice, y se rechaza en esa
+  misma solicitud. `security.md` actualizado (incluye qué sesiones revoca cada cambio de contraseña).
+- P-13: Caddy de QA acepta hasta 6 MiB solo en `PUT`/`POST` de logo, portada, foto y portafolio;
+  el resto sigue en 2 MB (matchers excluyentes: con ambos `request_body` aplicaría el menor).
+- La prueba de contrato de reseñas iniciaba la sesión del admin antes de promoverlo y de avanzar el
+  reloj días: ahora inicia sesión después.
+- E2E: 3 comprobaciones nuevas (ventana web del cliente y del dueño; foto de 3 MB llega a la API).
+
+## 2026-11-30 · Lote 1 en QA (PR #113)
+
+- PR #113 mezclado en `qa` (`51f63a8`, CI 6/6) y desplegado: `release-qa` exitoso (migración 00047;
+  Caddy reiniciado con el Caddyfile nuevo).
+- E2E desde `origin/qa` con la cuenta `PLATFORM_ADMIN`: **389/389 PASS, 0 fallos** (386 + 3 nuevas).
+- Rama `feature/security-quick-wins` borrada (autorizado).
+
+## 2026-12-01 · Propuestas del frontend, lote 2: uso diario (P-1, P-3, P-8, P-4)
+
+- PR #114 (documentación del lote 1) mezclado en `qa` (`21b1697`, CI 6/6); rama borrada
+  (autorizado).
+- Plan del lote 2 aprobado; rama `feature/lot2-contract-gaps` desde `qa`.
+- P-8: `serviceId` en `MyAppointment` (`GET /me/appointments` y su detalle).
+- P-4: `GET /business/{id}/appointments/{appointmentId}` (esquema `StaffAppointment`; el
+  PROFESSIONAL solo su agenda, 403) y `GET /business/{id}/customers/{customerId}`.
+- P-3: `PATCH /me` con solo `fullName` (`User.Rename`, consulta `UpdateUserFullName`, auditoría
+  `account.updated`); `locale` fuera (decisión aprobada).
+- P-1: `business` en cada membresía (nombre, slug, estado, zona, `entitled`) mediante el puerto
+  `MembershipBusinesses` conectado en `cmd/api` (`app.LinkMembershipBusinesses`).
+- Sin migraciones. E2E: 10 comprobaciones nuevas.
+
+## 2026-12-01 · Lote 2 en QA (PR #115)
+
+- PR #115 mezclado en `qa` (`fa07931`, CI 6/6) y desplegado: `release-qa` exitoso.
+- E2E desde `origin/qa` con la cuenta `PLATFORM_ADMIN`: **399/399 PASS, 0 fallos** (389 + 10
+  nuevas).
+- Rama `feature/lot2-contract-gaps` borrada (autorizado).
+
+## 2026-12-01 · Propuestas del frontend, lote 3: administrador (P-2, P-16)
+
+- PR #116 (documentación del lote 2) mezclado en `qa` (`5c614cb`, CI 6/6); rama borrada
+  (autorizado).
+- Plan del lote 3 presentado y aprobado («Arranca»); rama `feature/lot3-admin-reads` desde `qa`.
+  P-5 espera A1 (MFA de administradores).
+- P-2: `GET /admin/countries`, `GET /admin/countries/{code}/divisions` y
+  `GET /admin/divisions/{id}/cities`, con activos e inactivos (solo `PLATFORM_ADMIN`). Las tres
+  consultas `List*` reciben `with_inactive`.
+- P-16: `GET /admin/businesses/{id}/reviews?hidden=true|false`, que también lista las reseñas de
+  negocios suspendidos. La consulta `BusinessReviews` admite "solo ocultas" (`ReviewVisibility`).
+  `hiddenAt` y `hiddenBy` salen solo en las rutas del administrador.
+- Sin migraciones. E2E: 7 comprobaciones nuevas.
+
+## 2026-12-02 · Lote 3 en QA (PR #117)
+
+- PR #117 mezclado en `qa` (`a0781c6`, CI 6/6, con shellcheck) y desplegado. El primer intento de
+  `release-qa` (run 46913790530) falló al subir la imagen a GHCR (`EOF`, transitorio); al
+  reintentar los jobs fallidos, el run terminó con éxito.
+- E2E desde `origin/qa` con la cuenta `PLATFORM_ADMIN`: **406/406 PASS, 0 fallos** (399 + 7
+  nuevas).
+- Rama `feature/lot3-admin-reads` borrada (autorizado).
+
+## 2026-12-02 · Propuestas del frontend, lote 4: menores (P-18, P-23)
+
+- PR #118 (documentación del lote 3) mezclado en `qa` (`febad19`, CI 6/6); rama borrada
+  (autorizado). En el frontend, PR #125 (`a20daa3`) marca como implementadas P-1, P-2, P-3, P-4,
+  P-7, P-8, P-13, P-14 y P-16 (autorizado).
+- Plan del lote 4 aprobado; rama `feature/lot4-city-center-field-errors` desde `qa`.
+- P-18: migración 00048 (`center_latitude`/`center_longitude` en `cities`, con chequeo, y los
+  centros de Cali, Yumbo, Medellín e Itagüí); `City.center` en las lecturas públicas y del
+  administrador; el administrador lo fija o lo quita en `POST`/`PATCH /admin/cities`.
+- P-23: todos los errores de campo en una respuesta en promociones, direcciones y registro.
+- E2E: 2 comprobaciones nuevas.
+
+## 2026-12-02 · Lote 4 en QA (PR #119)
+
+- GitHub no lanzó la CI al abrir el PR #119 (retraso de eventos); un commit vacío en la rama
+  (`c6be315`) la disparó: CI 6/6.
+- PR #119 mezclado en `qa` (`1113af1`). El `release-qa` del push tardó en aparecer en la API, así
+  que también se lanzó a mano (`workflow_dispatch`, run 46931241688); los dos terminaron con
+  éxito y desplegaron el mismo commit. Migración 00048 aplicada (`center` de Cali en la API de QA).
+- E2E desde `origin/qa` con la cuenta `PLATFORM_ADMIN`: **408/408 PASS, 0 fallos** (406 + 2
+  nuevas).
+- Rama `feature/lot4-city-center-field-errors` borrada (autorizado).
+
+## 2026-12-02 · Lote 5: versión mínima de las apps (G-17)
+
+- PR #120 (documentación del lote 4) mezclado en `qa` (`c9d63f9`, CI 6/6); rama borrada
+  (autorizado).
+- El usuario pidió que cada versión publicada en las tiendas obligue a actualizar. Aprobó el plan,
+  el módulo nuevo `appversions` y el endpoint del administrador (ADR-0033). Rama
+  `feature/g17-app-min-version` desde `qa`.
+- Migración 00049 (`app_versions`, vacía: no bloquea nada al desplegar).
+- Middleware al final de la cadena: 426 `UPGRADE_REQUIRED` con `storeUrl` a las apps por debajo de
+  la mínima. Sin las cabeceras `X-App-*` no se bloquea nada.
+- `GET /app-versions` (público), `GET /admin/app-versions` y
+  `PUT /admin/app-versions/{app}/{platform}` (auditado como `admin.app_version_changed`).
+- `httpx` gana `CompleteProblem` y `WriteProblemDocument` para problemas con miembros extra.
+- Cambio respecto al plan: el login no queda exento del bloqueo (ver ADR-0033).
+- E2E: 9 comprobaciones nuevas. Usan `specialist/ios`, que aún no tiene build en las tiendas, y
+  restauran lo que había.
+
+## 2026-12-02 · G-17 en QA (PR #121)
+
+- GitHub no lanzó la CI al abrir el PR #121; un commit vacío en la rama la disparó: CI 6/6.
+- PR #121 mezclado en `qa` (`9fc48ea`) y desplegado (`release-qa` run 46953014542: imagen, despliegue
+  y limpieza con éxito). Migración 00049 aplicada: `GET /api/v1/app-versions` responde en QA.
+- E2E desde `origin/qa` con la cuenta `PLATFORM_ADMIN`: **417/417 PASS, 0 fallos** (408 + 9
+  nuevas). La política de `specialist/ios` quedó restaurada en `0.0.0`, así que no bloquea nada.
+- Rama `feature/g17-app-min-version` borrada (autorizado).
+
+## 2026-12-02 · Booka Clínica · C1.5 — Producto Booka Clínica (este repositorio)
+
+- **Estado:** ✅ en `feature/c1.5-clinical-product` (worktree aparte, encadenada sobre
+  `feature/c1.1-clinical-token`, con `origin/qa` integrado). Sin PR: nada de lo clínico va a QA
+  (usuario). Decisiones del usuario: activación manual y no borrar negocios con clínica.
+- **Archivos:** migración `00050_clinical_products.sql`, `db/queries/subscriptions/clinical.sql`
+  (y `DeletionNoticesDue`/`PurgesDue` excluyen negocios con clínica), `subscriptions`: dominio
+  `clinical.go`, `application/clinical.go` (+ purga y métricas), almacén, HTTP
+  (`GET`/`PUT /api/v1/admin/businesses/{id}/clinical-product`), contrato `ClinicalProducts`;
+  `identity`: token solo con producto y claim `cst`; `internal/app/clinical.go`, `cmd/api`;
+  `api/openapi.yaml`; ADR-0034 (enmienda), ADR-0025 (enmienda), `security.md`.
+- **Integración con qa:** renumeración ADR-0029 → ADR-0034 y P52–P56 → P54–P58.
+- **Pruebas:** ver `test-results.md` (incluye la prueba de punta a punta con el backend clínico,
+  que encontró y corrigió un error: terminar el producto en el mismo segundo en que se activó).
+- **Próximos pasos:** C1.6 (repositorio clínico). P59 (dueño custodio que elimina su cuenta).
+
+## 2026-12-02 · Booka Clínica · C3.0 — Anclas del registro de accesos clínico (este repositorio)
+
+- **Estado:** ✅ en `feature/c3.0-access-anchors` (worktree aparte, sobre
+  `feature/c1.5-clinical-product`). Sin PR: nada de lo clínico va a QA.
+- **Archivos:** migración `00051_clinical_access_anchors.sql`, `db/queries/identity/clinical_anchors.sql`,
+  `identity` (`clinicalanchors.go`, almacén, `interfaces/http/clinical_anchors.go`),
+  `internal/app/clinical.go`, `config` (`CLINICAL_ANCHOR_PUBLIC_KEY`), `api/openapi.yaml`,
+  ADR-0034 (enmienda), `security.md`, `.env.example`.
+- **Pruebas:** ver `test-results.md`.
+
+## 2026-12-04 · Mantenimiento · Tipos de negocio de salud
+
+- **Estado:** ✅ en `feature/health-business-types` (decisión del usuario).
+- **Qué:** seis tipos nuevos al final de la lista: Consultorio médico (`consultorio-medico`),
+  Medicina estética (`medicina-estetica`, de salud: bótox, rellenos, láser médico; distinta de
+  «Estética facial y corporal»),
+  Odontología (`odontologia`), Fisioterapia (`fisioterapia`), Psicología (`psicologia`) y
+  Nutrición (`nutricion`), con orden 110–150 (medicina estética 115). Preparan la activación automática de Booka Clinical
+  por tipo de negocio (por diseñar y aprobar).
+- **Archivos:** migración `00052_health_business_types.sql` (`ON CONFLICT DO NOTHING`; el `down`
+  conserva los tipos que use algún negocio); `internal/app/business_types_integration_test.go`
+  (16 tipos activos, 17 con el creado en la prueba).
+- **Pruebas:** ver `test-results.md`.
+- **Próximos pasos:** PR a `qa` con autorización; diseño de la activación automática de Booka
+  Clinical por tipo de negocio y del rol Recepción.
+
+## 2026-12-04 · Tipos de negocio de salud — validados en QA
+
+- **Estado:** ✅ PR #125 fusionado a `qa` (`5f652e4`, autorizado por el usuario) con el CI en verde
+  (6/6). `release-qa` ✅: imagen, despliegue y limpieza.
+- **QA:** `/healthz` → `5f652e4`; `GET /api/v1/business-types` → 16 tipos. Los nuevos son Consultorio
+  médico, Medicina estética, Odontología, Fisioterapia, Psicología y Nutrición.
+
+## 2026-12-04 · Booka Clinical dentro de Booka — plan (CL0)
+
+- **Estado:** ✅ Aprobado por el usuario (2026-12-04), en `feature/clinical-light-plan` (solo documentación).
+- **Qué:** ADR-0035. El plan completo (fase CL, CL0–CL10) y ADR-0041 están en el repositorio
+  clínico. Del lado de Booka:
+  - tipo de negocio → Booka Clinical (CL3);
+  - roles Recepción y Asistente;
+  - profesión en la ficha del profesional (CL5);
+  - de la cita al paciente (CL6).
+- **Próximos pasos:** el usuario aprueba el plan.
+
+## 2026-12-04 · CL3 — El tipo de negocio activa Booka Clinical
+
+- **Estado:** ✅ en `feature/cl3-clinical-by-type` (sobre el plan). Diseño aprobado por el usuario.
+  Sin PR: se acumula y se prueba en local.
+- **Qué:**
+  - `business_types.clinical` (`HEALTH`, `AESTHETIC`) y `clinical_profession`, cargados para los
+    seis tipos de salud y la estética facial y corporal;
+  - la API del administrador los crea y edita (`INVALID_CLINICAL`); la lista pública dice
+    `clinical`;
+  - el estado del token clínico: un negocio de tipo clínico está ACTIVO mientras su suscripción dé
+    derecho y en SOLO LECTURA si no;
+  - la fila de `clinical_products` se crea en el primer token ACTIVO (`included`, auditado
+    `subscription.clinical_included`);
+  - la activación manual del administrador sigue igual (`ends_at`, ahora opcional en la fila).
+- **Archivos:**
+  - migración `00053_clinical_by_business_type.sql`;
+  - consultas de `businesses` y `subscriptions` (y su código sqlc);
+  - `businesses` (dominio, aplicación, contrato `ClinicalProfiles`, Postgres, HTTP, `biztest`);
+  - `subscriptions` (dominio, aplicación, Postgres, HTTP, `subtest`);
+  - `cmd/api/main.go`;
+  - `api/openapi.yaml`;
+  - pruebas de contrato e integración;
+  - ADR-0035 y documentación.
+- **Pruebas:** ver `test-results.md`.
+- **Para el frontend:**
+  - `GET /api/v1/business-types` trae `clinical` (mostrar "Incluye Booka Clinical");
+  - la tarjeta "Booka Clinical" del portal de administración debe leer `included`. `since`,
+    `endsAt` y `updatedAt` pueden venir en `null`;
+  - el formulario de tipos del administrador puede editar `clinical` y `clinicalProfession`.
+
+## 2026-12-04 · CL4 — El token clínico lleva el tipo del negocio
+
+- **Estado:** ✅ en `feature/cl3-clinical-by-type`. Sin PR (se acumula).
+- **Qué:** claims `ck`, `bn` y `cp` en el token de un negocio de tipo clínico, para que el backend
+  clínico lo inscriba solo (ADR-0041 del clínico).
+- **Archivos:**
+  - `identity`: `clinicaltoken.go`, `registration.go` y el firmante;
+  - `businesses/application/types.go` (`ClinicalBusiness`);
+  - `cmd/api/main.go`;
+  - `contract_geography_test.go` y `contract_clinical_test.go`;
+  - `api/openapi.yaml`;
+  - ADR-0035.
+- **Pruebas:** ver `test-results.md`.
+
+## 2026-12-04 · CL5 — Roles Recepción y Asistente; nombre en el token clínico
+
+- **Estado:** ✅ en `feature/cl5-team-from-booka` (sobre CL3/CL4). Diseño aprobado. Sin PR (se
+  acumula).
+- **Qué:**
+  - migración 00054 (`RECEPTION`, `ASSISTANT`);
+  - `Role.WholeAgenda()`, `RolesWholeAgenda` y `RolesWithProfile` en el contrato de identidad;
+  - la agenda, la cita manual, los cambios y reasignaciones, el detalle, las citas de un cliente
+    y la disponibilidad pasan de "es el dueño" a `WholeAgenda()`;
+  - citas por reasignar: `RolesWholeAgenda`;
+  - estadísticas y reseñas: `RolesWithProfile`;
+  - el resto de `RolesStaff` (catálogo, profesionales, horarios, ausencias, portafolio,
+    preferencias) se revisó uno por uno: recepción lee y no cambia nada ajeno;
+  - claim `nm` en el token clínico;
+  - OpenAPI (`MemberRole`) y `security.md` (roles y matriz).
+- **Pruebas:** `TestFrontDesk` (aplicación) y `TestContractFrontDesk` (contrato); ver
+  `test-results.md`.
+
+## 2026-12-04 · CL6 — Pase de atención para Booka Clinical
+
+- **Estado:** ✅ en `feature/cl6-attend-from-appointment`. Sin PR (se acumula).
+- **Qué:**
+  - `IssueClinicalPass` (identidad);
+  - `ClinicalAppointment` (`scheduling`, con la autorización del detalle de cita);
+  - `SignPass` del firmante;
+  - la ruta, el OpenAPI y la conexión en `cmd/api`.
+- **Pruebas:** `TestIssueClinicalPass` y `TestContractFrontDesk` (pase para recepción, asistente,
+  profesional y dueño; extraño y cita inexistente → 404).
+
+
+## 2026-12-04 · Fase CL — Validación en QA
+
+- **Estado:** ✅ PR #126 fusionado en `qa` (`2a88361`) y desplegado. El PR #13 del backend clínico
+  (`9aacaff`) también está fusionado y desplegado. Merges autorizados por el usuario.
+- **Pruebas:** prueba real contra QA 42/42 (ver `test-results.md`): negocio de salud, Recepción,
+  entrada a Booka Clinical sin trámites, pase de atención, historia en PDF y CORS.
+- **Próximos pasos:** CL9 (frontend, otro agente) y CL10 (revisión ASVS/MASVS y E2E con el
+  frontend).
+
+## 2026-12-05 · Lote A — Propuestas clínicas del frontend (PC-C13, PC-C16)
+
+- **Estado:** ✅ en `feature/cl-batch-a` (sobre `feature/cl-qa-validation`). Sin PR (con
+  autorización). Lote aprobado por el usuario el 2026-12-05.
+- **PC-C16:** `Subscription.EndTrial` (solo una demo en curso), `Service.EndTrial` (administrador,
+  auditado `subscription.trial_ended`), `POST /api/v1/admin/businesses/{id}/subscription/end-trial`
+  (409 `NOT_TRIALING`) y OpenAPI. Reutiliza el vencimiento de demos (trabajo horario y su aviso);
+  `extend-trial` lo revierte. Ver `decisions.md`.
+- **PC-C13:** `clinicalProfession` en los elementos de `GET /api/v1/business-types`.
+- **Pruebas:** `TestEndTrial`, `TestAdminOperations`, `TestContractClinicalToken` (fin de la demo
+  → `READ_ONLY` en el producto y el token) y `TestContractBusinessTypes`; ver `test-results.md`.
+- **Próximos pasos:** PR a `qa` y validación en QA, con autorización.
+
+## 2026-12-05 · Lote A — En QA
+
+- **Estado:** ✅ PR #127 fusionado en `qa` (`26a8c44`) y desplegado; el PR #14 del backend clínico
+  (`e680351`) también. Merges autorizados por el usuario.
+- **Pruebas:** prueba real contra QA 24/24 (ver `test-results.md`).
+- **Decisiones:** PC-C15 opción B (sin cambios) y PC-C7 cerrada (`decisions.md`).
+- **Próximos pasos:** lote B (PC-C1, C3, C4, C5, C9) con aprobación; CL9 en el frontend; CL10.
+
+## 2026-12-05 · Lote B — PC-C3 (Booka Clinical en `/me/memberships`)
+
+- **Estado:** ✅ en `feature/cl-batch-b`. Sin PR (con autorización). Lote aprobado por el usuario el
+  2026-12-05; el resto del lote está en el backend clínico.
+- **PC-C3:** cada membresía trae `clinical` (`{status: ACTIVE|READ_ONLY}` o `null`).
+  `PeekClinicalStatus` (suscripciones) lo lee sin contar como primer uso: listar no conserva un
+  negocio que nunca usó Booka Clinical (ver `decisions.md`).
+- **Corrección:** `Membership.role` del OpenAPI lista los cuatro roles. Recepción y Asistente ya
+  recibían su rol desde CL5, pero el contrato solo decía `OWNER` y `PROFESSIONAL` (la prueba nueva
+  falla con el contrato anterior).
+- **Pruebas:** ver `test-results.md`.
+
+## 2026-12-06 · Lote B — En QA
+
+- **Estado:** ✅ PR #129 fusionado en `qa` (`bec0553`) y desplegado; el PR #16 del backend clínico
+  (`ba01e77`) también. Merges autorizados por el usuario.
+- **Pruebas:** prueba real contra QA 30/30 (ver `test-results.md`).
+- **Próximos pasos:** PC-C2, C6, C10 y PC-C17 (qué ve el paciente), con aprobación; CL9 en el
+  frontend; CL10.
+
+## 2026-12-07 · Lote C — PC-C17 (Booka)
+
+- **Estado:** ✅ en `feature/cl-batch-c`. Sin PR (con autorización).
+- **Qué:** el token de paciente (`POST /api/v1/me/clinical-token`) trae `pcs`: las fichas de cliente
+  con el correo verificado de la cuenta, solo en negocios con Booka Clinical (hasta 50).
+  `CustomersByEmail` (scheduling), migración 00055 (índice por correo), `LinkPatientCustomers`.
+- **Pruebas:** ver `test-results.md`.
+
+## 2026-12-07 · Lote C — En QA
+
+- **Estado:** ✅ PR #131 fusionado en `qa` (`1de13c8`) y desplegado; el PR #18 del backend clínico
+  (`ca07ffb`) también. Merges autorizados por el usuario.
+- **Pruebas:** prueba real contra QA 36/36 (ver `test-results.md`).
+- **Próximos pasos:** CL9 en el frontend (ajustes de los lotes A, B y C); CL10; C0 (copia de la
+  historia para el paciente).
+
+## 2026-12-12 · Fase 11B · 11B.4 Pasarela Wompi (W0–W4)
+
+- **Estado:** ✅ en `feature/wompi-gateway` (opción B aprobada por el usuario). Sin PR (con
+  autorización). W5 (sandbox en QA) pendiente de autorización.
+- **Qué:** ADR-0036 y P47 resuelta. W0: configuración `PAYMENT_GATEWAY=wompi` (`WOMPI_*`, prefijos
+  validados por ambiente) y reglas de gitleaks para llaves privadas y secretos de Wompi. W1:
+  adaptador Wompi (Web Checkout con firma de integridad, eventos `transaction.updated` con checksum,
+  cobro con fuente de pago, consulta por referencia). W2: conciliación de pagos pendientes cada
+  15 minutos (`subscriptions.reconcile`, migración 00056). W3: guardar el método de pago
+  (`GET …/subscription/payment-method/setup`, `PUT …/subscription/payment-method`, auditado) y la
+  pasarela simulada con `fake_tok_ok`/`fake_tok_fails`. W4: el checkout cobra el método guardado
+  (`checkoutUrl: null`) y la renovación envía el correo de la dueña.
+- **Además:** Go 1.27.5 (govulncheck: 6 fallas de la biblioteca estándar en 1.27.4, también en `qa`).
+- **Pruebas:** ver `test-results.md`.
+- **Próximos pasos:** PR a `qa`; W5 (rotar llaves de prueba expuestas, secretos en el `.env` de QA,
+  URL de eventos, validación manual en sandbox); formulario en el frontend.
+
+## 2026-12-12 · Fase 11B · 11B.4 W5 — Wompi en QA
+
+- **Estado:** ✅ PR #134 fusionado en `qa` (`451d27c`) y desplegado (autorizado). QA con
+  `PAYMENT_GATEWAY=wompi` (sandbox); llaves cargadas en el `.env` del servidor con autorización.
+- **Pruebas:** prueba real contra el sandbox, 0 fallos (ver `test-results.md`).
+- **Próximos pasos:** registrar la URL de eventos en el panel de Wompi; pagar un Web Checkout en el
+  navegador; formulario de método de pago en el frontend; rotar las llaves de prueba (se vieron en
+  capturas) y actualizar el `.env`.
+
+## 2026-12-12 · Fase 12 (mínima) — C1 carga y C2 seguridad
+
+- **Estado:** ✅ ejecutadas en `feature/phase12-load-security` (fase 12 mínima aprobada por el
+  usuario: C1, C2, B3 + B4, D1 y C3 cuando esté el frontend; **A1 MFA aplazada**: el portal de
+  administrador sale sin MFA por ahora).
+- **C1:** k6 contra QA, cero dobles reservas (33/33 franjas) y p95 de 104 ms a 30 req/s
+  (`tests/load/`).
+- **C2:** reporte `docs/testing/security-review-2026-12.md` y pruebas desde afuera 38/38. Dos
+  hallazgos altos de lógica de negocio por corregir antes de producción: S1 (crédito en pagos
+  pendientes) y S2 (enlace de fichas por celular no verificado; toca Booka Clínica).
+- **Otros:** dominio de producción `booka.com.co` (GoDaddy), P15 resuelta.
+- **Pruebas:** ver `test-results.md`.
+- **Próximos pasos:** con aprobación, corregir S1, decidir y corregir S2, y S3–S5; luego B3 + B4 y
+  D1.
+
+## 2026-12-12 · Fase 12 — Correcciones de la revisión de seguridad
+
+- **Estado:** ✅ en `feature/phase12-load-security` (aprobadas por el usuario; un solo PR con C1 y
+  C2).
+- **Qué:**
+  - S1: el crédito se cuenta de nuevo al aprobar un pago.
+  - S3: tope de citas activas, 10 por negocio y 30 en total (409 `ACTIVE_APPOINTMENTS_LIMIT`).
+  - S4: límite de búsqueda de miembros y profesionales por correo (429).
+  - S5: memoria de las imágenes acotada; se decodifica una a la vez.
+  - S2: riesgo aceptado, pendiente (P60).
+- **Pruebas:** ver `test-results.md`.
+- **Próximos pasos:** merge a `qa` y E2E (con autorización); luego B3 + B4 y D1.
+
+## 2026-12-12 · Fase 12 · C1/C2 — Despliegue a QA y E2E
+
+- **Estado:** ✅ PR #136 fusionado a `qa` (`ee56712`) con autorización del usuario; release-qa ✅.
+- **Pruebas:** E2E en QA 364 PASS / 16 FAIL, sin fallos del backend (13 de la página de pago
+  simulada, que no existe con Wompi; 3 de enlaces por no pasar `APP_URL`/`RESCHEDULE_URL`, enlaces
+  revisados a mano en Mailpit). Detalle en `docs/testing/test-results.md`.
+- **Próximos pasos:** planes de B3+B4 y D1 (fase 12) y decisiones del usuario para la fase 13
+  (Droplet, PostgreSQL administrado, Spaces, proveedor de correo, subdominios, llaves Wompi).
+
+## 2026-12-13 · Fase 13 · 13.1/13.2 — Servidor de producción
+
+- **Estado:** 🟡 En curso (autorizado por el usuario 2026-12-12).
+- **Hecho:** Droplet `booking-prod` (id 629314029, `s-2vcpu-4gb`, `nyc3`, Ubuntu 24.04.5, IP
+  `64.225.24.107`, tags `booking`/`prod`, monitoring, backups activados). `bootstrap.sh` pasos 1 y
+  `--lock-root`: swap 2 GB, usuario `deploy`, ufw (22/80/443), fail2ban, actualizaciones
+  automáticas, Docker 29.10.2 + Compose 5.8.1.
+- **Verificado:** `ssh deploy@` con llave OK; root por SSH rechazado; login sin llave rechazado;
+  `ufw status` solo 22, 80, 443.
+- **Pendiente del usuario:** mover el Droplet al proyecto de booking en DO; Volume 50 GB; Spaces
+  `booking-prod-backups`; registros DNS en GoDaddy; dominio en Resend.
+
+## 2026-12-14 · Fase 13 · 13.1 — PostgreSQL administrado
+
+- **Estado:** ✅ (cambio del usuario: base administrada en vez de contenedor + Volume; P18).
+- **Hecho:** clúster `booking-prod-db` (id 798ec8dd…, PostgreSQL 17.12, `db-s-1vcpu-1gb`, `nyc3`,
+  VPC por defecto, tags `booking`/`prod`, proyecto `booking-platform`); trusted sources solo el
+  Droplet `booking-prod`. `deploy/server/prod-db-setup.sh` (desde el servidor): bases `booking`
+  (postgis 3.6.4, btree_gist, citext) y `clinical` (btree_gist, citext), roles
+  `booking_migrator`/`booking_runtime` y `clinical_migrator`/`clinical_runtime` (sin `DELETE`
+  para el runtime clínico). Secretos solo en el servidor (`/opt/booking/secrets`, 0600).
+- **Verificado:** cada runtime entra solo a su base; `booking_runtime`→`clinical`,
+  `clinical_runtime`→`booking`, `clinical_migrator`→`booking` y runtime→`defaultdb` rechazados
+  ("User does not have CONNECT privilege"); `doadmin` sigue con acceso.
+- **Siguiente:** Spaces, DNS y Resend (usuario); 13.3 configuración de PROD en código.
+
+## 2026-12-14 · Fase 13 · 13.1 — Spaces
+
+- **Estado:** ✅ Bucket `booking-prod-backups` (`nyc3`, privado: solo el dueño tiene permisos),
+  proyecto `booking-platform`. Llave `booking-prod-backups-rw` limitada a ese bucket
+  (`readwrite`), guardada solo en el servidor (`/opt/booking/secrets/spaces.env`, 0600).
+- **Cómo:** `doctl` 2.18 (el 1.112 no maneja Spaces) crea una llave temporal de acceso total →
+  el servidor crea el bucket con `amazon/aws-cli` → llave limitada → la temporal se borró en DO y
+  su archivo con `shred`. Ninguna llave pasó por el chat ni por la pantalla.
+- **Verificado:** la llave limitada sube, lista y borra en el bucket; `ListBuckets` → AccessDenied.
+
+## 2026-12-14 · Fase 13 · 13.1 — DNS y Resend
+
+- **Estado:** ✅ DNS (GoDaddy, usuario): `booka.com.co`, `www`, `app`, `admin`, `clinica`, `api`,
+  `api-clinica` → `64.225.24.107` (verificado con `getent` desde el servidor).
+- Resend (Claude, conector): dominio `booka.com.co`, `us-east-1`, solo envío, **sin seguimiento
+  de aperturas ni de clics** (el de clics reescribiría los enlaces con token). DKIM
+  (`resend._domainkey`, valor idéntico), MX y SPF en `send`, CNAME `rsend` → estado
+  **verified**.
+- **Hallazgo:** `_dmarc` tiene dos registros (el que GoDaddy ya traía, `p=quarantine` con reportes
+  a GoDaddy, y el `p=none` nuevo). Dos registros DMARC invalidan la política (RFC 7489 §6.6.3):
+  el usuario debe dejar uno solo.
+- **Pendiente:** llave de API de Resend con permiso solo de envío para `booka.com.co`; la crea el
+  usuario y se carga en el `.env` de PROD sin pasar por el chat (13.4).
+
+## 2026-12-14 · Fase 13 · 13.3 — Stack de producción (backend)
+
+- **Estado:** ✅ Código listo en `feature/phase13-prod-stack` (sin desplegar).
+- **Archivos:** `deploy/compose/docker-compose.prod.yml`, `deploy/compose/prod/Caddyfile`,
+  `deploy/compose/prod/web/docker-compose.yml`, `deploy/docker/Dockerfile`, `.dockerignore`,
+  `deploy/server/deploy.sh`, `deploy/server/web-deploy.sh`, `deploy/server/prod-env.sh`,
+  `deploy/server/backup-prod.sh`, `deploy/server/prod-db-setup.sh`,
+  `deploy/server/systemd/booking-backup.service`, `.github/workflows/release-prod.yml`,
+  `.github/workflows/release-qa.yml` (valida también el stack PROD de la imagen),
+  `docs/operations/prod-deployment.md`.
+- **Pruebas:** ver `docs/testing/test-results.md` (2026-12-14). Destacado: con la imagen nueva en
+  `booking-prod`, la configuración de producción carga y `migrate status` conecta al clúster con
+  `verify-full`; las 56 migraciones se aplican sin errores en una base temporal del clúster con el
+  rol migrador (borrada después).
+- **En el servidor:** `/opt/booking/prod/.env` generado (secretos de terceros vacíos) y CA del
+  clúster en `/opt/booking/secrets/do-ca.crt`. Nada desplegado; imagen de prueba borrada.
+- **Siguiente:** stack PROD de Booka Clínica (su repositorio); luego 13.4 (preparación única del
+  servidor, llaves de CI, `qa → main`, primer despliegue).
+
+## 2026-12-14 · Fase 13 · 13.3 — Stack de producción de Booka Clínica
+
+- **Estado:** ✅ en `clinical-platform-backend`, rama `feature/phase13-prod-stack` (`9285d59`). Sin
+  PR (requiere autorización). Nada desplegado.
+- **Hallazgo y corrección:** las migraciones clínicas otorgan y quitan permisos a un rol llamado
+  `app_runtime` (como en su QA) y se saltan esos pasos si no existe. Con `clinical_runtime`, PROD
+  habría quedado sin DELETE en las tablas de River y con UPDATE en `access_log`, `data_keys` y las
+  notas firmadas. Se renombró el rol en el clúster a `app_runtime` (base vacía; contraseña y
+  privilegios por defecto intactos) y `deploy/server/prod-db-setup.sh` ya lo crea con ese nombre.
+- **Verificado en el servidor:** `migrate status` contra `clinical` (45 pendientes); `migrate up`
+  en una base desechable (45 aplicadas) con los permisos esperados para `app_runtime`; base, imagen
+  y red de prueba borradas. Detalle en `test-results.md` de los dos repositorios.
+- **Siguiente:** PR de los dos repositorios (autorización); 13.4.
+

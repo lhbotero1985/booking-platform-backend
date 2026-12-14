@@ -1,14 +1,27 @@
 package config
 
 import (
+	"errors"
 	"log/slog"
 	"strings"
 	"testing"
 	"time"
 )
 
+const testDBURL = "postgres://app:s3cr3t-pass@localhost:5432/booking?sslmode=disable"
+
+// envFrom returns a getenv backed by m. DATABASE_URL defaults to a valid value unless the
+// map sets the key (an empty string means "unset").
 func envFrom(m map[string]string) func(string) string {
-	return func(k string) string { return m[k] }
+	return func(k string) string {
+		if v, ok := m[k]; ok {
+			return v
+		}
+		if k == "DATABASE_URL" {
+			return testDBURL
+		}
+		return ""
+	}
 }
 
 func TestLoadDefaults(t *testing.T) {
@@ -35,6 +48,12 @@ func TestLoadDefaults(t *testing.T) {
 	if len(cfg.HTTP.CORSAllowedOrigins) != 0 {
 		t.Errorf("CORSAllowedOrigins = %v", cfg.HTTP.CORSAllowedOrigins)
 	}
+	if cfg.Database.URL != testDBURL || cfg.Database.MigratorURL != testDBURL {
+		t.Errorf("Database URLs not loaded / migrator fallback not applied")
+	}
+	if cfg.Database.MaxConns != 10 || cfg.Database.ConnectTimeout != 5*time.Second {
+		t.Errorf("Database pool defaults = %d, %v", cfg.Database.MaxConns, cfg.Database.ConnectTimeout)
+	}
 }
 
 func TestLoadOverrides(t *testing.T) {
@@ -47,6 +66,12 @@ func TestLoadOverrides(t *testing.T) {
 		"CORS_ALLOWED_ORIGINS":     " https://business.example.com , https://admin.example.com:8443 ",
 		"HTTP_SHUTDOWN_TIMEOUT":    "1m",
 		"HTTP_READ_HEADER_TIMEOUT": "2s",
+		"DATABASE_MIGRATOR_URL":    "postgresql://migrator:x@db:5432/booking",
+		"DB_MAX_CONNS":             "25",
+		"DB_CONNECT_TIMEOUT":       "2s",
+		"SMTP_TLS":                 "starttls",
+		"PUBLIC_APP_URL":           "https://qa.example.com",
+		"PUBLIC_API_URL":           "https://api.qa.example.com",
 	}))
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
@@ -55,11 +80,15 @@ func TestLoadOverrides(t *testing.T) {
 	if cfg.LogLevel != slog.LevelDebug || cfg.HTTP.Addr != "127.0.0.1:9000" ||
 		cfg.HTTP.ReadTimeout != 3*time.Second || cfg.HTTP.MaxBodyBytes != 2048 ||
 		cfg.HTTP.ShutdownTimeout != time.Minute || cfg.HTTP.ReadHeaderTimeout != 2*time.Second {
-		t.Errorf("unexpected config: %+v", cfg)
+		t.Errorf("unexpected HTTP config: %+v", cfg.HTTP)
 	}
 	want := []string{"https://business.example.com", "https://admin.example.com:8443"}
 	if strings.Join(cfg.HTTP.CORSAllowedOrigins, "|") != strings.Join(want, "|") {
 		t.Errorf("CORSAllowedOrigins = %v, want %v", cfg.HTTP.CORSAllowedOrigins, want)
+	}
+	if cfg.Database.MigratorURL != "postgresql://migrator:x@db:5432/booking" ||
+		cfg.Database.MaxConns != 25 || cfg.Database.ConnectTimeout != 2*time.Second {
+		t.Errorf("unexpected database config (MaxConns=%d)", cfg.Database.MaxConns)
 	}
 }
 
@@ -80,6 +109,11 @@ func TestLoadInvalid(t *testing.T) {
 		{"origin with path", map[string]string{"APP_ENV": "development", "CORS_ALLOWED_ORIGINS": "https://a.com/app"}, "invalid origin"},
 		{"origin without scheme", map[string]string{"APP_ENV": "development", "CORS_ALLOWED_ORIGINS": "a.com"}, "invalid origin"},
 		{"http origin in production", map[string]string{"APP_ENV": "production", "CORS_ALLOWED_ORIGINS": "http://a.com"}, "must use https"},
+		{"missing DATABASE_URL", map[string]string{"APP_ENV": "test", "DATABASE_URL": ""}, "DATABASE_URL: is required"},
+		{"non-postgres DATABASE_URL", map[string]string{"APP_ENV": "test", "DATABASE_URL": "mysql://u:p@h/db"}, "DATABASE_URL: must be a postgres"},
+		{"DATABASE_URL without db name", map[string]string{"APP_ENV": "test", "DATABASE_URL": "postgres://u:p@h:5432"}, "DATABASE_URL: must be a postgres"},
+		{"bad migrator URL", map[string]string{"APP_ENV": "test", "DATABASE_MIGRATOR_URL": "nope"}, "DATABASE_MIGRATOR_URL"},
+		{"pool too large", map[string]string{"APP_ENV": "test", "DB_MAX_CONNS": "500"}, "DB_MAX_CONNS: must be between"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -94,12 +128,28 @@ func TestLoadInvalid(t *testing.T) {
 	}
 }
 
-func TestLoadReportsAllErrors(t *testing.T) {
-	_, err := Load(envFrom(map[string]string{"LOG_LEVEL": "loud", "HTTP_READ_TIMEOUT": "x"}))
+func TestLoadNeverLeaksDatabaseCredentials(t *testing.T) {
+	_, err := Load(envFrom(map[string]string{
+		"APP_ENV":               "test",
+		"DATABASE_URL":          "mysql://admin:topsecret@h/db",
+		"DATABASE_MIGRATOR_URL": "postgres://mig:alsosecret@h", // no db name
+	}))
 	if err == nil {
 		t.Fatal("expected error")
 	}
-	for _, key := range []string{"APP_ENV", "LOG_LEVEL", "HTTP_READ_TIMEOUT"} {
+	for _, secret := range []string{"topsecret", "alsosecret"} {
+		if strings.Contains(err.Error(), secret) {
+			t.Errorf("error leaks credentials: %q", err)
+		}
+	}
+}
+
+func TestLoadReportsAllErrors(t *testing.T) {
+	_, err := Load(envFrom(map[string]string{"LOG_LEVEL": "loud", "HTTP_READ_TIMEOUT": "x", "DATABASE_URL": ""}))
+	if err == nil {
+		t.Fatal("expected error")
+	}
+	for _, key := range []string{"APP_ENV", "LOG_LEVEL", "HTTP_READ_TIMEOUT", "DATABASE_URL"} {
 		if !strings.Contains(err.Error(), key) {
 			t.Errorf("error %q missing %s", err, key)
 		}
@@ -111,5 +161,412 @@ func TestHTTPOriginAllowedInDevelopment(t *testing.T) {
 		"APP_ENV": "development", "CORS_ALLOWED_ORIGINS": "http://localhost:3000",
 	})); err != nil {
 		t.Fatalf("Load() error = %v", err)
+	}
+}
+
+func TestArgon2Config(t *testing.T) {
+	cfg, err := Load(envFrom(map[string]string{"APP_ENV": "test"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Argon2.MemoryKiB != 64*1024 || cfg.Argon2.Iterations != 3 || cfg.Argon2.Parallelism != 2 || cfg.Argon2.MaxConcurrent != 4 {
+		t.Errorf("argon2 defaults = %+v", cfg.Argon2)
+	}
+	for key, val := range map[string]string{
+		"ARGON2_MEMORY_KIB":     "1024", // below OWASP minimum
+		"ARGON2_ITERATIONS":     "1",
+		"ARGON2_PARALLELISM":    "0",
+		"ARGON2_MAX_CONCURRENT": "1000",
+	} {
+		if _, err := Load(envFrom(map[string]string{"APP_ENV": "test", key: val})); err == nil || !strings.Contains(err.Error(), key) {
+			t.Errorf("%s=%s accepted (err %v)", key, val, err)
+		}
+	}
+}
+
+func TestSMTPAndPublicURLConfig(t *testing.T) {
+	cfg, err := Load(envFrom(map[string]string{"APP_ENV": "development"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.SMTP.Port != 1025 || cfg.SMTP.TLSMode != "none" || cfg.PublicAppURL != "http://localhost:3000" {
+		t.Errorf("dev defaults = %+v %q", cfg.SMTP, cfg.PublicAppURL)
+	}
+	if _, err := Load(envFrom(map[string]string{
+		"APP_ENV": "qa", "SMTP_TLS": "starttls", "PUBLIC_APP_URL": "https://qa.example.com", "PUBLIC_API_URL": "https://api.example.com",
+	})); err != nil {
+		t.Errorf("valid QA config rejected: %v", err)
+	}
+	// QA uses Mailpit on the internal network without TLS.
+	if _, err := Load(envFrom(map[string]string{
+		"APP_ENV": "qa", "SMTP_HOST": "mailpit", "SMTP_TLS": "none", "PUBLIC_APP_URL": "https://qa.example.com", "PUBLIC_API_URL": "https://api.example.com",
+	})); err != nil {
+		t.Errorf("QA with Mailpit rejected: %v", err)
+	}
+	for name, env := range map[string]map[string]string{
+		"prod without TLS":   {"APP_ENV": "production", "PUBLIC_APP_URL": "https://app.example.com", "PUBLIC_API_URL": "https://api.example.com"},
+		"prod http app url":  {"APP_ENV": "production", "SMTP_TLS": "tls", "PUBLIC_APP_URL": "http://app.example.com"},
+		"unknown TLS":        {"APP_ENV": "test", "SMTP_TLS": "ssl"},
+		"user without pass":  {"APP_ENV": "test", "SMTP_USERNAME": "u"},
+		"relative app url":   {"APP_ENV": "test", "PUBLIC_APP_URL": "/app"},
+		"app url with query": {"APP_ENV": "test", "PUBLIC_APP_URL": "https://a.com/?x=1", "PUBLIC_API_URL": "https://api.example.com"},
+		"port out of range":  {"APP_ENV": "test", "SMTP_PORT": "70000"},
+	} {
+		if _, err := Load(envFrom(env)); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+func TestRateLimitConfig(t *testing.T) {
+	cfg, err := Load(envFrom(map[string]string{"APP_ENV": "test"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := RateLimit{APIPerMinute: 300, APIBurst: 100, AuthPerMinute: 10, AuthBurst: 10, MaxKeys: 100_000, LoginBackoffThreshold: 5, LoginBackoffMax: 15 * time.Minute}
+	if cfg.RateLimit != want {
+		t.Errorf("defaults = %+v", cfg.RateLimit)
+	}
+	cfg, err = Load(envFrom(map[string]string{"APP_ENV": "test", "RATE_LIMIT_AUTH_PER_MINUTE": "20", "LOGIN_BACKOFF_MAX": "1h"}))
+	if err != nil || cfg.RateLimit.AuthPerMinute != 20 || cfg.RateLimit.LoginBackoffMax != time.Hour {
+		t.Errorf("overrides = %+v, %v", cfg.RateLimit, err)
+	}
+	for key, val := range map[string]string{
+		"RATE_LIMIT_API_PER_MINUTE":  "0",
+		"RATE_LIMIT_AUTH_PER_MINUTE": "100000",
+		"RATE_LIMIT_AUTH_BURST":      "0",
+		"RATE_LIMIT_MAX_KEYS":        "10",
+		"LOGIN_BACKOFF_THRESHOLD":    "0",
+		"LOGIN_BACKOFF_MAX":          "100ms",
+	} {
+		if _, err := Load(envFrom(map[string]string{"APP_ENV": "test", key: val})); err == nil || !strings.Contains(err.Error(), key) {
+			t.Errorf("%s=%s accepted (err %v)", key, val, err)
+		}
+	}
+}
+
+func TestTrustedProxiesConfig(t *testing.T) {
+	cfg, err := Load(envFrom(map[string]string{"APP_ENV": "test"}))
+	if err != nil || len(cfg.HTTP.TrustedProxies) != 0 {
+		t.Fatalf("default must trust nobody: %v %v", cfg.HTTP.TrustedProxies, err)
+	}
+	cfg, err = Load(envFrom(map[string]string{"APP_ENV": "test", "TRUSTED_PROXIES": "172.30.0.10, 10.0.0.0/8,fd00::1"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := []string{}
+	for _, p := range cfg.HTTP.TrustedProxies {
+		got = append(got, p.String())
+	}
+	if strings.Join(got, " ") != "172.30.0.10/32 10.0.0.0/8 fd00::1/128" {
+		t.Fatalf("prefixes = %v", got)
+	}
+	for _, bad := range []string{"0.0.0.0/0", "::/0", "not-an-ip", "10.0.0.0/33"} {
+		if _, err := Load(envFrom(map[string]string{"APP_ENV": "test", "TRUSTED_PROXIES": bad})); err == nil || !strings.Contains(err.Error(), "TRUSTED_PROXIES") {
+			t.Errorf("%q accepted (err %v)", bad, err)
+		}
+	}
+}
+
+func TestNotificationsConfig(t *testing.T) {
+	cfg, err := Load(envFrom(map[string]string{"APP_ENV": "development"}))
+	if err != nil || cfg.Notifications.WhatsAppEnabled || len(cfg.Notifications.WhatsAppAllowlist) != 0 {
+		t.Fatalf("defaults: %+v %v", cfg.Notifications, err)
+	}
+	// T7.6: the appointment emails are on unless turned off.
+	if !cfg.Notifications.EmailEnabled {
+		t.Error("emails off by default")
+	}
+	if cfg, err := Load(envFrom(map[string]string{"APP_ENV": "development", "NOTIFICATIONS_EMAIL_ENABLED": "false"})); err != nil || cfg.Notifications.EmailEnabled {
+		t.Errorf("emails off: %v %v", cfg.Notifications.EmailEnabled, err)
+	}
+	cfg, err = Load(envFrom(map[string]string{"APP_ENV": "qa", "PUBLIC_APP_URL": "https://app.example.com", "PUBLIC_API_URL": "https://api.example.com", "SMTP_TLS": "starttls",
+		"WHATSAPP_ENABLED": "true", "WHATSAPP_ALLOWLIST": " +573001234567, +12125550100 "}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := cfg.Notifications; !n.WhatsAppEnabled || len(n.WhatsAppAllowlist) != 2 || n.WhatsAppAllowlist[0] != "+573001234567" {
+		t.Errorf("qa: %+v", n)
+	}
+	for _, v := range []string{"0", "false", "no", "FALSE"} {
+		if cfg, err := Load(envFrom(map[string]string{"APP_ENV": "development", "WHATSAPP_ENABLED": v})); err != nil || cfg.Notifications.WhatsAppEnabled {
+			t.Errorf("%q: %v %v", v, cfg.Notifications.WhatsAppEnabled, err)
+		}
+	}
+	_, err = Load(envFrom(map[string]string{"APP_ENV": "development", "WHATSAPP_ENABLED": "maybe", "WHATSAPP_ALLOWLIST": "3001234567,+573001234567"}))
+	if err == nil || !strings.Contains(err.Error(), "WHATSAPP_ENABLED") || !strings.Contains(err.Error(), "WHATSAPP_ALLOWLIST: entry 1") {
+		t.Fatalf("invalid values: %v", err)
+	}
+	if strings.Contains(err.Error(), "3001234567") {
+		t.Errorf("the numbers must not be echoed: %v", err)
+	}
+}
+
+func TestWhatsAppCloudAPIConfig(t *testing.T) {
+	const token = "EAAsecretTOKEN1234567890abc"
+	qa := func(extra map[string]string) map[string]string {
+		m := map[string]string{"APP_ENV": "qa", "PUBLIC_APP_URL": "https://app.example.com", "PUBLIC_API_URL": "https://api.example.com", "SMTP_TLS": "starttls"}
+		for k, v := range extra {
+			m[k] = v
+		}
+		return m
+	}
+	cfg, err := Load(envFrom(qa(map[string]string{"WHATSAPP_ENABLED": "true", "WHATSAPP_ACCESS_TOKEN": token,
+		"WHATSAPP_PHONE_NUMBER_ID": "106540352242922", "WHATSAPP_BUSINESS_ACCOUNT_ID": "102290129340398", "WHATSAPP_ALLOWLIST": "+573001234567"})))
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := cfg.Notifications
+	if !n.WhatsAppConfigured() || n.WhatsAppAPIBaseURL != "https://graph.facebook.com" || n.WhatsAppGraphVersion != "v23.0" ||
+		n.WhatsAppPhoneNumberID != "106540352242922" || n.WhatsAppBusinessAccountID != "102290129340398" {
+		t.Errorf("%+v", n)
+	}
+
+	// Outside production a token needs the allowlist; the token is never echoed.
+	_, err = Load(envFrom(qa(map[string]string{"WHATSAPP_ACCESS_TOKEN": token, "WHATSAPP_PHONE_NUMBER_ID": "106540352242922"})))
+	if err == nil || !strings.Contains(err.Error(), "WHATSAPP_ALLOWLIST: is required in qa") || strings.Contains(err.Error(), token) {
+		t.Errorf("qa without allowlist: %v", err)
+	}
+	if _, err := Load(envFrom(map[string]string{"APP_ENV": "production", "PUBLIC_APP_URL": "https://app.example.com", "PUBLIC_API_URL": "https://api.example.com", "SMTP_TLS": "tls",
+		"WHATSAPP_ACCESS_TOKEN": token, "WHATSAPP_PHONE_NUMBER_ID": "106540352242922"})); err != nil {
+		t.Errorf("production writes to anyone: %v", err)
+	}
+
+	bad := map[string]string{
+		"WHATSAPP_ACCESS_TOKEN":        "not a token!",
+		"WHATSAPP_PHONE_NUMBER_ID":     "+573001234567",
+		"WHATSAPP_BUSINESS_ACCOUNT_ID": "abc",
+		"WHATSAPP_GRAPH_VERSION":       "latest",
+		"WHATSAPP_API_BASE_URL":        "http://graph.facebook.com",
+		"WHATSAPP_ALLOWLIST":           "+573001234567",
+	}
+	_, err = Load(envFrom(qa(bad)))
+	for _, key := range []string{"WHATSAPP_ACCESS_TOKEN", "WHATSAPP_PHONE_NUMBER_ID", "WHATSAPP_BUSINESS_ACCOUNT_ID", "WHATSAPP_GRAPH_VERSION", "WHATSAPP_API_BASE_URL"} {
+		if err == nil || !strings.Contains(err.Error(), key) {
+			t.Errorf("%s not reported: %v", key, err)
+		}
+	}
+	if err != nil && strings.Contains(err.Error(), "not a token") {
+		t.Errorf("the token is echoed: %v", err)
+	}
+	// http to a local fake is fine in development; a phone number id needs a token.
+	if _, err := Load(envFrom(map[string]string{"APP_ENV": "development", "WHATSAPP_ACCESS_TOKEN": token, "WHATSAPP_PHONE_NUMBER_ID": "1065403522",
+		"WHATSAPP_API_BASE_URL": "http://127.0.0.1:9999", "WHATSAPP_ALLOWLIST": "+573001234567"})); err != nil {
+		t.Errorf("development fake: %v", err)
+	}
+	if _, err := Load(envFrom(map[string]string{"APP_ENV": "development", "WHATSAPP_PHONE_NUMBER_ID": "1065403522"})); err == nil {
+		t.Error("an id without a token must fail")
+	}
+}
+
+func TestAppDownloadURLConfig(t *testing.T) {
+	if cfg, err := Load(envFrom(map[string]string{"APP_ENV": "development"})); err != nil || cfg.AppDownloadURL != "" {
+		t.Fatalf("default: %q %v", cfg.AppDownloadURL, err)
+	}
+	if cfg, err := Load(envFrom(map[string]string{"APP_ENV": "development", "APP_DOWNLOAD_URL": "https://apps.apple.com/app/id1"})); err != nil ||
+		cfg.AppDownloadURL != "https://apps.apple.com/app/id1" {
+		t.Errorf("set: %q %v", cfg.AppDownloadURL, err)
+	}
+	for _, bad := range []string{"http://example.com/app", "/app", "javascript:alert(1)"} {
+		if _, err := Load(envFrom(map[string]string{"APP_ENV": "development", "APP_DOWNLOAD_URL": bad})); err == nil || !strings.Contains(err.Error(), "APP_DOWNLOAD_URL") {
+			t.Errorf("%q accepted: %v", bad, err)
+		}
+	}
+}
+
+func TestWhatsAppWebhookConfig(t *testing.T) {
+	secret, token := strings.Repeat("ab", 16), strings.Repeat("v", 20)
+	cfg, err := Load(envFrom(map[string]string{"APP_ENV": "development", "WHATSAPP_APP_SECRET": secret, "WHATSAPP_WEBHOOK_VERIFY_TOKEN": token}))
+	if err != nil || cfg.Notifications.WhatsAppAppSecret != secret || cfg.Notifications.WhatsAppWebhookVerifyToken != token {
+		t.Fatalf("%v", err)
+	}
+	for name, env := range map[string]map[string]string{
+		"secret only":  {"WHATSAPP_APP_SECRET": secret},
+		"token only":   {"WHATSAPP_WEBHOOK_VERIFY_TOKEN": token},
+		"bad secret":   {"WHATSAPP_APP_SECRET": "NOT-A-SECRET-but-long-enough-1234", "WHATSAPP_WEBHOOK_VERIFY_TOKEN": token},
+		"short token":  {"WHATSAPP_APP_SECRET": secret, "WHATSAPP_WEBHOOK_VERIFY_TOKEN": "short"},
+		"token spaces": {"WHATSAPP_APP_SECRET": secret, "WHATSAPP_WEBHOOK_VERIFY_TOKEN": "has spaces in the token"},
+	} {
+		env["APP_ENV"] = "development"
+		_, err := Load(envFrom(env))
+		if err == nil || !strings.Contains(err.Error(), "WHATSAPP_") {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		if strings.Contains(err.Error(), "NOT-A-SECRET") || strings.Contains(err.Error(), "has spaces") {
+			t.Errorf("%s: value echoed: %v", name, err)
+		}
+	}
+}
+
+// TestEmailLinksConfig (T7.7): the public origin of the API (https when deployed) and the
+// optional page of the frontend that picks a new time.
+func TestEmailLinksConfig(t *testing.T) {
+	cfg, err := Load(envFrom(map[string]string{"APP_ENV": "development"}))
+	if err != nil || cfg.PublicAPIURL != "http://localhost:8080" || cfg.AppointmentRescheduleURL != "" {
+		t.Fatalf("defaults: %q %q %v", cfg.PublicAPIURL, cfg.AppointmentRescheduleURL, err)
+	}
+	cfg, err = Load(envFrom(map[string]string{"APP_ENV": "development", "PUBLIC_API_URL": "https://api.example.com/",
+		"APPOINTMENT_RESCHEDULE_URL": "https://app.example.com/reagendar"}))
+	if err != nil || cfg.PublicAPIURL != "https://api.example.com" || cfg.AppointmentRescheduleURL != "https://app.example.com/reagendar" {
+		t.Errorf("set: %q %q %v", cfg.PublicAPIURL, cfg.AppointmentRescheduleURL, err)
+	}
+	for name, env := range map[string]map[string]string{
+		"http in qa":           {"APP_ENV": "qa", "PUBLIC_APP_URL": "https://app.example.com", "SMTP_TLS": "starttls", "PUBLIC_API_URL": "http://api.example.com"},
+		"not a URL":            {"APP_ENV": "development", "PUBLIC_API_URL": "api"},
+		"reschedule over http": {"APP_ENV": "development", "APPOINTMENT_RESCHEDULE_URL": "http://app.example.com/r"},
+		"reschedule w/ query":  {"APP_ENV": "development", "APPOINTMENT_RESCHEDULE_URL": "https://app.example.com/r?x=1"},
+	} {
+		if _, err := Load(envFrom(env)); err == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+}
+
+// TestWhatsAppLimitsConfig (T7.9): 500 a month per business and no daily cap by default.
+func TestWhatsAppLimitsConfig(t *testing.T) {
+	cfg, err := Load(envFrom(map[string]string{"APP_ENV": "development"}))
+	if err != nil || cfg.Notifications.WhatsAppMonthlyLimit != 500 || cfg.Notifications.WhatsAppDailyLimit != 0 {
+		t.Fatalf("defaults: %+v %v", cfg.Notifications, err)
+	}
+	cfg, err = Load(envFrom(map[string]string{"APP_ENV": "development", "WHATSAPP_MONTHLY_LIMIT": "0", "WHATSAPP_DAILY_LIMIT": "2000"}))
+	if err != nil || cfg.Notifications.WhatsAppMonthlyLimit != 0 || cfg.Notifications.WhatsAppDailyLimit != 2000 {
+		t.Errorf("set: %+v %v", cfg.Notifications, err)
+	}
+	for _, env := range []map[string]string{
+		{"APP_ENV": "development", "WHATSAPP_MONTHLY_LIMIT": "-1"},
+		{"APP_ENV": "development", "WHATSAPP_MONTHLY_LIMIT": "100001"},
+		{"APP_ENV": "development", "WHATSAPP_DAILY_LIMIT": "muchos"},
+	} {
+		if _, err := Load(envFrom(env)); err == nil {
+			t.Errorf("%v accepted", env)
+		}
+	}
+}
+
+// Payments (ADR-0024): the simulated gateway by default outside production, refused in it; the
+// return URL derives from PUBLIC_APP_URL.
+func TestLoadPayments(t *testing.T) {
+	cfg, err := Load(envFrom(map[string]string{"APP_ENV": "development", "PUBLIC_APP_URL": "http://localhost:3000/"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Payments.Gateway != "fake" || cfg.Payments.ReturnURL != "http://localhost:3000/pagos/resultado" || cfg.Payments.WebhookSecret != "" {
+		t.Errorf("development payments = %+v", cfg.Payments)
+	}
+	cfg, err = Load(envFrom(map[string]string{"APP_ENV": "development", "PAYMENT_GATEWAY": "none", "PAYMENT_RETURN_URL": "https://app.test/pago", "PAYMENT_WEBHOOK_SECRET": " s3 "}))
+	if err != nil || cfg.Payments.Gateway != "" || cfg.Payments.ReturnURL != "https://app.test/pago" || cfg.Payments.WebhookSecret != "s3" {
+		t.Errorf("overrides = %+v %v", cfg.Payments, err)
+	}
+	for name, tc := range map[string]struct {
+		env  map[string]string
+		want string
+	}{
+		"fake in production":       {map[string]string{"APP_ENV": "production", "PAYMENT_GATEWAY": "fake"}, "not allowed in production"},
+		"unknown gateway":          {map[string]string{"APP_ENV": "development", "PAYMENT_GATEWAY": "payu"}, "PAYMENT_GATEWAY"},
+		"return URL with query":    {map[string]string{"APP_ENV": "development", "PAYMENT_RETURN_URL": "https://a.test/p?x=1"}, "PAYMENT_RETURN_URL"},
+		"http return URL deployed": {map[string]string{"APP_ENV": "qa", "PAYMENT_RETURN_URL": "http://a.test/p"}, "PAYMENT_RETURN_URL"},
+	} {
+		if _, err := Load(envFrom(tc.env)); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: %v, want %q", name, err, tc.want)
+		}
+	}
+	// Production without PAYMENT_GATEWAY: no payments (no simulated gateway).
+	g := &parser{getenv: envFrom(map[string]string{"PUBLIC_APP_URL": "https://app.test"})}
+	c := Config{Env: EnvProduction, PublicAppURL: "https://app.test"}
+	g.payments(&c)
+	if c.Payments.Gateway != "" || len(g.errs) != 0 {
+		t.Errorf("production default = %+v %v", c.Payments, g.errs)
+	}
+}
+
+// Wompi (ADR-0036): the four keys are required and their prefixes must match WOMPI_ENV; production
+// only takes production keys. The values are synthetic (never real keys in tests).
+func TestLoadWompi(t *testing.T) {
+	sandbox := map[string]string{
+		"APP_ENV": "development", "PAYMENT_GATEWAY": "wompi",
+		"WOMPI_PUBLIC_KEY": "pub_test_x1", "WOMPI_PRIVATE_KEY": "prv_test_x2",
+		"WOMPI_EVENTS_SECRET": "test_events_x3", "WOMPI_INTEGRITY_SECRET": "test_integrity_x4",
+	}
+	with := func(base map[string]string, kv ...string) map[string]string {
+		out := map[string]string{}
+		for k, v := range base {
+			out[k] = v
+		}
+		for i := 0; i+1 < len(kv); i += 2 {
+			out[kv[i]] = kv[i+1]
+		}
+		return out
+	}
+	cfg, err := Load(envFrom(sandbox))
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := cfg.Payments.Wompi
+	if cfg.Payments.Gateway != "wompi" || w.Env != WompiSandbox || w.PublicKey != "pub_test_x1" || w.PrivateKey != "prv_test_x2" ||
+		w.EventsSecret != "test_events_x3" || w.IntegritySecret != "test_integrity_x4" || w.APIBaseURL() != "https://sandbox.wompi.co/v1" {
+		t.Errorf("sandbox = %+v", cfg.Payments)
+	}
+	prod := with(sandbox, "WOMPI_ENV", "production", "WOMPI_PUBLIC_KEY", "pub_prod_x1", "WOMPI_PRIVATE_KEY", "prv_prod_x2",
+		"WOMPI_EVENTS_SECRET", "prod_events_"+"x3", "WOMPI_INTEGRITY_SECRET", "prod_integrity_"+"x4")
+	if cfg, err = Load(envFrom(prod)); err != nil || cfg.Payments.Wompi.APIBaseURL() != "https://production.wompi.co/v1" {
+		t.Errorf("production keys = %+v %v", cfg.Payments.Wompi, err)
+	}
+	for name, tc := range map[string]struct {
+		env  map[string]string
+		want string
+	}{
+		"missing private key":     {with(sandbox, "WOMPI_PRIVATE_KEY", ""), "WOMPI_PRIVATE_KEY: is required"},
+		"production key, sandbox": {with(sandbox, "WOMPI_PRIVATE_KEY", "prv_prod_x2"), "WOMPI_PRIVATE_KEY: must start with prv_test_"},
+		"bare prefix":             {with(sandbox, "WOMPI_EVENTS_SECRET", "test_events_"), "WOMPI_EVENTS_SECRET"},
+		"unknown env":             {with(sandbox, "WOMPI_ENV", "staging"), "WOMPI_ENV"},
+		"sandbox key, production": {with(prod, "WOMPI_INTEGRITY_SECRET", "test_integrity_x4"), "WOMPI_INTEGRITY_SECRET"},
+	} {
+		_, err := Load(envFrom(tc.env))
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: %v, want %q", name, err, tc.want)
+			continue
+		}
+		for _, secret := range []string{"x2", "x3", "x4"} {
+			if strings.Contains(err.Error(), secret) {
+				t.Errorf("%s: the error echoes a value: %v", name, err)
+			}
+		}
+	}
+	// Sandbox keys are refused in production (a production deploy with test keys).
+	g := &parser{getenv: envFrom(sandbox)}
+	g.wompi(EnvProduction)
+	if len(g.errs) == 0 || !strings.Contains(errors.Join(g.errs...).Error(), "must be production in production") {
+		t.Errorf("sandbox in production = %v", g.errs)
+	}
+}
+
+func TestClinicalTokenConfig(t *testing.T) {
+	cfg, err := Load(envFrom(map[string]string{"APP_ENV": "test"}))
+	if err != nil || cfg.ClinicalToken.SigningKey != nil || cfg.ClinicalToken.TTL != 5*time.Minute {
+		t.Fatalf("defaults = %+v, %v", cfg.ClinicalToken, err)
+	}
+	// 32 zero bytes in base64url (synthetic, test only).
+	const seed = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+	cfg, err = Load(envFrom(map[string]string{"APP_ENV": "qa", "PUBLIC_API_URL": "https://api.qa.example.com", "PUBLIC_APP_URL": "https://qa.example.com",
+		"SMTP_TLS": "starttls", "CLINICAL_TOKEN_SIGNING_KEY": seed + "=", "CLINICAL_TOKEN_KEY_ID": "qa-2026-11", "CLINICAL_TOKEN_TTL": "10m"}))
+	if err != nil || len(cfg.ClinicalToken.SigningKey) != 32 || cfg.ClinicalToken.KeyID != "qa-2026-11" || cfg.ClinicalToken.TTL != 10*time.Minute {
+		t.Fatalf("configured = %+v, %v", cfg.ClinicalToken, err)
+	}
+	for name, env := range map[string]map[string]string{
+		"short key":        {"CLINICAL_TOKEN_SIGNING_KEY": "c2hvcnQ", "CLINICAL_TOKEN_KEY_ID": "k1"},
+		"key without kid":  {"CLINICAL_TOKEN_SIGNING_KEY": seed},
+		"kid without key":  {"CLINICAL_TOKEN_KEY_ID": "k1"},
+		"bad kid":          {"CLINICAL_TOKEN_SIGNING_KEY": seed, "CLINICAL_TOKEN_KEY_ID": "bad kid!"},
+		"ttl out of range": {"CLINICAL_TOKEN_TTL": "1h"},
+	} {
+		env["APP_ENV"] = "test"
+		_, err := Load(envFrom(env))
+		if err == nil || !strings.Contains(err.Error(), "CLINICAL_TOKEN") {
+			t.Errorf("%s accepted (err %v)", name, err)
+		}
+		if err != nil && strings.Contains(err.Error(), seed) {
+			t.Errorf("%s: error leaks the key", name)
+		}
 	}
 }
