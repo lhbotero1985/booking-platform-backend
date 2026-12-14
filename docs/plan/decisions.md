@@ -297,3 +297,7 @@ Decisiones relevantes no arquitectónicas (las arquitectónicas tienen ADR en `d
 - Correo de PROD: Resend por SMTP con `booka.com.co` (P13).
 - Booka Clínica sale en la fase 13; riesgos legales y P60 registrados en `phase13-plan.md` §5.
 - Orden: primero el ambiente, después los despliegues. Plan en `docs/plan/phase13-plan.md`.
+- 2026-12-14 (usuario): **PostgreSQL administrado** (`booking-prod-db`, US$ 15/mes) en lugar de
+  contenedor + Volume, para no perder hasta 24 h de datos (recuperación a un punto en el tiempo de
+  7 días). Un clúster con dos bases y roles separados; Clínica puede pasar a su propio clúster si
+  se requiere aislamiento físico. Sin Volume; total ≈ US$ 49/mes.

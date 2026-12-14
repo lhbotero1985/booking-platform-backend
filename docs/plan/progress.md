@@ -2092,3 +2092,17 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   `ufw status` solo 22, 80, 443.
 - **Pendiente del usuario:** mover el Droplet al proyecto de booking en DO; Volume 50 GB; Spaces
   `booking-prod-backups`; registros DNS en GoDaddy; dominio en Resend.
+
+## 2026-12-14 · Fase 13 · 13.1 — PostgreSQL administrado
+
+- **Estado:** ✅ (cambio del usuario: base administrada en vez de contenedor + Volume; P18).
+- **Hecho:** clúster `booking-prod-db` (id 798ec8dd…, PostgreSQL 17.12, `db-s-1vcpu-1gb`, `nyc3`,
+  VPC por defecto, tags `booking`/`prod`, proyecto `booking-platform`); trusted sources solo el
+  Droplet `booking-prod`. `deploy/server/prod-db-setup.sh` (desde el servidor): bases `booking`
+  (postgis 3.6.4, btree_gist, citext) y `clinical` (btree_gist, citext), roles
+  `booking_migrator`/`booking_runtime` y `clinical_migrator`/`clinical_runtime` (sin `DELETE`
+  para el runtime clínico). Secretos solo en el servidor (`/opt/booking/secrets`, 0600).
+- **Verificado:** cada runtime entra solo a su base; `booking_runtime`→`clinical`,
+  `clinical_runtime`→`booking`, `clinical_migrator`→`booking` y runtime→`defaultdb` rechazados
+  ("User does not have CONNECT privilege"); `doadmin` sigue con acceso.
+- **Siguiente:** Spaces, DNS y Resend (usuario); 13.3 configuración de PROD en código.

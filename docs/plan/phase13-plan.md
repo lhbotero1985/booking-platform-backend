@@ -1,6 +1,6 @@
 # Fase 13 — Producción en DigitalOcean (`booka.com.co`)
 
-Estado: **Propuesta (2026-12-12), pendiente de aprobación.** Orden acordado con el usuario:
+Estado: **En ejecución (aprobada 2026-12-12).** Orden acordado con el usuario:
 primero el ambiente, después los despliegues.
 
 ## 1. Decisiones del usuario (2026-12-12)
@@ -8,8 +8,8 @@ primero el ambiente, después los despliegues.
 | Tema | Decisión |
 |---|---|
 | Servidor | Un Droplet nuevo, `s-2vcpu-4gb` (2 vCPU, 4 GB, 80 GB de disco), `nyc3`, Ubuntu 24.04, US$ 24/mes |
-| PostgreSQL | Dentro del mismo servidor (contenedor), datos en un **Volume** de DO (P18: no Managed) |
-| Respaldos | **Spaces** (copias diarias de las bases, 30 días) + **Backups del Droplet** (imagen semanal) |
+| PostgreSQL | **Administrado** (DO Managed PostgreSQL 17, `db-s-1vcpu-1gb`, `nyc3`, misma VPC): cambio del usuario 2026-12-14, P18. Una base `booking` y otra `clinical` en el mismo clúster, con usuarios separados. Sin Volume |
+| Respaldos | Base: backups diarios y recuperación a un punto en el tiempo (7 días) de DO. **Spaces**: copia diaria cifrada de las bases (30 días, fuera del clúster) y de las imágenes. **Backups del Droplet** (imagen semanal) |
 | Correo | **Resend** por SMTP (P13) con el dominio `booka.com.co` |
 | Booka Clínica | **Sale en la fase 13**, en el mismo servidor |
 | Llaves Wompi de producción | Las pone el usuario en el servidor (P47) |
@@ -25,10 +25,10 @@ pasa a `s-4vcpu-8gb` (US$ 48) con un resize de CPU/RAM (reversible).
 |---|---|
 | Droplet `s-2vcpu-4gb` | US$ 24 |
 | Backups del Droplet (semanal, 20 %) | US$ 4,80 |
-| Volume 50 GB | US$ 5 |
+| PostgreSQL administrado (1 GB) | US$ 15 |
 | Spaces (250 GB incluidos) | US$ 5 |
 | Resend | US$ 0 (plan gratis: 3.000 correos/mes, **100/día**) o US$ 20 (Pro, 50.000/mes) |
-| **Total** | **≈ US$ 39** (≈ US$ 59 con Resend Pro) |
+| **Total** | **≈ US$ 49** (≈ US$ 69 con Resend Pro) |
 
 El tope de 100 correos al día del plan gratis de Resend alcanza para el piloto (3–5 negocios);
 al crecer se pasa a Pro.
@@ -42,19 +42,27 @@ flowchart TB
       CADDY[caddy · TLS Let's Encrypt] --> API[booka api]
       CADDY --> WEB[portales web: business, admin, clinical]
       CADDY --> CAPI[clinical api]
-      API --> PG[(postgres Booka)]
-      WORKER[booka worker] --> PG
-      CAPI --> CPG[(postgres Clínica)]
-      CWORKER[clinical worker] --> CPG
+      MEDIA[(imágenes en disco)]
     end
-    PG --- VOL[(Volume 50 GB)]
-    CPG --- VOL
+    subgraph M[Managed PostgreSQL booking-prod-db · solo acepta booking-prod]
+      PG[(base booking)]
+      CPG[(base clinical)]
+    end
+    API --> PG
+    WORKER[booka worker] --> PG
+    CAPI --> CPG
+    CWORKER[clinical worker] --> CPG
+    API --> MEDIA
     D -->|pg_dump cifrado, diario| SPACES[(Spaces booking-prod-backups)]
     GH[GitHub Actions · release-prod manual] -->|SSH, digest validado en QA| D
 ```
 
-- **Dos bases de datos en contenedores distintos** (Booka y Clínica), cada una con sus usuarios.
-  Booka nunca lee datos clínicos (ADR-0029); las credenciales no se comparten.
+- **Dos bases en el mismo clúster administrado** (`booking` y `clinical`), cada una con su par
+  de roles (`<app>_migrator` dueño, `<app>_runtime` de la aplicación). Ningún rol puede conectarse
+  a la base del otro ni a `defaultdb` (verificado 2026-12-14). El runtime de `clinical` no tiene
+  `DELETE`. Booka nunca lee datos clínicos (ADR-0029). Conexión por la red privada con
+  `sslmode=require`. Límite del plan de 1 GB: ≈ 22 conexiones para todo el clúster: los pools
+  de API y worker de ambas aplicaciones deben sumar menos que eso.
 - **Un solo Caddy** (el del stack de Booka) atiende todos los dominios; Clínica se une a su red
   Docker. En QA cada uno tiene su servidor y su Caddy; en PROD se comparte para ahorrar.
 - Las imágenes son las **mismas validadas en QA** (promoción por digest, sin recompilar).
@@ -79,8 +87,8 @@ Correo (Resend): registros SPF/DKIM que entrega Resend (subdominio `send.booka.c
 
 | # | Tarea | Quién |
 |---|---|---|
-| 1 | Crear Droplet `booking-prod` (`s-2vcpu-4gb`, `nyc3`, Ubuntu 24.04, backups + monitoring, llave SSH del administrador) | Claude (MCP de DigitalOcean) |
-| 2 | Crear Volume de 50 GB en `nyc3` y adjuntarlo a `booking-prod` | Usuario (panel; el MCP no gestiona volúmenes) |
+| 1 | Crear Droplet `booking-prod` (`s-2vcpu-4gb`, `nyc3`, Ubuntu 24.04, backups + monitoring, llave SSH del administrador) ✅ 2026-12-13, IP `64.225.24.107` | Claude (MCP de DigitalOcean) |
+| 2 | ~~Volume~~ → PostgreSQL administrado `booking-prod-db` ✅ 2026-12-14 (Claude, `doctl`) | Claude |
 | 3 | Crear Spaces `booking-prod-backups` en `nyc3` (privado) y una llave de acceso limitada a ese bucket | Usuario (panel) |
 | 4 | Registros A en GoDaddy para los dominios de §3 | Usuario (Claude entrega la tabla exacta con la IP) |
 | 5 | Dominio en Resend y registros SPF/DKIM/DMARC en GoDaddy | Usuario (el MCP de Resend requiere autenticarse primero) |
@@ -88,15 +96,20 @@ Correo (Resend): registros SPF/DKIM que entrega Resend (subdominio `send.booka.c
 ### 13.2 Preparación del servidor
 
 `deploy/server/bootstrap.sh` (el mismo de QA): usuario `deploy`, SSH solo con llave, `ufw`,
-`fail2ban`, `unattended-upgrades`, Docker, 2 GB de swap. Además: montar el Volume en
-`/mnt/booka-data` (`fstab` con `nofail`) para los datos de ambos PostgreSQL y las imágenes.
-Verificación: login sin contraseña rechazado, puertos abiertos solo 22/80/443.
+`fail2ban`, `unattended-upgrades`, Docker, 2 GB de swap. ✅ 2026-12-13. Verificación: login sin
+contraseña rechazado, root por SSH rechazado, puertos abiertos solo 22/80/443.
+
+Base administrada ✅ 2026-12-14: roles, bases y extensiones con `prod-db-setup` (one-off, desde el
+servidor); contraseñas generadas en el servidor en `/opt/booking/secrets/*.env` (0600); la URI de
+`doadmin` en `/opt/booking/secrets/doadmin.url` (0600). Trusted sources: solo `booking-prod`.
 
 ### 13.3 Código (PR en backend y PR en clinical-platform-backend)
 
 Backend:
 - `deploy/compose/docker-compose.prod.yml`: sin Mailpit; SMTP Resend; volúmenes sobre
-  `/mnt/booka-data`; límites de memoria ajustados a 4 GB; `PAYMENT_GATEWAY=wompi`.
+  `DATABASE_URL` al clúster administrado (host privado, `sslmode=require`, pools pequeños); imágenes
+  en un volumen Docker del disco del servidor; límites de memoria ajustados a 4 GB;
+  `PAYMENT_GATEWAY=wompi`.
 - `deploy/compose/prod/Caddyfile`: dominios de §3, HSTS con `includeSubDomains` (dominio propio),
   ruta a la API de Clínica.
 - `deploy/server/prod-env.sh`: genera `/opt/booking/prod/.env` (0600) con contraseñas aleatorias

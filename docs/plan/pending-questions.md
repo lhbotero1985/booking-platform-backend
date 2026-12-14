@@ -31,7 +31,7 @@ la Fase 0, se adopta la propuesta.
 | P15 | Dominio para QA/PROD | ✅ **PROD: `booka.com.co`** (GoDaddy, usuario 2026-12-12). QA sigue en duckdns. Subdominios y DNS en la fase 13. |
 | P16 | ¿Quién asume el costo de WhatsApp? ¿Tope por negocio? | ✅ 2026-11-25 (T7.9): la plataforma; tope mensual por negocio que fija el administrador de Booka (por defecto 500, `WHATSAPP_MONTHLY_LIMIT`) y tope diario global opcional (`WHATSAPP_DAILY_LIMIT`). Al llegar al tope no sale WhatsApp; el correo sí. |
 | P17 | ¿Meta Business Manager verificado disponible? | 2026-11-25: app "booking-platform" creada, número de prueba funcionando ("Hello World" recibido), token permanente de usuario del sistema cargado en QA. **Pendiente:** verificación del negocio (RUT / Cámara de Comercio) y número real. 2026-11-24: el usuario **no tenía** cuenta de Meta Business; se le explicaron los pasos. Iniciar el trámite antes de la Fase 7 (la verificación puede tardar). |
-| P18 | PROD: PostgreSQL en Droplet o DO Managed PostgreSQL | ✅ **En el Droplet con Volume (usuario, 2026-12-12, por costo).** Decidir en Fase 13; recomendación: Managed. |
+| P18 | PROD: PostgreSQL en Droplet o DO Managed PostgreSQL | ✅ **Administrado (usuario, 2026-12-14): `booking-prod-db`.** Decidir en Fase 13; recomendación: Managed. |
 | P19 | ¿Commits firmados obligatorios? | Recomendado (SSH signing), no bloqueante. |
 | P20 | ~~¿`booking-platform.code-workspace` en la raíz?~~ | ✅ Creado en la raíz del workspace, sin versionar. |
 
