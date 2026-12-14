@@ -2187,7 +2187,7 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   3 planes, 16 tipos, 4 ciudades); Clínica 0 prestadores y pacientes.
 - **Hallazgo:** `booking-backup verify` fallaba (carrera con el arranque inicial de la imagen
   PostGIS, que crea la extensión mientras ya acepta conexiones). Corregido en los dos scripts
-  (`fix/backup-verify-init-race`) e instalado; los dos verifican OK.
+  (`feature/backup-verify-init-race`) e instalado; los dos verifican OK.
 - **Pendiente:** `RESEND_API_KEY` real (hay un marcador; sin correo hasta ponerla); regla de 30
   días de Spaces (requiere llave de acceso total temporal); portales web (agente del frontend);
   cuenta y `grant-platform-admin`; 13.5 (restauración desde Spaces, monitoreo).
