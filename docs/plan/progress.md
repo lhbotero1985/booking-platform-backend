@@ -2149,3 +2149,18 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   clúster en `/opt/booking/secrets/do-ca.crt`. Nada desplegado; imagen de prueba borrada.
 - **Siguiente:** stack PROD de Booka Clínica (su repositorio); luego 13.4 (preparación única del
   servidor, llaves de CI, `qa → main`, primer despliegue).
+
+## 2026-12-14 · Fase 13 · 13.3 — Stack de producción de Booka Clínica
+
+- **Estado:** ✅ en `clinical-platform-backend`, rama `feature/phase13-prod-stack` (`9285d59`). Sin
+  PR (requiere autorización). Nada desplegado.
+- **Hallazgo y corrección:** las migraciones clínicas otorgan y quitan permisos a un rol llamado
+  `app_runtime` (como en su QA) y se saltan esos pasos si no existe. Con `clinical_runtime`, PROD
+  habría quedado sin DELETE en las tablas de River y con UPDATE en `access_log`, `data_keys` y las
+  notas firmadas. Se renombró el rol en el clúster a `app_runtime` (base vacía; contraseña y
+  privilegios por defecto intactos) y `deploy/server/prod-db-setup.sh` ya lo crea con ese nombre.
+- **Verificado en el servidor:** `migrate status` contra `clinical` (45 pendientes); `migrate up`
+  en una base desechable (45 aplicadas) con los permisos esperados para `app_runtime`; base, imagen
+  y red de prueba borradas. Detalle en `test-results.md` de los dos repositorios.
+- **Siguiente:** PR de los dos repositorios (autorización); 13.4.
+

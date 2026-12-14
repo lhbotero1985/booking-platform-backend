@@ -58,10 +58,11 @@ flowchart TB
 ```
 
 - **Dos bases en el mismo clúster administrado** (`booking` y `clinical`), cada una con su par
-  de roles (`<app>_migrator` dueño, `<app>_runtime` de la aplicación). Ningún rol puede conectarse
-  a la base del otro ni a `defaultdb` (verificado 2026-12-14). El runtime de `clinical` no tiene
-  `DELETE`. Booka nunca lee datos clínicos (ADR-0029). Conexión por la red privada con
-  `sslmode=require`. Límite del plan de 1 GB: ≈ 22 conexiones para todo el clúster: los pools
+  de roles (`<app>_migrator` dueño y un runtime para la aplicación: `booking_runtime`; en
+  `clinical`, `app_runtime`, el nombre al que otorgan sus migraciones). Ningún rol puede
+  conectarse a la base del otro ni a `defaultdb` (verificado 2026-12-14). El runtime de `clinical`
+  no tiene `DELETE`. Booka nunca lee datos clínicos (ADR-0029). Conexión por la red privada con
+  `sslmode=verify-full` (CA del clúster). Límite del plan de 1 GB: ≈ 22 conexiones para todo el clúster: los pools
   de API y worker de ambas aplicaciones deben sumar menos que eso.
 - **Un solo Caddy** (el del stack de Booka) atiende todos los dominios; Clínica se une a su red
   Docker. En QA cada uno tiene su servidor y su Caddy; en PROD se comparte para ahorrar.
@@ -124,10 +125,14 @@ Backend ✅ 2026-12-14 (rama `feature/phase13-prod-stack`; detalle y comandos en
 - `.github/workflows/release-prod.yml`: manual desde `main`; exige el commit en `main` y un
   despliegue exitoso en QA; etiqueta la misma imagen `prod-<sha>` y llama a `booking-deploy`.
 
-Clinical (pendiente): compose de PROD sin su Caddy, unido a la red `booking-prod_default` con el
-alias `clinical-api`, `TRUSTED_PROXIES` = Caddy de Booka (`172.30.1.10`), IHCE/MUV `off`, base
-`clinical` del clúster, respaldo de su base y archivos cifrados a `clinical/` en Spaces, y su
-`release-prod`.
+Clinical ✅ 2026-12-14 (rama `feature/phase13-prod-stack` de `clinical-platform-backend`, su
+`docs/operations/prod-deployment.md`): compose de PROD sin Caddy ni simuladores, unido a
+`booking-prod_default` con el alias `clinical-api`, puerto local 8081, `TRUSTED_PROXIES` = Caddy de
+Booka (`172.30.1.10`), IHCE/MUV `off`, base `clinical` del clúster (pools 4 + 3 + 2), `deploy.sh`
+QA/PROD, `prod-env.sh` (llave maestra `prod1` y firma de anclas nuevas), `backup-prod.sh` (base y
+archivos cifrados con age a `clinical/` en Spaces) y `release-prod`. **Hallazgo:** sus migraciones
+otorgan y quitan permisos al rol `app_runtime` y se saltan esos pasos si no existe: el runtime del
+clúster se renombró de `clinical_runtime` a `app_runtime` (base vacía; verificado).
 Frontend: lo despliega su propio agente con `web-deploy` (Claude no escribe en ese repo).
 
 ### 13.4 Primer despliegue

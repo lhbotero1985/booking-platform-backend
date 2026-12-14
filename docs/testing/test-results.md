@@ -2106,3 +2106,12 @@ Rama `feature/phase13-prod-stack` (desde `qa` `ee56712`).
 | Imagen en `booking-prod`: `docker compose run --rm migrate status` con el `.env` de PROD | ✅ | Configuración de producción válida; conexión al clúster con TLS `verify-full` (CA del clúster); 56 migraciones pendientes, ninguna aplicada |
 | `migrate up` en una base temporal `booking_migtest` del clúster (dueño `booking_migrator`, extensiones creadas por `doadmin`) | ✅ | 56 migraciones, 54 tablas, 0 errores; base borrada |
 | TLS a la base con `psql` (`verify-full`, host privado) | ✅ | TLSv1.3 |
+
+## 2026-12-14 · Fase 13 · 13.3 — Booka Clínica y rol `app_runtime`
+
+| Prueba | Resultado | Detalle |
+|---|---|---|
+| `shellcheck deploy/server/prod-db-setup.sh` (runtime clínico `app_runtime`) | ✅ | Sin avisos |
+| Renombrar `clinical_runtime` → `app_runtime` en `booking-prod-db` | ✅ | Base `clinical` con 0 tablas antes; el rol entra con su contraseña, `CONNECT` a `clinical` sí y a `booking` no; privilegios por defecto conservados |
+| Stack PROD de Booka Clínica (shellcheck, actionlint, compose config, build, `migrate status`/`up` en base desechable) | ✅ | Ver `docs/testing/test-results.md` de `clinical-platform-backend` (2026-12-14) |
+

@@ -9,7 +9,7 @@ ningún dato de PROD fuera de él.
 | Recurso | Detalle |
 |---|---|
 | Droplet `booking-prod` | `s-2vcpu-4gb`, `nyc3`, Ubuntu 24.04, IP `64.225.24.107`, backups semanales del Droplet, monitoring |
-| PostgreSQL administrado `booking-prod-db` | PostgreSQL 17, `db-s-1vcpu-1gb`, misma VPC; *trusted sources*: solo `booking-prod`. Bases `booking` y `clinical`, roles `<app>_migrator` (dueño) y `<app>_runtime` (DML; sin `DELETE` en `clinical`). Backups diarios y recuperación a un punto en el tiempo (7 días) de DO |
+| PostgreSQL administrado `booking-prod-db` | PostgreSQL 17, `db-s-1vcpu-1gb`, misma VPC; *trusted sources*: solo `booking-prod`. Bases `booking` y `clinical`, roles `<app>_migrator` (dueño) y runtime (DML): `booking_runtime`, y `app_runtime` en `clinical` (el nombre que usan sus migraciones; sin `DELETE`). Backups diarios y recuperación a un punto en el tiempo (7 días) de DO |
 | Spaces `booking-prod-backups` | `nyc3`, privado. Llave `booking-prod-backups-rw` limitada al bucket |
 | DNS (GoDaddy) | `booka.com.co`, `www`, `app`, `admin`, `clinica`, `api`, `api-clinica` → `64.225.24.107` |
 | Correo | Resend, dominio `booka.com.co` verificado (DKIM `resend._domainkey`, SPF/MX en `send`), sin seguimiento de aperturas ni clics |
@@ -86,7 +86,7 @@ ssh -t deploy@$HOST 'nano /opt/booking/prod/.env'
 | `RESEND_API_KEY` | Resend → API Keys → *Sending access*, dominio `booka.com.co` | Sí (sin ella la API no arranca) |
 | `WOMPI_PUBLIC_KEY`, `WOMPI_PRIVATE_KEY`, `WOMPI_EVENTS_SECRET`, `WOMPI_INTEGRITY_SECRET` + `PAYMENT_GATEWAY=wompi` | Panel de Wompi, modo producción | Para cobrar |
 | `WHATSAPP_*` + `WHATSAPP_ENABLED=true` | Meta (app y número de producción) | Para WhatsApp |
-| `CLINICAL_TOKEN_KEY_ID`, `CLINICAL_TOKEN_SIGNING_KEY`, `CLINICAL_ANCHOR_PUBLIC_KEY` | Generadas para PROD (runbook de Booka Clínica) | Para Booka Clínica |
+| `CLINICAL_TOKEN_KEY_ID`, `CLINICAL_TOKEN_SIGNING_KEY`, `CLINICAL_ANCHOR_PUBLIC_KEY` | Generadas para PROD (`docs/operations/prod-deployment.md` de `clinical-platform-backend`, §4) | Para Booka Clínica |
 
 Tras cambiar el `.env`: `cd /opt/booking/prod && docker compose up -d api worker`.
 

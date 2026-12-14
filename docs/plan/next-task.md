@@ -5,7 +5,9 @@
 (`64.225.24.107`), PostgreSQL administrado `booking-prod-db` (bases `booking` y `clinical`),
 Spaces `booking-prod-backups`, DNS de `booka.com.co` y Resend verificados. Stack PROD, scripts y
 `release-prod` en `feature/phase13-prod-stack` (`docs/operations/prod-deployment.md`).
-**Sigue:** PR de esta rama (autorización); stack PROD de Booka Clínica; 13.4 (preparación única
+Booka Clínica: su stack PROD en `feature/phase13-prod-stack` de `clinical-platform-backend`
+(`9285d59`); runtime clínico renombrado a `app_runtime` (lo exigen sus migraciones).
+**Sigue:** PR de las dos ramas (autorización); 13.4 (preparación única
 del servidor, llave age de respaldos, llaves de CI, `RESEND_API_KEY`, `qa → main` con merge commit,
 primer despliegue); fase 12 restante (B3+B4, D1) antes de abrir.
 **Para el usuario:** dejar un solo registro DMARC en GoDaddy.
