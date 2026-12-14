@@ -2106,3 +2106,13 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   `clinical_runtime`→`booking`, `clinical_migrator`→`booking` y runtime→`defaultdb` rechazados
   ("User does not have CONNECT privilege"); `doadmin` sigue con acceso.
 - **Siguiente:** Spaces, DNS y Resend (usuario); 13.3 configuración de PROD en código.
+
+## 2026-12-14 · Fase 13 · 13.1 — Spaces
+
+- **Estado:** ✅ Bucket `booking-prod-backups` (`nyc3`, privado: solo el dueño tiene permisos),
+  proyecto `booking-platform`. Llave `booking-prod-backups-rw` limitada a ese bucket
+  (`readwrite`), guardada solo en el servidor (`/opt/booking/secrets/spaces.env`, 0600).
+- **Cómo:** `doctl` 2.18 (el 1.112 no maneja Spaces) crea una llave temporal de acceso total →
+  el servidor crea el bucket con `amazon/aws-cli` → llave limitada → la temporal se borró en DO y
+  su archivo con `shred`. Ninguna llave pasó por el chat ni por la pantalla.
+- **Verificado:** la llave limitada sube, lista y borra en el bucket; `ListBuckets` → AccessDenied.

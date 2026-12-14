@@ -89,7 +89,7 @@ Correo (Resend): registros SPF/DKIM que entrega Resend (subdominio `send.booka.c
 |---|---|---|
 | 1 | Crear Droplet `booking-prod` (`s-2vcpu-4gb`, `nyc3`, Ubuntu 24.04, backups + monitoring, llave SSH del administrador) ✅ 2026-12-13, IP `64.225.24.107` | Claude (MCP de DigitalOcean) |
 | 2 | ~~Volume~~ → PostgreSQL administrado `booking-prod-db` ✅ 2026-12-14 (Claude, `doctl`) | Claude |
-| 3 | Crear Spaces `booking-prod-backups` en `nyc3` (privado) y una llave de acceso limitada a ese bucket | Usuario (panel) |
+| 3 | Crear Spaces `booking-prod-backups` en `nyc3` (privado) y una llave de acceso limitada a ese bucket ✅ 2026-12-14 | Claude (`doctl` 2.18 + aws-cli en el servidor) |
 | 4 | Registros A en GoDaddy para los dominios de §3 | Usuario (Claude entrega la tabla exacta con la IP) |
 | 5 | Dominio en Resend y registros SPF/DKIM/DMARC en GoDaddy | Usuario (el MCP de Resend requiere autenticarse primero) |
 
