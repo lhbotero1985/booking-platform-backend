@@ -100,6 +100,11 @@ services:
     ports:
       # Host-only, for deployment smoke tests; public traffic goes through Caddy.
       - "127.0.0.1:8080:8080"
+    networks:
+      default:
+        # Caddy proxies to this alias, never to "api": Booka Clínica's API joins this network and
+        # Compose gives it the alias "api" too (its service name), so "api" resolves to both.
+        aliases: [booka-api]
     <<: *hardening
     mem_limit: 512m
     pids_limit: 200
