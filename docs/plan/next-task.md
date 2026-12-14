@@ -1,6 +1,11 @@
 # Siguiente tarea
 
 ## Última tarea completada
+**2026-12-14 — P-24 en PROD (`843a84f`) e incidente `api`:** Caddy de PROD mandaba
+`api.booka.com.co` a la API clínica (alias `api` que le pone Compose). Mitigado en el servidor;
+arreglo permanente en `feature/prod-api-alias` (alias `booka-api`). **Sigue:** PR a `qa`, `qa → main`
+y `release-prod` (autorización). **No desplegar Clínica en PROD antes.**
+
 **2026-12-14 — P-24 backend:** la etiqueta de la tarjeta sale de lo que Wompi devuelve al crear la
 fuente (`bin` → marca, `last_four`) en `feature/p24-card-label`. **Sigue:** PR a `qa`
 (autorización) y validar en QA guardando una tarjeta sandbox sin `brand`/`lastFour`.

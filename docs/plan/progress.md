@@ -2231,3 +2231,18 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   `wompi_test.go`, `docs/adr/0036-wompi-gateway.md`.
 - **Pruebas:** `task check` (build, vet, lint 0 issues, test) ✅; `govulncheck` ✅ tras reintentar
   por DNS local.
+
+## 2026-12-14 · Fase 13 · P-24 en PROD e incidente de enrutamiento `api`
+
+- **P-24 a PROD:** PR #145 → `qa` (`843a84f`), PR #146 `qa → main` (merge commit `9ffddf0`),
+  `release-prod` 843a84f: el despliegue quedó `ok` en el servidor, pero la prueba de humo pública
+  **falló**: `api.booka.com.co/healthz` respondía `0b6278e` (Booka Clínica).
+- **Causa:** la API clínica se une a `booking-prod_default` y Compose le da el alias `api` (nombre
+  de su servicio) además de `clinical-api`; Caddy hace `reverse_proxy api:8080`, que resolvía a las
+  dos APIs. El primer `release-prod` pasó por azar.
+- **Mitigación en el servidor:** `docker network disconnect/connect --alias clinical-api` de
+  `clinical-prod-api-1` y reinicio de Caddy (conexiones abiertas a la IP vieja). Verificado: 12/12
+  `843a84f` en `api.booka.com.co`, `0b6278e` en `api-clinica`.
+- **Arreglo permanente (`feature/prod-api-alias`):** la API de Booka tiene el alias `booka-api` y
+  el Caddyfile de PROD apunta a él. Hasta desplegarlo, un despliegue de Clínica vuelve a crear el
+  alias `api`: no desplegar Clínica en PROD antes.

@@ -2159,3 +2159,13 @@ Rama `feature/phase13-prod-stack` (desde `qa` `ee56712`).
 | `go test ./internal/modules/subscriptions/...` | ✅ ok | Nuevos: `TestCardBrand`; `SaveMethod` con datos de Wompi (prima sobre la pista del cliente); casos «Tarjeta •••• 4242». |
 | `task check` | ✅ build, vet, lint (0 issues), test | `vuln` falló por DNS local (`vuln.go.dev`); reintentado aparte. |
 | `govulncheck ./...` | ✅ No vulnerabilities found | |
+
+## 2026-12-14 · Fase 13 · Incidente de enrutamiento `api` en PROD
+
+| Comando | Resultado | Observaciones |
+|---|---|---|
+| `release-prod` 843a84f (run 49401893179) | ❌ smoke público | `/healthz` → `0b6278e` (Clínica). Despliegue en el servidor `ok`. |
+| `docker inspect clinical-prod-api-1` | Hallazgo | Alias `api` y `clinical-api` en `booking-prod_default`. |
+| Reconexión con solo `clinical-api` + `docker compose restart caddy`; 12 × `curl api.booka.com.co/healthz` | ✅ 12/12 `843a84f` | `api-clinica` → `0b6278e`; `/readyz` 200. |
+| `caddy validate` (Caddyfile PROD con `booka-api`) | ✅ Valid configuration | |
+| `docker compose -f docker-compose.prod.yml config` | ✅ | `api` con alias `booka-api`. |
