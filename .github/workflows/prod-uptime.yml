@@ -1,0 +1,62 @@
+# PROD monitoring (phase 13.5): every 15 minutes the Booka and Booka Clínica APIs must answer their
+# readiness probes over HTTPS, and every certificate must be valid for at least 14 more days (Caddy
+# renews at ~30). A failure turns the run red and GitHub notifies the repository owner. Free
+# (GitHub-hosted runner), no third-party service. Scheduled workflows run from the default branch.
+# The web portals are probed by the frontend repository once they are deployed.
+name: prod-uptime
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: ${{ matrix.target.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - name: booka-api
+            url: https://api.booka.com.co/readyz
+          - name: clinical-api
+            url: https://api-clinica.booka.com.co/readyz
+    steps:
+      - name: probe (3 attempts)
+        env:
+          URL: ${{ matrix.target.url }}
+        run: |
+          for attempt in 1 2 3; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$URL") || code=000
+            echo "attempt $attempt: $URL -> $code"
+            [[ $code == 200 ]] && exit 0
+            sleep 10
+          done
+          echo "::error::$URL is not healthy (last status $code)"
+          exit 1
+
+  certificates:
+    name: certificates (>= 14 days left)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: check expiry
+        run: |
+          fail=0
+          for host in booka.com.co www.booka.com.co app.booka.com.co admin.booka.com.co \
+            clinica.booka.com.co api.booka.com.co api-clinica.booka.com.co; do
+            end=$(echo | openssl s_client -servername "$host" -connect "$host:443" 2>/dev/null |
+              openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2) || end=""
+            if [[ -z $end ]]; then
+              echo "::error::$host: no certificate"; fail=1; continue
+            fi
+            days=$(( ($(date -d "$end" +%s) - $(date +%s)) / 86400 ))
+            echo "$host: $days days left ($end)"
+            ((days >= 14)) || { echo "::error::$host expires in $days days"; fail=1; }
+          done
+          exit $fail

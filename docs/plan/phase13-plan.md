@@ -110,7 +110,7 @@ Backend ✅ 2026-12-14 (rama `feature/phase13-prod-stack`; detalle y comandos en
 `docs/operations/prod-deployment.md`):
 - `deploy/compose/docker-compose.prod.yml`: API, worker y Caddy; sin base ni Mailpit. La base es
   el clúster administrado por la red privada con TLS `verify-full` (CA del clúster montada);
-  pools 5 (API) + 4 (worker) + 2 (migraciones). Resend por SMTP (465, TLS implícito).
+  pools 5 (API) + 4 (worker) + 2 (migraciones). Resend por SMTP (2465, TLS implícito; DO bloquea 25/465/587).
   `PAYMENT_GATEWAY=none` hasta cargar las llaves de Wompi; WhatsApp apagado hasta Meta.
 - `deploy/compose/prod/Caddyfile`: los 7 dominios, HSTS con `includeSubDomains`, redirección de
   `booka.com.co`/`www` a `app`, `api-clinica` → `clinical-api:8080` (proyecto de Clínica en la
