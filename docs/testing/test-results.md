@@ -2066,3 +2066,28 @@ Rama `feature/phase12-load-security`, Go 1.27.5.
 | `task test:integration` | ✅ exit 0 | 55 paquetes ok (las reservas ya pasan por el bloqueo por cliente y el conteo nuevos) |
 | `golangci-lint run` / `go vet ./...` / `task sqlc:check` | ✅ | 0 issues |
 | `task vuln` | ✅ | No vulnerabilities found |
+
+## 2026-12-12 · Fase 12 — E2E en QA tras el PR #136
+
+QA en `ee56712` (release-qa ✅), con `PAYMENT_GATEWAY=wompi`. Script de `origin/qa`, sin
+`ADMIN_EMAIL` (bloque de alta de negocios en SKIP).
+
+| Prueba | Resultado | Nota |
+|---|---|---|
+| E2E en QA (`scripts/e2e-qa.sh`) | ⚠️ 364 PASS / 16 FAIL | Ningún fallo es del backend:<br>• 13 en cadena de la página simulada `/payments/fake-checkout` (404 con Wompi; ver `qa-deployment.md`: con Wompi esa parte se valida a mano).<br>• 3 de enlaces del correo (`verify-email`, `reset-password`, `Reagendar`): la corrida no pasó `APP_URL`/`RESCHEDULE_URL`. Revisado en Mailpit: los enlaces apuntan a `https://booka-app-qa.duckdns.org/…`, que es el `PUBLIC_APP_URL` y el `APPOINTMENT_RESCHEDULE_URL` configurados. |
+| Tope de citas activas (S3) en el E2E | ✅ | El flujo de reservas del E2E no llega al tope (≤ 5 citas por cuenta y negocio) |
+
+Dos corridas previas se descartaron por el entorno local, no por la API: el túnel a Mailpit se
+cerró y, después, `--dns 8.8.8.8` impedía resolver `host.docker.internal` (se corrige con
+`--add-host host.docker.internal:host-gateway`). Los correos sí llegaban a Mailpit.
+
+Comando usado (Windows, DNS local inestable):
+
+```bash
+ssh -N -L 0.0.0.0:18025:127.0.0.1:8025 deploy@HOST &
+docker run --rm --dns 8.8.8.8 --add-host host.docker.internal:host-gateway \
+  --add-host booking-platform-col.duckdns.org:HOST -v "<scripts>:/s:ro" alpine:3.22 sh -c \
+  "apk add -q bash curl jq coreutils && APP_URL=https://booka-app-qa.duckdns.org \
+   RESCHEDULE_URL=https://booka-app-qa.duckdns.org/citas/reagendar \
+   bash /s/e2e-qa.sh https://booking-platform-col.duckdns.org http://host.docker.internal:18025"
+```
