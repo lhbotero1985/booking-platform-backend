@@ -161,6 +161,13 @@ etiqueta la misma imagen como `prod-<sha>` (no la recompila; GHCR la conserva) y
 versión de migración (lo hace solo los domingos). Probar una restauración completa desde Spaces
 antes de abrir (13.5).
 
-## 7. Registro
+## 7. Monitoreo
+
+`prod-uptime` (GitHub Actions, cada 15 min, desde `main`): `/readyz` de Booka y Booka Clínica y
+vigencia ≥ 14 días de los certificados de los 7 dominios. Un fallo avisa al dueño del repositorio.
+Gráficas del Droplet: monitoring de DigitalOcean. Respaldos: `last-backup` en
+`/opt/{booking,clinical}/prod/backups/` y `systemctl list-timers`.
+
+## 8. Registro
 
 `/opt/booking/prod/deployments.log` y el resumen de cada ejecución de `release-prod`.

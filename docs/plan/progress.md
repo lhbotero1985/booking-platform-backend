@@ -2190,3 +2190,17 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   (`feature/backup-verify-init-race`) e instalado; los dos verifican OK.
 - **Pendiente:** `RESEND_API_KEY` real (hay un marcador; sin correo hasta ponerla); portales web (agente del frontend);
   cuenta y `grant-platform-admin`; 13.5 (restauración desde Spaces, monitoreo).
+
+## 2026-12-14 · Fase 13 · 13.5 — Restauración desde Spaces y monitoreo
+
+- **Estado:** ✅ (autorizado por el usuario).
+- **Restauración fuera del servidor:** los últimos respaldos de `booking` y `clinical` se bajaron
+  de Spaces, se descifraron con la llave `age` del usuario en su equipo y se restauraron en bases
+  desechables sin red: Booka 52 tablas / goose 56, Clínica 46 / 45 (igual que PROD). Archivos y
+  contenedores borrados. Hecho con PROD vacío; con datos reales, repetir en el servidor o en un
+  entorno igual de controlado.
+- **Monitoreo:** `.github/workflows/prod-uptime.yml` cada 15 min: `/readyz` de las dos APIs y
+  vigencia ≥ 14 días de los 7 certificados; un fallo avisa al dueño del repositorio (GitHub).
+  Corre desde `main` (requiere el próximo `qa → main`). El monitoring del Droplet (gráficas)
+  está activo en DO; alertas por correo de DO quedan opcionales (requieren el correo del usuario).
+- **Pendiente:** `RESEND_API_KEY` real; portales web (frontend); cuenta de administrador.

@@ -2132,3 +2132,12 @@ Rama `feature/phase13-prod-stack` (desde `qa` `ee56712`).
 | `booking-backup verify` / `clinical-backup verify` (tras la corrección) | ✅ | 52 tablas, goose 56 / 46 tablas, goose 45; sin contenedores restantes |
 | `booking-backup lifecycle` | ❌ AccessDenied | La llave limitada no puede cambiar la configuración del bucket; pendiente con una llave temporal |
 | Regla de 30 días con llave temporal de acceso total | ✅ `PUT_OK` | La llave temporal fue directo de `doctl` al servidor (sin pantalla), se usó una vez y se borró en DO y en el servidor (`shred`); queda solo `booking-prod-backups-rw` |
+
+## 2026-12-14 · Fase 13 · 13.5 — Restauración desde Spaces y monitoreo
+
+| Prueba | Resultado | Detalle |
+|---|---|---|
+| Descarga de `booking/db/daily-20261214T181618Z.dump.age` y `clinical/db/daily-20261214T181628Z.dump.age` | ✅ | 180 942 y 771 192 bytes (iguales a Spaces) |
+| `age -d` con la llave del usuario + `pg_restore --exit-on-error` en contenedores desechables sin red | ✅ | Booka 52 tablas, goose 56; Clínica 46 tablas, goose 45 (= PROD) |
+| `actionlint prod-uptime.yml` | ✅ | |
+| Chequeos del workflow ejecutados a mano | ✅ | `api` y `api-clinica` `/readyz` 200; 7 certificados con 89 días |
