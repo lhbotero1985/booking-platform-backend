@@ -60,9 +60,13 @@ Implementa el puerto `PaymentGateway`. Los casos de uso no cambian.
   anulación de un pago ya aprobado no cambia nada: los reembolsos quedan fuera de alcance.
 - **Token guardado.** `subscriptions.payment_token` guarda `CARD:<id>` o `NEQUI:<id>`. El tipo
   decide si el cobro lleva `installments: 1`. El token nunca se registra en logs ni se muestra.
-- **Etiqueta.** Para Nequi, «Nequi •••• 1703» (de `public_data`). Para tarjeta, «VISA •••• 4242»
-  con la marca y los últimos cuatro dígitos que el cliente recibe de Wompi al tokenizar. Solo es
-  la etiqueta que ve el dueño; si no llegan o no son válidos, queda «Tarjeta».
+- **Etiqueta.** Para Nequi, «Nequi •••• 1703» (de `public_data`). Para tarjeta, «VISA •••• 4242»:
+  al crear la fuente, Wompi devuelve en `public_data` el `bin` y los `last_four` (no la marca;
+  verificado en sandbox el 2026-12-14, aunque la documentación solo muestra `type`). La marca sale
+  del BIN (VISA, MASTERCARD, AMEX, DINERS, DISCOVER) y los datos de Wompi priman sobre los
+  `brand`/`lastFour` que mande el cliente, que quedan de respaldo. Sin marca reconocible queda
+  «Tarjeta •••• 4242»; sin últimos cuatro, «Tarjeta». Solo es la etiqueta que ve el dueño: el BIN
+  no se guarda ni se registra.
 - **Monto.** Booka guarda el dinero en unidades menores (centavos de COP), igual que
   `amount_in_cents`: se envía tal cual.
 - **Errores de Wompi.** Se registran solo el código HTTP y el tipo de error, nunca el cuerpo.
