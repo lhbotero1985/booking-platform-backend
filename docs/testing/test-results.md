@@ -2131,3 +2131,4 @@ Rama `feature/phase13-prod-stack` (desde `qa` `ee56712`).
 | `booking-backup verify` (1.ª) | ❌ | `duplicate key … pg_extension_name_index (postgis)`: la restauración empezó durante el arranque inicial de la imagen PostGIS |
 | `booking-backup verify` / `clinical-backup verify` (tras la corrección) | ✅ | 52 tablas, goose 56 / 46 tablas, goose 45; sin contenedores restantes |
 | `booking-backup lifecycle` | ❌ AccessDenied | La llave limitada no puede cambiar la configuración del bucket; pendiente con una llave temporal |
+| Regla de 30 días con llave temporal de acceso total | ✅ `PUT_OK` | La llave temporal fue directo de `doctl` al servidor (sin pantalla), se usó una vez y se borró en DO y en el servidor (`shred`); queda solo `booking-prod-backups-rw` |

@@ -2188,6 +2188,5 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - **Hallazgo:** `booking-backup verify` fallaba (carrera con el arranque inicial de la imagen
   PostGIS, que crea la extensión mientras ya acepta conexiones). Corregido en los dos scripts
   (`feature/backup-verify-init-race`) e instalado; los dos verifican OK.
-- **Pendiente:** `RESEND_API_KEY` real (hay un marcador; sin correo hasta ponerla); regla de 30
-  días de Spaces (requiere llave de acceso total temporal); portales web (agente del frontend);
+- **Pendiente:** `RESEND_API_KEY` real (hay un marcador; sin correo hasta ponerla); portales web (agente del frontend);
   cuenta y `grant-platform-admin`; 13.5 (restauración desde Spaces, monitoreo).

@@ -3,7 +3,7 @@
 ## Última tarea completada
 **2026-12-14 — Fase 13 · 13.4: Booka y Booka Clínica en PROD** (`c13de02` / `4c3559f`), base
 vacía verificada, respaldos cifrados en Spaces funcionando. **Sigue:** el usuario pone
-`RESEND_API_KEY` (hoy un marcador); regla de 30 días de Spaces; PR `feature/backup-verify-init-race`
+`RESEND_API_KEY` (hoy un marcador); PR `feature/backup-verify-init-race`
 en los dos repositorios; portales web (agente del frontend); cuenta de administrador; 13.5.
 
 **2026-12-14 — Fase 13 (producción), ambiente y 13.3 del backend:** Droplet `booking-prod`
