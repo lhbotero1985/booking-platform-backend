@@ -49,7 +49,8 @@
 }
 
 (booka-api) {
-	reverse_proxy api:8080 {
+	# "booka-api", not "api": Booka Clínica's API is on this network with the alias "api" too.
+	reverse_proxy booka-api:8080 {
 		# Caddy sets X-Forwarded-For to the real client; the API trusts it only from this
 		# container's fixed address.
 		header_down -Server
