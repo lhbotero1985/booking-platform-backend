@@ -105,29 +105,35 @@ servidor); contraseñas generadas en el servidor en `/opt/booking/secrets/*.env`
 
 ### 13.3 Código (PR en backend y PR en clinical-platform-backend)
 
-Backend:
-- `deploy/compose/docker-compose.prod.yml`: sin Mailpit; SMTP Resend; volúmenes sobre
-  `DATABASE_URL` al clúster administrado (host privado, `sslmode=require`, pools pequeños); imágenes
-  en un volumen Docker del disco del servidor; límites de memoria ajustados a 4 GB;
-  `PAYMENT_GATEWAY=wompi`.
-- `deploy/compose/prod/Caddyfile`: dominios de §3, HSTS con `includeSubDomains` (dominio propio),
-  ruta a la API de Clínica.
-- `deploy/server/prod-env.sh`: genera `/opt/booking/prod/.env` (0600) con contraseñas aleatorias
-  y **deja vacíos** los secretos que pone el usuario (Wompi, Resend, WhatsApp, Spaces, Maps).
-- `deploy/server/backup.sh` con destino Spaces: `pg_dump` diario de **ambas** bases, cifrado
-  (`age`) antes de salir del servidor, retención 30 días; la llave privada de descifrado la
-  guarda el usuario fuera del servidor.
-- `.github/workflows/release-prod.yml`: solo `workflow_dispatch` desde `main`; recibe el digest
-  ya desplegado y validado en QA; GitHub Environment `prod` con sus propios secretos; mismo
-  `deploy.sh` (respaldo previo, migraciones, reinicio, pruebas de humo, rollback automático).
-- `deploy/server/web-deploy.sh` en modo PROD para los portales del frontend.
+Backend ✅ 2026-12-14 (rama `feature/phase13-prod-stack`; detalle y comandos en
+`docs/operations/prod-deployment.md`):
+- `deploy/compose/docker-compose.prod.yml`: API, worker y Caddy; sin base ni Mailpit. La base es
+  el clúster administrado por la red privada con TLS `verify-full` (CA del clúster montada);
+  pools 5 (API) + 4 (worker) + 2 (migraciones). Resend por SMTP (465, TLS implícito).
+  `PAYMENT_GATEWAY=none` hasta cargar las llaves de Wompi; WhatsApp apagado hasta Meta.
+- `deploy/compose/prod/Caddyfile`: los 7 dominios, HSTS con `includeSubDomains`, redirección de
+  `booka.com.co`/`www` a `app`, `api-clinica` → `clinical-api:8080` (proyecto de Clínica en la
+  misma red). `prod/web/docker-compose.yml` para los portales.
+- La imagen lleva los stacks QA **y** PROD (`/deploy/prod`): PROD promueve la imagen de QA.
+- `deploy.sh` y `web-deploy.sh`: un solo script por servidor; el ambiente sale de
+  `/etc/booking/environment` (sin el archivo = QA, sin cambios para QA). En PROD el pg_dump previo
+  va contra el clúster.
+- `deploy/server/prod-env.sh` (`.env` con lo de la base; secretos de terceros vacíos),
+  `deploy/server/backup-prod.sh` (pg_dump + imágenes, cifrado con age, Spaces, 30 días; verificación
+  semanal en un contenedor desechable), `prod-db-setup.sh`.
+- `.github/workflows/release-prod.yml`: manual desde `main`; exige el commit en `main` y un
+  despliegue exitoso en QA; etiqueta la misma imagen `prod-<sha>` y llama a `booking-deploy`.
 
-Clinical: compose de PROD sin su Caddy, unido a la red del stack de Booka, y su `release-prod`.
+Clinical (pendiente): compose de PROD sin su Caddy, unido a la red `booking-prod_default` con el
+alias `clinical-api`, `TRUSTED_PROXIES` = Caddy de Booka (`172.30.1.10`), IHCE/MUV `off`, base
+`clinical` del clúster, respaldo de su base y archivos cifrados a `clinical/` en Spaces, y su
+`release-prod`.
 Frontend: lo despliega su propio agente con `web-deploy` (Claude no escribe en ese repo).
 
 ### 13.4 Primer despliegue
 
-1. PR `qa` → `main` (autorización del usuario); `main` lleva ~130 commits de atraso.
+1. PR `qa` → `main` **con merge commit** (autorización del usuario); `main` lleva ~130 commits de
+   atraso.
 2. `release-prod` de Booka y de Clínica con los digests validados en QA.
 3. Migraciones, creación del `PLATFORM_ADMIN` real (contraseña la define el usuario).
 4. El usuario carga los secretos: Wompi producción, Resend, Spaces, Google Maps y WhatsApp si

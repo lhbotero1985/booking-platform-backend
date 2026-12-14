@@ -2130,3 +2130,22 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   el usuario debe dejar uno solo.
 - **Pendiente:** llave de API de Resend con permiso solo de envío para `booka.com.co`; la crea el
   usuario y se carga en el `.env` de PROD sin pasar por el chat (13.4).
+
+## 2026-12-14 · Fase 13 · 13.3 — Stack de producción (backend)
+
+- **Estado:** ✅ Código listo en `feature/phase13-prod-stack` (sin desplegar).
+- **Archivos:** `deploy/compose/docker-compose.prod.yml`, `deploy/compose/prod/Caddyfile`,
+  `deploy/compose/prod/web/docker-compose.yml`, `deploy/docker/Dockerfile`, `.dockerignore`,
+  `deploy/server/deploy.sh`, `deploy/server/web-deploy.sh`, `deploy/server/prod-env.sh`,
+  `deploy/server/backup-prod.sh`, `deploy/server/prod-db-setup.sh`,
+  `deploy/server/systemd/booking-backup.service`, `.github/workflows/release-prod.yml`,
+  `.github/workflows/release-qa.yml` (valida también el stack PROD de la imagen),
+  `docs/operations/prod-deployment.md`.
+- **Pruebas:** ver `docs/testing/test-results.md` (2026-12-14). Destacado: con la imagen nueva en
+  `booking-prod`, la configuración de producción carga y `migrate status` conecta al clúster con
+  `verify-full`; las 56 migraciones se aplican sin errores en una base temporal del clúster con el
+  rol migrador (borrada después).
+- **En el servidor:** `/opt/booking/prod/.env` generado (secretos de terceros vacíos) y CA del
+  clúster en `/opt/booking/secrets/do-ca.crt`. Nada desplegado; imagen de prueba borrada.
+- **Siguiente:** stack PROD de Booka Clínica (su repositorio); luego 13.4 (preparación única del
+  servidor, llaves de CI, `qa → main`, primer despliegue).

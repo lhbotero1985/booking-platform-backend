@@ -2091,3 +2091,18 @@ docker run --rm --dns 8.8.8.8 --add-host host.docker.internal:host-gateway \
    RESCHEDULE_URL=https://booka-app-qa.duckdns.org/citas/reagendar \
    bash /s/e2e-qa.sh https://booking-platform-col.duckdns.org http://host.docker.internal:18025"
 ```
+
+## 2026-12-14 · Fase 13 · 13.3 — Stack de producción
+
+Rama `feature/phase13-prod-stack` (desde `qa` `ee56712`).
+
+| Prueba | Resultado | Nota |
+|---|---|---|
+| `shellcheck` de `deploy.sh`, `web-deploy.sh`, `prod-env.sh`, `backup-prod.sh`, `prod-db-setup.sh`, `backup.sh`, `qa-env.sh` | ✅ | 0 avisos |
+| `actionlint` de `release-prod.yml` y `release-qa.yml` | ✅ | exit 0 |
+| `docker compose config` de `docker-compose.prod.yml` (con perfil `tools`) y `prod/web/docker-compose.yml` | ✅ | URL del migrador con `sslmode=verify-full&sslrootcert=…` |
+| `caddy validate` del Caddyfile PROD (caddy 2.11.9) | ✅ | Valid configuration |
+| `docker build` de la imagen | ✅ | Lleva `/deploy/qa/…` y `/deploy/prod/{docker-compose.yml, prod/Caddyfile, prod/web/docker-compose.yml}` (el primer intento falló: `.dockerignore` excluía `deploy/compose/prod`; corregido) |
+| Imagen en `booking-prod`: `docker compose run --rm migrate status` con el `.env` de PROD | ✅ | Configuración de producción válida; conexión al clúster con TLS `verify-full` (CA del clúster); 56 migraciones pendientes, ninguna aplicada |
+| `migrate up` en una base temporal `booking_migtest` del clúster (dueño `booking_migrator`, extensiones creadas por `doadmin`) | ✅ | 56 migraciones, 54 tablas, 0 errores; base borrada |
+| TLS a la base con `psql` (`verify-full`, host privado) | ✅ | TLSv1.3 |
