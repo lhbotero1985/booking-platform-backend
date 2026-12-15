@@ -75,6 +75,16 @@ flowchart LR
 Archivos: `.github/workflows/ci.yml`, `security.yml` (programado semanal + PR), `release-qa.yml`
 (T3.4/T3.5); `release-prod.yml` en la Fase 13.
 
+**PR de solo documentación (2026-12-15).** El job `changes` de `ci.yml` y `security.yml` corre
+`scripts/ci-docs-only.sh`: si un **pull request** solo cambia archivos bajo `docs/` o archivos
+`*.md` (diff contra la base del PR), se saltan `build + unit tests (race)`, `integration tests`,
+`lint` y `container (trivy)`; siguen corriendo `secrets (gitleaks)` y `govulncheck`. Los jobs
+saltados aparecen como *skipped* (ninguna rama tiene checks obligatorios). Los **push** a `qa` y
+`main`, los programados y los manuales corren todo: el push a `qa` construye la imagen
+`qa-<sha>` que `release-prod` promueve, y sus compuertas (commit en `main`, despliegue exitoso en
+QA, imagen en GHCR) no dependen del CI del PR. Cualquier otro archivo (código, SQL, OpenAPI,
+workflows, Dockerfile, compose, scripts) hace correr todo.
+
 ## 5. Lo que existe hoy (T1.8)
 
 Todos en la raíz de este repositorio (`booking-platform-backend`, ADR-0016). El repositorio

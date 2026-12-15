@@ -2209,3 +2209,14 @@ Rama `feature/phase13-prod-stack` (desde `qa` `ee56712`).
 | `curl https://api.booka.com.co/healthz` | ✅ `{"status":"ok","version":"e858bf8"}` | Primer intento vacío por DNS local intermitente; reintento OK. |
 | `curl https://api-clinica.booka.com.co/healthz` | ✅ `0b6278e` | Sin cambios. |
 | `curl https://api.booka.com.co/api/v1/businesses/cities` | ✅ 200, 2 ciudades | |
+
+## 2026-12-15 · Fase 13 · CI rápido para PR de solo documentación
+
+| Comando | Resultado | Observaciones |
+|---|---|---|
+| `scripts/ci-docs-only.sh` con rango del PR #152 (solo `docs/`) | ✅ `docs_only=true` | |
+| `scripts/ci-docs-only.sh` con rango del PR #150 (código) | ✅ `docs_only=false` | |
+| `scripts/ci-docs-only.sh` con `EVENT_NAME=push` | ✅ `docs_only=false` | |
+| `scripts/ci-docs-only.sh` con los cambios de esta rama (workflows + script) | ✅ `docs_only=false` | |
+| `shellcheck -S style scripts/ci-docs-only.sh` | ✅ sin hallazgos | |
+| `actionlint` en `ci.yml` y `security.yml` | ✅ sin hallazgos nuevos | Aviso SC2046 en el paso de shellcheck de `ci.yml`, previo a este cambio (el archivo original da lo mismo). |
