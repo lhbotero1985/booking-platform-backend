@@ -91,6 +91,43 @@ func TestMonitorWhatsApp(t *testing.T) {
 	}
 }
 
+type fakeGateway struct {
+	fakeState
+	hooks   int
+	hookErr error
+}
+
+func (f *fakeGateway) EnsureWebhook(context.Context) error {
+	f.hooks++
+	return f.hookErr
+}
+
+// TestMonitorKeepsTheWebhook (W2): every check that reaches Evolution points its webhook at the
+// API, and a failure is logged.
+func TestMonitorKeepsTheWebhook(t *testing.T) {
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&buf, nil))
+	f := &fakeGateway{fakeState: fakeState{states: make(chan string, 2)}}
+	f.states <- "open"
+	f.states <- "close"
+	checkWhatsApp(context.Background(), f, logger)
+	checkWhatsApp(context.Background(), f, logger)
+	if f.hooks != 2 {
+		t.Errorf("webhook set %d times", f.hooks)
+	}
+	f.hookErr = errors.New("evolution: HTTP 401")
+	f.states <- "open"
+	checkWhatsApp(context.Background(), f, logger)
+	if !strings.Contains(buf.String(), "whatsapp webhook not configured") {
+		t.Errorf("log = %s", buf.String())
+	}
+	down := &fakeGateway{fakeState: fakeState{err: errors.New("down")}}
+	checkWhatsApp(context.Background(), down, logger)
+	if down.hooks != 0 {
+		t.Error("webhook set while unreachable")
+	}
+}
+
 // syncBuffer is a bytes.Buffer safe for the monitor's goroutine.
 type syncBuffer struct {
 	mu sync.Mutex

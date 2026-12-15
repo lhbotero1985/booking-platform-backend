@@ -1,6 +1,16 @@
 # Siguiente tarea
 
 ## Última tarea completada
+**2026-12-15 — W2, botones de respuesta con Evolution 2.4** en `feature/whatsapp-evolution-buttons`
+(ADR-0038). **Sigue:** PR a `qa` (autorización); en QA poner `EVOLUTION_BUTTONS=true` y
+`EVOLUTION_WEBHOOK_TOKEN` (generado en el servidor), quitar el override
+`docker-compose.evo-rc2-test.yml`, desplegar, revisar el log del worker ("buttons":true, sin
+"webhook not configured") y probar cada botón (Confirmar, Cambiar hora, Cancelar) en el celular de
+prueba; idealmente también en un iPhone o Android distinto. Luego PROD con autorización.
+
+**2026-12-15 — W1 validado en QA** (6 avisos enviados y recibidos). Evolution de QA ya corre la
+2.4.0-rc2 activada (override local hasta desplegar W2).
+
 **2026-12-15 — W1, WhatsApp por Evolution API** en `feature/whatsapp-evolution` (ADR-0037).
 **Sigue:** PR a `qa` (autorización); en QA, `.env` y vínculo del número dedicado
 (`docs/operations/whatsapp-evolution.md`) con los números de prueba que reciben (P61); probar los

@@ -2,7 +2,8 @@
 // self-hosted WhatsApp Web gateway on the internal Docker network, used as a bridge while Meta
 // approves the business (Meta Cloud API stays the target, ADR-0009).
 //
-// It sends plain text (no templates nor buttons): the customer's single-use links go in the text.
+// It sends plain text (no templates): the customer's single-use links go in the text or, with
+// Buttons (W2, Evolution 2.4), as reply buttons whose answers come back through Booka's webhook.
 // Messages are paced (one at a time, with a minimum and random pause) so the number does not look
 // like a bulk sender.
 //
@@ -38,6 +39,8 @@ type Config struct {
 	// RescheduleURL, when set, is the frontend's reschedule page.
 	LinksBaseURL  string
 	RescheduleURL string
+	// Buttons sends the customer's actions as reply buttons (W2) instead of links in the text.
+	Buttons bool
 	// HTTPClient defaults to a client with a 20-second timeout.
 	HTTPClient *http.Client
 }
@@ -65,8 +68,18 @@ func New(cfg Config) *Client {
 	return &Client{cfg: cfg, http: h, turn: make(chan struct{}, 1), now: time.Now, sleep: sleepCtx, jitter: randomUpTo}
 }
 
-// Send implements application.Sender: the text of the message kind to m.To.
+// Send implements application.Sender: the text of the message kind to m.To, with reply buttons
+// when configured and the message has actions. If Evolution refuses the buttons (a request error,
+// not a number without WhatsApp nor an outage), the message goes as text with the links.
 func (c *Client) Send(ctx context.Context, m application.Outgoing) (string, error) {
+	if btns := Buttons(m.Links); c.cfg.Buttons && len(btns) > 0 {
+		if title, text, ok := ButtonsText(m, c.cfg); ok {
+			id, err := c.sendButtons(ctx, m.To, title, text, btns)
+			if !refused(err) {
+				return id, err
+			}
+		}
+	}
 	text, ok := Text(m, c.cfg)
 	if !ok {
 		return "", &application.DeliveryError{Code: "TEMPLATE_MISSING", Permanent: true, Err: fmt.Errorf("evolution: no text for %s", m.Kind)}
@@ -74,10 +87,43 @@ func (c *Client) Send(ctx context.Context, m application.Outgoing) (string, erro
 	return c.SendText(ctx, m.To, text)
 }
 
+// refused reports a request Evolution rejected as such (HTTP 400 or 422 other than a number
+// without WhatsApp): the buttons, not the message, are the problem.
+func refused(err error) bool {
+	var de *application.DeliveryError
+	return errors.As(err, &de) && (de.Code == "EVOLUTION_400" || de.Code == "EVOLUTION_422")
+}
+
 type sendRequest struct {
 	Number      string `json:"number"`
 	Text        string `json:"text"`
 	LinkPreview bool   `json:"linkPreview"`
+}
+
+type buttonsRequest struct {
+	Number      string          `json:"number"`
+	Title       string          `json:"title"`
+	Description string          `json:"description"`
+	Footer      string          `json:"footer"`
+	Buttons     []buttonRequest `json:"buttons"`
+}
+
+type buttonRequest struct {
+	Type        string `json:"type"`
+	DisplayText string `json:"displayText"`
+	ID          string `json:"id"`
+}
+
+func (c *Client) sendButtons(ctx context.Context, to, title, text string, btns []Button) (string, error) {
+	req := buttonsRequest{Number: strings.TrimPrefix(to, "+"), Title: title, Description: text, Footer: ButtonsFooter}
+	for _, b := range btns {
+		req.Buttons = append(req.Buttons, buttonRequest{Type: "reply", DisplayText: b.Label, ID: b.ID})
+	}
+	body, err := json.Marshal(req)
+	if err != nil {
+		return "", err
+	}
+	return c.post(ctx, "/message/sendButtons/", body)
 }
 
 type sendResponse struct {
@@ -92,6 +138,11 @@ func (c *Client) SendText(ctx context.Context, to, text string) (string, error) 
 	if err != nil {
 		return "", err
 	}
+	return c.post(ctx, "/message/sendText/", body)
+}
+
+// post sends one message (path + instance), paced, and returns its id.
+func (c *Client) post(ctx context.Context, path string, body []byte) (string, error) {
 	select {
 	case c.turn <- struct{}{}:
 	case <-ctx.Done():
@@ -103,7 +154,7 @@ func (c *Client) SendText(ctx context.Context, to, text string) (string, error) 
 	}
 	defer func() { c.last = c.now() }()
 
-	status, raw, err := c.do(ctx, http.MethodPost, "/message/sendText/"+url.PathEscape(c.cfg.Instance), body)
+	status, raw, err := c.do(ctx, http.MethodPost, path+url.PathEscape(c.cfg.Instance), body)
 	if err != nil {
 		return "", err
 	}
@@ -149,6 +200,30 @@ func (c *Client) State(ctx context.Context) (string, error) {
 		return "", &application.DeliveryError{Code: "PROVIDER_ERROR", Err: errors.New("evolution: unreadable connection state")}
 	}
 	return out.Instance.State, nil
+}
+
+// WebhookHeader carries the secret that authenticates Evolution's webhook calls to Booka (W2).
+const WebhookHeader = "X-Booka-Webhook-Token"
+
+// SetWebhook points the instance's webhook at Booka (W2): only new messages (the answers to the
+// buttons), authenticated with token in WebhookHeader. Idempotent; the worker calls it at start and
+// with each check.
+func (c *Client) SetWebhook(ctx context.Context, target, token string) error {
+	body, err := json.Marshal(map[string]any{"webhook": map[string]any{
+		"enabled": true, "url": target, "headers": map[string]string{WebhookHeader: token},
+		"byEvents": false, "base64": false, "events": []string{"MESSAGES_UPSERT"},
+	}})
+	if err != nil {
+		return err
+	}
+	status, raw, err := c.do(ctx, http.MethodPost, "/webhook/set/"+url.PathEscape(c.cfg.Instance), body)
+	if err != nil {
+		return err
+	}
+	if status != http.StatusOK && status != http.StatusCreated {
+		return classify(status, raw)
+	}
+	return nil
 }
 
 // maxResponse bounds what is read from Evolution.

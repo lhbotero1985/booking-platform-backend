@@ -359,11 +359,40 @@ sale de inmediato**.
 | 404 (instancia inexistente) | `INSTANCE_NOT_FOUND` | Sí |
 | 500 (p. ej. teléfono no vinculado) | `PROVIDER_ERROR` | Sí |
 | Sin conexión | `PROVIDER_UNREACHABLE` | Sí |
+| 503 `LICENSE_REQUIRED` (Evolution 2.4 sin licencia) | `PROVIDER_ERROR` | Sí |
 | Otro 4xx | `EVOLUTION_<código>` | Sí |
 
 - **Vigilancia:** el worker consulta `GET /instance/connectionState/{instancia}` al arrancar y
   cada 15 minutos; si no es `open`, registra el error "whatsapp phone not linked".
-- **Sin estados de entrega** en esta etapa (sin webhook de Evolution): el historial queda en
-  `SENT`.
-- Operación (crear la instancia, vincular el número, volver a Meta):
+- **Sin estados de entrega** en esta etapa: el webhook de Evolution (W2) solo recibe las respuestas
+  a los botones, y el historial queda en `SENT`.
+- Operación (crear la instancia, vincular el número, licencia, volver a Meta):
   `docs/operations/whatsapp-evolution.md`.
+
+### 15.1 Botones de respuesta (W2, ADR-0038, Evolution 2.4)
+
+- **Interruptor** `EVOLUTION_BUTTONS` (worker; apagado: enlaces como arriba). Requiere
+  `EVOLUTION_WEBHOOK_TOKEN` (secreto, 32–200 caracteres, en la API y el worker) y
+  `EVOLUTION_WEBHOOK_URL` (`http://booka-api:8080/webhooks/evolution`).
+- **Envío:** `POST /message/sendButtons/{instancia}` con título por tipo de aviso ("Recordatorio de
+  cita", "Nueva cita"…), el mismo texto sin enlaces (con el límite para cancelar y "Descarga la
+  app"), el pie "Booka · Toca un botón para responder" y hasta 3 botones `reply`, en orden:
+  **✅ Confirmar** (pendiente), **🔄 Cambiar hora** (si el límite del negocio lo permite) y
+  **❌ Cancelar**. El id de cada botón es el código de un solo uso de §13. Un mensaje sin acciones
+  (cancelación, profesional) va como texto. Si Evolution responde 400/422 a los botones, el mismo
+  mensaje sale como texto con enlaces.
+- **Respuestas:** `POST /webhooks/evolution` (interno; Caddy responde 404 desde internet). Exige la
+  cabecera `X-Booka-Webhook-Token` (comparación en tiempo constante; 401 si falta) y, si
+  `EVOLUTION_INSTANCE` está en la API, solo acepta esa instancia. Toma `messages.upsert` que no son
+  propios, con `buttonsResponseMessage.selectedButtonId` (o `templateButtonReplyMessage` /
+  `interactiveResponseMessage`) y el número de `remoteJid` o `remoteJidAlt` terminado en
+  `@s.whatsapp.net` (WhatsApp puede usar LID). Lo demás no produce nada. Más de 256 KB: 200 sin
+  leer. El cuerpo nunca se registra en logs (trae número, nombre y la API key de Evolution).
+- Cada respuesta es un `WebhookItem` `BUTTON` con id `evolution:<key.id>`, por la misma cola y
+  lógica de §3 (T7.5): una sola vez, código + número, en una transacción, y respuesta al cliente.
+  **Confirmar/Cancelar** gastan todos los botones del mensaje. **Cambiar hora** no gasta nada:
+  responde con el enlace de la página de reagendar del mismo código (`Deps.RescheduleLink`), o
+  con "Ya cambiaste la hora… las veces que permite" / "ya no está activa".
+- **Configuración del webhook:** el worker llama `POST /webhook/set/{instancia}` (solo
+  `MESSAGES_UPSERT`, con la cabecera y el secreto) al arrancar y cada 15 minutos; si falla,
+  registra "whatsapp webhook not configured".

@@ -15,16 +15,92 @@ import (
 // the customer's links (confirm, reschedule, cancel) go in the text. false when the kind has no
 // WhatsApp message.
 func Text(m application.Outgoing, cfg Config) (string, bool) {
+	var b strings.Builder
+	if !body(&b, m) {
+		return "", false
+	}
+	if lines := links(m.Links, m.Content, cfg); len(lines) > 0 {
+		b.WriteString("\n" + strings.Join(lines, "\n") + "\n")
+	}
+	appLink(&b, m, cfg)
+	b.WriteString("\n_Este número solo envía avisos de tus citas de Booka y no lee respuestas._")
+	return b.String(), true
+}
+
+// ButtonsFooter is the footer of a message with reply buttons (W2).
+const ButtonsFooter = "Booka · Toca un botón para responder"
+
+// ButtonsText is the title and body of a message with reply buttons (W2): the same words as Text,
+// the customer's actions go in the buttons instead of links. false when the kind has no WhatsApp
+// message.
+func ButtonsText(m application.Outgoing, cfg Config) (title, text string, ok bool) {
+	title, ok = titles[m.Kind]
+	var b strings.Builder
+	if !ok || !body(&b, m) {
+		return "", "", false
+	}
+	if m.Links[domain.ActionCancel] != "" {
+		b.WriteString("\n" + cutoff(m.Content.CancelCutoffHours) + "\n")
+	}
+	appLink(&b, m, cfg)
+	return title, strings.TrimRight(b.String(), "\n"), true
+}
+
+var titles = map[domain.Kind]string{
+	domain.KindCreated:           "Cita agendada",
+	domain.KindCreatedByBusiness: "Nueva cita",
+	domain.KindRescheduled:       "Cita reprogramada",
+	domain.KindReassigned:        "Cambio de especialista",
+	domain.KindReminder:          "Recordatorio de cita",
+	domain.KindCancelled:         "Cita cancelada",
+}
+
+// Button is a reply button: its label and the single-use code it answers with.
+type Button struct {
+	Label, ID string
+}
+
+// Buttons are the reply buttons of the customer's actions, in a fixed order (W2). Empty when the
+// message has none (cancellations, the professional's messages).
+func Buttons(ls map[domain.Action]string) []Button {
+	var out []Button
+	for _, a := range []struct {
+		action domain.Action
+		label  string
+	}{{domain.ActionConfirm, "✅ Confirmar"}, {domain.ActionReschedule, "🔄 Cambiar hora"}, {domain.ActionCancel, "❌ Cancelar"}} {
+		if tok := ls[a.action]; tok != "" {
+			out = append(out, Button{Label: a.label, ID: tok})
+		}
+	}
+	return out
+}
+
+// RescheduleLink is the reschedule page of a single-use code: the frontend's page when it exists,
+// the API's otherwise.
+func RescheduleLink(cfg Config, tok string) string {
+	if cfg.RescheduleURL != "" {
+		return strings.TrimRight(cfg.RescheduleURL, "?") + "?token=" + url.QueryEscape(tok)
+	}
+	return strings.TrimRight(cfg.LinksBaseURL, "/") + "/citas/reagendar?token=" + url.QueryEscape(tok)
+}
+
+func appLink(b *strings.Builder, m application.Outgoing, cfg Config) {
+	if m.Kind == domain.KindCreatedByBusiness && cfg.LinksBaseURL != "" {
+		b.WriteString("\nDescarga la app: " + strings.TrimRight(cfg.LinksBaseURL, "/") + "/app\n")
+	}
+}
+
+// body writes what the message says about the appointment; false when the kind has none.
+func body(b *strings.Builder, m application.Outgoing) bool {
 	c := m.Content
 	name, biz, svc, pro, when := clean(c.CustomerName), clean(c.BusinessName), clean(c.ServiceName), clean(c.ProfessionalName), c.WhenES()
-	var b strings.Builder
 	switch m.Kind {
 	case domain.KindCreated:
 		b.WriteString("Hola " + name + ", tu cita en *" + biz + "* quedó agendada.\n\n")
-		details(&b, svc, pro, when)
+		details(b, svc, pro, when)
 	case domain.KindCreatedByBusiness:
 		b.WriteString("Hola " + name + ", *" + biz + "* te agendó una cita.\n\n")
-		details(&b, svc, pro, when)
+		details(b, svc, pro, when)
 	case domain.KindRescheduled:
 		b.WriteString("Hola " + name + ", tu cita de " + svc + " en *" + biz + "* cambió de horario.\n\n")
 		b.WriteString("Nueva fecha: " + when + "\nCon: " + pro + "\n")
@@ -41,16 +117,9 @@ func Text(m application.Outgoing, cfg Config) (string, bool) {
 		b.WriteString("Hola " + name + ", *" + biz + "* canceló tu cita de " + svc + " del " + when + ".\n\n")
 		b.WriteString("Motivo: " + reason + "\n\nSi quieres, puedes agendar otra desde la app.\n")
 	default:
-		return "", false
+		return false
 	}
-	if lines := links(m.Links, c, cfg); len(lines) > 0 {
-		b.WriteString("\n" + strings.Join(lines, "\n") + "\n")
-	}
-	if m.Kind == domain.KindCreatedByBusiness && cfg.LinksBaseURL != "" {
-		b.WriteString("\nDescarga la app: " + strings.TrimRight(cfg.LinksBaseURL, "/") + "/app\n")
-	}
-	b.WriteString("\n_Este número solo envía avisos de tus citas de Booka y no lee respuestas._")
-	return b.String(), true
+	return true
 }
 
 func details(b *strings.Builder, svc, pro, when string) {
@@ -69,11 +138,7 @@ func links(ls map[domain.Action]string, c domain.Content, cfg Config) []string {
 		out = append(out, "✅ Confirmar tu cita: "+link("/citas/confirmar", tok))
 	}
 	if tok := ls[domain.ActionReschedule]; tok != "" {
-		u := link("/citas/reagendar", tok)
-		if cfg.RescheduleURL != "" { // the frontend's page, when it exists
-			u = strings.TrimRight(cfg.RescheduleURL, "?") + "?token=" + url.QueryEscape(tok)
-		}
-		out = append(out, "🔄 Cambiar la hora: "+u)
+		out = append(out, "🔄 Cambiar la hora: "+RescheduleLink(cfg, tok))
 	}
 	if tok := ls[domain.ActionCancel]; tok != "" {
 		out = append(out, "❌ Cancelar tu cita: "+link("/citas/cancelar", tok))

@@ -85,7 +85,11 @@ func (s *Service) answer(ctx context.Context, it domain.WebhookItem) error {
 		if err != nil {
 			return err
 		}
-		return tx.EnqueueReply(ctx, it.From, domain.ReplyText(outcome, content))
+		text := domain.ReplyText(outcome, content)
+		if outcome == domain.OutcomeRescheduleLink {
+			text = domain.RescheduleReplyText(content, s.d.RescheduleLink(it.Payload))
+		}
+		return tx.EnqueueReply(ctx, it.From, text)
 	})
 }
 
@@ -127,6 +131,9 @@ func (s *Service) apply(ctx context.Context, tx Tx, hash []byte, from string) (d
 	if st.ProfessionalID != m.ProfessionalID || !st.Start.Equal(m.Start) {
 		return invalid, content, tx.UseMessageTokens(ctx, tok.MessageID, now) // moved since
 	}
+	if tok.Action == domain.ActionReschedule {
+		return s.offerReschedule(ctx, st, content)
+	}
 	outcome := domain.OutcomeConfirmed
 	if tok.Action == domain.ActionCancel {
 		outcome = domain.OutcomeCancelled
@@ -145,6 +152,25 @@ func (s *Service) apply(ctx context.Context, tx Tx, hash []byte, from string) (d
 		return "", domain.Content{}, err
 	}
 	return outcome, content, tx.UseMessageTokens(ctx, tok.MessageID, now)
+}
+
+// offerReschedule answers the "Cambiar hora" button of an Evolution message (W2): while the
+// appointment is active and the business's limit allows it, the customer gets the reschedule
+// link of the same token, which is not spent here (the link's page spends it with the new time).
+func (s *Service) offerReschedule(ctx context.Context, st scheduling.AppointmentState, content domain.Content) (domain.Outcome, domain.Content, error) {
+	if s.d.RescheduleLink == nil {
+		return domain.OutcomeInvalid, domain.Content{}, nil // only Evolution's buttons carry this action
+	}
+	if st.Status != scheduling.StatusPendingConfirmation && st.Status != statusConfirmed {
+		return domain.OutcomeNotActive, content, nil
+	}
+	if err := s.addPolicy(ctx, st.BusinessID, &content); err != nil {
+		return "", domain.Content{}, err
+	}
+	if !content.CanReschedule() {
+		return domain.OutcomeRescheduleLimit, content, nil
+	}
+	return domain.OutcomeRescheduleLink, content, nil
 }
 
 // issueTokens stores one token per action (the reminder's buttons: confirm, cancel; an email's

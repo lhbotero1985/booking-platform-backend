@@ -2238,3 +2238,29 @@ Rama `feature/phase13-prod-stack` (desde `qa` `ee56712`).
 | `docker compose config` QA y PROD, con y sin perfil | ✅ | |
 | Trivy sobre `evoapicloud/evolution-api:v2.3.8` | ⚠️ 16 CRITICAL, 359 HIGH con arreglo | Imagen de terceros; mitigaciones y excepción en ADR-0037. |
 | Prueba real con el número dedicado | ⏳ pendiente | En QA, tras el PR y P61. |
+
+## 2026-12-15 · Fase 13 · W1 en QA (prueba real) y botones con Evolution
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `python wa_qa_test.py https://booking-platform-col.duckdns.org <mailpit por túnel> <celular de prueba>` | ✅ 6/6 WhatsApp `SENT`, intento 1 | Cita agendada por el negocio, recordatorio, reprogramada, cambio de especialista, segunda cita y cancelación. El usuario confirmó que llegaron los 6. |
+| Tocar "Confirmar" del primer mensaje | ✅ "enlace no válido" (esperado) | La cita se había movido de hora y de especialista: esos códigos se anulan (§13). En la base de QA, los tokens de los mensajes viejos tienen otra hora y otro profesional. |
+| `sendButtons` con Evolution 2.3.8 (reply y url) | ❌ 201 pero no llegaron | Issue #2404 de Evolution. Una encuesta (`sendPoll`, 201) sí. |
+| Evolution 2.4.0-rc2 sin licencia | ❌ 503 `LICENSE_REQUIRED` en todo | Se volvió a la 2.3.8 con `pg_restore --clean` y el texto de control salió con 201. |
+| Volver a la 2.4 tras ese restore | ❌ Prisma P3009/P3018: `RuntimeConfig` ya existía | Arreglado con `DROP SCHEMA evolution_api CASCADE` y el restore completo del respaldo (57 migraciones, 1 instancia); la 2.4 arrancó sin reinicios. |
+| Licencia (`/license/register` → registro del usuario → `/license/activate`) | ✅ `status: active` | Túnel SSH a la IP del contenedor; la licencia queda en la base de Evolution. |
+| 2.4.0-rc2 activada: texto, 2 botones url, 3 botones reply | ✅ 201 ×3, el usuario recibió los tres | Los botones llegan sin el envoltorio "ver una vez". |
+| Tocar "Confirmar" en el mensaje con botones de respuesta | ✅ Evolution recibió `buttonsResponseMessage`, `selectedButtonId: test-confirm` | `key.remoteJid` = número `@s.whatsapp.net`, `remoteJidAlt` = `@lid`, `addressingMode: pn`. |
+| Avisos de Booka durante las ventanas sin envío | ✅ 0 perdidos | En los 45 minutos de la prueba solo había los 6 de la prueba anterior, todos `SENT`. |
+| Trivy de `evolution-api:2.4.0-rc2` (HIGH/CRITICAL con arreglo) | ⚠️ 13 CRITICAL, 275 HIGH | Perfil parecido al de la 2.3.8 (16/359); documentado en ADR-0038. |
+| Límites de `sendButtons` en el código de la 2.4.0-rc2 | ℹ️ 3 reply o 2 CTA (url/call/copy), sin mezclar; 1 PIX | Leído en el código de la imagen (`buttonMessage`). |
+
+## 2026-12-15 · Fase 13 · W2 — Botones de respuesta con Evolution 2.4
+
+| Comando | Resultado | Observaciones |
+|---|---|---|
+| `task check` (build, vet, lint, test, vuln) | ✅ build/vet OK, lint 0 issues, 49 paquetes ok, govulncheck sin vulnerabilidades | govulncheck se reintentó por el DNS local (`vuln.go.dev: no such host`). |
+| `go test -count=1 -tags integration ./internal/modules/notifications/... ./internal/app/ ./cmd/...` | ✅ ok | PostgreSQL real (testcontainers). |
+| Pruebas nuevas | ✅ | `TestSendButtons`, `TestButtonsOnlyActions`, `TestButtonsFallback`, `TestButtonsText`, `TestRescheduleLink`, `TestSetWebhook`, `TestRescheduleButton`, `TestRescheduleButtonOutcomes`, `TestEvolutionWebhook`, `TestParseEvolutionWebhook` (con la forma real del evento de QA), `TestMonitorKeepsTheWebhook` y los casos nuevos de `TestWhatsAppEvolutionConfig`. |
+| `docker compose config` QA y PROD, con y sin el perfil `whatsapp-evolution` | ✅ válidos | La API tiene el alias `booka-api` en la red `whatsapp`. |
+| `caddy validate` de los Caddyfile de QA y PROD (caddy 2.11.9) | ✅ Valid configuration | Con `respond /webhooks/evolution* 404`. |

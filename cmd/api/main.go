@@ -177,6 +177,10 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 			notificationshttp.NewWebhook(notificationsSvc, notificationshttp.WebhookConfig{
 				AppSecret: cfg.Notifications.WhatsAppAppSecret, VerifyToken: cfg.Notifications.WhatsAppWebhookVerifyToken,
 			}, logger),
+			// W2: the answers to the reply buttons sent through Evolution API (internal).
+			notificationshttp.NewEvolutionWebhook(notificationsSvc, notificationshttp.EvolutionWebhookConfig{
+				Token: cfg.Notifications.EvolutionWebhookToken, Instance: cfg.Notifications.EvolutionInstance,
+			}, logger),
 		},
 		APILimiter:     limiters.API,
 		Media:          mediaStore.Handler(),
