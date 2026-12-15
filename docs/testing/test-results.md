@@ -34,6 +34,9 @@ No existen pruebas de código: la Fase 0 no contiene código funcional.
 | `task build` | ✅ | `bin/api.exe`, `bin/worker.exe` con versión inyectada (`999de2e-dirty`) |
 | `go vet ./...` | ✅ | |
 | `golangci-lint run` | ✅ 0 issues | |
+| CI del PR #156, `integration tests (PostgreSQL)` | ❌ `TestWhatsAppButtonsOnPostgres`, `TestWhatsAppButtonsConcurrently` | Seguían esperando la regla anterior (cancelar después de confirmar = "ya no es válido"); localmente solo se habían corrido las de notifications. Se ajustaron: cancelar después de confirmar cancela; con los dos botones a la vez, la cancelación se aplica exactamente una vez y la cita termina cancelada. |
+| `go test -count=1 -tags integration ./internal/... ./cmd/...` | ✅ 54 paquetes ok, 0 FAIL | |
+| `golangci-lint run --build-tags integration` y sin tags | ✅ 0 issues | |
 | `go test -count=1 ./...` | ✅ ok `internal/platform/buildinfo` (2 pruebas) | `cmd/*` sin pruebas (solo arranque) |
 | `govulncheck ./...` | ✅ No vulnerabilities found | |
 | `bin/api.exe` | ✅ exit 0 | Log JSON con versión, commit y Go |
