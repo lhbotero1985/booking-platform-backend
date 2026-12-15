@@ -318,3 +318,11 @@ runbook incluye una comprobación de conteos en 0 tras el primer `migrate up` (B
 `*.md` se saltan build/race, integración, lint y trivy (de ~15 min a ~1 min); gitleaks y
 govulncheck siguen. Solo aplica a `pull_request`: los push a `qa`/`main` corren todo (imagen de
 QA y compuertas de PROD intactas). Detalle: `docs/architecture/devsecops.md` §4.
+
+## 2026-12-15 · WhatsApp por Evolution API mientras Meta aprueba (usuario)
+
+**Decisiones del usuario:** usar Evolution API como puente con un **número dedicado** de la
+plataforma; **acepta el riesgo de bloqueo** del número (canal no oficial); **enlaces de un solo uso
+en lugar de botones, solo con Evolution** (con Meta siguen los botones). **Aplicación:** ADR-0037;
+tercer proveedor `WHATSAPP_PROVIDER=evolution`; red aislada, sin puerto, solo la sesión guardada;
+Meta Cloud API sigue siendo el destino (ADR-0009). El número no se guarda en Git.

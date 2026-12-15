@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -13,6 +14,7 @@ import (
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/notifications/application"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/notifications/domain"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/notifications/infrastructure/email"
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/notifications/infrastructure/evolution"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/notifications/infrastructure/postgres"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/notifications/infrastructure/simulated"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/notifications/infrastructure/whatsapp"
@@ -33,7 +35,7 @@ func NewNotificationsService(cfg config.Config, pool *pgxpool.Pool, jobs postgre
 	reminders application.ReminderSettings, recipients application.Recipients, authz identity.Authorizer, logger *slog.Logger,
 ) (*application.Service, error) {
 	n := cfg.Notifications
-	wa := WhatsAppSender(n, logger)
+	wa := WhatsAppSender(cfg, logger)
 	mailer, err := mail.NewSMTP(mail.Config{
 		Host: cfg.SMTP.Host, Port: cfg.SMTP.Port, From: cfg.SMTP.From,
 		Username: cfg.SMTP.Username, Password: cfg.SMTP.Password, TLSMode: cfg.SMTP.TLSMode,
@@ -55,6 +57,8 @@ func NewNotificationsService(cfg config.Config, pool *pgxpool.Pool, jobs postgre
 				ReviewURL: cfg.AppointmentReviewURL,
 			}),
 		},
+		// Evolution API has no quick-reply buttons: its messages carry the links (W1).
+		WhatsAppLinks: n.WhatsAppProviderName() == config.WhatsAppProviderEvolution,
 		Policy: application.Policy{
 			EmailEnabled: n.EmailEnabled, WhatsAppEnabled: n.WhatsAppEnabled, WhatsAppAllowlist: n.WhatsAppAllowlist,
 			WhatsAppMonthlyLimit: n.WhatsAppMonthlyLimit, WhatsAppDailyLimit: n.WhatsAppDailyLimit,
@@ -110,10 +114,20 @@ type WhatsAppDelivery interface {
 	application.TextSender
 }
 
-// WhatsAppSender is the Meta client when the credentials are set, the simulated sender otherwise.
-// Only the choice is logged, never the token.
-func WhatsAppSender(cfg config.Notifications, logger *slog.Logger) WhatsAppDelivery {
-	if !cfg.WhatsAppConfigured() {
+// WhatsAppSender is the configured provider (W1): Evolution API, Meta when its credentials are set,
+// the simulated sender otherwise. Only the choice is logged, never a token or key.
+func WhatsAppSender(c config.Config, logger *slog.Logger) WhatsAppDelivery {
+	cfg := c.Notifications
+	switch cfg.WhatsAppProviderName() {
+	case config.WhatsAppProviderEvolution:
+		logger.Info("whatsapp sender", slog.String("provider", "evolution"), slog.Bool("enabled", cfg.WhatsAppEnabled),
+			slog.String("instance", cfg.EvolutionInstance), slog.Duration("interval", cfg.EvolutionSendInterval),
+			slog.Int("allowlist", len(cfg.WhatsAppAllowlist)))
+		return evolution.New(evolution.Config{
+			BaseURL: cfg.EvolutionAPIURL, APIKey: cfg.EvolutionAPIKey, Instance: cfg.EvolutionInstance,
+			Interval: cfg.EvolutionSendInterval, LinksBaseURL: c.PublicAPIURL, RescheduleURL: c.AppointmentRescheduleURL,
+		})
+	case config.WhatsAppProviderSimulated:
 		logger.Info("whatsapp sender", slog.String("provider", "simulated"), slog.Bool("enabled", cfg.WhatsAppEnabled))
 		return simulated.New(logger)
 	}
@@ -138,4 +152,54 @@ func LinkNotifications(sched interface {
 // to the reminder's buttons (T7.5).
 func NewSchedulingReader(pool *pgxpool.Pool, authz identity.Authorizer, biz businesses.PublicBooking, profs professionals.Agenda) *schedapp.Service {
 	return schedapp.NewService(schedapp.Deps{Store: schedpg.NewStore(pool), Authz: authz, Businesses: biz, Professionals: profs, Clock: clock.System{}})
+}
+
+// WhatsAppStateChecker reads the connection state of the WhatsApp gateway (Evolution API, W1).
+type WhatsAppStateChecker interface {
+	State(ctx context.Context) (string, error)
+}
+
+// EvolutionCheckInterval is how often the worker checks that the phone is still linked.
+const EvolutionCheckInterval = 15 * time.Minute
+
+// StartWhatsAppMonitor checks the Evolution instance at start and every interval until ctx ends
+// (W1). A phone that is not linked (state other than "open") is logged as an error: messages wait
+// and are retried meanwhile, so someone has to scan the QR again. Nothing to do for other
+// providers.
+func StartWhatsAppMonitor(ctx context.Context, cfg config.Config, logger *slog.Logger) {
+	n := cfg.Notifications
+	if n.WhatsAppProviderName() != config.WhatsAppProviderEvolution || !n.WhatsAppEnabled {
+		return
+	}
+	c := evolution.New(evolution.Config{BaseURL: n.EvolutionAPIURL, APIKey: n.EvolutionAPIKey, Instance: n.EvolutionInstance})
+	go MonitorWhatsApp(ctx, c, EvolutionCheckInterval, logger)
+}
+
+// MonitorWhatsApp runs the checks of StartWhatsAppMonitor.
+func MonitorWhatsApp(ctx context.Context, c WhatsAppStateChecker, every time.Duration, logger *slog.Logger) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		checkWhatsApp(ctx, c, logger)
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+func checkWhatsApp(ctx context.Context, c WhatsAppStateChecker, logger *slog.Logger) {
+	cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	state, err := c.State(cctx)
+	switch {
+	case ctx.Err() != nil:
+	case err != nil:
+		logger.ErrorContext(ctx, "whatsapp gateway unreachable", slog.String("provider", "evolution"), slog.String("error", err.Error()))
+	case state != "open":
+		logger.ErrorContext(ctx, "whatsapp phone not linked: scan the QR again", slog.String("provider", "evolution"), slog.String("state", state))
+	default:
+		logger.InfoContext(ctx, "whatsapp phone linked", slog.String("provider", "evolution"))
+	}
 }

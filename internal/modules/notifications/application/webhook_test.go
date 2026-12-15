@@ -272,3 +272,75 @@ func TestSendReply(t *testing.T) {
 		t.Error("temporary failure is retried")
 	}
 }
+
+// TestWhatsAppLinksInsteadOfButtons (W1): with a provider without buttons (Evolution API), the
+// customer's WhatsApp messages carry the email's single-use links, and they work like the email's.
+func TestWhatsAppLinksInsteadOfButtons(t *testing.T) {
+	w := newWorld(application.Policy{WhatsAppEnabled: true})
+	w.appts.state.Status = scheduling.StatusPendingConfirmation
+	w.appts.state.CustomerName, w.appts.state.BusinessName, w.appts.state.ServiceName = "Laura", "Barbería El Paisa", "Corte"
+	w.appts.state.TimeZone = "America/Bogota"
+	rep := &replies{}
+	svc := application.NewService(application.Deps{
+		Store: w.st, Appointments: w.appts, Replies: rep, Reminders: &reminderSettings{pol: reminderPolicy()},
+		Senders: map[domain.Channel]application.Sender{domain.ChannelWhatsApp: w.sender}, WhatsAppLinks: true,
+		Policy: application.Policy{WhatsAppEnabled: true}, Clock: clock.NewFixed(now),
+	})
+	e := event("CREATED", "CUSTOMER")
+	e.Status = scheduling.StatusPendingConfirmation
+	if err := svc.AppointmentEventRecorded(context.Background(), e); err != nil {
+		t.Fatal(err)
+	}
+	var sentKinds []domain.Kind
+	for _, m := range w.st.Messages() {
+		if m.Channel != domain.ChannelWhatsApp {
+			continue
+		}
+		if err := svc.Send(context.Background(), m.ID, false); err != nil {
+			t.Fatal(err)
+		}
+		sentKinds = append(sentKinds, m.Kind)
+	}
+	if len(w.sender.sent) != 2 {
+		t.Fatalf("sent %v", sentKinds)
+	}
+	var reminder application.Outgoing
+	for _, out := range w.sender.sent {
+		if len(out.ButtonPayloads) != 0 || len(out.Links) != 3 || out.Links[domain.ActionConfirm] == "" ||
+			out.Links[domain.ActionReschedule] == "" || out.Links[domain.ActionCancel] == "" {
+			t.Errorf("%s: buttons %v links %v", out.Kind, out.ButtonPayloads, out.Links)
+		}
+		if out.Content.CancelCutoffHours != reminderPolicy().CancellationCutoffHours {
+			t.Errorf("%s: policy not added: %+v", out.Kind, out.Content)
+		}
+		if out.Kind == domain.KindReminder {
+			reminder = out
+		}
+	}
+	for _, k := range w.st.Tokens(reminder.MessageID) {
+		if k.Recipient != reminder.To || !k.ExpiresAt.Equal(start) {
+			t.Errorf("token %+v", k)
+		}
+	}
+	v, err := svc.UseLink(context.Background(), reminder.Links[domain.ActionConfirm], domain.ActionConfirm, time.Time{})
+	if err != nil || v.Outcome != domain.OutcomeConfirmed || rep.confirms != 1 {
+		t.Errorf("confirm link: %+v %v", v, err)
+	}
+
+	// A cancellation by the business carries no links.
+	w.appts.state.Status = scheduling.StatusCancelled
+	before := len(w.sender.sent)
+	if err := svc.AppointmentEventRecorded(context.Background(), event("CANCELLED", "BUSINESS")); err != nil { //nolint:misspell // stored value
+		t.Fatal(err)
+	}
+	for _, m := range w.st.Messages() {
+		if m.Channel == domain.ChannelWhatsApp && m.Kind == domain.KindCancelled {
+			if err := svc.Send(context.Background(), m.ID, false); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if len(w.sender.sent) != before+1 || len(w.sender.sent[before].Links) != 0 {
+		t.Errorf("cancellation: %+v", w.sender.sent[before:])
+	}
+}

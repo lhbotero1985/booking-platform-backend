@@ -2220,3 +2220,21 @@ Rama `feature/phase13-prod-stack` (desde `qa` `ee56712`).
 | `scripts/ci-docs-only.sh` con los cambios de esta rama (workflows + script) | ✅ `docs_only=false` | |
 | `shellcheck -S style scripts/ci-docs-only.sh` | ✅ sin hallazgos | |
 | `actionlint` en `ci.yml` y `security.yml` | ✅ sin hallazgos nuevos | Aviso SC2046 en el paso de shellcheck de `ci.yml`, previo a este cambio (el archivo original da lo mismo). |
+
+## 2026-12-15 · Fase 13 · W1 — WhatsApp por Evolution API
+
+| Comando | Resultado | Observaciones |
+|---|---|---|
+| `go test ./internal/modules/notifications/infrastructure/evolution/` | ✅ ok | Envío (ruta, `apikey`, número sin `+`, 201/200, id ilegible no reenvía), errores 400 `exists:false` (permanente), 400 "Connection Closed", 401, 404, 500, sin conexión (sin filtrar número, texto ni key), pausa entre envíos y espera cancelable, estado, textos de los 6 tipos, enlaces, límite de cancelación y limpieza de valores. |
+| `go test ./internal/modules/notifications/application/ -run TestWhatsAppLinksInsteadOfButtons` | ✅ ok | Con `WhatsAppLinks`: enlaces (confirmar, reagendar, cancelar) en lugar de botones, políticas, códigos ligados al número, el enlace confirma; la cancelación no lleva enlaces. |
+| `go test ./internal/platform/config/ -run TestWhatsAppEvolutionConfig` | ✅ ok | Proveedor, URL interna, key 32–200 sin mostrarla, instancia, intervalo 0–120, lista blanca obligatoria fuera de PROD. |
+| `go test ./internal/app/ -run 'TestWhatsAppSenderChoice\|TestMonitorWhatsApp'` | ✅ ok | Elección del proveedor (Evolution gana a Meta si se elige; la key no se registra); vigilancia: vinculado, no vinculado, inalcanzable. |
+| `go test -tags integration ./internal/modules/notifications/... ./internal/app/` | ✅ ok (sin fallos) | PostgreSQL real (testcontainers). |
+| `task check` | ✅ build, vet, lint (0 issues), test, vuln (sin vulnerabilidades) | |
+| Evolution 2.3.8 local (Docker, `cap_drop: ALL`, `no-new-privileges`, 384 MiB) | ✅ arranca; 180–255 MiB | Con `CORS_ORIGIN` fijo responde 500 a peticiones sin `Origin` → se usa `*` (no está publicado). |
+| Cliente Go contra ese Evolution | ✅ | Estado `close`; envío sin vincular → 500 `PROVIDER_ERROR`; key mala → 401 `AUTH_FAILED`; instancia inexistente → 404 `INSTANCE_NOT_FOUND`. |
+| Compose QA local con perfil `whatsapp-evolution` | ✅ | `evolution` y `evolution-db` sanos; desde Evolution, `postgres`, `mailpit` y `api` no resuelven; desde la red del worker, `evolution:8080` → 200. Sin perfil: los servicios de siempre. |
+| Protección de la key en el entrypoint (imagen real) | ✅ | Vacía o corta → sale con 1; 40 caracteres → continúa. |
+| `docker compose config` QA y PROD, con y sin perfil | ✅ | |
+| Trivy sobre `evoapicloud/evolution-api:v2.3.8` | ⚠️ 16 CRITICAL, 359 HIGH con arreglo | Imagen de terceros; mitigaciones y excepción en ADR-0037. |
+| Prueba real con el número dedicado | ⏳ pendiente | En QA, tras el PR y P61. |

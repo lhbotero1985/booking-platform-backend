@@ -57,6 +57,65 @@ x-app-env: &app-env
   WOMPI_EVENTS_SECRET: ${WOMPI_EVENTS_SECRET:-}
   WOMPI_INTEGRITY_SECRET: ${WOMPI_INTEGRITY_SECRET:-}
 
+# Evolution API settings shared by QA and PROD (W1). Only the session is stored (no messages,
+# contacts nor chats); no telemetry, webhooks, Redis, manager UI nor docs. CORS_ORIGIN must be *:
+# with a fixed origin Evolution rejects requests without an Origin header (the worker's) — it is
+# not published anyway.
+x-evolution-env: &evolution-env
+  SERVER_TYPE: http
+  SERVER_PORT: "8080"
+  SERVER_URL: http://evolution:8080
+  SERVER_DISABLE_DOCS: "true"
+  SERVER_DISABLE_MANAGER: "true"
+  CORS_ORIGIN: "*"
+  AUTHENTICATION_EXPOSE_IN_FETCH_INSTANCES: "false"
+  DEL_INSTANCE: "false"
+  LANGUAGE: en
+  DATABASE_PROVIDER: postgresql
+  DATABASE_SAVE_DATA_INSTANCE: "true"
+  DATABASE_SAVE_DATA_NEW_MESSAGE: "false"
+  DATABASE_SAVE_MESSAGE_UPDATE: "false"
+  DATABASE_SAVE_DATA_CONTACTS: "false"
+  DATABASE_SAVE_DATA_CHATS: "false"
+  DATABASE_SAVE_DATA_LABELS: "false"
+  DATABASE_SAVE_DATA_HISTORIC: "false"
+  DATABASE_SAVE_IS_ON_WHATSAPP: "false"
+  DATABASE_DELETE_MESSAGE: "false"
+  CACHE_REDIS_ENABLED: "false"
+  CACHE_REDIS_SAVE_INSTANCES: "false"
+  CACHE_LOCAL_ENABLED: "false"
+  LOG_LEVEL: ERROR,WARN,INFO
+  LOG_BAILEYS: error
+  LOG_COLOR: "false"
+  TELEMETRY_ENABLED: "false"
+  PROMETHEUS_METRICS: "false"
+  SENTRY_DSN: ""
+  WEBHOOK_GLOBAL_ENABLED: "false"
+  WEBHOOK_GLOBAL_URL: ""
+  WEBHOOK_EVENTS_ERRORS: "false"
+  RABBITMQ_ENABLED: "false"
+  SQS_ENABLED: "false"
+  WEBSOCKET_ENABLED: "false"
+  PUSHER_ENABLED: "false"
+  KAFKA_ENABLED: "false"
+  CHATWOOT_ENABLED: "false"
+  OPENAI_ENABLED: "false"
+  TYPEBOT_ENABLED: "false"
+  DIFY_ENABLED: "false"
+  N8N_ENABLED: "false"
+  EVOAI_ENABLED: "false"
+  S3_ENABLED: "false"
+  CONFIG_SESSION_PHONE_NAME: Chrome
+
+# The image's entrypoint, after refusing to start with a missing or short API key (without one,
+# Evolution falls back to the sample key baked into the image).
+x-evolution-entrypoint: &evolution-entrypoint
+  - /bin/bash
+  - -c
+  - >-
+    [ "$${#AUTHENTICATION_API_KEY}" -ge 32 ] || { echo "AUTHENTICATION_API_KEY missing or shorter than 32 characters" >&2; exit 1; };
+    . ./Docker/scripts/deploy_database.sh && exec npm run start:prod
+
 services:
   postgres:
     image: postgis/postgis:17-3.5@sha256:01a6a70e41e6c4467c8f55f6063555ed72db2d6662cd0d571040d42eadaeb6f6
@@ -166,12 +225,20 @@ services:
       WHATSAPP_ACCESS_TOKEN: ${WHATSAPP_ACCESS_TOKEN:-}
       WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
       WHATSAPP_BUSINESS_ACCOUNT_ID: ${WHATSAPP_BUSINESS_ACCOUNT_ID:-}
+      # Evolution API (W1, ADR-0037): WHATSAPP_PROVIDER=evolution in .env, with the service below.
+      WHATSAPP_PROVIDER: ${WHATSAPP_PROVIDER:-}
+      EVOLUTION_API_URL: http://evolution:8080
+      EVOLUTION_API_KEY: ${EVOLUTION_API_KEY:-}
+      EVOLUTION_INSTANCE: ${EVOLUTION_INSTANCE:-booka-qa}
+      EVOLUTION_SEND_INTERVAL_SECONDS: ${EVOLUTION_SEND_INTERVAL_SECONDS:-4}
       ARGON2_MAX_CONCURRENT: "1"
       GOMEMLIMIT: 110MiB
       # The deletion of a business whose retention ended removes its images (ADR-0025).
       MEDIA_DIR: /data/media
     volumes:
       - media:/data/media
+    # whatsapp: the only way to Evolution API (W1).
+    networks: [default, whatsapp]
     depends_on:
       postgres:
         condition: service_healthy
@@ -181,6 +248,64 @@ services:
     mem_limit: 160m
     pids_limit: 200
     stop_grace_period: 30s
+
+  # WhatsApp through Evolution API (W1, ADR-0037): a WhatsApp Web gateway, bridge until Meta
+  # approves the business. Only with COMPOSE_PROFILES=whatsapp-evolution in .env (runbook:
+  # docs/operations/whatsapp-evolution.md). Third-party code that reads what anyone writes to the
+  # number, with known vulnerabilities in its image: isolated on the whatsapp network with its
+  # own database; it cannot reach the API, Caddy, Mailpit nor Booka's database, and only the
+  # worker reaches it (no published port). The image's baked .env.example turns telemetry, Redis
+  # and message storage on, so every setting is explicit here. It runs as root (no USER in the
+  # image): no capabilities, no new privileges.
+  evolution:
+    image: evoapicloud/evolution-api:v2.3.8@sha256:b2712c06caf333c7a7ade3bbbdd25f70c32abb74537ec75f786c24c99675deb3
+    profiles: [whatsapp-evolution]
+    entrypoint: *evolution-entrypoint
+    environment:
+      <<: *evolution-env
+      # Optional here (Compose checks required variables even with the profile off); the
+      # entrypoint below refuses to start without a key of at least 32 characters.
+      AUTHENTICATION_API_KEY: ${EVOLUTION_API_KEY:-}
+      DATABASE_CONNECTION_URI: postgresql://evolution:${EVOLUTION_DB_PASSWORD:-}@evolution-db:5432/evolution?schema=evolution_api
+      DATABASE_CONNECTION_CLIENT_NAME: booka_qa
+      CONFIG_SESSION_PHONE_CLIENT: Booka QA
+    volumes:
+      - evolution_instances:/evolution/instances
+    networks: [whatsapp]
+    depends_on:
+      evolution-db:
+        condition: service_healthy
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 384m
+    pids_limit: 200
+    restart: unless-stopped
+
+  # Evolution's own database (only its WhatsApp session), apart from Booka's.
+  evolution-db:
+    image: postgres:17.12-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
+    profiles: [whatsapp-evolution]
+    environment:
+      POSTGRES_DB: evolution
+      POSTGRES_USER: evolution
+      POSTGRES_PASSWORD: ${EVOLUTION_DB_PASSWORD:-}
+    command: [postgres, -c, shared_buffers=16MB, -c, max_connections=20, -c, password_encryption=scram-sha-256]
+    volumes:
+      - evolution_pgdata:/var/lib/postgresql/data
+    tmpfs:
+      - /var/run/postgresql
+      - /tmp
+    networks: [whatsapp]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U evolution -d evolution"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    mem_limit: 96m
+    shm_size: 32m
+    restart: unless-stopped
 
   # Mail catcher. UI only on 127.0.0.1: reach it with
   #   ssh -L 8025:127.0.0.1:8025 deploy@booking-platform-col.duckdns.org
@@ -232,9 +357,13 @@ networks:
     ipam:
       config:
         - subnet: 172.30.0.0/24
+  # Evolution API and its database, reached only by the worker (W1).
+  whatsapp:
 
 volumes:
   pgdata:
   media:
+  evolution_instances:
+  evolution_pgdata:
   caddy_data:
   caddy_config:
