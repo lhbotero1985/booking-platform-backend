@@ -2408,7 +2408,7 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 
 ## 2026-12-15 · Fase 13 · Confirmar ya no gasta los demás botones
 
-- **Estado:** ✅ en `feature/whatsapp-confirm-keeps-buttons`. PR a `qa` pendiente de autorización.
+- **Estado:** ✅ en QA (`728e4dd`, PR #156) y validado por el usuario en su celular.
 - **Cambio:** `application.apply` (respuestas a botones de Meta y de Evolution).
   - Confirmar gasta solo su código (`UseActionToken`).
   - Pasado el límite de cancelación no se gasta nada.
@@ -2416,5 +2416,13 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   - Pruebas: `TestConfirmButton` (cancelar después de confirmar), `TestCutoffSpendsNothing` y
     "Cambiar hora" después de confirmar en `TestRescheduleButton`.
 - **Docs:** `notifications.md` §3 y §15.1, ADR-0038, `decisions.md`.
-- **Sigue:** PR a `qa`; en QA, confirmar y luego cancelar desde el mismo mensaje.
+- **CI:** la primera corrida falló en `TestWhatsAppButtonsOnPostgres` y
+  `TestWhatsAppButtonsConcurrently` (`internal/app`), que seguían la regla anterior; se ajustaron
+  (cancelar después de confirmar cancela; con ambos botones a la vez la cancelación se aplica una
+  vez) y la CI pasó 8/8.
+- **QA:** mensajes nuevos al número de prueba; el usuario tocó Confirmar y Cambiar hora en
+  "Nueva cita" (confirmada, y luego el enlace) y Cancelar y Cambiar hora en el "Recordatorio"
+  (cancelada, y luego "ya no es válido"). Detalle en `test-results.md`.
+- **Sigue:** W1/W2 a PROD con autorización y respuesta a P63 (2.4.0-rc2 con licencia o 2.3.8 sin
+  botones en PROD).
 

@@ -34,9 +34,6 @@ No existen pruebas de código: la Fase 0 no contiene código funcional.
 | `task build` | ✅ | `bin/api.exe`, `bin/worker.exe` con versión inyectada (`999de2e-dirty`) |
 | `go vet ./...` | ✅ | |
 | `golangci-lint run` | ✅ 0 issues | |
-| CI del PR #156, `integration tests (PostgreSQL)` | ❌ `TestWhatsAppButtonsOnPostgres`, `TestWhatsAppButtonsConcurrently` | Seguían esperando la regla anterior (cancelar después de confirmar = "ya no es válido"); localmente solo se habían corrido las de notifications. Se ajustaron: cancelar después de confirmar cancela; con los dos botones a la vez, la cancelación se aplica exactamente una vez y la cita termina cancelada. |
-| `go test -count=1 -tags integration ./internal/... ./cmd/...` | ✅ 54 paquetes ok, 0 FAIL | |
-| `golangci-lint run --build-tags integration` y sin tags | ✅ 0 issues | |
 | `go test -count=1 ./...` | ✅ ok `internal/platform/buildinfo` (2 pruebas) | `cmd/*` sin pruebas (solo arranque) |
 | `govulncheck ./...` | ✅ No vulnerabilities found | |
 | `bin/api.exe` | ✅ exit 0 | Log JSON con versión, commit y Go |
@@ -2280,3 +2277,15 @@ Rama `feature/phase13-prod-stack` (desde `qa` `ee56712`).
 | Toques del usuario (Evolution, API y base coinciden: 3 toques) | ✅ Confirmar (Recordatorio): cita `CONFIRMED`, evento `CONFIRMED` por `CUSTOMER`. Cambiar hora (Recordatorio): "ya no es válido", por la regla de T7.5 vigente entonces. Cambiar hora (Nueva cita): enlace de reagendar; códigos de ese mensaje sin gastar. | No llegó ningún toque de "Cancelar". |
 | `go test ./internal/modules/notifications/...` (regla nueva) | ✅ ok | `TestConfirmButton`, `TestCutoffSpendsNothing`, `TestRescheduleButton`. |
 | `golangci-lint run` | ✅ 0 issues | |
+| CI del PR #156, `integration tests (PostgreSQL)` | ❌ `TestWhatsAppButtonsOnPostgres`, `TestWhatsAppButtonsConcurrently` | Seguían esperando la regla anterior (cancelar después de confirmar = "ya no es válido"); localmente solo se habían corrido las de notifications. Se ajustaron: cancelar después de confirmar cancela; con los dos botones a la vez, la cancelación se aplica exactamente una vez y la cita termina cancelada. |
+| `go test -count=1 -tags integration ./internal/... ./cmd/...` | ✅ 54 paquetes ok, 0 FAIL | |
+| `golangci-lint run --build-tags integration` y sin tags | ✅ 0 issues | |
+
+## 2026-12-15 · Fase 13 · Confirmar conserva los demás botones, en QA (`728e4dd`)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| CI del PR #156 (tras ajustar las pruebas de integración) | ✅ 8/8 | Squash `728e4dd`; `release-qa` ✅. |
+| `/healthz` en QA | ✅ `728e4dd` | `api` y `worker` recreados. |
+| `wa_buttons_test.py` (cita pendiente del negocio sintético "QA WhatsApp 1797346543") | ✅ "Nueva cita" y "Recordatorio" `SENT`, intento 1, con 3 botones | Primer intento falló por el DNS local (`getaddrinfo`); repetido. El usuario los recibió. |
+| Toques del usuario (respuestas y base coinciden: 4 toques, 4 respuestas `completed`) | ✅ Confirmar (Nueva cita): "quedó confirmada". Cambiar hora (Nueva cita, después de confirmar): enlace de reagendar. Cancelar (Recordatorio): cita `CANCELLED`, códigos de ese mensaje gastados. Cambiar hora (Recordatorio): "ya no es válido". | Eventos `CREATED` (`BUSINESS`), `CONFIRMED` y `CANCELLED` (`CUSTOMER`). "Confirmar y cancelar desde el mismo mensaje" queda cubierto por `TestWhatsAppButtonsOnPostgres`; en el celular se canceló desde el otro mensaje. |

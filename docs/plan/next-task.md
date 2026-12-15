@@ -1,9 +1,10 @@
 # Siguiente tarea
 
 ## Última tarea completada
-**2026-12-15 — Confirmar ya no gasta los demás botones** en `feature/whatsapp-confirm-keeps-buttons`.
-**Sigue:** PR a `qa` (autorización) y probar en QA confirmar y luego cancelar desde el mismo
-mensaje. W2 ya está en QA (`4e01c79`) con los botones encendidos.
+**2026-12-15 — Confirmar ya no gasta los demás botones:** en QA (`728e4dd`) y validado por el
+usuario en su celular (confirmar, cambiar hora después de confirmar, cancelar, botón gastado).
+**Sigue:** W1/W2 a PROD con autorización, tras responder P63 (Evolution 2.4.0-rc2 con licencia y
+telemetría, o 2.3.8 sin botones). Pasos en `docs/operations/whatsapp-evolution.md`.
 
 **2026-12-15 — W2, botones de respuesta con Evolution 2.4** en `feature/whatsapp-evolution-buttons`
 (ADR-0038). **Sigue:** PR a `qa` (autorización); en QA poner `EVOLUTION_BUTTONS=true` y
