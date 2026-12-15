@@ -2170,6 +2170,23 @@ Rama `feature/phase13-prod-stack` (desde `qa` `ee56712`).
 | `caddy validate` (Caddyfile PROD con `booka-api`) | ✅ Valid configuration | |
 | `docker compose -f docker-compose.prod.yml config` | ✅ | `api` con alias `booka-api`. |
 
+## 2026-12-14 · Fase 13 · G1 paso 1 — ciudades públicas
+
+| Comando | Resultado | Observaciones |
+|---|---|---|
+| `go test ./internal/modules/businesses/...` | ✅ ok | `TestPublicCities` (visibilidad, orden, caché de 1 min, ciudad inactiva fuera), `TestPublicCitiesEmpty`. |
+| `go test -tags integration -run 'TestPublicCatalogOnPostgres\|TestContractBusinessEndpoints' ./internal/app/` | ✅ PASS (ambas, sin skip) | PostgreSQL real; contrato OpenAPI de `GET /api/v1/businesses/cities`. |
+| `task check` | ✅ build, vet, lint (0 issues), test, vuln (sin vulnerabilidades) | |
+| `task sqlc:check` | ✅ | |
+
+## 2026-12-14 · Fase 13 · Validación de teléfonos internacionales
+
+| Comando | Resultado | Observaciones |
+|---|---|---|
+| `go test ./internal/modules/identity/... ./internal/modules/scheduling/...` | ✅ ok | Válidos: `+34 612 345 678`, `+52 55 1234 5678`, `+1 415 555 2671`, `+57 601…`, `+57 399…`. Rechazados: `+34 612 345 6789`, `+1 555 555 0123`, `+57 30011122`. |
+| `go test -tags integration -run 'Phone\|Customer\|Registration\|Register' …` | ✅ PASS | identity (PostgreSQL), scheduling, app. |
+| `task check` | ✅ build, vet, lint (0 issues), test, vuln (sin vulnerabilidades) | |
+
 ## 2026-12-14 · Fase 13 · Salida a PROD (portales, Wompi, administrador)
 
 | Comando | Resultado | Observaciones |
@@ -2182,3 +2199,13 @@ Rama `feature/phase13-prod-stack` (desde `qa` `ee56712`).
 | `GET /transactions?reference=…` con la llave privada (desde el servidor) | ✅ HTTP 200, 0 | Solo lectura, sin cobro. |
 | `POST /api/v1/payments/webhooks/wompi` sin firma | ✅ 401 | El webhook llega a la API y rechaza lo no firmado. |
 | `api admin grant-platform-admin` | ✅ `platform_admin: true` | Validado por el usuario en `admin.booka.com.co`. |
+
+## 2026-12-15 · Fase 13 · PROD `e858bf8` (ciudades públicas y teléfonos)
+
+| Comando | Resultado | Observaciones |
+|---|---|---|
+| CI PR #150 y PR #151 (build+race, integración, lint, govulncheck, trivy, gitleaks) | ✅ pass | |
+| `release-prod` `version=e858bf8` | ✅ promote y deploy en éxito | |
+| `curl https://api.booka.com.co/healthz` | ✅ `{"status":"ok","version":"e858bf8"}` | Primer intento vacío por DNS local intermitente; reintento OK. |
+| `curl https://api-clinica.booka.com.co/healthz` | ✅ `0b6278e` | Sin cambios. |
+| `curl https://api.booka.com.co/api/v1/businesses/cities` | ✅ 200, 2 ciudades | |

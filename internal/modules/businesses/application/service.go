@@ -118,6 +118,7 @@ type Service struct {
 	cityNames    geography.CityNames // the metrics, see SetCityNames
 	passwords    identity.Passwords  // the owner's pause (ADR-0029), see SetPause
 	canceler     AppointmentCanceler
+	publicCities publicCitiesCache // see PublicCities
 }
 
 // Deps are the collaborators of the service.
