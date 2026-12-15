@@ -782,8 +782,8 @@ paths:
       summary: Set the mobile number of the current account
       description: |
         Required to book (T6.3). Normalized to E.164: a 10-digit Colombian mobile (`3XX XXX XXXX`)
-        gets `+57`; any other number must be E.164. Spaces, dashes, dots and parentheses are
-        ignored. Field code `INVALID_PHONE`. Audited without the number.
+        gets `+57`; any other number must come with its country code (`+34 612 345 678`) and be
+        valid for that country. Spaces, dashes, dots and parentheses are ignored. Field code `INVALID_PHONE`. Audited without the number.
       security:
         - bearerAuth: []
         - sessionCookie: []
@@ -2319,6 +2319,29 @@ paths:
           $ref: "#/components/responses/UnprocessableEntity"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+
+  /api/v1/businesses/cities:
+    get:
+      tags: [Businesses]
+      operationId: listPublicCities
+      summary: Cities where the public search finds businesses (public)
+      description: |
+        Active cities (with their division and country active) with at least one business the
+        public search shows (`ACTIVE`, valid demo or subscription, and something to book), with
+        how many. The most businesses first, then by name. For the sitemap and for walking the
+        directory without listing every city of the geography (Colombia has 1,122). Refreshed at
+        most once a minute.
+      security: []
+      responses:
+        "200":
+          description: The cities.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicCityList"
 
   /api/v1/businesses/{slug}:
     get:
@@ -8555,7 +8578,8 @@ components:
           maxLength: 32
           description: |
             Mobile number, mandatory (T6.4). Normalized to E.164: a 10-digit Colombian mobile
-            (`3XX XXX XXXX`) gets `+57`. Field codes `REQUIRED`, `INVALID_PHONE`.
+            (`3XX XXX XXXX`) gets `+57`; any other number must come with its country code and be
+            valid for that country. Field codes `REQUIRED`, `INVALID_PHONE`.
 
     VerifyEmailRequest:
       type: object
@@ -8956,6 +8980,34 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/City"
+
+    PublicCity:
+      type: object
+      additionalProperties: false
+      required: [id, divisionId, name, businessCount]
+      properties:
+        id:
+          type: string
+          format: uuid
+        divisionId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        businessCount:
+          type: integer
+          minimum: 1
+          description: Businesses the public search shows in the city.
+
+    PublicCityList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicCity"
 
     CreateCountryRequest:
       type: object

@@ -11,6 +11,11 @@ LEFT JOIN businesses b ON t.key = ANY(b.type_keys)
 GROUP BY t.key, t.name, t.active, t.sort_order
 ORDER BY t.sort_order, t.name;
 
+-- name: ActiveBusinessCities :many
+-- The city of every ACTIVE business (the public cities; entitlement and offering are filtered by
+-- the application, as in the public search).
+SELECT id, city_id FROM businesses WHERE status = 'ACTIVE' ORDER BY city_id, id;
+
 -- name: BusinessesByCity :many
 SELECT country_code::text AS country_code, city_id, count(*)::bigint AS businesses,
     count(*) FILTER (WHERE status = 'ACTIVE')::bigint AS active

@@ -237,6 +237,10 @@ func TestContractPublicBusinesses(t *testing.T) {
 	if all := c.callAuth(t, e.srv, http.MethodGet, "/api/v1/businesses?cityId="+cali+"&limit=50", "", "", http.StatusOK); strings.Contains(all, "Barbería D") || !strings.Contains(all, "Barbería C") {
 		t.Errorf("search without offer filter: %s", all)
 	}
+	// Cities with businesses the public search shows (G1).
+	if cities := c.callAuth(t, e.srv, http.MethodGet, "/api/v1/businesses/cities", "", "", http.StatusOK); !strings.Contains(cities, `"id":"`+cali+`"`) || !strings.Contains(cities, `"businessCount":`) {
+		t.Errorf("public cities = %s", cities)
+	}
 
 	// Public catalog (T5.7).
 	cat := c.callAuth(t, e.srv, http.MethodGet, "/api/v1/businesses/barberia-a/catalog", "", "", http.StatusOK)

@@ -588,6 +588,17 @@ func (t *tx) UpdateBusinessType(_ context.Context, bt domain.BusinessType) error
 	return nil
 }
 
+// ActiveBusinessCities implements application.PublicCitiesTx.
+func (t *tx) ActiveBusinessCities(context.Context) ([]application.BusinessCity, error) {
+	var out []application.BusinessCity
+	for id, b := range t.businesses {
+		if b.Status() == domain.StatusActive {
+			out = append(out, application.BusinessCity{BusinessID: id, CityID: b.Location().CityID})
+		}
+	}
+	return out, nil
+}
+
 // BusinessCounts implements application.MetricsTx.
 func (t *tx) BusinessCounts(context.Context) (application.BusinessCounts, error) {
 	out := application.BusinessCounts{ByStatus: map[domain.Status]int{}}

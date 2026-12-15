@@ -2246,3 +2246,32 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - **Arreglo permanente (`feature/prod-api-alias`):** la API de Booka tiene el alias `booka-api` y
   el Caddyfile de PROD apunta a él. Hasta desplegarlo, un despliegue de Clínica vuelve a crear el
   alias `api`: no desplegar Clínica en PROD antes.
+
+## 2026-12-14 · Fase 13 · G1 paso 1 — `GET /api/v1/businesses/cities`
+
+- **Estado:** ✅ En `feature/public-cities-with-businesses` (PR a `qa` autorizado por el usuario).
+- **Por qué:** G1 cargará los 1.122 municipios de Colombia; el sitemap del frontend (tope de 200
+  ciudades en orden alfabético) dejaría fuera a Cali y las ayudas de QA/E2E harían cientos de
+  consultas vacías. Orden acordado: este endpoint → el frontend lo usa → migración DIVIPOLA.
+- **Qué hace:** lista pública (sin sesión) de las ciudades activas con al menos un negocio que la
+  búsqueda pública muestra (ACTIVE, con demo o suscripción vigente y algo que reservar), con
+  `businessCount`; más negocios primero, luego por nombre. Caché en memoria de 1 minuto.
+  `cities` queda como slug reservado (la ruta literal gana sobre `/{slug}`; en QA ningún negocio
+  lo usaba).
+- **Archivos:** `businesses/application/public_cities.go` (+ prueba), `ports.go`, `service.go`,
+  `biztest`, `infrastructure/postgres/metrics.go`, `db/queries/businesses/metrics.sql` (+ sqlc),
+  `interfaces/http/public.go` y `handler.go`, `domain/values.go`, `api/openapi.yaml`, pruebas de
+  contrato e integración.
+
+## 2026-12-14 · Fase 13 · Teléfonos internacionales (selector de indicativo)
+
+- **Estado:** ✅ PR #150 a `qa` (autorizado por el usuario).
+- **Contexto:** el frontend agregará un selector de país (Colombia por defecto) en los campos de
+  celular y enviará el número con indicativo. El backend ya aceptaba E.164 de cualquier país;
+  el teléfono del negocio ya se validaba con libphonenumber, pero el de la cuenta (identity) y el
+  de los clientes (scheduling) solo revisaban la forma E.164.
+- **Cambio:** identity y scheduling validan con `phonenumbers` (número válido para su país) y
+  normalizan a E.164. Sin cambios para Colombia: 10 dígitos `3XX…` reciben `+57` y un `+57 3XX…`
+  de 10 dígitos se acepta como antes aunque la metadata no tenga el rango. OpenAPI actualizado.
+- **Archivos:** `identity/domain/phone.go` (+ `phone_test.go`), `scheduling/domain/customer.go`
+  (+ prueba), `api/openapi.yaml`.

@@ -1,6 +1,11 @@
 # Siguiente tarea
 
 ## Última tarea completada
+**2026-12-14 — G1 paso 1:** `GET /api/v1/businesses/cities` (ciudades con negocios públicos) en
+`feature/public-cities-with-businesses`. **Sigue:** en QA, el usuario pasa el prompt al frontend
+(sitemap y ayudas de QA usan el endpoint); luego G1 paso 2, migración DIVIPOLA (33 departamentos,
+1.122 municipios, `cities.code` DANE), con plan aprobado.
+
 **2026-12-14 — P-24 en PROD (`843a84f`) e incidente `api`:** Caddy de PROD mandaba
 `api.booka.com.co` a la API clínica (alias `api` que le pone Compose). Mitigado en el servidor;
 arreglo permanente en `feature/prod-api-alias` (alias `booka-api`). **Sigue:** PR a `qa`, `qa → main`

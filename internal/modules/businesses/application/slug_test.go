@@ -19,6 +19,7 @@ type slugTx struct {
 	err                   error
 	application.TypesTx   // unused by AllocateSlug
 	application.MetricsTx // unused by AllocateSlug
+	application.PublicCitiesTx
 	application.SetupTx
 	application.FavoritesTx
 }
