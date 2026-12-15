@@ -2275,3 +2275,37 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   de 10 dígitos se acepta como antes aunque la metadata no tenga el rango. OpenAPI actualizado.
 - **Archivos:** `identity/domain/phone.go` (+ `phone_test.go`), `scheduling/domain/customer.go`
   (+ prueba), `api/openapi.yaml`.
+
+## 2026-12-14 · Fase 13 · Arreglo `booka-api` en PROD, portales, Wompi producción y administrador
+
+- **Arreglo `booka-api`:** PR #147 → `qa` (`a44069a`), PR #148 `qa → main` (merge commit
+  `c0b3839`), `release-prod` a44069a ✅ al primer intento. Caddy usa `booka-api:8080`; la API
+  clínica solo tiene `clinical-api` en `booking-prod_default`. Ya se puede desplegar Clínica.
+- **Portales web (agente del frontend):** llave pública `github-actions-frontend-prod` instalada en
+  `~deploy/.ssh/authorized_keys` con `restrict,command="/usr/local/bin/booka-web-deploy"`. Los tres
+  portales desplegados por el frontend y verificados: `app`, `admin`, `clinica` → 200 y `/healthz`
+  ok; `booka.com.co` y `www` → 308 a `app`. Los bundles no apuntan a `duckdns` salvo el selector por
+  ambiente de `NEXT_PUBLIC_BUSINESS_PORTAL_ORIGIN` (rama de QA, inactiva en PROD).
+- **Wompi producción:** el usuario entregó las llaves por el chat y decidió instalarlas así
+  (se le recomendó regenerar la privada y los secretos). Escritas por stdin en
+  `/opt/booking/prod/.env` (0600; copia `.env.bak-before-wompi`) con `PAYMENT_GATEWAY=wompi`;
+  `api` y `worker` recreados. Verificado: arranque sin errores con `WOMPI_ENV=production`
+  (valida los prefijos), comercio «Booka» activo con la llave pública, llave privada aceptada
+  (consulta de transacciones de solo lectura, 0 resultados). URL de eventos configurada por el
+  usuario; `POST` sin firma → 401 (llega a la API).
+- **Administrador:** el usuario se registró en `app.booka.com.co`;
+  `api admin grant-platform-admin` → `platform_admin: true`; el usuario entró a `admin` y lo validó.
+- **Pendiente:** primer pago real del usuario (cobro, webhook, plan activo, etiqueta de tarjeta).
+
+## 2026-12-15 · Fase 13 · Ciudades públicas y teléfonos internacionales en PROD
+
+- **Estado:** ✅ En PROD (`e858bf8`).
+- **QA:** PR #149 (`5427a7f`) y PR #150 (`e858bf8`, tras resolver conflictos de documentación con
+  `qa`) fusionados con CI en verde; QA `/healthz` → `e858bf8`.
+- **PROD:** PR #151 `qa → main` (merge commit `db4db70`, CI en verde); `release-prod` con
+  `version=e858bf8`: promote y deploy en éxito. `api.booka.com.co/healthz` → `e858bf8`;
+  `api-clinica` sigue en `0b6278e`; `GET /api/v1/businesses/cities` responde (2 ciudades).
+- **Ramas borradas** (autorización del usuario): `feature/phone-validation`,
+  `feature/public-cities-with-businesses`.
+- **Sigue:** G1 paso 2 (`feature/colombia-divipola`) cuando el frontend confirme que su tarea 1
+  (sitemap y ayudas de QA con el endpoint) está en `qa`.
