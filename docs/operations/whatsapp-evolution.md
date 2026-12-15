@@ -1,15 +1,21 @@
-# WhatsApp con Evolution API (W1, ADR-0037)
+# WhatsApp con Evolution API (W1, ADR-0037; botones W2, ADR-0038)
 
 Puente temporal mientras Meta aprueba el negocio (P17). Este backend usa **Evolution API**
-(`evoapicloud/evolution-api` 2.3.8, licencia Apache 2.0 con condiciones adicionales) para enviar
-los avisos de citas por WhatsApp desde el número dedicado de la plataforma.
+(`evoapicloud/evolution-api` **2.4.0-rc2**, licencia Apache 2.0 con condiciones adicionales) para
+enviar los avisos de citas por WhatsApp desde el número dedicado de la plataforma. Con
+`EVOLUTION_BUTTONS=true` los mensajes llevan 3 botones de respuesta (Confirmar, Cambiar hora,
+Cancelar); si no, enlaces en el texto.
 
 - Perfil de Compose `whatsapp-evolution` (apagado por defecto), sin puerto publicado.
-- Red `whatsapp` aislada: solo el worker llega a Evolution. Evolution no ve la API, Caddy, Mailpit,
-  la base de Booka ni Booka Clínica.
+- Red `whatsapp`: el worker llama a Evolution y Evolution llama solo al webhook interno de la API
+  (`http://booka-api:8080/webhooks/evolution`, con secreto; Caddy lo bloquea desde internet).
+  Evolution no ve Caddy, Mailpit, la base de Booka ni Booka Clínica.
+- **La 2.4 exige una licencia gratuita activada** (sección "Licencia"): sin ella responde 503 a
+  todo y los mensajes esperan en la cola.
 - Solo se guarda la sesión del dispositivo vinculado: ni mensajes, ni contactos, ni chats.
 - Los secretos se generan en el servidor y nunca se imprimen: `EVOLUTION_API_KEY` (≥ 32
-  caracteres; sin ella el contenedor no arranca) y `EVOLUTION_DB_PASSWORD`.
+  caracteres; sin ella el contenedor no arranca), `EVOLUTION_DB_PASSWORD` y
+  `EVOLUTION_WEBHOOK_TOKEN` (W2).
 
 ## QA (174.138.92.121, `/opt/booking/qa`)
 
@@ -65,6 +71,44 @@ fetch(`http://localhost:8080/instance/connectionState/${process.env.INSTANCE}`,
 docker compose logs worker | grep -i "whatsapp"   # "whatsapp sender" provider=evolution; "whatsapp phone linked"
 ```
 
+**6. Activar la licencia** (una vez por base de Evolution; sección "Licencia").
+
+**7. Botones de respuesta (W2).** El secreto del webhook lo leen la API y el worker:
+
+```bash
+{
+  echo "EVOLUTION_BUTTONS=true"
+  echo "EVOLUTION_WEBHOOK_TOKEN=$(openssl rand -hex 32)"
+} >> .env
+docker compose up -d api worker
+docker compose logs worker | grep -i "whatsapp"   # buttons=true; sin "whatsapp webhook not configured"
+```
+
+## Licencia (Evolution 2.4)
+
+Gratuita, con una cuenta de Evolution Foundation a nombre del operador. Queda guardada en la base
+de Evolution, así que hay que repetir la activación si esa base se borra o se restaura un respaldo
+anterior. Estado: `GET /license/status` (sin autenticación, solo dentro de la red).
+
+- **Automática:** si el correo del operador ya se registró una vez, basta con poner
+  `EVOLUTION_OPERATOR_EMAIL=<correo>` en el `.env` del servidor (nunca en Git) y recrear Evolution
+  (`docker compose up -d evolution`).
+- **Manual** (la primera vez). Desde el computador del operador, abrir un túnel al contenedor y
+  pedir el enlace de registro. El enlace vence en 30 minutos:
+
+  ```bash
+  ip=$(ssh deploy@<servidor> 'docker inspect -f "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}" <proyecto>-evolution-1')
+  ssh -f -N -M -S ~/.ssh/evo-lic -L 18080:$ip:8080 deploy@<servidor>
+  curl -s "http://127.0.0.1:18080/license/register?redirect_uri=http%3A%2F%2Flocalhost%3A18080%2Flicense%2Factivate"
+  # abrir register_url en el navegador de ese mismo computador, registrarse;
+  # la página vuelve a localhost:18080/license/activate?code=… → "License activated successfully!"
+  curl -s http://127.0.0.1:18080/license/status   # {"status":"active",…}
+  ssh -S ~/.ssh/evo-lic -O exit deploy@<servidor>
+  ```
+
+- Evolution reporta a `license.evolutionfoundation.com.br` cada 30 minutos: cuántos mensajes
+  envió, la versión, las funciones en uso y la IP del servidor. No se puede apagar (ADR-0038).
+
 ## PROD (64.225.24.107, `/opt/booking/prod`)
 
 Solo con autorización del usuario y después de validar en QA. Diferencias:
@@ -86,6 +130,8 @@ Solo con autorización del usuario y después de validar en QA. Diferencias:
 - **Instancia:** `booka` (el valor por defecto de `EVOLUTION_INSTANCE` en PROD). Los pasos 3–5 son
   los de QA, con `INSTANCE=booka`.
 - **Tope diario de arranque:** `WHATSAPP_DAILY_LIMIT=200` mientras el número es nuevo.
+- **Licencia:** automática con `EVOLUTION_OPERATOR_EMAIL` (el correo con el que se activó QA).
+- **Botones:** paso 7 de QA, con un `EVOLUTION_WEBHOOK_TOKEN` propio de PROD (nunca el de QA).
 
 ## Operación
 
@@ -98,9 +144,20 @@ Solo con autorización del usuario y después de validar en QA. Diferencias:
 - **Volver a Meta** (cuando apruebe): `WHATSAPP_PROVIDER=meta` con sus credenciales, quitar
   `whatsapp-evolution` de `COMPOSE_PROFILES`, `docker compose up -d --remove-orphans`. Luego, si se
   quiere, `docker compose rm -sf evolution evolution-db` y borrar sus volúmenes.
-- **Respaldo:** la sesión no se respalda. Si se pierde el volumen, se repite el paso 4.
-- **Vulnerabilidades conocidas:** Trivy (2026-12-15) encuentra 16 CRITICAL y 359 HIGH con arreglo
-  en la imagen 2.3.8 (dependencias de Node, ffmpeg de Alpine y Baileys:
-  CVE-2026-48063, falsificación de mensajes recibidos). Mitigación: red aislada, sin puerto, sin
-  capacidades, sin leer mensajes entrantes. Revisar cada nueva versión estable de Evolution y
-  actualizar el digest.
+- **Respaldo:** la sesión no se respalda. Si se pierde el volumen, se repite el paso 4. La
+  licencia vive en la base de Evolution; si se restaura, repetir el paso 6.
+- **Evolution responde 503 `LICENSE_REQUIRED`:** la licencia no está activa (base nueva o
+  restaurada). Los mensajes esperan en la cola; activar (sección "Licencia").
+- **Volver a enlaces:** `EVOLUTION_BUTTONS=false` y `docker compose up -d worker`. El webhook
+  queda configurado en Evolution pero ya no llegan respuestas a botones.
+- **Volver a la 2.3.8:** la 2.4 cambia la base de Evolution (migraciones). Hay que restaurar un
+  respaldo completo de esa base tomado antes del cambio, después de borrar su esquema
+  `evolution_api`. Restaurar encima con `--clean` deja tablas de la 2.4 y hace fallar las
+  migraciones al volver a la 2.4. Sin respaldo, borrar la base y vincular de nuevo (pasos 3–4).
+- **Datos en los logs:** la 2.4 imprime cada mensaje entrante (número y nombre del cliente) en su
+  log. No compartir los logs de Evolution; se borran con la rotación de Docker.
+- **Vulnerabilidades conocidas:** Trivy (2026-12-15) encuentra en la 2.4.0-rc2 13 CRITICAL y 275
+  HIGH con arreglo (dependencias de Node, librerías de Alpine y Baileys: CVE-2026-48063,
+  falsificación de mensajes recibidos). Mitigación: red `whatsapp` sin la base de Booka, sin puerto,
+  sin capacidades; de lo entrante solo se procesan respuestas a botones autenticadas por código.
+  Pasar a la 2.4 estable cuando salga y actualizar el digest.

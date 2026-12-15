@@ -57,8 +57,9 @@ func NewNotificationsService(cfg config.Config, pool *pgxpool.Pool, jobs postgre
 				ReviewURL: cfg.AppointmentReviewURL,
 			}),
 		},
-		// Evolution API has no quick-reply buttons: its messages carry the links (W1).
-		WhatsAppLinks: n.WhatsAppProviderName() == config.WhatsAppProviderEvolution,
+		// Evolution API: its messages carry the single-use codes, as links (W1) or reply buttons (W2).
+		WhatsAppLinks:  n.WhatsAppProviderName() == config.WhatsAppProviderEvolution,
+		RescheduleLink: rescheduleLink(cfg),
 		Policy: application.Policy{
 			EmailEnabled: n.EmailEnabled, WhatsAppEnabled: n.WhatsAppEnabled, WhatsAppAllowlist: n.WhatsAppAllowlist,
 			WhatsAppMonthlyLimit: n.WhatsAppMonthlyLimit, WhatsAppDailyLimit: n.WhatsAppDailyLimit,
@@ -66,6 +67,16 @@ func NewNotificationsService(cfg config.Config, pool *pgxpool.Pool, jobs postgre
 		Clock: clock.System{},
 		Authz: authz,
 	}), nil
+}
+
+// rescheduleLink answers the "Cambiar hora" button (W2); nil without Evolution's buttons.
+func rescheduleLink(c config.Config) func(string) string {
+	n := c.Notifications
+	if n.WhatsAppProviderName() != config.WhatsAppProviderEvolution || !n.EvolutionButtons {
+		return nil
+	}
+	ec := evolution.Config{LinksBaseURL: c.PublicAPIURL, RescheduleURL: c.AppointmentRescheduleURL}
+	return func(tok string) string { return evolution.RescheduleLink(ec, tok) }
 }
 
 // NewEmailRecipients resolves the addresses of the appointment emails (T7.6): an account's email
@@ -122,10 +133,11 @@ func WhatsAppSender(c config.Config, logger *slog.Logger) WhatsAppDelivery {
 	case config.WhatsAppProviderEvolution:
 		logger.Info("whatsapp sender", slog.String("provider", "evolution"), slog.Bool("enabled", cfg.WhatsAppEnabled),
 			slog.String("instance", cfg.EvolutionInstance), slog.Duration("interval", cfg.EvolutionSendInterval),
-			slog.Int("allowlist", len(cfg.WhatsAppAllowlist)))
+			slog.Bool("buttons", cfg.EvolutionButtons), slog.Int("allowlist", len(cfg.WhatsAppAllowlist)))
 		return evolution.New(evolution.Config{
 			BaseURL: cfg.EvolutionAPIURL, APIKey: cfg.EvolutionAPIKey, Instance: cfg.EvolutionInstance,
 			Interval: cfg.EvolutionSendInterval, LinksBaseURL: c.PublicAPIURL, RescheduleURL: c.AppointmentRescheduleURL,
+			Buttons: cfg.EvolutionButtons,
 		})
 	case config.WhatsAppProviderSimulated:
 		logger.Info("whatsapp sender", slog.String("provider", "simulated"), slog.Bool("enabled", cfg.WhatsAppEnabled))
@@ -164,15 +176,35 @@ const EvolutionCheckInterval = 15 * time.Minute
 
 // StartWhatsAppMonitor checks the Evolution instance at start and every interval until ctx ends
 // (W1). A phone that is not linked (state other than "open") is logged as an error: messages wait
-// and are retried meanwhile, so someone has to scan the QR again. Nothing to do for other
-// providers.
+// and are retried meanwhile, so someone has to scan the QR again. With reply buttons (W2) each
+// check also points the instance's webhook at the API (idempotent: it survives a recreated
+// instance). Nothing to do for other providers.
 func StartWhatsAppMonitor(ctx context.Context, cfg config.Config, logger *slog.Logger) {
 	n := cfg.Notifications
 	if n.WhatsAppProviderName() != config.WhatsAppProviderEvolution || !n.WhatsAppEnabled {
 		return
 	}
 	c := evolution.New(evolution.Config{BaseURL: n.EvolutionAPIURL, APIKey: n.EvolutionAPIKey, Instance: n.EvolutionInstance})
-	go MonitorWhatsApp(ctx, c, EvolutionCheckInterval, logger)
+	var gw WhatsAppStateChecker = c
+	if n.EvolutionButtons {
+		gw = evolutionGateway{Client: c, url: n.EvolutionWebhookURL, token: n.EvolutionWebhookToken}
+	}
+	go MonitorWhatsApp(ctx, gw, EvolutionCheckInterval, logger)
+}
+
+// evolutionGateway is the client plus the webhook it keeps configured (W2).
+type evolutionGateway struct {
+	*evolution.Client
+	url, token string
+}
+
+func (g evolutionGateway) EnsureWebhook(ctx context.Context) error {
+	return g.SetWebhook(ctx, g.url, g.token)
+}
+
+// webhookKeeper keeps the gateway's webhook pointed at the API (W2).
+type webhookKeeper interface {
+	EnsureWebhook(ctx context.Context) error
 }
 
 // MonitorWhatsApp runs the checks of StartWhatsAppMonitor.
@@ -201,5 +233,11 @@ func checkWhatsApp(ctx context.Context, c WhatsAppStateChecker, logger *slog.Log
 		logger.ErrorContext(ctx, "whatsapp phone not linked: scan the QR again", slog.String("provider", "evolution"), slog.String("state", state))
 	default:
 		logger.InfoContext(ctx, "whatsapp phone linked", slog.String("provider", "evolution"))
+	}
+	if k, ok := c.(webhookKeeper); ok && err == nil && ctx.Err() == nil {
+		if err := k.EnsureWebhook(cctx); err != nil {
+			logger.ErrorContext(ctx, "whatsapp webhook not configured: button answers will not arrive",
+				slog.String("provider", "evolution"), slog.String("error", err.Error()))
+		}
 	}
 }

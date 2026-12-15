@@ -59,7 +59,9 @@ x-app-env: &app-env
   WOMPI_INTEGRITY_SECRET: ${WOMPI_INTEGRITY_SECRET:-}
 
 # Evolution API settings shared by QA and PROD (W1). Only the session is stored (no messages,
-# contacts nor chats); no telemetry, webhooks, Redis, manager UI nor docs. CORS_ORIGIN must be *:
+# contacts nor chats); no telemetry, global webhook, Redis, manager UI nor docs. The worker sets
+# the instance's webhook (only new messages, to the API, W2). Evolution 2.4's licence heartbeat
+# (counts of messages, version, server IP) cannot be turned off (ADR-0038). CORS_ORIGIN must be *:
 # with a fixed origin Evolution rejects requests without an Origin header (the worker's) — it is
 # not published anyway.
 x-evolution-env: &evolution-env
@@ -147,6 +149,9 @@ services:
       GOMEMLIMIT: 400MiB
       WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:-}
       WHATSAPP_WEBHOOK_VERIFY_TOKEN: ${WHATSAPP_WEBHOOK_VERIFY_TOKEN:-}
+      # W2 (ADR-0038): the answers to Evolution's reply buttons (internal webhook; empty: off).
+      EVOLUTION_WEBHOOK_TOKEN: ${EVOLUTION_WEBHOOK_TOKEN:-}
+      EVOLUTION_INSTANCE: ${EVOLUTION_INSTANCE:-booka}
       # Booka Clínica (ADR-0034): key that signs its tokens and public key of its access log
       # anchors. Generated for PROD only (never the QA ones). Empty: clinical access off.
       CLINICAL_TOKEN_KEY_ID: ${CLINICAL_TOKEN_KEY_ID:-}
@@ -163,6 +168,9 @@ services:
       default:
         # Caddy proxies to this alias, never to "api": Booka Clínica's API joins this network and
         # Compose gives it the alias "api" too (its service name), so "api" resolves to both.
+        aliases: [booka-api]
+      # W2: Evolution posts the answers to its reply buttons here.
+      whatsapp:
         aliases: [booka-api]
     <<: *hardening
     mem_limit: 512m
@@ -185,6 +193,11 @@ services:
       EVOLUTION_API_KEY: ${EVOLUTION_API_KEY:-}
       EVOLUTION_INSTANCE: ${EVOLUTION_INSTANCE:-booka}
       EVOLUTION_SEND_INTERVAL_SECONDS: ${EVOLUTION_SEND_INTERVAL_SECONDS:-4}
+      # W2 (ADR-0038): reply buttons; their answers come back to the API's internal webhook,
+      # which the worker configures in Evolution with this secret.
+      EVOLUTION_BUTTONS: ${EVOLUTION_BUTTONS:-false}
+      EVOLUTION_WEBHOOK_TOKEN: ${EVOLUTION_WEBHOOK_TOKEN:-}
+      EVOLUTION_WEBHOOK_URL: http://booka-api:8080/webhooks/evolution
       ARGON2_MAX_CONCURRENT: "1"
       GOMEMLIMIT: 200MiB
       MEDIA_DIR: /data/media
@@ -201,12 +214,12 @@ services:
   # WhatsApp through Evolution API (W1, ADR-0037): bridge until Meta approves the business. Only
   # with COMPOSE_PROFILES=whatsapp-evolution in .env. Third-party code that reads what anyone
   # writes to the number, with known vulnerabilities in its image: isolated on the whatsapp
-  # network (it cannot reach the API, Caddy nor Booka Clínica); only the worker reaches it (no
-  # published port). Its own database and user in the managed cluster (docs/operations/whatsapp-evolution.md),
+  # network (it reaches only the API's internal webhook, W2: not the database, Caddy nor Booka
+  # Clínica); only the worker reaches it (no published port). Its own database and user in the managed cluster (docs/operations/whatsapp-evolution.md),
   # TLS against the cluster's CA, 3 connections at most. Runs as root (no USER in the image): no
   # capabilities, no new privileges.
   evolution:
-    image: evoapicloud/evolution-api:v2.3.8@sha256:b2712c06caf333c7a7ade3bbbdd25f70c32abb74537ec75f786c24c99675deb3
+    image: evoapicloud/evolution-api:2.4.0-rc2@sha256:b4a18ed5213d34a0845f841ba9afae1b67940457d021b42af863eae67dc2cfbd
     profiles: [whatsapp-evolution]
     entrypoint: *evolution-entrypoint
     environment:
@@ -214,6 +227,10 @@ services:
       # Optional here (Compose checks required variables even with the profile off); the
       # entrypoint refuses to start without a key of at least 32 characters.
       AUTHENTICATION_API_KEY: ${EVOLUTION_API_KEY:-}
+      # Evolution 2.4 answers 503 until its free licence is activated (ADR-0038). With the email
+      # of an operator already registered with Evolution Foundation it activates by itself;
+      # empty: the manual flow of the runbook. The licence is kept in Evolution's database.
+      EVOLUTION_OPERATOR_EMAIL: ${EVOLUTION_OPERATOR_EMAIL:-}
       DATABASE_CONNECTION_URI: postgresql://evolution:${EVOLUTION_DB_PASSWORD:-}@${DB_HOST:?missing}:${DB_PORT:-25060}/evolution?schema=evolution_api&sslmode=require&sslcert=/etc/booking/db-ca.crt&sslaccept=strict&connection_limit=3
       DATABASE_CONNECTION_CLIENT_NAME: booka_prod
       CONFIG_SESSION_PHONE_CLIENT: Booka
@@ -262,7 +279,7 @@ networks:
     ipam:
       config:
         - subnet: 172.30.1.0/24
-  # Evolution API, reached only by the worker (W1).
+  # Evolution API; the worker calls it and it calls the API's internal webhook (W1, W2).
   whatsapp:
 
 volumes:

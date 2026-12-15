@@ -138,6 +138,13 @@ type Notifications struct {
 	// EvolutionSendInterval is the minimum pause between two messages (a random part is added) so
 	// the number does not look like a bulk sender.
 	EvolutionSendInterval time.Duration
+	// W2 (ADR-0038, Evolution 2.4): EvolutionButtons sends the customer's actions as reply buttons;
+	// their answers come back to the API's internal webhook, authenticated with
+	// EvolutionWebhookToken (API: verifies it; worker: configures it in Evolution, pointing at
+	// EvolutionWebhookURL).
+	EvolutionButtons      bool
+	EvolutionWebhookToken string // secret: never logged nor echoed in errors
+	EvolutionWebhookURL   string // http://booka-api:8080/webhooks/evolution
 }
 
 // WhatsApp providers.
@@ -332,6 +339,9 @@ func Load(getenv func(string) string) (Config, error) {
 			EvolutionAPIKey:            strings.TrimSpace(p.getenv("EVOLUTION_API_KEY")),
 			EvolutionInstance:          p.str("EVOLUTION_INSTANCE", ""),
 			EvolutionSendInterval:      time.Duration(p.intRange("EVOLUTION_SEND_INTERVAL_SECONDS", 4, 0, 120)) * time.Second,
+			EvolutionButtons:           p.boolean("EVOLUTION_BUTTONS", false),
+			EvolutionWebhookToken:      strings.TrimSpace(p.getenv("EVOLUTION_WEBHOOK_TOKEN")),
+			EvolutionWebhookURL:        p.str("EVOLUTION_WEBHOOK_URL", "http://booka-api:8080/webhooks/evolution"),
 		},
 	}
 	if cfg.Database.MigratorURL == "" {
@@ -700,6 +710,9 @@ func (p *parser) validateWhatsApp(env Env, n Notifications) {
 	default:
 		p.fail("WHATSAPP_PROVIDER", "must be meta, evolution or simulated (or empty)")
 	}
+	if n.EvolutionWebhookToken != "" && !evolutionKey.MatchString(n.EvolutionWebhookToken) {
+		p.fail("EVOLUTION_WEBHOOK_TOKEN", "must be 32-200 letters, digits, - or _")
+	}
 	if n.WhatsAppProvider == WhatsAppProviderMeta && !n.WhatsAppConfigured() {
 		p.fail("WHATSAPP_ACCESS_TOKEN", "is required when WHATSAPP_PROVIDER is meta")
 	}
@@ -750,6 +763,16 @@ func (p *parser) validateEvolution(env Env, n Notifications) {
 	}
 	if env != EnvProduction && len(n.WhatsAppAllowlist) == 0 {
 		p.fail("WHATSAPP_ALLOWLIST", fmt.Sprintf("is required in %s when WHATSAPP_PROVIDER is evolution", env))
+	}
+	if !n.EvolutionButtons {
+		return
+	}
+	if n.EvolutionWebhookToken == "" {
+		p.fail("EVOLUTION_WEBHOOK_TOKEN", "is required when EVOLUTION_BUTTONS is true (the answers come back through it)")
+	}
+	if u, err := url.Parse(n.EvolutionWebhookURL); err != nil || u.Host == "" || u.RawQuery != "" || u.User != nil ||
+		(u.Scheme != "http" && u.Scheme != "https") {
+		p.fail("EVOLUTION_WEBHOOK_URL", "must be an http(s) URL, e.g. http://booka-api:8080/webhooks/evolution")
 	}
 }
 

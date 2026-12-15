@@ -147,11 +147,15 @@ type Deps struct {
 	// Recipients: nil leaves only the email the business registered for the customer.
 	Recipients Recipients
 	Senders    map[domain.Channel]Sender
-	// WhatsAppLinks: the WhatsApp provider has no quick-reply buttons (Evolution API, W1), so the
-	// customer's WhatsApp messages carry the email's single-use links instead.
+	// WhatsAppLinks: the WhatsApp provider is Evolution API (W1): the customer's WhatsApp messages
+	// carry the email's single-use codes (Outgoing.Links), as links in the text or, with its reply
+	// buttons (W2), as the buttons' ids.
 	WhatsAppLinks bool
-	Policy        Policy
-	Clock         clock.Clock
+	// RescheduleLink is the reschedule page of a single-use code: the answer to the "Cambiar hora"
+	// button (W2). nil: that button is not offered and its answers are invalid.
+	RescheduleLink func(token string) string
+	Policy         Policy
+	Clock          clock.Clock
 	// Authz authorizes the preference endpoints (T7.9).
 	Authz identity.Authorizer
 }

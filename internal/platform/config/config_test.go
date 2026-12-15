@@ -622,6 +622,32 @@ func TestWhatsAppEvolutionConfig(t *testing.T) {
 		}
 	}
 
+	// W2: reply buttons need the webhook's secret; the secret alone (the API) is fine.
+	hook := strings.Repeat("h", 40)
+	if cfg, err := Load(envFrom(qa(map[string]string{"EVOLUTION_BUTTONS": "true", "EVOLUTION_WEBHOOK_TOKEN": hook}))); err != nil ||
+		!cfg.Notifications.EvolutionButtons || cfg.Notifications.EvolutionWebhookToken != hook ||
+		cfg.Notifications.EvolutionWebhookURL != "http://booka-api:8080/webhooks/evolution" {
+		t.Errorf("buttons: %v", err)
+	}
+	if n.EvolutionButtons {
+		t.Error("buttons are off by default")
+	}
+	_, err = Load(envFrom(qa(map[string]string{"EVOLUTION_BUTTONS": "true"})))
+	if err == nil || !strings.Contains(err.Error(), "EVOLUTION_WEBHOOK_TOKEN: is required when EVOLUTION_BUTTONS is true") {
+		t.Errorf("buttons without token: %v", err)
+	}
+	_, err = Load(envFrom(qa(map[string]string{"EVOLUTION_BUTTONS": "true", "EVOLUTION_WEBHOOK_TOKEN": hook, "EVOLUTION_WEBHOOK_URL": "api:8080"})))
+	if err == nil || !strings.Contains(err.Error(), "EVOLUTION_WEBHOOK_URL") {
+		t.Errorf("bad webhook url: %v", err)
+	}
+	if _, err := Load(envFrom(map[string]string{"APP_ENV": "development", "EVOLUTION_WEBHOOK_TOKEN": hook})); err != nil {
+		t.Errorf("api with the token: %v", err)
+	}
+	_, err = Load(envFrom(map[string]string{"APP_ENV": "development", "EVOLUTION_WEBHOOK_TOKEN": "short secret!"}))
+	if err == nil || !strings.Contains(err.Error(), "EVOLUTION_WEBHOOK_TOKEN") || strings.Contains(err.Error(), "short secret") {
+		t.Errorf("bad token: %v", err)
+	}
+
 	// Provider names.
 	if _, err := Load(envFrom(qa(map[string]string{"WHATSAPP_PROVIDER": "twilio"}))); err == nil || !strings.Contains(err.Error(), "WHATSAPP_PROVIDER") {
 		t.Errorf("unknown provider: %v", err)

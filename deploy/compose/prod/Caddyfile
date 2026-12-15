@@ -64,6 +64,8 @@
 {$SITE_DOMAIN} {
 	import hardening
 	import booka-body
+	# Evolution API's webhook (W2) is internal: only Evolution, on the whatsapp network, calls it.
+	respond /webhooks/evolution* 404
 	import booka-api
 }
 

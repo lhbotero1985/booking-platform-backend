@@ -1,7 +1,9 @@
 # ADR-0037: Evolution API como puente de WhatsApp mientras Meta aprueba
 
 - **Estado:** Aceptado (2026-12-15, decisiones del usuario: número dedicado, acepta el riesgo de
-  bloqueo, enlaces en lugar de botones solo con Evolution).
+  bloqueo, enlaces en lugar de botones solo con Evolution). El punto "enlaces en lugar de botones"
+  y la versión 2.3.8 quedan reemplazados por ADR-0038 (botones de respuesta con Evolution 2.4) cuando
+  `EVOLUTION_BUTTONS=true`.
 - **Relacionado:** ADR-0009 (WhatsApp Cloud API con número central: **sigue siendo el destino**),
   ADR-0019 (correo y enlaces de un solo uso), P17 (verificación de Meta pendiente).
 

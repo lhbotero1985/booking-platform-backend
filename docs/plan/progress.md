@@ -2349,3 +2349,56 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   `docs/operations/whatsapp-evolution.md`, `decisions.md`, `pending-questions.md` (P61, P62).
 - **Sigue:** PR a `qa` (autorización); en QA, configurar y vincular el número (runbook) con los
   números de prueba de P61; probar los 5 avisos y los enlaces; luego PROD con autorización.
+
+## 2026-12-15 · Fase 13 · W1 validado en QA y prueba de botones
+
+- **Estado:** ✅ W1 en QA (`745cef8`, PR #154) con el número dedicado vinculado (instancia
+  `booka-qa`) y la lista blanca de P61 en el `.env` del servidor (nunca en Git).
+- **Prueba real** (`wa_qa_test.py`, negocio sintético "QA WhatsApp 1797337388"): los 6 avisos
+  salieron `SENT` al primer intento y llegaron al celular de prueba (confirmado por el usuario).
+- **Enlace "no válido":** era el comportamiento esperado. El usuario tocó "Confirmar" en un mensaje
+  anterior a mover la cita de hora y de especialista, y esos códigos se anulan (§13).
+- **Botones con 2.3.8:** Evolution respondía 201 pero no llegaban (issue #2404). La encuesta y los
+  textos sí llegaban.
+- **2.4.0-rc2 en QA:** primero respondió 503 `LICENSE_REQUIRED` a todo. Se volvió a la 2.3.8 con el
+  respaldo de la base de Evolution.
+  - El usuario decidió registrarse. Al volver a la 2.4 fallaron las migraciones (`RuntimeConfig`
+    ya existía, porque la restauración con `--clean` la había dejado). Se arregló borrando el
+    esquema `evolution_api` y restaurando el respaldo completo.
+  - Licencia activada por el usuario. Con ella llegaron el texto, los botones con enlace y los de
+    respuesta, y la respuesta "Confirmar" volvió a Evolution (`buttonsResponseMessage`).
+  - Ningún aviso de Booka se perdió en las ventanas sin envío.
+- **Estado del servidor de QA:** Evolution 2.4.0-rc2 activada, con un archivo de override local
+  (`docker-compose.evo-rc2-test.yml`) hasta desplegar W2. Respaldo de la base y la sesión en
+  `/opt/booking/qa/backups/evolution-before-rc2-*`.
+
+## 2026-12-15 · Fase 13 · W2 — Botones de respuesta con Evolution 2.4
+
+- **Estado:** ✅ Código y pruebas en `feature/whatsapp-evolution-buttons`. PR a `qa` pendiente de
+  autorización.
+- **Decisión:** ADR-0038 (el usuario eligió los 3 botones de respuesta).
+- **Cambio:**
+  - **Cliente Evolution:** `sendButtons` con título, texto, pie y hasta 3 botones `reply`, cuyos
+    ids son los códigos de un solo uso. Si Evolution rechaza los botones (400/422), el aviso sale
+    como texto con enlaces. Nuevo `SetWebhook`.
+  - **API:** webhook interno `POST /webhooks/evolution` con secreto en la cabecera
+    `X-Booka-Webhook-Token`. Solo toma respuestas a botones, admite LID y nunca registra el cuerpo.
+  - **Aplicación:** el botón "Cambiar hora" responde con el enlace de reagendar del mismo código,
+    sin gastarlo, y respeta el límite de cambios y el estado de la cita. Confirmar y Cancelar
+    siguen la regla de T7.5.
+  - **Worker:** apunta el webhook de la instancia a la API al arrancar y cada 15 minutos.
+  - **Configuración:** `EVOLUTION_BUTTONS`, `EVOLUTION_WEBHOOK_TOKEN` y `EVOLUTION_WEBHOOK_URL`.
+  - **Compose de QA y PROD:** imagen 2.4.0-rc2 por digest, la API en la red `whatsapp` con el
+    alias `booka-api` y `EVOLUTION_OPERATOR_EMAIL` para activar la licencia de forma automática.
+  - **Caddy:** responde 404 a `/webhooks/evolution`.
+- **Archivos:** `internal/platform/config/config.go` (+ pruebas),
+  `notifications/domain/webhook.go`, `notifications/application/{service,webhook}.go`
+  (+ pruebas), `notifications/infrastructure/evolution/{client,text}.go` (+ `buttons_test.go`),
+  `notifications/interfaces/http/evolution_webhook.go` (+ pruebas),
+  `internal/app/notifications.go` (+ pruebas), `cmd/api/main.go`,
+  `deploy/compose/docker-compose.{qa,prod}.yml`, `deploy/compose/{qa,prod}/Caddyfile`,
+  `.env.example`, ADR-0037/0038, `notifications.md` §15.1, runbook, `decisions.md`,
+  `pending-questions.md`.
+- **Sigue:** PR a `qa` (autorización). En QA: `EVOLUTION_BUTTONS` y `EVOLUTION_WEBHOOK_TOKEN` en el
+  `.env`, quitar el override local, desplegar y probar de punta a punta (tocar cada botón). Luego
+  PROD con autorización (licencia automática con el correo del usuario).
