@@ -58,6 +58,65 @@ x-app-env: &app-env
   WOMPI_EVENTS_SECRET: ${WOMPI_EVENTS_SECRET:-}
   WOMPI_INTEGRITY_SECRET: ${WOMPI_INTEGRITY_SECRET:-}
 
+# Evolution API settings shared by QA and PROD (W1). Only the session is stored (no messages,
+# contacts nor chats); no telemetry, webhooks, Redis, manager UI nor docs. CORS_ORIGIN must be *:
+# with a fixed origin Evolution rejects requests without an Origin header (the worker's) — it is
+# not published anyway.
+x-evolution-env: &evolution-env
+  SERVER_TYPE: http
+  SERVER_PORT: "8080"
+  SERVER_URL: http://evolution:8080
+  SERVER_DISABLE_DOCS: "true"
+  SERVER_DISABLE_MANAGER: "true"
+  CORS_ORIGIN: "*"
+  AUTHENTICATION_EXPOSE_IN_FETCH_INSTANCES: "false"
+  DEL_INSTANCE: "false"
+  LANGUAGE: en
+  DATABASE_PROVIDER: postgresql
+  DATABASE_SAVE_DATA_INSTANCE: "true"
+  DATABASE_SAVE_DATA_NEW_MESSAGE: "false"
+  DATABASE_SAVE_MESSAGE_UPDATE: "false"
+  DATABASE_SAVE_DATA_CONTACTS: "false"
+  DATABASE_SAVE_DATA_CHATS: "false"
+  DATABASE_SAVE_DATA_LABELS: "false"
+  DATABASE_SAVE_DATA_HISTORIC: "false"
+  DATABASE_SAVE_IS_ON_WHATSAPP: "false"
+  DATABASE_DELETE_MESSAGE: "false"
+  CACHE_REDIS_ENABLED: "false"
+  CACHE_REDIS_SAVE_INSTANCES: "false"
+  CACHE_LOCAL_ENABLED: "false"
+  LOG_LEVEL: ERROR,WARN,INFO
+  LOG_BAILEYS: error
+  LOG_COLOR: "false"
+  TELEMETRY_ENABLED: "false"
+  PROMETHEUS_METRICS: "false"
+  SENTRY_DSN: ""
+  WEBHOOK_GLOBAL_ENABLED: "false"
+  WEBHOOK_GLOBAL_URL: ""
+  WEBHOOK_EVENTS_ERRORS: "false"
+  RABBITMQ_ENABLED: "false"
+  SQS_ENABLED: "false"
+  WEBSOCKET_ENABLED: "false"
+  PUSHER_ENABLED: "false"
+  KAFKA_ENABLED: "false"
+  CHATWOOT_ENABLED: "false"
+  OPENAI_ENABLED: "false"
+  TYPEBOT_ENABLED: "false"
+  DIFY_ENABLED: "false"
+  N8N_ENABLED: "false"
+  EVOAI_ENABLED: "false"
+  S3_ENABLED: "false"
+  CONFIG_SESSION_PHONE_NAME: Chrome
+
+# The image's entrypoint, after refusing to start with a missing or short API key (without one,
+# Evolution falls back to the sample key baked into the image).
+x-evolution-entrypoint: &evolution-entrypoint
+  - /bin/bash
+  - -c
+  - >-
+    [ "$${#AUTHENTICATION_API_KEY}" -ge 32 ] || { echo "AUTHENTICATION_API_KEY missing or shorter than 32 characters" >&2; exit 1; };
+    . ./Docker/scripts/deploy_database.sh && exec npm run start:prod
+
 services:
   # One-off: docker compose run --rm migrate up|status. Only this service knows the migrator
   # password; the long-running api/worker never receive it. The whole production configuration
@@ -120,16 +179,53 @@ services:
       WHATSAPP_ACCESS_TOKEN: ${WHATSAPP_ACCESS_TOKEN:-}
       WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
       WHATSAPP_BUSINESS_ACCOUNT_ID: ${WHATSAPP_BUSINESS_ACCOUNT_ID:-}
+      # Evolution API (W1, ADR-0037): WHATSAPP_PROVIDER=evolution in .env, with the service below.
+      WHATSAPP_PROVIDER: ${WHATSAPP_PROVIDER:-}
+      EVOLUTION_API_URL: http://evolution:8080
+      EVOLUTION_API_KEY: ${EVOLUTION_API_KEY:-}
+      EVOLUTION_INSTANCE: ${EVOLUTION_INSTANCE:-booka}
+      EVOLUTION_SEND_INTERVAL_SECONDS: ${EVOLUTION_SEND_INTERVAL_SECONDS:-4}
       ARGON2_MAX_CONCURRENT: "1"
       GOMEMLIMIT: 200MiB
       MEDIA_DIR: /data/media
     volumes:
       - media:/data/media
       - *db-ca
+    # whatsapp: the only way to Evolution API (W1).
+    networks: [default, whatsapp]
     <<: *hardening
     mem_limit: 256m
     pids_limit: 200
     stop_grace_period: 30s
+
+  # WhatsApp through Evolution API (W1, ADR-0037): bridge until Meta approves the business. Only
+  # with COMPOSE_PROFILES=whatsapp-evolution in .env. Third-party code that reads what anyone
+  # writes to the number, with known vulnerabilities in its image: isolated on the whatsapp
+  # network (it cannot reach the API, Caddy nor Booka Clínica); only the worker reaches it (no
+  # published port). Its own database and user in the managed cluster (docs/operations/whatsapp-evolution.md),
+  # TLS against the cluster's CA, 3 connections at most. Runs as root (no USER in the image): no
+  # capabilities, no new privileges.
+  evolution:
+    image: evoapicloud/evolution-api:v2.3.8@sha256:b2712c06caf333c7a7ade3bbbdd25f70c32abb74537ec75f786c24c99675deb3
+    profiles: [whatsapp-evolution]
+    entrypoint: *evolution-entrypoint
+    environment:
+      <<: *evolution-env
+      # Optional here (Compose checks required variables even with the profile off); the
+      # entrypoint refuses to start without a key of at least 32 characters.
+      AUTHENTICATION_API_KEY: ${EVOLUTION_API_KEY:-}
+      DATABASE_CONNECTION_URI: postgresql://evolution:${EVOLUTION_DB_PASSWORD:-}@${DB_HOST:?missing}:${DB_PORT:-25060}/evolution?schema=evolution_api&sslmode=require&sslcert=/etc/booking/db-ca.crt&sslaccept=strict&connection_limit=3
+      DATABASE_CONNECTION_CLIENT_NAME: booka_prod
+      CONFIG_SESSION_PHONE_CLIENT: Booka
+    volumes:
+      - evolution_instances:/evolution/instances
+      - *db-ca
+    networks: [whatsapp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
+    pids_limit: 200
+    restart: unless-stopped
 
   caddy:
     image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
@@ -166,9 +262,13 @@ networks:
     ipam:
       config:
         - subnet: 172.30.1.0/24
+  # Evolution API, reached only by the worker (W1).
+  whatsapp:
 
 volumes:
   # Images of businesses and professionals (server disk; copied to Spaces by booking-backup).
   media:
+  # Evolution's WhatsApp session keys (W1): losing them means scanning the QR again.
+  evolution_instances:
   caddy_data:
   caddy_config:

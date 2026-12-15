@@ -570,3 +570,77 @@ func TestClinicalTokenConfig(t *testing.T) {
 		}
 	}
 }
+
+func TestWhatsAppEvolutionConfig(t *testing.T) {
+	key := strings.Repeat("k", 40)
+	qa := func(extra map[string]string) map[string]string {
+		m := map[string]string{"APP_ENV": "qa", "PUBLIC_APP_URL": "https://app.example.com", "PUBLIC_API_URL": "https://api.example.com", "SMTP_TLS": "starttls",
+			"WHATSAPP_PROVIDER": "evolution", "EVOLUTION_API_URL": "http://evolution:8080/", "EVOLUTION_API_KEY": key, "EVOLUTION_INSTANCE": "booka-qa",
+			"WHATSAPP_ALLOWLIST": "+573001234567"}
+		for k, v := range extra {
+			m[k] = v
+		}
+		return m
+	}
+	cfg, err := Load(envFrom(qa(nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := cfg.Notifications
+	if n.WhatsAppProviderName() != WhatsAppProviderEvolution || n.EvolutionAPIURL != "http://evolution:8080" || n.EvolutionAPIKey != key ||
+		n.EvolutionInstance != "booka-qa" || n.EvolutionSendInterval != 4*time.Second {
+		t.Errorf("%+v", n)
+	}
+	if cfg, err := Load(envFrom(qa(map[string]string{"EVOLUTION_SEND_INTERVAL_SECONDS": "0"}))); err != nil || cfg.Notifications.EvolutionSendInterval != 0 {
+		t.Errorf("interval 0: %v", err)
+	}
+
+	// Outside production the allowlist is required.
+	_, err = Load(envFrom(qa(map[string]string{"WHATSAPP_ALLOWLIST": ""})))
+	if err == nil || !strings.Contains(err.Error(), "WHATSAPP_ALLOWLIST: is required in qa when WHATSAPP_PROVIDER is evolution") {
+		t.Errorf("qa without allowlist: %v", err)
+	}
+	if _, err := Load(envFrom(map[string]string{"APP_ENV": "production", "PUBLIC_APP_URL": "https://app.example.com", "PUBLIC_API_URL": "https://api.example.com", "SMTP_TLS": "tls",
+		"WHATSAPP_PROVIDER": "evolution", "EVOLUTION_API_URL": "http://evolution:8080", "EVOLUTION_API_KEY": key, "EVOLUTION_INSTANCE": "booka"})); err != nil {
+		t.Errorf("production writes to anyone: %v", err)
+	}
+
+	// Bad values are reported without echoing the key.
+	_, err = Load(envFrom(qa(map[string]string{"EVOLUTION_API_URL": "ftp://evolution", "EVOLUTION_API_KEY": "short secret!", "EVOLUTION_INSTANCE": "a b",
+		"EVOLUTION_SEND_INTERVAL_SECONDS": "500"})))
+	for _, k := range []string{"EVOLUTION_API_URL", "EVOLUTION_API_KEY", "EVOLUTION_INSTANCE", "EVOLUTION_SEND_INTERVAL_SECONDS"} {
+		if err == nil || !strings.Contains(err.Error(), k) {
+			t.Errorf("%s not reported: %v", k, err)
+		}
+	}
+	if err != nil && strings.Contains(err.Error(), "short secret") {
+		t.Errorf("the key is echoed: %v", err)
+	}
+	for _, u := range []string{"http://evolution:8080/path", "http://user:pw@evolution:8080", "evolution:8080", ""} {
+		if _, err := Load(envFrom(qa(map[string]string{"EVOLUTION_API_URL": u}))); err == nil || !strings.Contains(err.Error(), "EVOLUTION_API_URL") {
+			t.Errorf("%q accepted: %v", u, err)
+		}
+	}
+
+	// Provider names.
+	if _, err := Load(envFrom(qa(map[string]string{"WHATSAPP_PROVIDER": "twilio"}))); err == nil || !strings.Contains(err.Error(), "WHATSAPP_PROVIDER") {
+		t.Errorf("unknown provider: %v", err)
+	}
+	if _, err := Load(envFrom(map[string]string{"APP_ENV": "development", "WHATSAPP_PROVIDER": "meta"})); err == nil || !strings.Contains(err.Error(), "WHATSAPP_ACCESS_TOKEN") {
+		t.Errorf("meta without token: %v", err)
+	}
+	for env, want := range map[string]string{
+		"":          WhatsAppProviderSimulated,
+		"simulated": WhatsAppProviderSimulated,
+	} {
+		cfg, err := Load(envFrom(map[string]string{"APP_ENV": "development", "WHATSAPP_PROVIDER": env}))
+		if err != nil || cfg.Notifications.WhatsAppProviderName() != want {
+			t.Errorf("%q: %q %v", env, cfg.Notifications.WhatsAppProviderName(), err)
+		}
+	}
+	cfg, err = Load(envFrom(map[string]string{"APP_ENV": "development", "WHATSAPP_ACCESS_TOKEN": "EAAsecretTOKEN1234567890abc", "WHATSAPP_PHONE_NUMBER_ID": "1065403522",
+		"WHATSAPP_ALLOWLIST": "+573001234567"}))
+	if err != nil || cfg.Notifications.WhatsAppProviderName() != WhatsAppProviderMeta {
+		t.Errorf("auto meta: %v", err)
+	}
+}

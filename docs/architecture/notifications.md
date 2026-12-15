@@ -328,3 +328,42 @@ sale de inmediato**.
   mensaje no deseado queda `SKIPPED` con motivo visible en el historial: `CUSTOMER_OPTED_OUT`,
   `REMINDERS_OFF`, `PROFESSIONAL_OPTED_OUT`, `MONTHLY_LIMIT_REACHED`, `DAILY_LIMIT_REACHED`.
   Llegar al tope no detiene los correos.
+
+## 15. Evolution API, puente mientras Meta aprueba (W1, ADR-0037)
+
+- **Proveedor** `WHATSAPP_PROVIDER=evolution` (vacío: Meta si hay token, si no el simulado;
+  también `meta` o `simulated` explícitos). Variables: `EVOLUTION_API_URL` (interno,
+  `http://evolution:8080`), `EVOLUTION_API_KEY` (secreto, 32–200 caracteres), `EVOLUTION_INSTANCE`
+  y `EVOLUTION_SEND_INTERVAL_SECONDS` (0–120, 4 por defecto). Fuera de producción la lista blanca
+  es obligatoria. Solo el worker las recibe.
+- **Envío** (`infrastructure/evolution`): `POST /message/sendText/{instancia}` con la cabecera
+  `apikey`, número sin `+` y `linkPreview: false`; el id es `key.id` (201). Un envío a la vez
+  (el job cancelado deja de esperar su turno), con una pausa mínima más una parte aleatoria de
+  hasta la mitad.
+- **Textos** (sin plantillas): los de §9 con "especialista", el negocio en negrita y la nota "Este
+  número solo envía avisos de tus citas de Booka y no lee respuestas". Los valores se limpian: una
+  línea, sin marcas de formato de WhatsApp (`*`, `_`, `~`, `` ` ``), máximo 120 caracteres, nunca
+  vacíos.
+- **Enlaces en lugar de botones** (`Deps.WhatsAppLinks`, solo con Evolution): los mensajes al
+  cliente sobre una cita activa llevan los enlaces de un solo uso del correo (§13: confirmar si
+  está pendiente, cambiar la hora si el límite lo permite, cancelar con su límite de horas), y el
+  de la cita agendada por el negocio lleva "Descarga la app" (`/app`). Mismas reglas y páginas de
+  dos toques que el correo; los códigos quedan ligados al mensaje y al número.
+- **Errores:**
+
+| Respuesta de Evolution | Código | ¿Reintenta? |
+|---|---|---|
+| 400 con `exists:false` (el número no tiene WhatsApp) | `RECIPIENT_UNAVAILABLE` | No |
+| 400 "Connection Closed" | `INSTANCE_DISCONNECTED` | Sí |
+| 401 / 403 (API key) | `AUTH_FAILED` | Sí |
+| 404 (instancia inexistente) | `INSTANCE_NOT_FOUND` | Sí |
+| 500 (p. ej. teléfono no vinculado) | `PROVIDER_ERROR` | Sí |
+| Sin conexión | `PROVIDER_UNREACHABLE` | Sí |
+| Otro 4xx | `EVOLUTION_<código>` | Sí |
+
+- **Vigilancia:** el worker consulta `GET /instance/connectionState/{instancia}` al arrancar y
+  cada 15 minutos; si no es `open`, registra el error "whatsapp phone not linked".
+- **Sin estados de entrega** en esta etapa (sin webhook de Evolution): el historial queda en
+  `SENT`.
+- Operación (crear la instancia, vincular el número, volver a Meta):
+  `docs/operations/whatsapp-evolution.md`.

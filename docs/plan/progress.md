@@ -2320,3 +2320,32 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   `.github/workflows/security.yml`, `docs/architecture/devsecops.md`, `decisions.md`.
 - **Verificación pendiente:** el primer PR de solo documentación tras la fusión debe mostrar los
   jobs lentos como *skipped*.
+
+## 2026-12-15 · Fase 13 · W1 — WhatsApp por Evolution API (puente mientras Meta aprueba)
+
+- **Estado:** ✅ En `feature/whatsapp-evolution` (pendiente PR a `qa`, requiere autorización).
+  Nada desplegado: el perfil `whatsapp-evolution` está apagado por defecto.
+- **Decisión:** ADR-0037 (número dedicado, riesgo de bloqueo aceptado, enlaces en lugar de botones
+  solo con Evolution).
+- **Cambio:**
+  - Configuración `WHATSAPP_PROVIDER` (`meta`, `evolution`, `simulated` o vacío = como antes) y
+    `EVOLUTION_*`, validadas sin mostrar la key.
+  - Cliente `infrastructure/evolution`: textos de §9 con enlaces, un envío a la vez con pausa
+    aleatoria, clasificación de errores.
+  - `Deps.WhatsAppLinks`: los WhatsApp al cliente llevan los enlaces de un solo uso del correo.
+  - Vigilancia del vínculo cada 15 min en el worker.
+  - Compose de QA y PROD: servicio `evolution` (2.3.8, digest fijo), red `whatsapp` aislada, base
+    propia (PostgreSQL aparte en QA; base en el clúster en PROD), sin capacidades, sin arrancar
+    sin key de ≥ 32 caracteres.
+- **Probado contra un Evolution real** (local, 2.3.8): arranca con la configuración endurecida;
+  respuestas reales 401, 404 y 500 (teléfono no vinculado) clasificadas por el cliente; aislamiento
+  de red comprobado.
+- **Hallazgo:** la imagen de Evolution trae 16 CRITICAL y 359 HIGH con arreglo (Trivy); mitigado y
+  documentado en ADR-0037.
+- **Archivos:** `internal/platform/config/config.go` (+ pruebas),
+  `notifications/application/service.go` (+ prueba), `notifications/infrastructure/evolution/`
+  (nuevo, + pruebas), `internal/app/notifications.go` (+ pruebas), `cmd/worker/main.go`,
+  `deploy/compose/docker-compose.{qa,prod}.yml`, ADR-0037, `notifications.md` §15,
+  `docs/operations/whatsapp-evolution.md`, `decisions.md`, `pending-questions.md` (P61, P62).
+- **Sigue:** PR a `qa` (autorización); en QA, configurar y vincular el número (runbook) con los
+  números de prueba de P61; probar los 5 avisos y los enlaces; luego PROD con autorización.

@@ -1,6 +1,11 @@
 # Siguiente tarea
 
 ## Última tarea completada
+**2026-12-15 — W1, WhatsApp por Evolution API** en `feature/whatsapp-evolution` (ADR-0037).
+**Sigue:** PR a `qa` (autorización); en QA, `.env` y vínculo del número dedicado
+(`docs/operations/whatsapp-evolution.md`) con los números de prueba que reciben (P61); probar los
+avisos y los enlaces; luego PROD con autorización.
+
 **2026-12-15 — Ciudades públicas y teléfonos internacionales en PROD (`e858bf8`).** **Sigue:**
 G1 paso 2, migración DIVIPOLA en `feature/colombia-divipola` (`e567aec`), cuando el frontend
 confirme que su tarea 1 (sitemap y ayudas de QA con `GET /api/v1/businesses/cities`) está en `qa`;
