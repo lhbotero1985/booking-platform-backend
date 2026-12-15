@@ -2186,3 +2186,106 @@ Rama `feature/phase13-prod-stack` (desde `qa` `ee56712`).
 | `go test ./internal/modules/identity/... ./internal/modules/scheduling/...` | ✅ ok | Válidos: `+34 612 345 678`, `+52 55 1234 5678`, `+1 415 555 2671`, `+57 601…`, `+57 399…`. Rechazados: `+34 612 345 6789`, `+1 555 555 0123`, `+57 30011122`. |
 | `go test -tags integration -run 'Phone\|Customer\|Registration\|Register' …` | ✅ PASS | identity (PostgreSQL), scheduling, app. |
 | `task check` | ✅ build, vet, lint (0 issues), test, vuln (sin vulnerabilidades) | |
+
+## 2026-12-14 · Fase 13 · Salida a PROD (portales, Wompi, administrador)
+
+| Comando | Resultado | Observaciones |
+|---|---|---|
+| `release-prod` a44069a | ✅ success | 15/15 `api.booka.com.co/healthz` → a44069a; 6/6 `api-clinica` → 0b6278e. |
+| `curl` a `booka.com.co`, `www`, `app`, `admin`, `clinica` | ✅ 308, 308, 200, 200, 200 | `/healthz` de los tres portales ok. |
+| Búsqueda de `duckdns` en los bundles JS de los portales | ✅ | Solo el selector por ambiente (rama QA). |
+| Arranque de `api`/`worker` con `PAYMENT_GATEWAY=wompi` | ✅ | 0 reinicios, sin errores; `/readyz` 200. |
+| `GET production.wompi.co/v1/merchants/<pub>` | ✅ | Comercio «Booka» activo, token de aceptación presente. |
+| `GET /transactions?reference=…` con la llave privada (desde el servidor) | ✅ HTTP 200, 0 | Solo lectura, sin cobro. |
+| `POST /api/v1/payments/webhooks/wompi` sin firma | ✅ 401 | El webhook llega a la API y rechaza lo no firmado. |
+| `api admin grant-platform-admin` | ✅ `platform_admin: true` | Validado por el usuario en `admin.booka.com.co`. |
+
+## 2026-12-15 · Fase 13 · PROD `e858bf8` (ciudades públicas y teléfonos)
+
+| Comando | Resultado | Observaciones |
+|---|---|---|
+| CI PR #150 y PR #151 (build+race, integración, lint, govulncheck, trivy, gitleaks) | ✅ pass | |
+| `release-prod` `version=e858bf8` | ✅ promote y deploy en éxito | |
+| `curl https://api.booka.com.co/healthz` | ✅ `{"status":"ok","version":"e858bf8"}` | Primer intento vacío por DNS local intermitente; reintento OK. |
+| `curl https://api-clinica.booka.com.co/healthz` | ✅ `0b6278e` | Sin cambios. |
+| `curl https://api.booka.com.co/api/v1/businesses/cities` | ✅ 200, 2 ciudades | |
+
+## 2026-12-15 · Fase 13 · CI rápido para PR de solo documentación
+
+| Comando | Resultado | Observaciones |
+|---|---|---|
+| `scripts/ci-docs-only.sh` con rango del PR #152 (solo `docs/`) | ✅ `docs_only=true` | |
+| `scripts/ci-docs-only.sh` con rango del PR #150 (código) | ✅ `docs_only=false` | |
+| `scripts/ci-docs-only.sh` con `EVENT_NAME=push` | ✅ `docs_only=false` | |
+| `scripts/ci-docs-only.sh` con los cambios de esta rama (workflows + script) | ✅ `docs_only=false` | |
+| `shellcheck -S style scripts/ci-docs-only.sh` | ✅ sin hallazgos | |
+| `actionlint` en `ci.yml` y `security.yml` | ✅ sin hallazgos nuevos | Aviso SC2046 en el paso de shellcheck de `ci.yml`, previo a este cambio (el archivo original da lo mismo). |
+
+## 2026-12-15 · Fase 13 · W1 — WhatsApp por Evolution API
+
+| Comando | Resultado | Observaciones |
+|---|---|---|
+| `go test ./internal/modules/notifications/infrastructure/evolution/` | ✅ ok | Envío (ruta, `apikey`, número sin `+`, 201/200, id ilegible no reenvía), errores 400 `exists:false` (permanente), 400 "Connection Closed", 401, 404, 500, sin conexión (sin filtrar número, texto ni key), pausa entre envíos y espera cancelable, estado, textos de los 6 tipos, enlaces, límite de cancelación y limpieza de valores. |
+| `go test ./internal/modules/notifications/application/ -run TestWhatsAppLinksInsteadOfButtons` | ✅ ok | Con `WhatsAppLinks`: enlaces (confirmar, reagendar, cancelar) en lugar de botones, políticas, códigos ligados al número, el enlace confirma; la cancelación no lleva enlaces. |
+| `go test ./internal/platform/config/ -run TestWhatsAppEvolutionConfig` | ✅ ok | Proveedor, URL interna, key 32–200 sin mostrarla, instancia, intervalo 0–120, lista blanca obligatoria fuera de PROD. |
+| `go test ./internal/app/ -run 'TestWhatsAppSenderChoice\|TestMonitorWhatsApp'` | ✅ ok | Elección del proveedor (Evolution gana a Meta si se elige; la key no se registra); vigilancia: vinculado, no vinculado, inalcanzable. |
+| `go test -tags integration ./internal/modules/notifications/... ./internal/app/` | ✅ ok (sin fallos) | PostgreSQL real (testcontainers). |
+| `task check` | ✅ build, vet, lint (0 issues), test, vuln (sin vulnerabilidades) | |
+| Evolution 2.3.8 local (Docker, `cap_drop: ALL`, `no-new-privileges`, 384 MiB) | ✅ arranca; 180–255 MiB | Con `CORS_ORIGIN` fijo responde 500 a peticiones sin `Origin` → se usa `*` (no está publicado). |
+| Cliente Go contra ese Evolution | ✅ | Estado `close`; envío sin vincular → 500 `PROVIDER_ERROR`; key mala → 401 `AUTH_FAILED`; instancia inexistente → 404 `INSTANCE_NOT_FOUND`. |
+| Compose QA local con perfil `whatsapp-evolution` | ✅ | `evolution` y `evolution-db` sanos; desde Evolution, `postgres`, `mailpit` y `api` no resuelven; desde la red del worker, `evolution:8080` → 200. Sin perfil: los servicios de siempre. |
+| Protección de la key en el entrypoint (imagen real) | ✅ | Vacía o corta → sale con 1; 40 caracteres → continúa. |
+| `docker compose config` QA y PROD, con y sin perfil | ✅ | |
+| Trivy sobre `evoapicloud/evolution-api:v2.3.8` | ⚠️ 16 CRITICAL, 359 HIGH con arreglo | Imagen de terceros; mitigaciones y excepción en ADR-0037. |
+| Prueba real con el número dedicado | ⏳ pendiente | En QA, tras el PR y P61. |
+
+## 2026-12-15 · Fase 13 · W1 en QA (prueba real) y botones con Evolution
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `python wa_qa_test.py https://booking-platform-col.duckdns.org <mailpit por túnel> <celular de prueba>` | ✅ 6/6 WhatsApp `SENT`, intento 1 | Cita agendada por el negocio, recordatorio, reprogramada, cambio de especialista, segunda cita y cancelación. El usuario confirmó que llegaron los 6. |
+| Tocar "Confirmar" del primer mensaje | ✅ "enlace no válido" (esperado) | La cita se había movido de hora y de especialista: esos códigos se anulan (§13). En la base de QA, los tokens de los mensajes viejos tienen otra hora y otro profesional. |
+| `sendButtons` con Evolution 2.3.8 (reply y url) | ❌ 201 pero no llegaron | Issue #2404 de Evolution. Una encuesta (`sendPoll`, 201) sí. |
+| Evolution 2.4.0-rc2 sin licencia | ❌ 503 `LICENSE_REQUIRED` en todo | Se volvió a la 2.3.8 con `pg_restore --clean` y el texto de control salió con 201. |
+| Volver a la 2.4 tras ese restore | ❌ Prisma P3009/P3018: `RuntimeConfig` ya existía | Arreglado con `DROP SCHEMA evolution_api CASCADE` y el restore completo del respaldo (57 migraciones, 1 instancia); la 2.4 arrancó sin reinicios. |
+| Licencia (`/license/register` → registro del usuario → `/license/activate`) | ✅ `status: active` | Túnel SSH a la IP del contenedor; la licencia queda en la base de Evolution. |
+| 2.4.0-rc2 activada: texto, 2 botones url, 3 botones reply | ✅ 201 ×3, el usuario recibió los tres | Los botones llegan sin el envoltorio "ver una vez". |
+| Tocar "Confirmar" en el mensaje con botones de respuesta | ✅ Evolution recibió `buttonsResponseMessage`, `selectedButtonId: test-confirm` | `key.remoteJid` = número `@s.whatsapp.net`, `remoteJidAlt` = `@lid`, `addressingMode: pn`. |
+| Avisos de Booka durante las ventanas sin envío | ✅ 0 perdidos | En los 45 minutos de la prueba solo había los 6 de la prueba anterior, todos `SENT`. |
+| Trivy de `evolution-api:2.4.0-rc2` (HIGH/CRITICAL con arreglo) | ⚠️ 13 CRITICAL, 275 HIGH | Perfil parecido al de la 2.3.8 (16/359); documentado en ADR-0038. |
+| Límites de `sendButtons` en el código de la 2.4.0-rc2 | ℹ️ 3 reply o 2 CTA (url/call/copy), sin mezclar; 1 PIX | Leído en el código de la imagen (`buttonMessage`). |
+
+## 2026-12-15 · Fase 13 · W2 — Botones de respuesta con Evolution 2.4
+
+| Comando | Resultado | Observaciones |
+|---|---|---|
+| `task check` (build, vet, lint, test, vuln) | ✅ build/vet OK, lint 0 issues, 49 paquetes ok, govulncheck sin vulnerabilidades | govulncheck se reintentó por el DNS local (`vuln.go.dev: no such host`). |
+| `go test -count=1 -tags integration ./internal/modules/notifications/... ./internal/app/ ./cmd/...` | ✅ ok | PostgreSQL real (testcontainers). |
+| Pruebas nuevas | ✅ | `TestSendButtons`, `TestButtonsOnlyActions`, `TestButtonsFallback`, `TestButtonsText`, `TestRescheduleLink`, `TestSetWebhook`, `TestRescheduleButton`, `TestRescheduleButtonOutcomes`, `TestEvolutionWebhook`, `TestParseEvolutionWebhook` (con la forma real del evento de QA), `TestMonitorKeepsTheWebhook` y los casos nuevos de `TestWhatsAppEvolutionConfig`. |
+| `docker compose config` QA y PROD, con y sin el perfil `whatsapp-evolution` | ✅ válidos | La API tiene el alias `booka-api` en la red `whatsapp`. |
+| `caddy validate` de los Caddyfile de QA y PROD (caddy 2.11.9) | ✅ Valid configuration | Con `respond /webhooks/evolution* 404`. |
+
+## 2026-12-15 · Fase 13 · W2 en QA (`4e01c79`) y regla de confirmar
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `/healthz` en QA | ✅ `4e01c79` | La API, el worker y Evolution 2.4.0-rc2 recreados; licencia `active`. |
+| Log del worker tras reiniciarlo | ✅ `"buttons":true`, "whatsapp phone linked", sin "webhook not configured" | La primera revisión falló porque Evolution aún arrancaba (`PROVIDER_UNREACHABLE`), como era de esperar. |
+| `GET /webhook/find/booka-qa` | ✅ enabled, `http://booka-api:8080/webhooks/evolution`, `MESSAGES_UPSERT`, cabecera `X-Booka-Webhook-Token` | El secreto no se imprimió. |
+| `POST /webhooks/evolution` desde internet / desde Evolution con un secreto errado | ✅ 404 / 401 | |
+| `wa_buttons_test.py` (una cita pendiente del negocio sintético "QA WhatsApp 1797341817") | ✅ "Nueva cita" y "Recordatorio" `SENT`, intento 1, con 3 botones | El usuario los recibió. |
+| Toques del usuario (Evolution, API y base coinciden: 3 toques) | ✅ Confirmar (Recordatorio): cita `CONFIRMED`, evento `CONFIRMED` por `CUSTOMER`. Cambiar hora (Recordatorio): "ya no es válido", por la regla de T7.5 vigente entonces. Cambiar hora (Nueva cita): enlace de reagendar; códigos de ese mensaje sin gastar. | No llegó ningún toque de "Cancelar". |
+| `go test ./internal/modules/notifications/...` (regla nueva) | ✅ ok | `TestConfirmButton`, `TestCutoffSpendsNothing`, `TestRescheduleButton`. |
+| `golangci-lint run` | ✅ 0 issues | |
+| CI del PR #156, `integration tests (PostgreSQL)` | ❌ `TestWhatsAppButtonsOnPostgres`, `TestWhatsAppButtonsConcurrently` | Seguían esperando la regla anterior (cancelar después de confirmar = "ya no es válido"); localmente solo se habían corrido las de notifications. Se ajustaron: cancelar después de confirmar cancela; con los dos botones a la vez, la cancelación se aplica exactamente una vez y la cita termina cancelada. |
+| `go test -count=1 -tags integration ./internal/... ./cmd/...` | ✅ 54 paquetes ok, 0 FAIL | |
+| `golangci-lint run --build-tags integration` y sin tags | ✅ 0 issues | |
+
+## 2026-12-15 · Fase 13 · Confirmar conserva los demás botones, en QA (`728e4dd`)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| CI del PR #156 (tras ajustar las pruebas de integración) | ✅ 8/8 | Squash `728e4dd`; `release-qa` ✅. |
+| `/healthz` en QA | ✅ `728e4dd` | `api` y `worker` recreados. |
+| `wa_buttons_test.py` (cita pendiente del negocio sintético "QA WhatsApp 1797346543") | ✅ "Nueva cita" y "Recordatorio" `SENT`, intento 1, con 3 botones | Primer intento falló por el DNS local (`getaddrinfo`); repetido. El usuario los recibió. |
+| Toques del usuario (respuestas y base coinciden: 4 toques, 4 respuestas `completed`) | ✅ Confirmar (Nueva cita): "quedó confirmada". Cambiar hora (Nueva cita, después de confirmar): enlace de reagendar. Cancelar (Recordatorio): cita `CANCELLED`, códigos de ese mensaje gastados. Cambiar hora (Recordatorio): "ya no es válido". | Eventos `CREATED` (`BUSINESS`), `CONFIRMED` y `CANCELLED` (`CUSTOMER`). "Confirmar y cancelar desde el mismo mensaje" queda cubierto por `TestWhatsAppButtonsOnPostgres`; en el celular se canceló desde el otro mensaje. |

@@ -45,6 +45,9 @@
 		max_size 2MB
 	}
 
+	# Evolution API's webhook (W2) is internal: only Evolution, on the whatsapp network, calls it.
+	respond /webhooks/evolution* 404
+
 	reverse_proxy api:8080 {
 		# Caddy sets X-Forwarded-For to the real client (ignoring client-supplied values,
 		# no trusted_proxies configured here); the API trusts it only from this container.

@@ -42,3 +42,5 @@ la fase.
 | [0034](0034-clinical-separate-backend.md) | Booka Clínica en un backend aparte (`clinical-platform-backend`) | Aceptado |
 | [0035](0035-clinical-inside-booka.md) | Booka Clinical dentro de Booka (parte de Booka) | Aceptado |
 | [0036](0036-wompi-gateway.md) | Pasarela Wompi para las suscripciones, con fuente de pago para la renovación | Aceptado |
+| [0037](0037-whatsapp-evolution-bridge.md) | Evolution API como puente de WhatsApp mientras Meta aprueba | Aceptado |
+| [0038](0038-evolution-reply-buttons.md) | Botones de respuesta con Evolution API 2.4 (W2) | Aceptado |

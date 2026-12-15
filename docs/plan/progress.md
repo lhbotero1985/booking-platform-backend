@@ -2275,3 +2275,154 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   de 10 dígitos se acepta como antes aunque la metadata no tenga el rango. OpenAPI actualizado.
 - **Archivos:** `identity/domain/phone.go` (+ `phone_test.go`), `scheduling/domain/customer.go`
   (+ prueba), `api/openapi.yaml`.
+
+## 2026-12-14 · Fase 13 · Arreglo `booka-api` en PROD, portales, Wompi producción y administrador
+
+- **Arreglo `booka-api`:** PR #147 → `qa` (`a44069a`), PR #148 `qa → main` (merge commit
+  `c0b3839`), `release-prod` a44069a ✅ al primer intento. Caddy usa `booka-api:8080`; la API
+  clínica solo tiene `clinical-api` en `booking-prod_default`. Ya se puede desplegar Clínica.
+- **Portales web (agente del frontend):** llave pública `github-actions-frontend-prod` instalada en
+  `~deploy/.ssh/authorized_keys` con `restrict,command="/usr/local/bin/booka-web-deploy"`. Los tres
+  portales desplegados por el frontend y verificados: `app`, `admin`, `clinica` → 200 y `/healthz`
+  ok; `booka.com.co` y `www` → 308 a `app`. Los bundles no apuntan a `duckdns` salvo el selector por
+  ambiente de `NEXT_PUBLIC_BUSINESS_PORTAL_ORIGIN` (rama de QA, inactiva en PROD).
+- **Wompi producción:** el usuario entregó las llaves por el chat y decidió instalarlas así
+  (se le recomendó regenerar la privada y los secretos). Escritas por stdin en
+  `/opt/booking/prod/.env` (0600; copia `.env.bak-before-wompi`) con `PAYMENT_GATEWAY=wompi`;
+  `api` y `worker` recreados. Verificado: arranque sin errores con `WOMPI_ENV=production`
+  (valida los prefijos), comercio «Booka» activo con la llave pública, llave privada aceptada
+  (consulta de transacciones de solo lectura, 0 resultados). URL de eventos configurada por el
+  usuario; `POST` sin firma → 401 (llega a la API).
+- **Administrador:** el usuario se registró en `app.booka.com.co`;
+  `api admin grant-platform-admin` → `platform_admin: true`; el usuario entró a `admin` y lo validó.
+- **Pendiente:** primer pago real del usuario (cobro, webhook, plan activo, etiqueta de tarjeta).
+
+## 2026-12-15 · Fase 13 · Ciudades públicas y teléfonos internacionales en PROD
+
+- **Estado:** ✅ En PROD (`e858bf8`).
+- **QA:** PR #149 (`5427a7f`) y PR #150 (`e858bf8`, tras resolver conflictos de documentación con
+  `qa`) fusionados con CI en verde; QA `/healthz` → `e858bf8`.
+- **PROD:** PR #151 `qa → main` (merge commit `db4db70`, CI en verde); `release-prod` con
+  `version=e858bf8`: promote y deploy en éxito. `api.booka.com.co/healthz` → `e858bf8`;
+  `api-clinica` sigue en `0b6278e`; `GET /api/v1/businesses/cities` responde (2 ciudades).
+- **Ramas borradas** (autorización del usuario): `feature/phone-validation`,
+  `feature/public-cities-with-businesses`.
+- **Sigue:** G1 paso 2 (`feature/colombia-divipola`) cuando el frontend confirme que su tarea 1
+  (sitemap y ayudas de QA con el endpoint) está en `qa`.
+
+## 2026-12-15 · Fase 13 · CI rápido para PR de solo documentación
+
+- **Estado:** ✅ En `feature/ci-docs-only-fast-path` (PR a `qa` autorizado por el usuario).
+- **Cambio:** job `changes` (`scripts/ci-docs-only.sh`) en `ci.yml` y `security.yml`; en PR con
+  cambios solo en `docs/` o `*.md` se saltan build/race, integración, lint y trivy. gitleaks y
+  govulncheck siguen. Push a `qa`/`main`, programados y manuales: todo, como antes.
+- **Archivos:** `scripts/ci-docs-only.sh` (nuevo), `.github/workflows/ci.yml`,
+  `.github/workflows/security.yml`, `docs/architecture/devsecops.md`, `decisions.md`.
+- **Verificación pendiente:** el primer PR de solo documentación tras la fusión debe mostrar los
+  jobs lentos como *skipped*.
+
+## 2026-12-15 · Fase 13 · W1 — WhatsApp por Evolution API (puente mientras Meta aprueba)
+
+- **Estado:** ✅ PR a `qa` (autorizado por el usuario).
+  Nada desplegado: el perfil `whatsapp-evolution` está apagado por defecto.
+- **Decisión:** ADR-0037 (número dedicado, riesgo de bloqueo aceptado, enlaces en lugar de botones
+  solo con Evolution).
+- **Cambio:**
+  - Configuración `WHATSAPP_PROVIDER` (`meta`, `evolution`, `simulated` o vacío = como antes) y
+    `EVOLUTION_*`, validadas sin mostrar la key.
+  - Cliente `infrastructure/evolution`: textos de §9 con enlaces, un envío a la vez con pausa
+    aleatoria, clasificación de errores.
+  - `Deps.WhatsAppLinks`: los WhatsApp al cliente llevan los enlaces de un solo uso del correo.
+  - Vigilancia del vínculo cada 15 min en el worker.
+  - Compose de QA y PROD: servicio `evolution` (2.3.8, digest fijo), red `whatsapp` aislada, base
+    propia (PostgreSQL aparte en QA; base en el clúster en PROD), sin capacidades, sin arrancar
+    sin key de ≥ 32 caracteres.
+- **Probado contra un Evolution real** (local, 2.3.8): arranca con la configuración endurecida;
+  respuestas reales 401, 404 y 500 (teléfono no vinculado) clasificadas por el cliente; aislamiento
+  de red comprobado.
+- **Hallazgo:** la imagen de Evolution trae 16 CRITICAL y 359 HIGH con arreglo (Trivy); mitigado y
+  documentado en ADR-0037.
+- **Archivos:** `internal/platform/config/config.go` (+ pruebas),
+  `notifications/application/service.go` (+ prueba), `notifications/infrastructure/evolution/`
+  (nuevo, + pruebas), `internal/app/notifications.go` (+ pruebas), `cmd/worker/main.go`,
+  `deploy/compose/docker-compose.{qa,prod}.yml`, ADR-0037, `notifications.md` §15,
+  `docs/operations/whatsapp-evolution.md`, `decisions.md`, `pending-questions.md` (P61, P62).
+- **Sigue:** PR a `qa` (autorización); en QA, configurar y vincular el número (runbook) con los
+  números de prueba de P61; probar los 5 avisos y los enlaces; luego PROD con autorización.
+
+## 2026-12-15 · Fase 13 · W1 validado en QA y prueba de botones
+
+- **Estado:** ✅ W1 en QA (`745cef8`, PR #154) con el número dedicado vinculado (instancia
+  `booka-qa`) y la lista blanca de P61 en el `.env` del servidor (nunca en Git).
+- **Prueba real** (`wa_qa_test.py`, negocio sintético "QA WhatsApp 1797337388"): los 6 avisos
+  salieron `SENT` al primer intento y llegaron al celular de prueba (confirmado por el usuario).
+- **Enlace "no válido":** era el comportamiento esperado. El usuario tocó "Confirmar" en un mensaje
+  anterior a mover la cita de hora y de especialista, y esos códigos se anulan (§13).
+- **Botones con 2.3.8:** Evolution respondía 201 pero no llegaban (issue #2404). La encuesta y los
+  textos sí llegaban.
+- **2.4.0-rc2 en QA:** primero respondió 503 `LICENSE_REQUIRED` a todo. Se volvió a la 2.3.8 con el
+  respaldo de la base de Evolution.
+  - El usuario decidió registrarse. Al volver a la 2.4 fallaron las migraciones (`RuntimeConfig`
+    ya existía, porque la restauración con `--clean` la había dejado). Se arregló borrando el
+    esquema `evolution_api` y restaurando el respaldo completo.
+  - Licencia activada por el usuario. Con ella llegaron el texto, los botones con enlace y los de
+    respuesta, y la respuesta "Confirmar" volvió a Evolution (`buttonsResponseMessage`).
+  - Ningún aviso de Booka se perdió en las ventanas sin envío.
+- **Estado del servidor de QA:** Evolution 2.4.0-rc2 activada, con un archivo de override local
+  (`docker-compose.evo-rc2-test.yml`) hasta desplegar W2. Respaldo de la base y la sesión en
+  `/opt/booking/qa/backups/evolution-before-rc2-*`.
+
+## 2026-12-15 · Fase 13 · W2 — Botones de respuesta con Evolution 2.4
+
+- **Estado:** ✅ Código y pruebas en `feature/whatsapp-evolution-buttons`. PR a `qa` pendiente de
+  autorización.
+- **Decisión:** ADR-0038 (el usuario eligió los 3 botones de respuesta).
+- **Cambio:**
+  - **Cliente Evolution:** `sendButtons` con título, texto, pie y hasta 3 botones `reply`, cuyos
+    ids son los códigos de un solo uso. Si Evolution rechaza los botones (400/422), el aviso sale
+    como texto con enlaces. Nuevo `SetWebhook`.
+  - **API:** webhook interno `POST /webhooks/evolution` con secreto en la cabecera
+    `X-Booka-Webhook-Token`. Solo toma respuestas a botones, admite LID y nunca registra el cuerpo.
+  - **Aplicación:** el botón "Cambiar hora" responde con el enlace de reagendar del mismo código,
+    sin gastarlo, y respeta el límite de cambios y el estado de la cita. Confirmar y Cancelar
+    siguen la regla de T7.5.
+  - **Worker:** apunta el webhook de la instancia a la API al arrancar y cada 15 minutos.
+  - **Configuración:** `EVOLUTION_BUTTONS`, `EVOLUTION_WEBHOOK_TOKEN` y `EVOLUTION_WEBHOOK_URL`.
+  - **Compose de QA y PROD:** imagen 2.4.0-rc2 por digest, la API en la red `whatsapp` con el
+    alias `booka-api` y `EVOLUTION_OPERATOR_EMAIL` para activar la licencia de forma automática.
+  - **Caddy:** responde 404 a `/webhooks/evolution`.
+- **Archivos:** `internal/platform/config/config.go` (+ pruebas),
+  `notifications/domain/webhook.go`, `notifications/application/{service,webhook}.go`
+  (+ pruebas), `notifications/infrastructure/evolution/{client,text}.go` (+ `buttons_test.go`),
+  `notifications/interfaces/http/evolution_webhook.go` (+ pruebas),
+  `internal/app/notifications.go` (+ pruebas), `cmd/api/main.go`,
+  `deploy/compose/docker-compose.{qa,prod}.yml`, `deploy/compose/{qa,prod}/Caddyfile`,
+  `.env.example`, ADR-0037/0038, `notifications.md` §15.1, runbook, `decisions.md`,
+  `pending-questions.md`.
+- **Sigue:** PR a `qa` (autorización). En QA: `EVOLUTION_BUTTONS` y `EVOLUTION_WEBHOOK_TOKEN` en el
+  `.env`, quitar el override local, desplegar y probar de punta a punta (tocar cada botón). Luego
+  PROD con autorización (licencia automática con el correo del usuario).
+- **Actualización:** en QA (`4e01c79`, PR #155) con `EVOLUTION_BUTTONS=true`. El webhook se
+  configuró solo, Caddy lo bloquea (404) y rechaza el secreto errado (401). En la prueba real, los 3
+  toques que llegaron se aplicaron bien (detalle en `test-results.md`).
+
+## 2026-12-15 · Fase 13 · Confirmar ya no gasta los demás botones
+
+- **Estado:** ✅ en QA (`728e4dd`, PR #156) y validado por el usuario en su celular.
+- **Cambio:** `application.apply` (respuestas a botones de Meta y de Evolution).
+  - Confirmar gasta solo su código (`UseActionToken`).
+  - Pasado el límite de cancelación no se gasta nada.
+  - Lo demás gasta todos los códigos del mensaje, como en `UseLink`.
+  - Pruebas: `TestConfirmButton` (cancelar después de confirmar), `TestCutoffSpendsNothing` y
+    "Cambiar hora" después de confirmar en `TestRescheduleButton`.
+- **Docs:** `notifications.md` §3 y §15.1, ADR-0038, `decisions.md`.
+- **CI:** la primera corrida falló en `TestWhatsAppButtonsOnPostgres` y
+  `TestWhatsAppButtonsConcurrently` (`internal/app`), que seguían la regla anterior; se ajustaron
+  (cancelar después de confirmar cancela; con ambos botones a la vez la cancelación se aplica una
+  vez) y la CI pasó 8/8.
+- **QA:** mensajes nuevos al número de prueba; el usuario tocó Confirmar y Cambiar hora en
+  "Nueva cita" (confirmada, y luego el enlace) y Cancelar y Cambiar hora en el "Recordatorio"
+  (cancelada, y luego "ya no es válido"). Detalle en `test-results.md`.
+- **Sigue:** W1/W2 a PROD con autorización y respuesta a P63 (2.4.0-rc2 con licencia o 2.3.8 sin
+  botones en PROD).
+

@@ -147,8 +147,15 @@ type Deps struct {
 	// Recipients: nil leaves only the email the business registered for the customer.
 	Recipients Recipients
 	Senders    map[domain.Channel]Sender
-	Policy     Policy
-	Clock      clock.Clock
+	// WhatsAppLinks: the WhatsApp provider is Evolution API (W1): the customer's WhatsApp messages
+	// carry the email's single-use codes (Outgoing.Links), as links in the text or, with its reply
+	// buttons (W2), as the buttons' ids.
+	WhatsAppLinks bool
+	// RescheduleLink is the reschedule page of a single-use code: the answer to the "Cambiar hora"
+	// button (W2). nil: that button is not offered and its answers are invalid.
+	RescheduleLink func(token string) string
+	Policy         Policy
+	Clock          clock.Clock
 	// Authz authorizes the preference endpoints (T7.9).
 	Authz identity.Authorizer
 }
@@ -258,17 +265,18 @@ func (s *Service) Send(ctx context.Context, id uuid.UUID, lastAttempt bool) erro
 		return s.skip(ctx, m, domain.SkipChannelDisabled)
 	}
 	out := Outgoing{MessageID: m.ID, AppointmentID: m.AppointmentID, Kind: m.Kind, Channel: m.Channel, Role: m.RecipientRole, To: m.Recipient, Content: contentOf(st)}
-	if m.Channel == domain.ChannelEmail {
+	links := m.Channel == domain.ChannelEmail || (m.Channel == domain.ChannelWhatsApp && s.d.WhatsAppLinks)
+	if links {
 		if err := s.addPolicy(ctx, m.BusinessID, &out.Content); err != nil {
 			return err
 		}
 	}
-	if m.Kind == domain.KindReminder && m.Channel == domain.ChannelWhatsApp {
+	if m.Kind == domain.KindReminder && m.Channel == domain.ChannelWhatsApp && !s.d.WhatsAppLinks {
 		if out.ButtonPayloads, err = s.issueTokens(ctx, m, []domain.Action{domain.ActionConfirm, domain.ActionCancel}); err != nil {
 			return err
 		}
 	}
-	if actions := emailActions(m.Kind, m.RecipientRole, out.Content); m.Channel == domain.ChannelEmail && len(actions) > 0 {
+	if actions := emailActions(m.Kind, m.RecipientRole, out.Content); links && len(actions) > 0 {
 		raws, err := s.issueTokens(ctx, m, actions)
 		if err != nil {
 			return err

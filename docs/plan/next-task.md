@@ -1,6 +1,38 @@
 # Siguiente tarea
 
 ## Última tarea completada
+**2026-12-15 — Confirmar ya no gasta los demás botones:** en QA (`728e4dd`) y validado por el
+usuario en su celular (confirmar, cambiar hora después de confirmar, cancelar, botón gastado).
+**Sigue:** W1/W2 a PROD con autorización, tras responder P63 (Evolution 2.4.0-rc2 con licencia y
+telemetría, o 2.3.8 sin botones). Pasos en `docs/operations/whatsapp-evolution.md`.
+
+**2026-12-15 — W2, botones de respuesta con Evolution 2.4** en `feature/whatsapp-evolution-buttons`
+(ADR-0038). **Sigue:** PR a `qa` (autorización); en QA poner `EVOLUTION_BUTTONS=true` y
+`EVOLUTION_WEBHOOK_TOKEN` (generado en el servidor), quitar el override
+`docker-compose.evo-rc2-test.yml`, desplegar, revisar el log del worker ("buttons":true, sin
+"webhook not configured") y probar cada botón (Confirmar, Cambiar hora, Cancelar) en el celular de
+prueba; idealmente también en un iPhone o Android distinto. Luego PROD con autorización.
+
+**2026-12-15 — W1 validado en QA** (6 avisos enviados y recibidos). Evolution de QA ya corre la
+2.4.0-rc2 activada (override local hasta desplegar W2).
+
+**2026-12-15 — W1, WhatsApp por Evolution API** en `feature/whatsapp-evolution` (ADR-0037).
+**Sigue:** PR a `qa` (autorización); en QA, `.env` y vínculo del número dedicado
+(`docs/operations/whatsapp-evolution.md`) con los números de prueba que reciben (P61); probar los
+avisos y los enlaces; luego PROD con autorización.
+
+**2026-12-15 — Ciudades públicas y teléfonos internacionales en PROD (`e858bf8`).** **Sigue:**
+G1 paso 2, migración DIVIPOLA en `feature/colombia-divipola` (`e567aec`), cuando el frontend
+confirme que su tarea 1 (sitemap y ayudas de QA con `GET /api/v1/businesses/cities`) está en `qa`;
+el frontend también hace el selector de indicativo (tarea 2).
+
+**2026-12-14 — Booka en PROD con portales, Wompi producción y administrador:** arreglo
+`booka-api` en PROD (`a44069a`); portales del frontend desplegados; Wompi producción activo
+(webhook configurado); cuenta del usuario con `platform_admin`. **Sigue:** primer pago real del
+usuario; antes de abrir, B3+B4 y D1 (plan y aprobación) y C3; antes de pacientes reales en
+Clínica, P60 y los conceptos legales (P57–P59, P41, P53). Sugerido: regenerar las llaves
+privadas de Wompi producción (pasaron por el chat).
+
 **2026-12-14 — G1 paso 1:** `GET /api/v1/businesses/cities` (ciudades con negocios públicos) en
 `feature/public-cities-with-businesses`. **Sigue:** en QA, el usuario pasa el prompt al frontend
 (sitemap y ayudas de QA usan el endpoint); luego G1 paso 2, migración DIVIPOLA (33 departamentos,

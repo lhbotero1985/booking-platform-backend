@@ -202,8 +202,11 @@ sale de inmediato**.
   Al responder, en una sola transacción: el código existe, el número que respondió es el destino
   del recordatorio, se bloquean los códigos de ese recordatorio (orden fijo), no está usado ni
   vencido, la cita sigue en la misma hora y barbero; luego se confirma o cancela **como el cliente**
-  (`scheduling.CustomerReplies`, con su límite de cancelación) y se gastan los dos códigos. Un
-  segundo toque, el otro botón o un número ajeno → "Este botón ya no es válido".
+  (`scheduling.CustomerReplies`, con su límite de cancelación). Como los enlaces del correo
+  (2026-12-15): **confirmar gasta solo su botón** (cancelar o cambiar la hora desde el mismo mensaje
+  sigue sirviendo), **cancelar gasta todos** y pasado el límite de cancelación no se gasta nada.
+  Un botón ya usado, uno de un mensaje cuya cita se movió o un número ajeno → "Este botón ya no es
+  válido".
 - **Respuesta al cliente** (mensaje de sesión, sin plantilla, dentro de las 24 h que abrió el
   cliente; job `notifications.send_reply`, misma lista blanca):
 
@@ -328,3 +331,71 @@ sale de inmediato**.
   mensaje no deseado queda `SKIPPED` con motivo visible en el historial: `CUSTOMER_OPTED_OUT`,
   `REMINDERS_OFF`, `PROFESSIONAL_OPTED_OUT`, `MONTHLY_LIMIT_REACHED`, `DAILY_LIMIT_REACHED`.
   Llegar al tope no detiene los correos.
+
+## 15. Evolution API, puente mientras Meta aprueba (W1, ADR-0037)
+
+- **Proveedor** `WHATSAPP_PROVIDER=evolution` (vacío: Meta si hay token, si no el simulado;
+  también `meta` o `simulated` explícitos). Variables: `EVOLUTION_API_URL` (interno,
+  `http://evolution:8080`), `EVOLUTION_API_KEY` (secreto, 32–200 caracteres), `EVOLUTION_INSTANCE`
+  y `EVOLUTION_SEND_INTERVAL_SECONDS` (0–120, 4 por defecto). Fuera de producción la lista blanca
+  es obligatoria. Solo el worker las recibe.
+- **Envío** (`infrastructure/evolution`): `POST /message/sendText/{instancia}` con la cabecera
+  `apikey`, número sin `+` y `linkPreview: false`; el id es `key.id` (201). Un envío a la vez
+  (el job cancelado deja de esperar su turno), con una pausa mínima más una parte aleatoria de
+  hasta la mitad.
+- **Textos** (sin plantillas): los de §9 con "especialista", el negocio en negrita y la nota "Este
+  número solo envía avisos de tus citas de Booka y no lee respuestas". Los valores se limpian: una
+  línea, sin marcas de formato de WhatsApp (`*`, `_`, `~`, `` ` ``), máximo 120 caracteres, nunca
+  vacíos.
+- **Enlaces en lugar de botones** (`Deps.WhatsAppLinks`, solo con Evolution): los mensajes al
+  cliente sobre una cita activa llevan los enlaces de un solo uso del correo (§13: confirmar si
+  está pendiente, cambiar la hora si el límite lo permite, cancelar con su límite de horas), y el
+  de la cita agendada por el negocio lleva "Descarga la app" (`/app`). Mismas reglas y páginas de
+  dos toques que el correo; los códigos quedan ligados al mensaje y al número.
+- **Errores:**
+
+| Respuesta de Evolution | Código | ¿Reintenta? |
+|---|---|---|
+| 400 con `exists:false` (el número no tiene WhatsApp) | `RECIPIENT_UNAVAILABLE` | No |
+| 400 "Connection Closed" | `INSTANCE_DISCONNECTED` | Sí |
+| 401 / 403 (API key) | `AUTH_FAILED` | Sí |
+| 404 (instancia inexistente) | `INSTANCE_NOT_FOUND` | Sí |
+| 500 (p. ej. teléfono no vinculado) | `PROVIDER_ERROR` | Sí |
+| Sin conexión | `PROVIDER_UNREACHABLE` | Sí |
+| 503 `LICENSE_REQUIRED` (Evolution 2.4 sin licencia) | `PROVIDER_ERROR` | Sí |
+| Otro 4xx | `EVOLUTION_<código>` | Sí |
+
+- **Vigilancia:** el worker consulta `GET /instance/connectionState/{instancia}` al arrancar y
+  cada 15 minutos; si no es `open`, registra el error "whatsapp phone not linked".
+- **Sin estados de entrega** en esta etapa: el webhook de Evolution (W2) solo recibe las respuestas
+  a los botones, y el historial queda en `SENT`.
+- Operación (crear la instancia, vincular el número, licencia, volver a Meta):
+  `docs/operations/whatsapp-evolution.md`.
+
+### 15.1 Botones de respuesta (W2, ADR-0038, Evolution 2.4)
+
+- **Interruptor** `EVOLUTION_BUTTONS` (worker; apagado: enlaces como arriba). Requiere
+  `EVOLUTION_WEBHOOK_TOKEN` (secreto, 32–200 caracteres, en la API y el worker) y
+  `EVOLUTION_WEBHOOK_URL` (`http://booka-api:8080/webhooks/evolution`).
+- **Envío:** `POST /message/sendButtons/{instancia}` con título por tipo de aviso ("Recordatorio de
+  cita", "Nueva cita"…), el mismo texto sin enlaces (con el límite para cancelar y "Descarga la
+  app"), el pie "Booka · Toca un botón para responder" y hasta 3 botones `reply`, en orden:
+  **✅ Confirmar** (pendiente), **🔄 Cambiar hora** (si el límite del negocio lo permite) y
+  **❌ Cancelar**. El id de cada botón es el código de un solo uso de §13. Un mensaje sin acciones
+  (cancelación, profesional) va como texto. Si Evolution responde 400/422 a los botones, el mismo
+  mensaje sale como texto con enlaces.
+- **Respuestas:** `POST /webhooks/evolution` (interno; Caddy responde 404 desde internet). Exige la
+  cabecera `X-Booka-Webhook-Token` (comparación en tiempo constante; 401 si falta) y, si
+  `EVOLUTION_INSTANCE` está en la API, solo acepta esa instancia. Toma `messages.upsert` que no son
+  propios, con `buttonsResponseMessage.selectedButtonId` (o `templateButtonReplyMessage` /
+  `interactiveResponseMessage`) y el número de `remoteJid` o `remoteJidAlt` terminado en
+  `@s.whatsapp.net` (WhatsApp puede usar LID). Lo demás no produce nada. Más de 256 KB: 200 sin
+  leer. El cuerpo nunca se registra en logs (trae número, nombre y la API key de Evolution).
+- Cada respuesta es un `WebhookItem` `BUTTON` con id `evolution:<key.id>`, por la misma cola y
+  lógica de §3 (T7.5): una sola vez, código + número, en una transacción, y respuesta al cliente.
+  **Confirmar** gasta solo su botón y **Cancelar** todos (como los enlaces). **Cambiar hora** no gasta nada:
+  responde con el enlace de la página de reagendar del mismo código (`Deps.RescheduleLink`), o
+  con "Ya cambiaste la hora… las veces que permite" / "ya no está activa".
+- **Configuración del webhook:** el worker llama `POST /webhook/set/{instancia}` (solo
+  `MESSAGES_UPSERT`, con la cabecera y el secreto) al arrancar y cada 15 minutos; si falla,
+  registra "whatsapp webhook not configured".

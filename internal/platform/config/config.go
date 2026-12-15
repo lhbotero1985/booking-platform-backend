@@ -126,10 +126,48 @@ type Notifications struct {
 	// token Meta sends when the URL is registered. Both secret; both or none (none: 404).
 	WhatsAppAppSecret          string
 	WhatsAppWebhookVerifyToken string
+	// WhatsAppProvider picks the delivery (W1): "" (auto: Meta when its token is set, otherwise
+	// simulated), "meta", "evolution" or "simulated".
+	WhatsAppProvider string
+	// Evolution API (W1, ADR-0037): a self-hosted WhatsApp Web gateway used as a bridge while Meta
+	// approves the business. Reached only on the internal Docker network. Outside production it
+	// also requires WhatsAppAllowlist.
+	EvolutionAPIURL   string // http://evolution:8080
+	EvolutionAPIKey   string // secret: never logged nor echoed in errors
+	EvolutionInstance string
+	// EvolutionSendInterval is the minimum pause between two messages (a random part is added) so
+	// the number does not look like a bulk sender.
+	EvolutionSendInterval time.Duration
+	// W2 (ADR-0038, Evolution 2.4): EvolutionButtons sends the customer's actions as reply buttons;
+	// their answers come back to the API's internal webhook, authenticated with
+	// EvolutionWebhookToken (API: verifies it; worker: configures it in Evolution, pointing at
+	// EvolutionWebhookURL).
+	EvolutionButtons      bool
+	EvolutionWebhookToken string // secret: never logged nor echoed in errors
+	EvolutionWebhookURL   string // http://booka-api:8080/webhooks/evolution
 }
+
+// WhatsApp providers.
+const (
+	WhatsAppProviderMeta      = "meta"
+	WhatsAppProviderEvolution = "evolution"
+	WhatsAppProviderSimulated = "simulated"
+)
 
 // WhatsAppConfigured reports whether the Meta credentials are present.
 func (n Notifications) WhatsAppConfigured() bool { return n.WhatsAppAccessToken != "" }
+
+// WhatsAppProviderName is the delivery in use: the explicit choice, or Meta when its token is set
+// and the simulated sender otherwise.
+func (n Notifications) WhatsAppProviderName() string {
+	switch {
+	case n.WhatsAppProvider != "":
+		return n.WhatsAppProvider
+	case n.WhatsAppConfigured():
+		return WhatsAppProviderMeta
+	}
+	return WhatsAppProviderSimulated
+}
 
 // Config is the full process configuration.
 type Config struct {
@@ -296,6 +334,14 @@ func Load(getenv func(string) string) (Config, error) {
 			WhatsAppGraphVersion:       p.str("WHATSAPP_GRAPH_VERSION", "v23.0"),
 			WhatsAppAppSecret:          strings.TrimSpace(p.getenv("WHATSAPP_APP_SECRET")),
 			WhatsAppWebhookVerifyToken: strings.TrimSpace(p.getenv("WHATSAPP_WEBHOOK_VERIFY_TOKEN")),
+			WhatsAppProvider:           strings.ToLower(p.str("WHATSAPP_PROVIDER", "")),
+			EvolutionAPIURL:            strings.TrimRight(p.str("EVOLUTION_API_URL", ""), "/"),
+			EvolutionAPIKey:            strings.TrimSpace(p.getenv("EVOLUTION_API_KEY")),
+			EvolutionInstance:          p.str("EVOLUTION_INSTANCE", ""),
+			EvolutionSendInterval:      time.Duration(p.intRange("EVOLUTION_SEND_INTERVAL_SECONDS", 4, 0, 120)) * time.Second,
+			EvolutionButtons:           p.boolean("EVOLUTION_BUTTONS", false),
+			EvolutionWebhookToken:      strings.TrimSpace(p.getenv("EVOLUTION_WEBHOOK_TOKEN")),
+			EvolutionWebhookURL:        p.str("EVOLUTION_WEBHOOK_URL", "http://booka-api:8080/webhooks/evolution"),
 		},
 	}
 	if cfg.Database.MigratorURL == "" {
@@ -655,8 +701,21 @@ func (p *parser) validateWebhook(n Notifications) {
 	}
 }
 
-// validateWhatsApp checks the Meta settings only when a token is set; values are never echoed.
+// validateWhatsApp checks the provider and its settings; values are never echoed.
 func (p *parser) validateWhatsApp(env Env, n Notifications) {
+	switch n.WhatsAppProvider {
+	case "", WhatsAppProviderMeta, WhatsAppProviderSimulated:
+	case WhatsAppProviderEvolution:
+		p.validateEvolution(env, n)
+	default:
+		p.fail("WHATSAPP_PROVIDER", "must be meta, evolution or simulated (or empty)")
+	}
+	if n.EvolutionWebhookToken != "" && !evolutionKey.MatchString(n.EvolutionWebhookToken) {
+		p.fail("EVOLUTION_WEBHOOK_TOKEN", "must be 32-200 letters, digits, - or _")
+	}
+	if n.WhatsAppProvider == WhatsAppProviderMeta && !n.WhatsAppConfigured() {
+		p.fail("WHATSAPP_ACCESS_TOKEN", "is required when WHATSAPP_PROVIDER is meta")
+	}
 	if !n.WhatsAppConfigured() {
 		if n.WhatsAppPhoneNumberID != "" {
 			p.fail("WHATSAPP_ACCESS_TOKEN", "is required when WHATSAPP_PHONE_NUMBER_ID is set")
@@ -681,6 +740,39 @@ func (p *parser) validateWhatsApp(env Env, n Notifications) {
 	}
 	if env != EnvProduction && len(n.WhatsAppAllowlist) == 0 {
 		p.fail("WHATSAPP_ALLOWLIST", fmt.Sprintf("is required in %s when WhatsApp credentials are set", env))
+	}
+}
+
+var (
+	evolutionInstance = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+	evolutionKey      = regexp.MustCompile(`^[A-Za-z0-9_-]{32,200}$`)
+)
+
+// validateEvolution checks the Evolution API settings (W1); values are never echoed. Its URL is
+// an internal origin (http allowed: the service is only on the Docker network).
+func (p *parser) validateEvolution(env Env, n Notifications) {
+	if u, err := url.Parse(n.EvolutionAPIURL); err != nil || u.Host == "" || u.Path != "" || u.RawQuery != "" || u.User != nil ||
+		(u.Scheme != "http" && u.Scheme != "https") {
+		p.fail("EVOLUTION_API_URL", "must be an http(s) origin, e.g. http://evolution:8080")
+	}
+	if !evolutionKey.MatchString(n.EvolutionAPIKey) {
+		p.fail("EVOLUTION_API_KEY", "must be 32-200 letters, digits, - or _")
+	}
+	if !evolutionInstance.MatchString(n.EvolutionInstance) {
+		p.fail("EVOLUTION_INSTANCE", "must be 1-64 letters, digits, - or _")
+	}
+	if env != EnvProduction && len(n.WhatsAppAllowlist) == 0 {
+		p.fail("WHATSAPP_ALLOWLIST", fmt.Sprintf("is required in %s when WHATSAPP_PROVIDER is evolution", env))
+	}
+	if !n.EvolutionButtons {
+		return
+	}
+	if n.EvolutionWebhookToken == "" {
+		p.fail("EVOLUTION_WEBHOOK_TOKEN", "is required when EVOLUTION_BUTTONS is true (the answers come back through it)")
+	}
+	if u, err := url.Parse(n.EvolutionWebhookURL); err != nil || u.Host == "" || u.RawQuery != "" || u.User != nil ||
+		(u.Scheme != "http" && u.Scheme != "https") {
+		p.fail("EVOLUTION_WEBHOOK_URL", "must be an http(s) URL, e.g. http://booka-api:8080/webhooks/evolution")
 	}
 }
 

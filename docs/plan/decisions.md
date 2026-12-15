@@ -4,6 +4,8 @@ Decisiones relevantes no arquitectónicas (las arquitectónicas tienen ADR en `d
 
 | Fecha | Decisión | Motivo | Estado |
 |---|---|---|---|
+| 2026-12-15 | Los botones de WhatsApp (Meta y Evolution) siguen la regla de los enlaces del correo: **confirmar gasta solo su botón**, cancelar gasta todos y pasado el límite de cancelación no se gasta nada. Cambia la regla de T7.5 ("se gastan los dos códigos"). | Decisión del usuario tras la prueba de W2 en QA: después de confirmar, "Cambiar hora" del mismo mensaje respondía "ya no es válido" | En `feature/whatsapp-confirm-keeps-buttons` |
+| 2026-12-15 | W2, botones de respuesta con Evolution (ADR-0038):<br>• Evolution **2.4.0-rc2** (versión preliminar) en QA y PROD, con su licencia gratuita activada por el usuario (cuenta de Evolution Foundation) y la telemetría de licencia que no se puede apagar.<br>• **3 botones de respuesta**: Confirmar, Cambiar hora, Cancelar (`EVOLUTION_BUTTONS`). El máximo de la 2.4 es 2 botones con enlace o 3 de respuesta, sin mezclarlos.<br>• Decisiones técnicas: el id del botón es el código de un solo uso de los enlaces; las respuestas llegan a un webhook interno de la API (`/webhooks/evolution`, secreto en cabecera, bloqueado en Caddy) y siguen la lógica de los botones de Meta (Confirmar/Cancelar gastan todos los botones); Cambiar hora responde con el enlace de reagendar y no gasta nada; si Evolution rechaza los botones, el aviso sale con enlaces. | Decisión del usuario tras la prueba en QA (la 2.3.8 descartaba los botones; con la 2.4 llegaron y la respuesta volvió) | En `feature/whatsapp-evolution-buttons` |
 | 2026-12-04 | CL5: roles `RECEPTION` y `ASSISTANT`, sin perfil de profesional ni cupo del plan. Los dos gestionan la agenda de todo el negocio (agendar, mover, cancelar, **reasignar** y citas por reasignar) y no configuran nada; el Asistente igual que Recepción (CQ41). La profesión y el documento del profesional se editan en el backend clínico, no en Booka | Decisiones del usuario | ADR-0035, migración 00054 |
 | 2026-12-04 | CL3 / CQ42: Booka Clinical va **incluido en la demo y en los planes pagados** (reemplaza "se cobra aparte" del 2026-11-28); sin derecho (vencida o pendiente de pago) queda en solo lectura; la fila de `clinical_products` (que obliga a conservar el negocio) se crea en el primer uso real, no al crear el negocio | Decisiones del usuario; no conservar para siempre las demos que nunca usaron Clinical | ADR-0035, migración 00053 |
 | 2026-12-04 | Fase CL (repositorio clínico): Booka Clinical deja de tener portal propio y vive en la web y la app de Booka; un tipo de negocio de salud o estética lo activa al crear el negocio (incluido en la demo; el cobro después, CQ42 del clínico); roles nuevos Recepción y Asistente, sin servicios ni cupo del plan; profesión en la ficha del profesional; de la cita al paciente sin redigitar | Decisiones del usuario: Booka Clinical ligero | ADR-0035 (propuesto) |
@@ -310,3 +312,19 @@ los respaldos de QA; PROD se crea solo con migraciones (estructura + catálogos 
 verificado: los `INSERT` de las migraciones son catálogos o rellenos desde tablas vacías). El
 runbook incluye una comprobación de conteos en 0 tras el primer `migrate up` (Booka y Clínica).
 
+
+## 2026-12-15 · CI rápido para PR de solo documentación (usuario)
+
+**Decisión del usuario:** acortar la espera de los PR que solo cambian documentación.
+**Aplicación:** `scripts/ci-docs-only.sh` + job `changes`; en PR con cambios solo en `docs/` o
+`*.md` se saltan build/race, integración, lint y trivy (de ~15 min a ~1 min); gitleaks y
+govulncheck siguen. Solo aplica a `pull_request`: los push a `qa`/`main` corren todo (imagen de
+QA y compuertas de PROD intactas). Detalle: `docs/architecture/devsecops.md` §4.
+
+## 2026-12-15 · WhatsApp por Evolution API mientras Meta aprueba (usuario)
+
+**Decisiones del usuario:** usar Evolution API como puente con un **número dedicado** de la
+plataforma; **acepta el riesgo de bloqueo** del número (canal no oficial); **enlaces de un solo uso
+en lugar de botones, solo con Evolution** (con Meta siguen los botones). **Aplicación:** ADR-0037;
+tercer proveedor `WHATSAPP_PROVIDER=evolution`; red aislada, sin puerto, solo la sesión guardada;
+Meta Cloud API sigue siendo el destino (ADR-0009). El número no se guarda en Git.

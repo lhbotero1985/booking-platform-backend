@@ -86,6 +86,9 @@ const (
 	OutcomeSlotUnavailable Outcome = "SLOT_UNAVAILABLE"
 	// T7.8: the customer already moved it as many times as the business allows.
 	OutcomeRescheduleLimit Outcome = "RESCHEDULE_LIMIT_REACHED"
+	// W2: the "Cambiar hora" button of an Evolution message answers with the reschedule link
+	// (the new time is chosen on the link's page; nothing changes yet).
+	OutcomeRescheduleLink Outcome = "RESCHEDULE_LINK"
 )
 
 // ReplyText is the answer sent back to the customer (a session message: no template needed
@@ -103,7 +106,17 @@ func ReplyText(o Outcome, c Content) string {
 			c.BusinessName)
 	case OutcomeNotActive:
 		return "Esta cita ya no está activa. Si quieres, puedes agendar una nueva desde la app."
+	case OutcomeRescheduleLimit:
+		return fmt.Sprintf("Ya cambiaste la hora de esta cita las veces que permite %s. Si necesitas otro cambio, comunícate con el negocio.",
+			c.BusinessName)
 	default:
 		return "Este botón ya no es válido: ya respondiste o tu cita cambió. Revisa tu cita en la app o comunícate con el negocio."
 	}
+}
+
+// RescheduleReplyText answers the "Cambiar hora" button (W2) with the single-use link of the
+// reschedule page.
+func RescheduleReplyText(c Content, link string) string {
+	return fmt.Sprintf("Para cambiar la hora de tu cita de %s en %s (%s), elige el nuevo horario aquí:\n%s\n\nEl enlace sirve una sola vez y hasta la hora de tu cita.",
+		c.ServiceName, c.BusinessName, c.WhenES(), link)
 }

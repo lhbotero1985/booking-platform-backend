@@ -17,8 +17,30 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: changes (docs-only?)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.check.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: docs-only pull request?
+        id: check
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash scripts/ci-docs-only.sh
+
   test:
     name: build + unit tests (race)
+    needs: changes
+    # PRs that only touch docs/ or *.md skip this job (scripts/ci-docs-only.sh).
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -46,6 +68,9 @@ jobs:
 
   integration:
     name: integration tests (PostgreSQL)
+    needs: changes
+    # PRs that only touch docs/ or *.md skip this job (scripts/ci-docs-only.sh).
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -60,6 +85,9 @@ jobs:
 
   lint:
     name: lint (golangci-lint, sqlc, shellcheck)
+    needs: changes
+    # PRs that only touch docs/ or *.md skip this job (scripts/ci-docs-only.sh).
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
