@@ -2178,3 +2178,11 @@ Rama `feature/phase13-prod-stack` (desde `qa` `ee56712`).
 | `go test -tags integration -run 'TestPublicCatalogOnPostgres\|TestContractBusinessEndpoints' ./internal/app/` | ✅ PASS (ambas, sin skip) | PostgreSQL real; contrato OpenAPI de `GET /api/v1/businesses/cities`. |
 | `task check` | ✅ build, vet, lint (0 issues), test, vuln (sin vulnerabilidades) | |
 | `task sqlc:check` | ✅ | |
+
+## 2026-12-14 · Fase 13 · Validación de teléfonos internacionales
+
+| Comando | Resultado | Observaciones |
+|---|---|---|
+| `go test ./internal/modules/identity/... ./internal/modules/scheduling/...` | ✅ ok | Válidos: `+34 612 345 678`, `+52 55 1234 5678`, `+1 415 555 2671`, `+57 601…`, `+57 399…`. Rechazados: `+34 612 345 6789`, `+1 555 555 0123`, `+57 30011122`. |
+| `go test -tags integration -run 'Phone\|Customer\|Registration\|Register' …` | ✅ PASS | identity (PostgreSQL), scheduling, app. |
+| `task check` | ✅ build, vet, lint (0 issues), test, vuln (sin vulnerabilidades) | |
