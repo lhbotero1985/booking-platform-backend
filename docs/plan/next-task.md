@@ -1,6 +1,10 @@
 # Siguiente tarea
 
 ## Última tarea completada
+**2026-12-14 — G1 paso 2:** migración 00057 (toda Colombia, DIVIPOLA) en
+`feature/colombia-divipola`, probada sobre una copia de QA. **Sigue:** cuando el frontend use
+`GET /api/v1/businesses/cities` en `qa`, PR de esta rama a `qa` (autorización), E2E y luego PROD.
+
 **2026-12-14 — G1 paso 1:** `GET /api/v1/businesses/cities` (ciudades con negocios públicos) en
 `feature/public-cities-with-businesses`. **Sigue:** en QA, el usuario pasa el prompt al frontend
 (sitemap y ayudas de QA usan el endpoint); luego G1 paso 2, migración DIVIPOLA (33 departamentos,

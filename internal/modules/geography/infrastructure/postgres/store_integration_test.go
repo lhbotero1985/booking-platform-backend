@@ -81,27 +81,53 @@ func TestSeedDataIsPresent(t *testing.T) {
 	for _, d := range ds {
 		got[d.Code] = d.Name
 	}
-	if got["CO-VAC"] != "Valle del Cauca" || got["CO-ANT"] != "Antioquia" {
+	if got["CO-VAC"] != "Valle del Cauca" || got["CO-ANT"] != "Antioquia" || got["CO-DC"] != "Bogotá D.C." || got["CO-SAP"] != "San Andrés, Providencia y Santa Catalina" {
 		t.Fatalf("divisions = %+v", ds)
 	}
-	for div, want := range map[uuid.UUID][]string{
-		geotest.ValleID:     {"Cali", "Yumbo"},
-		geotest.AntioquiaID: {"Itagüí", "Medellín"},
+	// G1 (00057): every department and municipality of Colombia (DIVIPOLA), active, with its DANE
+	// code; the cities of 00005 keep their identifiers.
+	var divisions, municipalities, codes, centers int
+	if err := pool.QueryRow(ctx, `SELECT
+		(SELECT count(*) FROM administrative_divisions WHERE country_code = 'CO' AND code IS NOT NULL AND active),
+		(SELECT count(*) FROM cities WHERE code IS NOT NULL AND active AND time_zone = 'America/Bogota'),
+		(SELECT count(DISTINCT code) FROM cities WHERE code ~ '^[0-9]{5}$'),
+		(SELECT count(*) FROM cities WHERE code IS NOT NULL
+		   AND center_latitude BETWEEN -4.3 AND 13.6 AND center_longitude BETWEEN -82 AND -66.8)`).
+		Scan(&divisions, &municipalities, &codes, &centers); err != nil {
+		t.Fatal(err)
+	}
+	if divisions != 33 || municipalities != 1122 || codes != 1122 || centers != 1122 {
+		t.Errorf("divisions %d, municipalities %d, DANE codes %d, centers in Colombia %d; want 33 and 1122", divisions, municipalities, codes, centers)
+	}
+	for div, want := range map[uuid.UUID]struct {
+		n     int
+		seeds map[string]string // name → DANE code
+	}{
+		geotest.ValleID:     {42, map[string]string{"Cali": "76001", "Yumbo": "76892"}},
+		geotest.AntioquiaID: {125, map[string]string{"Medellín": "05001", "Itagüí": "05360"}},
 	} {
 		cities, err := svc.ListCities(ctx, div)
-		if err != nil || len(cities) != 2 {
-			t.Fatalf("cities of %s = %+v, %v", div, cities, err)
+		if err != nil || len(cities) != want.n {
+			t.Fatalf("cities of %s = %d, %v; want %d", div, len(cities), err, want.n)
 		}
-		for i, c := range cities {
-			if c.Name != want[i] || c.TimeZone != "America/Bogota" || !c.Active {
-				t.Errorf("city %d = %+v, want %s in America/Bogota", i, c, want[i])
+		for _, c := range cities {
+			if c.TimeZone != "America/Bogota" || !c.Active {
+				t.Errorf("city %+v, want active in America/Bogota", c)
 			}
 			if _, err := domain.ParseTimeZone(c.TimeZone); err != nil {
 				t.Errorf("seed time zone %q invalid: %v", c.TimeZone, err)
 			}
 		}
 	}
-	// P-18: every seeded city has its center inside its municipality (a box around its urban area).
+	for id, code := range map[uuid.UUID]string{
+		pgtestCali: "76001", pgtestYumbo: "76892", pgtestMedellin: "05001", pgtestItagui: "05360",
+	} {
+		var got string
+		if err := pool.QueryRow(ctx, `SELECT code FROM cities WHERE id = $1`, id).Scan(&got); err != nil || got != code {
+			t.Errorf("city %s code = %q %v, want %s (00005 identifier kept)", id, got, err, code)
+		}
+	}
+	// P-18: the cities of 00005 keep their centers inside their urban area.
 	boxes := map[string][4]float64{ // min lat, max lat, min lng, max lng
 		"Cali": {3.33, 3.50, -76.60, -76.46}, "Yumbo": {3.54, 3.62, -76.53, -76.47},
 		"Medellín": {6.17, 6.32, -75.65, -75.53}, "Itagüí": {6.15, 6.19, -75.64, -75.59},
@@ -109,13 +135,24 @@ func TestSeedDataIsPresent(t *testing.T) {
 	for _, div := range []uuid.UUID{geotest.ValleID, geotest.AntioquiaID} {
 		cities, _ := svc.ListCities(ctx, div)
 		for _, c := range cities {
-			b := boxes[c.Name]
+			b, ok := boxes[c.Name]
+			if !ok {
+				continue
+			}
 			if c.Center == nil || c.Center.Latitude < b[0] || c.Center.Latitude > b[1] || c.Center.Longitude < b[2] || c.Center.Longitude > b[3] {
 				t.Errorf("center of %s = %+v, want inside %v", c.Name, c.Center, b)
 			}
 		}
 	}
 }
+
+// The cities of migration 00005.
+var (
+	pgtestCali     = uuid.MustParse("01a20aae-7e5d-73d7-b7d3-a11c5afb9655")
+	pgtestYumbo    = uuid.MustParse("01a20aae-7e5f-7d08-843b-f2502126e8d7")
+	pgtestMedellin = uuid.MustParse("01a20aae-7e61-7c3f-898e-2a023921bf54")
+	pgtestItagui   = uuid.MustParse("01a20aae-7e63-7700-a138-6ae738ef0f2f")
+)
 
 func TestWritesConflictsAndAuditOnPostgres(t *testing.T) {
 	ctx := t.Context()

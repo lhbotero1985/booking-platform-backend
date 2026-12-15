@@ -310,3 +310,13 @@ los respaldos de QA; PROD se crea solo con migraciones (estructura + catálogos 
 verificado: los `INSERT` de las migraciones son catálogos o rellenos desde tablas vacías). El
 runbook incluye una comprobación de conteos en 0 tras el primer `migrate up` (Booka y Clínica).
 
+## 2026-12-14 · Toda Colombia en la geografía (G1)
+
+**Decisión del usuario:** Booka presta servicio en todo Colombia; todos los departamentos y
+municipios quedan visibles. **Aplicación:** migración 00057 con la DIVIPOLA del DANE: 33
+divisiones (códigos ISO 3166-2; Bogotá D.C. como `DISTRICT`) y 1.122 municipios, incluidas las 18
+áreas no municipalizadas e islas; todo activo, `America/Bogota`, centro = cabecera. Nombres de uso
+común (Cali, Cartagena, Cúcuta, Tumaco, Buga; «San Andrés, Providencia y Santa Catalina»).
+`cities.code` guarda el código DANE (lo exige la factura electrónica). Identificadores UUIDv7 fijos
+compartidos por todos los ambientes; las ciudades de 00005 conservan los suyos. Orden: endpoint
+`GET /api/v1/businesses/cities` → el frontend lo usa (sitemap y ayudas de QA) → 00057 en QA.

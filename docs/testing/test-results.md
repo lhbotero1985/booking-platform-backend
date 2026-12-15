@@ -2178,3 +2178,13 @@ Rama `feature/phase13-prod-stack` (desde `qa` `ee56712`).
 | `go test -tags integration -run 'TestPublicCatalogOnPostgres\|TestContractBusinessEndpoints' ./internal/app/` | ✅ PASS (ambas, sin skip) | PostgreSQL real; contrato OpenAPI de `GET /api/v1/businesses/cities`. |
 | `task check` | ✅ build, vet, lint (0 issues), test, vuln (sin vulnerabilidades) | |
 | `task sqlc:check` | ✅ | |
+
+## 2026-12-14 · Fase 13 · G1 paso 2 — Migración DIVIPOLA
+
+| Comando | Resultado | Observaciones |
+|---|---|---|
+| `go test -tags integration ./internal/modules/geography/...` | ✅ ok | `TestSeedDataIsPresent`: 33/1.122, códigos únicos, centros dentro de Colombia, ids de 00005 con su código, Valle 42 y Antioquia 125. |
+| `go test -tags integration -run TestUpDownUp ./internal/platform/migrate/` | ✅ PASS | `down` y `up` repetible de la 00057. |
+| `goose up` sobre copia local de la base de QA (v56, 953 negocios) | ✅ v57 | 33 y 1.122; 0 negocios cambiaron de ciudad; ciudades «QA…» intactas. Copia y contenedor borrados. |
+| `go test -tags integration ./...` | ✅ sin fallos | Suite completa. |
+| `task check` / `task sqlc:check` | ✅ lint 0 issues, sin vulnerabilidades | |

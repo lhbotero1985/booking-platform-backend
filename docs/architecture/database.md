@@ -52,7 +52,10 @@ customer_addresses(id uuid pk, user_id fk on delete cascade, kind text, label te
 countries(code char(2) pk, name, phone_code, default_currency char(3), active)
 administrative_divisions(id uuid pk, country_code fk, code text null, name, type, active)
 cities(id uuid pk, division_id fk, name, time_zone text not null, active,
-       center_latitude, center_longitude)  -- P-18: ambos o ninguno, con rango (00048)
+       center_latitude, center_longitude,  -- P-18: ambos o ninguno, con rango (00048)
+       code text null)                      -- código DANE (5 dígitos), único si no es nulo (00057)
+-- 00057: los 33 departamentos y 1.122 municipios de Colombia (DIVIPOLA), activos; fuente y
+-- generador en db/seed/divipola/.
 ```
 
 ### Businesses

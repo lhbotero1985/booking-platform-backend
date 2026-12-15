@@ -2262,3 +2262,20 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   `biztest`, `infrastructure/postgres/metrics.go`, `db/queries/businesses/metrics.sql` (+ sqlc),
   `interfaces/http/public.go` y `handler.go`, `domain/values.go`, `api/openapi.yaml`, pruebas de
   contrato e integración.
+
+## 2026-12-14 · Fase 13 · G1 paso 2 — Departamentos y municipios de Colombia (00057)
+
+- **Estado:** ✅ En `feature/colombia-divipola`. **No fusionar a `qa` hasta que el frontend use
+  `GET /api/v1/businesses/cities`** (sitemap y ayudas de QA).
+- **Datos:** DIVIPOLA (datos.gov.co `gdxc-w37w`, descargado 2026-12-14): 33 departamentos y 1.122
+  municipios (1.103 municipios, 18 áreas no municipalizadas, 1 isla). Nombres llevados de
+  mayúsculas a su forma usual y revisados; 5 por su nombre común. `db/seed/divipola/colombia.csv`
+  (con los UUIDv7 fijos) y `generate.py` (genera la migración).
+- **Migración 00057:** columna `cities.code` (DANE, única), departamentos (`ON CONFLICT DO
+  NOTHING`), municipios por tabla temporal; las ciudades existentes (por id o por nombre) reciben
+  su código, su centro si no tenían y quedan activas; comprobación final (33 y 1.122) que aborta la
+  migración si no cuadra; `down` quita lo nuevo que ningún negocio use.
+- **Prueba sobre una copia de la base de QA** (contenedor local desechable, borrado al terminar):
+  versión 57, 33 departamentos, 1.122 municipios activos con código, Cali/Yumbo/Medellín/Itagüí
+  con su identificador y código, **0 negocios cambiaron de ciudad** (953), las 16 ciudades «QA…»
+  inactivas intactas.
