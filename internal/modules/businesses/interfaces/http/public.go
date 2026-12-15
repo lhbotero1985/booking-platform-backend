@@ -19,6 +19,7 @@ import (
 // publicRoutes are the customer-facing endpoints (T4.6): no authentication, general rate limit.
 func (h *Handler) publicRoutes(rt *httpx.Router) {
 	rt.HandleFunc("GET /api/v1/businesses", h.search)
+	rt.HandleFunc("GET /api/v1/businesses/cities", h.publicCities)
 	rt.HandleFunc("GET /api/v1/businesses/{slug}", h.publicDetail)
 }
 
@@ -194,6 +195,30 @@ func (h *Handler) search(w http.ResponseWriter, r *http.Request) {
 	}
 	if next != "" {
 		out.NextCursor = &next
+	}
+	httpx.WriteJSON(w, http.StatusOK, out)
+}
+
+// publicCityDTO is a city where the public search finds businesses.
+type publicCityDTO struct {
+	ID            uuid.UUID `json:"id"`
+	DivisionID    uuid.UUID `json:"divisionId"`
+	Name          string    `json:"name"`
+	BusinessCount int       `json:"businessCount"`
+}
+
+// publicCities serves GET /api/v1/businesses/cities (no authentication).
+func (h *Handler) publicCities(w http.ResponseWriter, r *http.Request) {
+	cities, err := h.svc.PublicCities(r.Context())
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	out := struct {
+		Items []publicCityDTO `json:"items"`
+	}{Items: make([]publicCityDTO, 0, len(cities))}
+	for _, c := range cities {
+		out.Items = append(out.Items, publicCityDTO{ID: c.ID, DivisionID: c.DivisionID, Name: c.Name, BusinessCount: c.Businesses})
 	}
 	httpx.WriteJSON(w, http.StatusOK, out)
 }

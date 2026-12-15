@@ -11,6 +11,9 @@ import (
 )
 
 type Querier interface {
+	// The city of every ACTIVE business (the public cities; entitlement and offering are filtered by
+	// the application, as in the public search).
+	ActiveBusinessCities(ctx context.Context) ([]ActiveBusinessCitiesRow, error)
 	BusinessByID(ctx context.Context, id uuid.UUID) (BusinessByIDRow, error)
 	BusinessBySlug(ctx context.Context, slug string) (BusinessBySlugRow, error)
 	// The clinical kind and suggested profession of a business by its types (CL3): a health type

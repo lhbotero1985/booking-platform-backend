@@ -12,6 +12,37 @@ import (
 	"github.com/google/uuid"
 )
 
+const activeBusinessCities = `-- name: ActiveBusinessCities :many
+SELECT id, city_id FROM businesses WHERE status = 'ACTIVE' ORDER BY city_id, id
+`
+
+type ActiveBusinessCitiesRow struct {
+	ID     uuid.UUID
+	CityID uuid.UUID
+}
+
+// The city of every ACTIVE business (the public cities; entitlement and offering are filtered by
+// the application, as in the public search).
+func (q *Queries) ActiveBusinessCities(ctx context.Context) ([]ActiveBusinessCitiesRow, error) {
+	rows, err := q.db.Query(ctx, activeBusinessCities)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ActiveBusinessCitiesRow{}
+	for rows.Next() {
+		var i ActiveBusinessCitiesRow
+		if err := rows.Scan(&i.ID, &i.CityID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const businessesByCity = `-- name: BusinessesByCity :many
 SELECT country_code::text AS country_code, city_id, count(*)::bigint AS businesses,
     count(*) FILTER (WHERE status = 'ACTIVE')::bigint AS active

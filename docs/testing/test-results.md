@@ -2170,6 +2170,15 @@ Rama `feature/phase13-prod-stack` (desde `qa` `ee56712`).
 | `caddy validate` (Caddyfile PROD con `booka-api`) | ✅ Valid configuration | |
 | `docker compose -f docker-compose.prod.yml config` | ✅ | `api` con alias `booka-api`. |
 
+## 2026-12-14 · Fase 13 · G1 paso 1 — ciudades públicas
+
+| Comando | Resultado | Observaciones |
+|---|---|---|
+| `go test ./internal/modules/businesses/...` | ✅ ok | `TestPublicCities` (visibilidad, orden, caché de 1 min, ciudad inactiva fuera), `TestPublicCitiesEmpty`. |
+| `go test -tags integration -run 'TestPublicCatalogOnPostgres\|TestContractBusinessEndpoints' ./internal/app/` | ✅ PASS (ambas, sin skip) | PostgreSQL real; contrato OpenAPI de `GET /api/v1/businesses/cities`. |
+| `task check` | ✅ build, vet, lint (0 issues), test, vuln (sin vulnerabilidades) | |
+| `task sqlc:check` | ✅ | |
+
 ## 2026-12-14 · Fase 13 · Validación de teléfonos internacionales
 
 | Comando | Resultado | Observaciones |
