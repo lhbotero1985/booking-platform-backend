@@ -310,3 +310,11 @@ los respaldos de QA; PROD se crea solo con migraciones (estructura + catálogos 
 verificado: los `INSERT` de las migraciones son catálogos o rellenos desde tablas vacías). El
 runbook incluye una comprobación de conteos en 0 tras el primer `migrate up` (Booka y Clínica).
 
+
+## 2026-12-15 · CI rápido para PR de solo documentación (usuario)
+
+**Decisión del usuario:** acortar la espera de los PR que solo cambian documentación.
+**Aplicación:** `scripts/ci-docs-only.sh` + job `changes`; en PR con cambios solo en `docs/` o
+`*.md` se saltan build/race, integración, lint y trivy (de ~15 min a ~1 min); gitleaks y
+govulncheck siguen. Solo aplica a `pull_request`: los push a `qa`/`main` corren todo (imagen de
+QA y compuertas de PROD intactas). Detalle: `docs/architecture/devsecops.md` §4.

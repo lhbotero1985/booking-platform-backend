@@ -2275,3 +2275,14 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   de 10 dígitos se acepta como antes aunque la metadata no tenga el rango. OpenAPI actualizado.
 - **Archivos:** `identity/domain/phone.go` (+ `phone_test.go`), `scheduling/domain/customer.go`
   (+ prueba), `api/openapi.yaml`.
+
+## 2026-12-15 · Fase 13 · CI rápido para PR de solo documentación
+
+- **Estado:** ✅ En `feature/ci-docs-only-fast-path` (PR a `qa` autorizado por el usuario).
+- **Cambio:** job `changes` (`scripts/ci-docs-only.sh`) en `ci.yml` y `security.yml`; en PR con
+  cambios solo en `docs/` o `*.md` se saltan build/race, integración, lint y trivy. gitleaks y
+  govulncheck siguen. Push a `qa`/`main`, programados y manuales: todo, como antes.
+- **Archivos:** `scripts/ci-docs-only.sh` (nuevo), `.github/workflows/ci.yml`,
+  `.github/workflows/security.yml`, `docs/architecture/devsecops.md`, `decisions.md`.
+- **Verificación pendiente:** el primer PR de solo documentación tras la fusión debe mostrar los
+  jobs lentos como *skipped*.

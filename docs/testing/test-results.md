@@ -2186,3 +2186,14 @@ Rama `feature/phase13-prod-stack` (desde `qa` `ee56712`).
 | `go test ./internal/modules/identity/... ./internal/modules/scheduling/...` | ✅ ok | Válidos: `+34 612 345 678`, `+52 55 1234 5678`, `+1 415 555 2671`, `+57 601…`, `+57 399…`. Rechazados: `+34 612 345 6789`, `+1 555 555 0123`, `+57 30011122`. |
 | `go test -tags integration -run 'Phone\|Customer\|Registration\|Register' …` | ✅ PASS | identity (PostgreSQL), scheduling, app. |
 | `task check` | ✅ build, vet, lint (0 issues), test, vuln (sin vulnerabilidades) | |
+
+## 2026-12-15 · Fase 13 · CI rápido para PR de solo documentación
+
+| Comando | Resultado | Observaciones |
+|---|---|---|
+| `scripts/ci-docs-only.sh` con rango del PR #152 (solo `docs/`) | ✅ `docs_only=true` | |
+| `scripts/ci-docs-only.sh` con rango del PR #150 (código) | ✅ `docs_only=false` | |
+| `scripts/ci-docs-only.sh` con `EVENT_NAME=push` | ✅ `docs_only=false` | |
+| `scripts/ci-docs-only.sh` con los cambios de esta rama (workflows + script) | ✅ `docs_only=false` | |
+| `shellcheck -S style scripts/ci-docs-only.sh` | ✅ sin hallazgos | |
+| `actionlint` en `ci.yml` y `security.yml` | ✅ sin hallazgos nuevos | Aviso SC2046 en el paso de shellcheck de `ci.yml`, previo a este cambio (el archivo original da lo mismo). |
