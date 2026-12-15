@@ -1,6 +1,18 @@
 # Siguiente tarea
 
 ## Última tarea completada
+**2026-12-15 — Ciudades públicas y teléfonos internacionales en PROD (`e858bf8`).** **Sigue:**
+G1 paso 2, migración DIVIPOLA en `feature/colombia-divipola` (`e567aec`), cuando el frontend
+confirme que su tarea 1 (sitemap y ayudas de QA con `GET /api/v1/businesses/cities`) está en `qa`;
+el frontend también hace el selector de indicativo (tarea 2).
+
+**2026-12-14 — Booka en PROD con portales, Wompi producción y administrador:** arreglo
+`booka-api` en PROD (`a44069a`); portales del frontend desplegados; Wompi producción activo
+(webhook configurado); cuenta del usuario con `platform_admin`. **Sigue:** primer pago real del
+usuario; antes de abrir, B3+B4 y D1 (plan y aprobación) y C3; antes de pacientes reales en
+Clínica, P60 y los conceptos legales (P57–P59, P41, P53). Sugerido: regenerar las llaves
+privadas de Wompi producción (pasaron por el chat).
+
 **2026-12-14 — G1 paso 1:** `GET /api/v1/businesses/cities` (ciudades con negocios públicos) en
 `feature/public-cities-with-businesses`. **Sigue:** en QA, el usuario pasa el prompt al frontend
 (sitemap y ayudas de QA usan el endpoint); luego G1 paso 2, migración DIVIPOLA (33 departamentos,
