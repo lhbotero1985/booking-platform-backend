@@ -60,7 +60,9 @@ La 2.4 trae dos condiciones nuevas:
    - **Procesamiento:** cada respuesta entra a la **misma cola y lógica de los botones de Meta**
      (T7.5): se guarda una vez, el worker la aplica en una transacción con el código y responde
      al cliente.
-     - **Confirmar** y **Cancelar** gastan todos los botones del mensaje (regla de T7.5).
+     - **Confirmar** gasta solo su botón y **Cancelar** gasta todos, como los enlaces del correo.
+       Pasado el límite de cancelación no se gasta nada. Esto cambió la regla de T7.5 (decisión del
+       usuario, 2026-12-15, tras la prueba en QA) y vale también para los botones de Meta.
      - **Cambiar hora** no cambia nada ni gasta el código: responde con el enlace de la página
        para elegir la nueva hora, que gasta el código al usarse. Si se alcanzó el límite de
        cambios del negocio o la cita ya no está activa, lo dice.

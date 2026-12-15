@@ -34,6 +34,9 @@ No existen pruebas de código: la Fase 0 no contiene código funcional.
 | `task build` | ✅ | `bin/api.exe`, `bin/worker.exe` con versión inyectada (`999de2e-dirty`) |
 | `go vet ./...` | ✅ | |
 | `golangci-lint run` | ✅ 0 issues | |
+| CI del PR #156, `integration tests (PostgreSQL)` | ❌ `TestWhatsAppButtonsOnPostgres`, `TestWhatsAppButtonsConcurrently` | Seguían esperando la regla anterior (cancelar después de confirmar = "ya no es válido"); localmente solo se habían corrido las de notifications. Se ajustaron: cancelar después de confirmar cancela; con los dos botones a la vez, la cancelación se aplica exactamente una vez y la cita termina cancelada. |
+| `go test -count=1 -tags integration ./internal/... ./cmd/...` | ✅ 54 paquetes ok, 0 FAIL | |
+| `golangci-lint run --build-tags integration` y sin tags | ✅ 0 issues | |
 | `go test -count=1 ./...` | ✅ ok `internal/platform/buildinfo` (2 pruebas) | `cmd/*` sin pruebas (solo arranque) |
 | `govulncheck ./...` | ✅ No vulnerabilities found | |
 | `bin/api.exe` | ✅ exit 0 | Log JSON con versión, commit y Go |
@@ -2264,3 +2267,16 @@ Rama `feature/phase13-prod-stack` (desde `qa` `ee56712`).
 | Pruebas nuevas | ✅ | `TestSendButtons`, `TestButtonsOnlyActions`, `TestButtonsFallback`, `TestButtonsText`, `TestRescheduleLink`, `TestSetWebhook`, `TestRescheduleButton`, `TestRescheduleButtonOutcomes`, `TestEvolutionWebhook`, `TestParseEvolutionWebhook` (con la forma real del evento de QA), `TestMonitorKeepsTheWebhook` y los casos nuevos de `TestWhatsAppEvolutionConfig`. |
 | `docker compose config` QA y PROD, con y sin el perfil `whatsapp-evolution` | ✅ válidos | La API tiene el alias `booka-api` en la red `whatsapp`. |
 | `caddy validate` de los Caddyfile de QA y PROD (caddy 2.11.9) | ✅ Valid configuration | Con `respond /webhooks/evolution* 404`. |
+
+## 2026-12-15 · Fase 13 · W2 en QA (`4e01c79`) y regla de confirmar
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `/healthz` en QA | ✅ `4e01c79` | La API, el worker y Evolution 2.4.0-rc2 recreados; licencia `active`. |
+| Log del worker tras reiniciarlo | ✅ `"buttons":true`, "whatsapp phone linked", sin "webhook not configured" | La primera revisión falló porque Evolution aún arrancaba (`PROVIDER_UNREACHABLE`), como era de esperar. |
+| `GET /webhook/find/booka-qa` | ✅ enabled, `http://booka-api:8080/webhooks/evolution`, `MESSAGES_UPSERT`, cabecera `X-Booka-Webhook-Token` | El secreto no se imprimió. |
+| `POST /webhooks/evolution` desde internet / desde Evolution con un secreto errado | ✅ 404 / 401 | |
+| `wa_buttons_test.py` (una cita pendiente del negocio sintético "QA WhatsApp 1797341817") | ✅ "Nueva cita" y "Recordatorio" `SENT`, intento 1, con 3 botones | El usuario los recibió. |
+| Toques del usuario (Evolution, API y base coinciden: 3 toques) | ✅ Confirmar (Recordatorio): cita `CONFIRMED`, evento `CONFIRMED` por `CUSTOMER`. Cambiar hora (Recordatorio): "ya no es válido", por la regla de T7.5 vigente entonces. Cambiar hora (Nueva cita): enlace de reagendar; códigos de ese mensaje sin gastar. | No llegó ningún toque de "Cancelar". |
+| `go test ./internal/modules/notifications/...` (regla nueva) | ✅ ok | `TestConfirmButton`, `TestCutoffSpendsNothing`, `TestRescheduleButton`. |
+| `golangci-lint run` | ✅ 0 issues | |

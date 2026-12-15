@@ -169,12 +169,21 @@ func TestWhatsAppButtonsOnPostgres(t *testing.T) {
 	if rs := w.replies(t); len(rs) != 1 || !strings.Contains(rs[0], "quedó confirmada") {
 		t.Errorf("replies %q", rs)
 	}
-	// "Cancelar cita" of the same reminder is spent: nothing changes.
+	// Like an email's links (2026-12-15): confirming spent only "Confirmar cita"; "Cancelar cita"
+	// of the same reminder still works, and then every button is spent.
 	if err := w.notif.ProcessWebhookItem(ctx, button(buttons[1])); err != nil {
 		t.Fatal(err)
 	}
-	if got, rs := w.status(t, id), w.replies(t); got != "CONFIRMED" || len(rs) != 2 || !strings.Contains(rs[1], "ya no es válido") {
-		t.Errorf("second button: %s %q", got, rs)
+	if got, rs := w.status(t, id), w.replies(t); got != "CANCELLED" || len(rs) != 2 || !strings.Contains(rs[1], "quedó cancelada") { //nolint:misspell // stored value
+		t.Errorf("cancel after confirming: %s %q", got, rs)
+	}
+	for _, p := range buttons {
+		if err := w.notif.ProcessWebhookItem(ctx, button(p)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if rs := w.replies(t); len(rs) != 4 || !strings.Contains(rs[2], "ya no es válido") || !strings.Contains(rs[3], "ya no es válido") {
+		t.Errorf("after canceling: %q", rs)
 	}
 	// The raw tokens are not stored.
 	if n := countRows(t, w.notifWorld, `SELECT count(*) FROM appointment_action_tokens WHERE token_hash = convert_to('`+buttons[0]+`', 'UTF8')`); n != 0 {
@@ -183,7 +192,9 @@ func TestWhatsAppButtonsOnPostgres(t *testing.T) {
 }
 
 // TestWhatsAppButtonsConcurrently (T7.5): "Confirmar" and "Cancelar" of one reminder pressed at
-// the same time: exactly one applies, the other answers that the button is no longer valid.
+// the same time apply one after the other (the message's codes are locked): the cancellation
+// always applies exactly once; the confirmation applies only if it went first (2026-12-15: it
+// spends only its own button).
 func TestWhatsAppButtonsConcurrently(t *testing.T) {
 	ctx := t.Context()
 	w := newButtonsWorld(t)
@@ -207,22 +218,20 @@ func TestWhatsAppButtonsConcurrently(t *testing.T) {
 			}
 		}
 		rs := w.replies(t)[before:]
-		valid := 0
+		canceled, confirmed, invalid := 0, 0, 0
 		for _, r := range rs {
-			if !strings.Contains(r, "ya no es válido") {
-				valid++
+			switch {
+			case strings.Contains(r, "quedó cancelada"):
+				canceled++
+			case strings.Contains(r, "quedó confirmada"):
+				confirmed++
+			case strings.Contains(r, "ya no es válido"):
+				invalid++
 			}
 		}
 		st := w.status(t, id)
-		if len(rs) != 2 || valid != 1 || (st != "CONFIRMED" && st != "CANCELLED") { //nolint:misspell // stored value
+		if len(rs) != 2 || canceled != 1 || confirmed+invalid != 1 || st != "CANCELLED" { //nolint:misspell // stored value
 			t.Fatalf("round %d: status %s, replies %q", round, st, rs)
-		}
-		if st == "CANCELLED" { //nolint:misspell // stored value
-			continue
-		}
-		// Free the slot for the next round.
-		if _, err := w.sched.StaffChange(ctx, w.owner, w.biz, id, "cancel", "Prueba"); err != nil {
-			t.Fatal(err)
 		}
 	}
 }

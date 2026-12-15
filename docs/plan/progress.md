@@ -2402,3 +2402,19 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - **Sigue:** PR a `qa` (autorización). En QA: `EVOLUTION_BUTTONS` y `EVOLUTION_WEBHOOK_TOKEN` en el
   `.env`, quitar el override local, desplegar y probar de punta a punta (tocar cada botón). Luego
   PROD con autorización (licencia automática con el correo del usuario).
+- **Actualización:** en QA (`4e01c79`, PR #155) con `EVOLUTION_BUTTONS=true`. El webhook se
+  configuró solo, Caddy lo bloquea (404) y rechaza el secreto errado (401). En la prueba real, los 3
+  toques que llegaron se aplicaron bien (detalle en `test-results.md`).
+
+## 2026-12-15 · Fase 13 · Confirmar ya no gasta los demás botones
+
+- **Estado:** ✅ en `feature/whatsapp-confirm-keeps-buttons`. PR a `qa` pendiente de autorización.
+- **Cambio:** `application.apply` (respuestas a botones de Meta y de Evolution).
+  - Confirmar gasta solo su código (`UseActionToken`).
+  - Pasado el límite de cancelación no se gasta nada.
+  - Lo demás gasta todos los códigos del mensaje, como en `UseLink`.
+  - Pruebas: `TestConfirmButton` (cancelar después de confirmar), `TestCutoffSpendsNothing` y
+    "Cambiar hora" después de confirmar en `TestRescheduleButton`.
+- **Docs:** `notifications.md` §3 y §15.1, ADR-0038, `decisions.md`.
+- **Sigue:** PR a `qa`; en QA, confirmar y luego cancelar desde el mismo mensaje.
+

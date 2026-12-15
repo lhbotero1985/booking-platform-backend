@@ -135,14 +135,33 @@ func TestConfirmButton(t *testing.T) {
 	if w.replies.confirms != 1 || !strings.HasPrefix(got, "¡Listo, Laura! Tu cita de Corte en Barbería El Paisa quedó confirmada para el martes 5 de marzo, 10:00 a. m.") {
 		t.Fatalf("confirm: %d %q", w.replies.confirms, got)
 	}
-	// Both buttons are spent: the other one, or the same again, does nothing.
-	for _, p := range []string{w.payload[domain.ActionCancel], w.payload[domain.ActionConfirm]} {
-		if got := w.press(t, p, phone); !strings.Contains(got, "ya no es válido") {
-			t.Errorf("second answer: %q", got)
-		}
+	// Like an email's links: the confirmation spends only its own button. Confirming again does
+	// nothing; canceling from the same message still works, and then nothing does.
+	if got := w.press(t, w.payload[domain.ActionConfirm], phone); !strings.Contains(got, "ya no es válido") {
+		t.Errorf("second confirmation: %q", got)
 	}
-	if w.replies.confirms != 1 || w.replies.cancels != 0 {
+	if got := w.press(t, w.payload[domain.ActionCancel], phone); !strings.Contains(got, "quedó cancelada") {
+		t.Errorf("cancel after confirming: %q", got)
+	}
+	if got := w.press(t, w.payload[domain.ActionCancel], phone); !strings.Contains(got, "ya no es válido") {
+		t.Errorf("second cancellation: %q", got)
+	}
+	if w.replies.confirms != 1 || w.replies.cancels != 1 {
 		t.Errorf("applied %d confirms, %d cancels", w.replies.confirms, w.replies.cancels)
+	}
+}
+
+// TestCutoffSpendsNothing: a cancellation past the cut-off leaves the buttons as they were (the
+// customer may still confirm), like an email's links.
+func TestCutoffSpendsNothing(t *testing.T) {
+	w := newButtonsWorld(t)
+	w.replies.err = scheduling.ErrCutoffPassed
+	if got := w.press(t, w.payload[domain.ActionCancel], phone); !strings.Contains(got, "falta muy poco") {
+		t.Fatalf("cut-off: %q", got)
+	}
+	w.replies.err = nil
+	if got := w.press(t, w.payload[domain.ActionConfirm], phone); !strings.Contains(got, "quedó confirmada") {
+		t.Errorf("confirm after the cut-off answer: %q", got)
 	}
 }
 
@@ -402,6 +421,11 @@ func TestRescheduleButton(t *testing.T) {
 	}
 	if got := w.press(t, w.payload[domain.ActionConfirm], phone); !strings.Contains(got, "quedó confirmada") || w.replies.confirms != 1 {
 		t.Errorf("confirm after: %q", got)
+	}
+	// After confirming, "Cambiar hora" of the same message still answers with the link.
+	w.appts.state.Status = "CONFIRMED"
+	if got := w.press(t, tok, phone); !strings.Contains(got, pageOf(tok)) {
+		t.Errorf("reschedule after confirming: %q", got)
 	}
 }
 

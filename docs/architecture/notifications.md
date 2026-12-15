@@ -202,8 +202,11 @@ sale de inmediato**.
   Al responder, en una sola transacción: el código existe, el número que respondió es el destino
   del recordatorio, se bloquean los códigos de ese recordatorio (orden fijo), no está usado ni
   vencido, la cita sigue en la misma hora y barbero; luego se confirma o cancela **como el cliente**
-  (`scheduling.CustomerReplies`, con su límite de cancelación) y se gastan los dos códigos. Un
-  segundo toque, el otro botón o un número ajeno → "Este botón ya no es válido".
+  (`scheduling.CustomerReplies`, con su límite de cancelación). Como los enlaces del correo
+  (2026-12-15): **confirmar gasta solo su botón** (cancelar o cambiar la hora desde el mismo mensaje
+  sigue sirviendo), **cancelar gasta todos** y pasado el límite de cancelación no se gasta nada.
+  Un botón ya usado, uno de un mensaje cuya cita se movió o un número ajeno → "Este botón ya no es
+  válido".
 - **Respuesta al cliente** (mensaje de sesión, sin plantilla, dentro de las 24 h que abrió el
   cliente; job `notifications.send_reply`, misma lista blanca):
 
@@ -390,7 +393,7 @@ sale de inmediato**.
   leer. El cuerpo nunca se registra en logs (trae número, nombre y la API key de Evolution).
 - Cada respuesta es un `WebhookItem` `BUTTON` con id `evolution:<key.id>`, por la misma cola y
   lógica de §3 (T7.5): una sola vez, código + número, en una transacción, y respuesta al cliente.
-  **Confirmar/Cancelar** gastan todos los botones del mensaje. **Cambiar hora** no gasta nada:
+  **Confirmar** gasta solo su botón y **Cancelar** todos (como los enlaces). **Cambiar hora** no gasta nada:
   responde con el enlace de la página de reagendar del mismo código (`Deps.RescheduleLink`), o
   con "Ya cambiaste la hora… las veces que permite" / "ya no está activa".
 - **Configuración del webhook:** el worker llama `POST /webhook/set/{instancia}` (solo
