@@ -2323,7 +2323,7 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 
 ## 2026-12-15 · Fase 13 · W1 — WhatsApp por Evolution API (puente mientras Meta aprueba)
 
-- **Estado:** ✅ En `feature/whatsapp-evolution` (pendiente PR a `qa`, requiere autorización).
+- **Estado:** ✅ PR a `qa` (autorizado por el usuario).
   Nada desplegado: el perfil `whatsapp-evolution` está apagado por defecto.
 - **Decisión:** ADR-0037 (número dedicado, riesgo de bloqueo aceptado, enlaces en lugar de botones
   solo con Evolution).
