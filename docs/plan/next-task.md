@@ -1,6 +1,13 @@
 # Siguiente tarea
 
 ## Última tarea completada
+**2026-12-14 — Booka en PROD con portales, Wompi producción y administrador:** arreglo
+`booka-api` en PROD (`a44069a`); portales del frontend desplegados; Wompi producción activo
+(webhook configurado); cuenta del usuario con `platform_admin`. **Sigue:** primer pago real del
+usuario; antes de abrir, B3+B4 y D1 (plan y aprobación) y C3; antes de pacientes reales en
+Clínica, P60 y los conceptos legales (P57–P59, P41, P53). Sugerido: regenerar las llaves
+privadas de Wompi producción (pasaron por el chat).
+
 **2026-12-14 — P-24 en PROD (`843a84f`) e incidente `api`:** Caddy de PROD mandaba
 `api.booka.com.co` a la API clínica (alias `api` que le pone Compose). Mitigado en el servidor;
 arreglo permanente en `feature/prod-api-alias` (alias `booka-api`). **Sigue:** PR a `qa`, `qa → main`

@@ -2169,3 +2169,16 @@ Rama `feature/phase13-prod-stack` (desde `qa` `ee56712`).
 | Reconexión con solo `clinical-api` + `docker compose restart caddy`; 12 × `curl api.booka.com.co/healthz` | ✅ 12/12 `843a84f` | `api-clinica` → `0b6278e`; `/readyz` 200. |
 | `caddy validate` (Caddyfile PROD con `booka-api`) | ✅ Valid configuration | |
 | `docker compose -f docker-compose.prod.yml config` | ✅ | `api` con alias `booka-api`. |
+
+## 2026-12-14 · Fase 13 · Salida a PROD (portales, Wompi, administrador)
+
+| Comando | Resultado | Observaciones |
+|---|---|---|
+| `release-prod` a44069a | ✅ success | 15/15 `api.booka.com.co/healthz` → a44069a; 6/6 `api-clinica` → 0b6278e. |
+| `curl` a `booka.com.co`, `www`, `app`, `admin`, `clinica` | ✅ 308, 308, 200, 200, 200 | `/healthz` de los tres portales ok. |
+| Búsqueda de `duckdns` en los bundles JS de los portales | ✅ | Solo el selector por ambiente (rama QA). |
+| Arranque de `api`/`worker` con `PAYMENT_GATEWAY=wompi` | ✅ | 0 reinicios, sin errores; `/readyz` 200. |
+| `GET production.wompi.co/v1/merchants/<pub>` | ✅ | Comercio «Booka» activo, token de aceptación presente. |
+| `GET /transactions?reference=…` con la llave privada (desde el servidor) | ✅ HTTP 200, 0 | Solo lectura, sin cobro. |
+| `POST /api/v1/payments/webhooks/wompi` sin firma | ✅ 401 | El webhook llega a la API y rechaza lo no firmado. |
+| `api admin grant-platform-admin` | ✅ `platform_admin: true` | Validado por el usuario en `admin.booka.com.co`. |
