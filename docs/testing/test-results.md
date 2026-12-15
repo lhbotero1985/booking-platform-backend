@@ -2289,3 +2289,18 @@ Rama `feature/phase13-prod-stack` (desde `qa` `ee56712`).
 | `/healthz` en QA | ✅ `728e4dd` | `api` y `worker` recreados. |
 | `wa_buttons_test.py` (cita pendiente del negocio sintético "QA WhatsApp 1797346543") | ✅ "Nueva cita" y "Recordatorio" `SENT`, intento 1, con 3 botones | Primer intento falló por el DNS local (`getaddrinfo`); repetido. El usuario los recibió. |
 | Toques del usuario (respuestas y base coinciden: 4 toques, 4 respuestas `completed`) | ✅ Confirmar (Nueva cita): "quedó confirmada". Cambiar hora (Nueva cita, después de confirmar): enlace de reagendar. Cancelar (Recordatorio): cita `CANCELLED`, códigos de ese mensaje gastados. Cambiar hora (Recordatorio): "ya no es válido". | Eventos `CREATED` (`BUSINESS`), `CONFIRMED` y `CANCELLED` (`CUSTOMER`). "Confirmar y cancelar desde el mismo mensaje" queda cubierto por `TestWhatsAppButtonsOnPostgres`; en el celular se canceló desde el otro mensaje. |
+
+## 2026-12-15 · Fase 13 · WhatsApp por Evolution en PROD
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| PR #158 `qa → main` | ✅ 19/19 | Merge commit. |
+| `release-prod` de `d158456` | ✅ | `/healthz` `d158456` en el servidor y por `api.booka.com.co`. |
+| `doctl databases db create` / `user create` `evolution`; `ALTER DATABASE evolution OWNER TO evolution` | ✅ | Contraseña al `.env` (25 caracteres), sin mostrarse. |
+| `docker compose up -d evolution` | ✅ "Repository:Prisma - ON" | Luego "License Registration Required", como se esperaba. |
+| `GET /license/status` tras el registro del usuario | ✅ `active` | |
+| Vínculo de la instancia `booka` | ✅ `open` al tercer código | Intentos 1–2: "código incorrecto" y "Iniciando sesión" (sesión inválida, 401); resuelto recreando la instancia. |
+| Log del worker tras `WHATSAPP_ENABLED=true` | ✅ `provider=evolution`, `"buttons":true`, "whatsapp phone linked" | Sin "webhook not configured"; `/readyz` ready. |
+| `GET /webhook/find/booka` | ✅ enabled, `http://booka-api:8080/webhooks/evolution`, `MESSAGES_UPSERT`, cabecera `X-Booka-Webhook-Token` | |
+| `POST https://api.booka.com.co/webhooks/evolution` | ✅ 404 | |
+| QA: `DELETE /instance/logout/booka-qa` | ✅ 200, estado `close` | |

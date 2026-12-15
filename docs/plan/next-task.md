@@ -1,6 +1,12 @@
 # Siguiente tarea
 
 ## Última tarea completada
+**2026-12-15 — WhatsApp por Evolution 2.4.0-rc2 en PROD** (`d158456`): licencia activa, número
+dedicado vinculado a la instancia `booka`, botones encendidos, tope diario 200. QA desvinculado y
+con WhatsApp apagado desde su `.env`. **Sigue:** prueba real del usuario en PROD (una cita suya en
+un negocio real: Confirmar, Cambiar hora y cancelar); luego DIVIPOLA cuando el frontend confirme,
+Dependabot (#139–#142) y, más adelante, la API oficial de Meta (P17: negocio ya verificado).
+
 **2026-12-15 — Confirmar ya no gasta los demás botones:** en QA (`728e4dd`) y validado por el
 usuario en su celular (confirmar, cambiar hora después de confirmar, cancelar, botón gastado).
 **Sigue:** W1/W2 a PROD con autorización, tras responder P63 (Evolution 2.4.0-rc2 con licencia y
