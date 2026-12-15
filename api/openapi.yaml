@@ -2320,6 +2320,29 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /api/v1/businesses/cities:
+    get:
+      tags: [Businesses]
+      operationId: listPublicCities
+      summary: Cities where the public search finds businesses (public)
+      description: |
+        Active cities (with their division and country active) with at least one business the
+        public search shows (`ACTIVE`, valid demo or subscription, and something to book), with
+        how many. The most businesses first, then by name. For the sitemap and for walking the
+        directory without listing every city of the geography (Colombia has 1,122). Refreshed at
+        most once a minute.
+      security: []
+      responses:
+        "200":
+          description: The cities.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicCityList"
+
   /api/v1/businesses/{slug}:
     get:
       tags: [Businesses]
@@ -8956,6 +8979,34 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/City"
+
+    PublicCity:
+      type: object
+      additionalProperties: false
+      required: [id, divisionId, name, businessCount]
+      properties:
+        id:
+          type: string
+          format: uuid
+        divisionId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        businessCount:
+          type: integer
+          minimum: 1
+          description: Businesses the public search shows in the city.
+
+    PublicCityList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicCity"
 
     CreateCountryRequest:
       type: object
