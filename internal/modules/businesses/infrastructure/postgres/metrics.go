@@ -40,6 +40,18 @@ func (t *txStore) BusinessCounts(ctx context.Context) (application.BusinessCount
 	return out, nil
 }
 
+func (t *txStore) ActiveBusinessCities(ctx context.Context) ([]application.BusinessCity, error) {
+	rows, err := t.q.ActiveBusinessCities(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]application.BusinessCity, len(rows))
+	for i, r := range rows {
+		out[i] = application.BusinessCity{BusinessID: r.ID, CityID: r.CityID}
+	}
+	return out, nil
+}
+
 func (t *txStore) PendingSetups(ctx context.Context, after uuid.UUID, limit int) ([]uuid.UUID, error) {
 	return t.q.PendingSetups(ctx, sqlcgen.PendingSetupsParams{After: after, MaxRows: int32(limit)}) //nolint:gosec // a small constant
 }

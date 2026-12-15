@@ -82,6 +82,21 @@ func TestPublicCatalogOnPostgres(t *testing.T) {
 	if got := search(); len(got) != 1 || got[0] != "Barbería Con Oferta Yumbo" {
 		t.Fatalf("search = %v", got)
 	}
+	// The public cities count it (the empty business is not visible); first call, not cached.
+	biz.SetCityNames(NewGeographyService(pool, identity))
+	cities, err := biz.PublicCities(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, c := range cities {
+		if c.ID == city {
+			found = c.Businesses == 1 && c.Name == "Yumbo" && c.DivisionID == pgtest.SeedValleID
+		}
+	}
+	if !found {
+		t.Errorf("public cities = %+v, want Yumbo with 1 business", cities)
+	}
 	pc, err := catalog.PublicCatalog(ctx, slug)
 	if err != nil || len(pc.Services) != 1 || pc.Services[0].PriceMinor != 3_500_000 || len(pc.Professionals) != 1 || pc.Professionals[0].DisplayName != "Juan" {
 		t.Fatalf("public catalog: %+v %v", pc, err)

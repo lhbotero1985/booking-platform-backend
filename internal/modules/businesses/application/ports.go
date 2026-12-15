@@ -61,6 +61,7 @@ type Tx interface {
 	SetImages(ctx context.Context, id uuid.UUID, img domain.Images, now time.Time) error
 	TypesTx
 	MetricsTx
+	PublicCitiesTx
 	SetupTx
 	FavoritesTx
 }
