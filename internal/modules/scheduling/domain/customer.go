@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"github.com/nyaruka/phonenumbers"
 )
 
 // Customer validation errors.
@@ -28,10 +29,13 @@ var (
 	emailShape     = regexp.MustCompile(`^[^\s@]+@[^\s@]+\.[^\s@]+$`)
 	e164           = regexp.MustCompile(`^\+[1-9][0-9]{6,14}$`)
 	colombianLocal = regexp.MustCompile(`^3[0-9]{9}$`)
+	// colombianMobile57 is accepted as before, whatever libphonenumber's metadata says.
+	colombianMobile57 = regexp.MustCompile(`^\+573[0-9]{9}$`)
 )
 
 // ParsePhone normalizes a mobile number to E.164 with the same rule as the accounts (identity):
-// spaces, dashes, dots and parentheses are ignored; a 10-digit Colombian mobile gets +57.
+// spaces, dashes, dots and parentheses are ignored; a 10-digit Colombian mobile gets +57; any
+// other number comes with its country code and must be valid for that country (libphonenumber).
 func ParsePhone(raw string) (string, error) {
 	s := strings.Map(func(r rune) rune {
 		switch r {
@@ -46,7 +50,14 @@ func ParsePhone(raw string) (string, error) {
 	if !e164.MatchString(s) {
 		return "", ErrInvalidPhone
 	}
-	return s, nil
+	if colombianMobile57.MatchString(s) {
+		return s, nil
+	}
+	num, err := phonenumbers.Parse(s, "")
+	if err != nil || !phonenumbers.IsValidNumber(num) {
+		return "", ErrInvalidPhone
+	}
+	return phonenumbers.Format(num, phonenumbers.E164), nil
 }
 
 // ParseEmail normalizes an optional customer email (trimmed, lower case; "" stays ""). It only

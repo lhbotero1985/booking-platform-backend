@@ -2246,3 +2246,16 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - **Arreglo permanente (`feature/prod-api-alias`):** la API de Booka tiene el alias `booka-api` y
   el Caddyfile de PROD apunta a él. Hasta desplegarlo, un despliegue de Clínica vuelve a crear el
   alias `api`: no desplegar Clínica en PROD antes.
+
+## 2026-12-14 · Fase 13 · Teléfonos internacionales (selector de indicativo)
+
+- **Estado:** ✅ En `feature/phone-validation` (pendiente PR a `qa`, requiere autorización).
+- **Contexto:** el frontend agregará un selector de país (Colombia por defecto) en los campos de
+  celular y enviará el número con indicativo. El backend ya aceptaba E.164 de cualquier país;
+  el teléfono del negocio ya se validaba con libphonenumber, pero el de la cuenta (identity) y el
+  de los clientes (scheduling) solo revisaban la forma E.164.
+- **Cambio:** identity y scheduling validan con `phonenumbers` (número válido para su país) y
+  normalizan a E.164. Sin cambios para Colombia: 10 dígitos `3XX…` reciben `+57` y un `+57 3XX…`
+  de 10 dígitos se acepta como antes aunque la metadata no tenga el rango. OpenAPI actualizado.
+- **Archivos:** `identity/domain/phone.go` (+ `phone_test.go`), `scheduling/domain/customer.go`
+  (+ prueba), `api/openapi.yaml`.

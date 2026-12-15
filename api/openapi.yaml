@@ -782,8 +782,8 @@ paths:
       summary: Set the mobile number of the current account
       description: |
         Required to book (T6.3). Normalized to E.164: a 10-digit Colombian mobile (`3XX XXX XXXX`)
-        gets `+57`; any other number must be E.164. Spaces, dashes, dots and parentheses are
-        ignored. Field code `INVALID_PHONE`. Audited without the number.
+        gets `+57`; any other number must come with its country code (`+34 612 345 678`) and be
+        valid for that country. Spaces, dashes, dots and parentheses are ignored. Field code `INVALID_PHONE`. Audited without the number.
       security:
         - bearerAuth: []
         - sessionCookie: []
@@ -8555,7 +8555,8 @@ components:
           maxLength: 32
           description: |
             Mobile number, mandatory (T6.4). Normalized to E.164: a 10-digit Colombian mobile
-            (`3XX XXX XXXX`) gets `+57`. Field codes `REQUIRED`, `INVALID_PHONE`.
+            (`3XX XXX XXXX`) gets `+57`; any other number must come with its country code and be
+            valid for that country. Field codes `REQUIRED`, `INVALID_PHONE`.
 
     VerifyEmailRequest:
       type: object

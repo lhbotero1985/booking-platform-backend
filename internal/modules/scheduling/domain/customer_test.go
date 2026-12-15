@@ -12,12 +12,16 @@ func TestParsePhoneAndName(t *testing.T) {
 	for raw, want := range map[string]string{
 		"3001234567": "+573001234567", " (300) 123-4567 ": "+573001234567", "300.123.4567": "+573001234567",
 		"+57 300 123 4567": "+573001234567", "+1 415 555 0100": "+14155550100",
+		// Other countries, from the clients' country selector: valid for their country.
+		"+34 612 345 678": "+34612345678", "+52 55 1234 5678": "+525512345678", "+57 601 234 5678": "+576012345678",
 	} {
 		if got, err := domain.ParsePhone(raw); err != nil || got != want {
 			t.Errorf("%q → %q %v", raw, got, err)
 		}
 	}
-	for _, raw := range []string{"", "12345", "2001234567", "+0573001234567", "abc", "+57300123456789012"} {
+	for _, raw := range []string{"", "12345", "2001234567", "+0573001234567", "abc", "+57300123456789012",
+		// E.164-shaped but not a number of their country.
+		"+34 612 345 6789", "+1 555 555 0123", "+57 30011122"} {
 		if _, err := domain.ParsePhone(raw); !errors.Is(err, domain.ErrInvalidPhone) {
 			t.Errorf("%q: %v", raw, err)
 		}
