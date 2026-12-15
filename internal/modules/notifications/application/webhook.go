@@ -105,7 +105,8 @@ func (s *Service) apply(ctx context.Context, tx Tx, hash []byte, from string) (d
 	if tok.Recipient != from {
 		return invalid, domain.Content{}, nil // someone else's button: say nothing about the appointment
 	}
-	// Both buttons of a reminder answer once: lock them all, then read the token again.
+	// The buttons of a message change the appointment one at a time: lock them all, then read the
+	// token again.
 	if err := tx.LockMessageTokens(ctx, tok.MessageID); err != nil {
 		return "", domain.Content{}, err
 	}
@@ -150,6 +151,15 @@ func (s *Service) apply(ctx context.Context, tx Tx, hash []byte, from string) (d
 		outcome = invalid
 	case err != nil:
 		return "", domain.Content{}, err
+	}
+	// Like an email's links (T7.7): a confirmation spends only its own button, so the customer can
+	// still change the time or cancel from the same message; past the cut-off nothing is spent (it
+	// may still confirm); anything else spends every button of the message.
+	if outcome == domain.OutcomeConfirmed {
+		return outcome, content, tx.UseActionToken(ctx, hash, now)
+	}
+	if outcome == domain.OutcomeCutoff {
+		return outcome, content, nil
 	}
 	return outcome, content, tx.UseMessageTokens(ctx, tok.MessageID, now)
 }

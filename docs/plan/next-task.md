@@ -1,6 +1,10 @@
 # Siguiente tarea
 
 ## Última tarea completada
+**2026-12-15 — Confirmar ya no gasta los demás botones** en `feature/whatsapp-confirm-keeps-buttons`.
+**Sigue:** PR a `qa` (autorización) y probar en QA confirmar y luego cancelar desde el mismo
+mensaje. W2 ya está en QA (`4e01c79`) con los botones encendidos.
+
 **2026-12-15 — W2, botones de respuesta con Evolution 2.4** en `feature/whatsapp-evolution-buttons`
 (ADR-0038). **Sigue:** PR a `qa` (autorización); en QA poner `EVOLUTION_BUTTONS=true` y
 `EVOLUTION_WEBHOOK_TOKEN` (generado en el servidor), quitar el override
