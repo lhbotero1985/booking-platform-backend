@@ -7,8 +7,10 @@ con `pasar_a_humano`, cae al menú si el modelo falla; tope por hora y uso mensu
 `sqlc:check` e integración ✅ (modelo simulado).
 Probado en el celular del usuario con Claude real (horarios iguales al motor, sin datos
 inventados, paso a persona, ≈ USD 0,01 por respuesta).
-**Sigue:** el usuario rota la llave de Anthropic (quedó escrita en el chat); conjunto de
-evaluación de texto (con aprobación: cuesta dinero);
+Evaluación de texto: 41/41, p90 4,2 s, ≈ USD 0,37 por corrida
+(`docs/testing/assistant-eval-2026-12-17.md`). El usuario decidió no rotar la llave por ahora.
+**Sigue:** PR a `qa` (BOT0 + BOT1 + BOT2) abierto; con autorización: merge, despliegue en QA con
+`ANTHROPIC_API_KEY` en el `.env` del servidor y prueba con el número de QA;
 luego un PR a `qa` con BOT0 + BOT1 + BOT2 (autorización) y aprobación de BOT2a.
 
 **2026-12-17 — BOT1 (canal del asistente, sin IA) listo en `feature/bot1-assistant-channel`:**

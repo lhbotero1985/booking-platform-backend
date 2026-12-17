@@ -2562,3 +2562,14 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - **Pruebas:** `test-results.md` (2026-12-17 · BOT2).
 - **Sigue:** el usuario pone `ANTHROPIC_API_KEY` en su `.env` local; reconstruir DEV y probar en
   el celular; luego el conjunto de evaluación de texto (cuesta dinero: con aprobación).
+
+## 2026-12-17 · BOT2 · Prueba en el celular y evaluación de texto
+
+- **Estado:** ✅ Prueba real en el celular del usuario (horarios iguales al motor, paso a persona,
+  ≈ USD 0,01 por respuesta) y evaluación de texto 41/41 con Claude real (p90 4,2 s).
+- **Archivos:** `infrastructure/claude/eval_test.go` (etiqueta `aieval`, no corre en CI),
+  `infrastructure/claude/testdata/eval-text.json`, `docs/testing/assistant-eval-2026-12-17.md`;
+  instrucciones del modelo ajustadas (no insinuar cupos sin buscar, no decir que reserva, tono
+  natural).
+- **Entorno local:** memoria de Docker Desktop subida de 2 a 8 GB (se caía al compilar).
+- **Sigue:** PR a `qa` con BOT0 + BOT1 + BOT2 (autorizado por el usuario).
