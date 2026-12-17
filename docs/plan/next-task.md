@@ -1,6 +1,16 @@
 # Siguiente tarea
 
 ## Última tarea completada
+**2026-12-17 — BOT2a (notas de voz) en `feature/bot2a-assistant-voice` (nace de BOT4):** el
+worker descarga la nota de Evolution, la transcribe con OpenAI `gpt-transcribe` (pistas con los
+nombres del negocio), guarda solo el texto y responde como si fuera escrita; límites de 2 min y
+10 por hora; confianza baja marcada para que el modelo confirme. Bandeja con la transcripción.
+`task check` e integración ✅.
+**Sigue:** el usuario agrega `OPENAI_API_KEY` al `.env` local → evaluación con 60 notas sintéticas
+(meta ≥ 95 % de fecha y hora en audios claros; costo estimado < USD 3) → prueba en el celular.
+Después, con autorización: el PR único a `qa` (BOT0–BOT4 + BOT2a), despliegue en QA con las dos
+claves y limpieza del montaje local. El frontend ya tiene su prompt (canal y bandeja).
+
 **2026-12-17 — BOT4 (bandeja del equipo) en `feature/bot4-assistant-inbox`:** cuando el cliente
 pide una persona se avisa por correo al equipo (uno por conversación cada 30 min); cualquier miembro
 ve la bandeja, toma la conversación, escribe desde el número del negocio (con su nombre) y la

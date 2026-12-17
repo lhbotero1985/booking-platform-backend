@@ -103,8 +103,14 @@ func TestContractAssistantInbox(t *testing.T) {
 	if got := c.callAuth(t, e.srv, http.MethodPost, base+"/"+conv+"/messages", `{"text":"Hola, te atiende recepción"}`, desk, http.StatusCreated); !strings.Contains(got, `"author":"STAFF"`) {
 		t.Fatalf("reply: %s", got)
 	}
+	// A voice note waiting for its transcript (BOT2a).
+	if err := e.assist.ReceiveMessage(ctx, domain.Inbound{Instance: domain.InstanceName(bizID), WAMessageID: "wa-v", From: "+573001112233",
+		Kind: domain.KindAudio, AudioSeconds: 7, Media: []byte(`{"key":{"id":"wa-v"},"message":{"audioMessage":{"mediaKey":"a2V5"}}}`)}); err != nil {
+		t.Fatal(err)
+	}
 	if got := c.callAuth(t, e.srv, http.MethodGet, base+"/"+conv, "", owner, http.StatusOK); !strings.Contains(got, `"optedOut":false`) ||
-		!strings.Contains(got, `"authorName":"QA"`) {
+		!strings.Contains(got, `"authorName":"QA"`) || !strings.Contains(got, `"transcript":"PENDING","audioSeconds":7`) ||
+		!strings.Contains(got, `"transcript":null,"audioSeconds":null`) || strings.Contains(got, "mediaKey") {
 		t.Fatalf("detail: %s", got)
 	}
 	c.callAuth(t, e.srv, http.MethodPost, base+"/"+conv+"/take", `{"force":true}`, owner, http.StatusOK)

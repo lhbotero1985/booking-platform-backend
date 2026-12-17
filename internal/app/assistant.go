@@ -11,6 +11,7 @@ import (
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/infrastructure/claude"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/infrastructure/gateway"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/infrastructure/notice"
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/infrastructure/openai"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/infrastructure/postgres"
 	businesses "github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/contract"
 	identity "github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/contract"
@@ -37,7 +38,8 @@ type AssistantBusinesses interface {
 // instance per business on the server of the reminders; its events come back through the
 // assistant's own webhook. With knowledge and booking (the worker: it runs the turns) and
 // ANTHROPIC_API_KEY, Claude answers the free text (BOT2) and proposes bookings, cancellations and
-// reschedules the customer accepts with a button (BOT3). Only the switches are logged, never a key
+// reschedules the customer accepts with a button (BOT3); with OPENAI_API_KEY the voice notes are
+// transcribed first (BOT2a). Only the switches are logged, never a key
 // or token. With notifier (the worker) the team is told by email when a customer asks for a person.
 func NewAssistantService(cfg config.Config, pool *pgxpool.Pool, jobs postgres.JobInserter, biz AssistantBusinesses,
 	ids AssistantIdentity, knowledge application.Knowledge, booking application.Booking, notifier application.TeamNotifier,
@@ -48,25 +50,30 @@ func NewAssistantService(cfg config.Config, pool *pgxpool.Pool, jobs postgres.Jo
 	if knowledge != nil && booking != nil && a.AnthropicAPIKey != "" {
 		model = claude.New(claude.Config{APIKey: a.AnthropicAPIKey, Model: a.Model, Effort: a.Effort})
 	}
+	var transcriber application.Transcriber
+	if knowledge != nil && a.OpenAIAPIKey != "" {
+		transcriber = openai.New(openai.Config{APIKey: a.OpenAIAPIKey, Model: a.TranscribeModel})
+	}
 	logger.Info("whatsapp assistant", slog.Bool("enabled", a.Enabled), slog.Int("max_instances", a.MaxInstances),
 		slog.Int("allowlist", len(a.Allowlist)), slog.Bool("ai", model != nil), slog.String("model", a.Model),
-		slog.String("effort", a.Effort))
+		slog.String("effort", a.Effort), slog.Bool("voice", transcriber != nil), slog.String("transcribe_model", a.TranscribeModel))
 	gw := gateway.New(
 		evolution.New(evolution.Config{BaseURL: cfg.Notifications.EvolutionAPIURL, APIKey: cfg.Notifications.EvolutionAPIKey}),
 		gateway.Config{WebhookURL: a.WebhookURL, WebhookToken: a.WebhookToken},
 	)
 	return application.NewService(application.Deps{
-		Store:      postgres.NewStore(pool, jobs),
-		Gateway:    gw,
-		Model:      model,
-		Knowledge:  knowledge,
-		Booking:    booking,
-		Businesses: assistantBusinesses{biz},
-		Authz:      ids,
-		Team:       ids,
-		Notifier:   notifier,
-		Clock:      clock.System{},
-		Logger:     logger,
+		Store:       postgres.NewStore(pool, jobs),
+		Gateway:     gw,
+		Model:       model,
+		Knowledge:   knowledge,
+		Booking:     booking,
+		Businesses:  assistantBusinesses{biz},
+		Authz:       ids,
+		Team:        ids,
+		Notifier:    notifier,
+		Transcriber: transcriber,
+		Clock:       clock.System{},
+		Logger:      logger,
 		Config: application.Config{
 			Enabled: a.Enabled, Allowlist: a.Allowlist, MaxInstances: a.MaxInstances, PublicAppURL: cfg.PublicAppURL,
 			MaxMessagesPerHour: a.MaxMessagesPerHour,

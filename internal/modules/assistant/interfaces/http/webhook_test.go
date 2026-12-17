@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
@@ -68,6 +69,39 @@ func TestParseEvent(t *testing.T) {
 	}
 	if _, err := httpapi.ParseEvent([]byte(`not json`)); err == nil {
 		t.Fatal("invalid JSON accepted")
+	}
+}
+
+// A voice note keeps its length and the reference to download it: the message's key and the
+// audio's address, key and type, without its preview.
+func TestParseVoiceNote(t *testing.T) {
+	audio := `{"audioMessage":{"url":"https://mmg.whatsapp.net/v/t62","mimetype":"audio/ogg; codecs=opus","fileSha256":"c2hh","fileLength":"5021",` +
+		`"seconds":14,"ptt":true,"mediaKey":"a2V5","fileEncSha256":"ZW5j","directPath":"/v/t62","mediaKeyTimestamp":"1765983600","waveform":"` +
+		strings.Repeat("A", 88) + `","contextInfo":{}}}`
+	ev, err := httpapi.ParseEvent([]byte(msg(instance, fromCustomer, audio)))
+	if err != nil || ev.Message == nil {
+		t.Fatalf("%+v %v", ev, err)
+	}
+	m := ev.Message
+	if m.Kind != domain.KindAudio || m.AudioSeconds != 14 || m.Text != "" {
+		t.Fatalf("%+v", m)
+	}
+	var ref struct {
+		Key     map[string]any            `json:"key"`
+		Message map[string]map[string]any `json:"message"`
+	}
+	if err := json.Unmarshal(m.Media, &ref); err != nil {
+		t.Fatal(err)
+	}
+	a := ref.Message["audioMessage"]
+	if ref.Key["id"] != "WA1" || a["mediaKey"] != "a2V5" || a["directPath"] != "/v/t62" || a["mimetype"] == nil ||
+		a["waveform"] != nil || a["contextInfo"] != nil || len(m.Media) > domain.MaxMediaRef {
+		t.Fatalf("reference: %s", m.Media)
+	}
+	// Without a media key there is nothing to download: no reference (the worker says so).
+	ev, _ = httpapi.ParseEvent([]byte(msg(instance, fromCustomer, `{"audioMessage":{"seconds":"7"}}`)))
+	if ev.Message.Media != nil || ev.Message.AudioSeconds != 7 {
+		t.Fatalf("%+v", ev.Message)
 	}
 }
 

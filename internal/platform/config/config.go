@@ -226,6 +226,11 @@ type Assistant struct {
 	Model              string
 	Effort             string
 	MaxMessagesPerHour int
+	// BOT2a: with OpenAIAPIKey (OPENAI_API_KEY; secret, never logged) the worker transcribes voice
+	// notes with TranscribeModel (ASSISTANT_TRANSCRIBE_MODEL, default gpt-transcribe). Without a
+	// key the customer is asked to write instead.
+	OpenAIAPIKey    string
+	TranscribeModel string
 }
 
 // ClinicalToken configures the Ed25519 key that signs the tokens of Booka Clínica (ADR-0034).
@@ -380,6 +385,9 @@ func Load(getenv func(string) string) (Config, error) {
 		Model:              p.str("ASSISTANT_MODEL", "claude-opus-5-5"),
 		Effort:             p.str("ASSISTANT_EFFORT", "low"),
 		MaxMessagesPerHour: int(p.intRange("ASSISTANT_MAX_MESSAGES_PER_HOUR", 30, 1, 500)),
+
+		OpenAIAPIKey:    strings.TrimSpace(p.getenv("OPENAI_API_KEY")),
+		TranscribeModel: p.str("ASSISTANT_TRANSCRIBE_MODEL", "gpt-transcribe"),
 	}
 	if cfg.Database.MigratorURL == "" {
 		cfg.Database.MigratorURL = cfg.Database.URL
@@ -818,6 +826,8 @@ func (p *parser) validateEvolution(env Env, n Notifications) {
 var (
 	anthropicKey = regexp.MustCompile(`^[A-Za-z0-9_-]{20,300}$`)
 	modelName    = regexp.MustCompile(`^claude-[a-z0-9-]{1,60}$`)
+	openAIKey    = regexp.MustCompile(`^sk-[A-Za-z0-9_-]{20,300}$`)
+	transcriber  = regexp.MustCompile(`^(gpt|whisper)-[a-z0-9.-]{1,60}$`)
 )
 
 func (p *parser) validateAssistant(env Env, a Assistant, n Notifications) {
@@ -826,6 +836,12 @@ func (p *parser) validateAssistant(env Env, a Assistant, n Notifications) {
 	}
 	if a.AnthropicAPIKey != "" && !anthropicKey.MatchString(a.AnthropicAPIKey) {
 		p.fail("ANTHROPIC_API_KEY", "must be 20-300 letters, digits, - or _")
+	}
+	if a.OpenAIAPIKey != "" && !openAIKey.MatchString(a.OpenAIAPIKey) {
+		p.fail("OPENAI_API_KEY", "must start with sk- and have 20-300 letters, digits, - or _")
+	}
+	if !transcriber.MatchString(a.TranscribeModel) {
+		p.fail("ASSISTANT_TRANSCRIBE_MODEL", "must be an OpenAI transcription model id, e.g. gpt-transcribe")
 	}
 	if !modelName.MatchString(a.Model) {
 		p.fail("ASSISTANT_MODEL", "must be a Claude model id, e.g. claude-opus-5-5")

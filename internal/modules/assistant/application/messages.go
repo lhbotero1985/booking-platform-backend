@@ -78,6 +78,13 @@ func (s *Service) ReceiveMessage(ctx context.Context, in domain.Inbound) error {
 			ID: uuid.Must(uuid.NewV7()), BusinessID: businessID, ConversationID: conv.ID, Direction: domain.In,
 			Kind: in.Kind, Body: domain.Truncate(body), WAMessageID: in.WAMessageID, Status: domain.StatusReceived, CreatedAt: now,
 		}
+		if in.Kind == domain.KindAudio {
+			// The worker transcribes it (BOT2a); only the reference to download it is kept meanwhile.
+			m.AudioSeconds, m.Media, m.Transcript = max(in.AudioSeconds, 0), in.Media, domain.TranscriptPending
+			if len(m.Media) > domain.MaxMediaRef {
+				m.Media = nil // unusable: the worker answers that it could not hear it
+			}
+		}
 		inserted, err := tx.InsertInbound(ctx, m)
 		if err != nil || !inserted {
 			return err
@@ -133,6 +140,9 @@ func (s *Service) ProcessConversation(ctx context.Context, businessID, conversat
 	if errors.Is(err, ErrNotFound) {
 		info = BusinessInfo{}
 	} else if err != nil {
+		return err
+	}
+	if err := s.transcribeReceived(ctx, businessID, conversationID, info); err != nil {
 		return err
 	}
 	now := s.clock.Now()
@@ -378,6 +388,7 @@ func (s *Service) turn(conv *domain.Conversation, contact *domain.Contact, msgs 
 ) (replies []domain.Reply, wantsModel bool) {
 	intents := make([]domain.Intent, 0, len(msgs))
 	proposal := ""
+	lastMsg := msgs[len(msgs)-1]
 	for _, m := range msgs {
 		i := domain.IntentOf(domain.Inbound{Kind: m.Kind, Text: m.Body}, chat)
 		if i == domain.IntentProposal {
@@ -436,7 +447,9 @@ func (s *Service) turn(conv *domain.Conversation, contact *domain.Contact, msgs 
 	if chat && last == domain.IntentChat {
 		return out, true
 	}
-	if r, ok := domain.Answer(last, biz); ok && last != domain.IntentStart {
+	if last == domain.IntentUnsupported && lastMsg.Kind == domain.KindAudio {
+		out = append(out, domain.AudioReply(lastMsg.Transcript))
+	} else if r, ok := domain.Answer(last, biz); ok && last != domain.IntentStart {
 		out = append(out, r)
 	} else {
 		out = append(out, domain.Menu(biz))

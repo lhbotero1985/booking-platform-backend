@@ -2429,6 +2429,23 @@ Rama `feature/phase13-prod-stack` (desde `qa` `ee56712`).
 | Cancelar | ✅ | "Quiero cancelar la cita" → resumen; **Cancelar cita** → `CANCELLED`, `cancelled_by = CUSTOMER`, evento `CANCELLED`, correo al dueño. |
 | Tiempos y errores | ✅ | Respuestas del modelo en 3–7 s; botones al instante; sin advertencias ni errores en el log del worker. WhatsApp al cliente omitido porque las notificaciones por WhatsApp están apagadas en local (esperado). |
 
+## 2026-12-17 · BOT2a · Notas de voz
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `go test ./internal/modules/assistant/...` | ✅ | Dominio: la transcripción se lee como texto (chat, HUMANO, STOP), nota vacía → no soportada, respuestas fijas distintas por motivo. Aplicación: `TestVoiceNoteIsTranscribedAndAnswered` (descarga del número del negocio, pistas con negocio/profesionales/servicios, historial «[Nota de voz:]», solo el texto guardado, referencia borrada, uso 1 nota y 14 s; repetir el job no transcribe de nuevo), `TestDoubtfulVoiceNote` (confianza 0,41 → «transcripción dudosa»; instrucciones mencionan las notas de voz), `TestVoiceNoteProblems` (más de 2 min, transcriptor falla, descarga falla, sin referencia, silencio: respuesta fija y sin modelo; el silencio sí se cuenta en el uso porque se transcribió), `TestVoiceNotesHourlyCap` (10 transcritas, la 11.ª → LIMIT), `TestVoiceNoteAsCommandAndForTheTeam` (decir «humano» pasa a persona sin modelo; con la conversación en el equipo la nota se transcribe y el asistente calla), `TestVoiceNoteWithoutTranscription` (sin clave pide escribir y queda SKIPPED; número apagado → no se transcribe). HTTP: `TestParseVoiceNote` (duración y referencia sin vista previa ni `contextInfo`; sin llave no hay referencia). OpenAI (servidor falso): campos del formulario de `gpt-transcribe` y de los modelos anteriores, confianza por log-probabilidades, errores sin clave ni mensaje de OpenAI. |
+| `go test ./internal/platform/evolution/ ./internal/platform/config/` | ✅ | `TestDownloadMedia` (ruta y cuerpo, base64, 400, respuesta sin audio, respuesta de más de 16 MB). `TestAssistantConfig` con `OPENAI_API_KEY` y `ASSISTANT_TRANSCRIBE_MODEL` (formato inválido rechazado sin repetir el valor). |
+| Pruebas de mutación | ✅ | Sin el tope por hora → falla `TestVoiceNotesHourlyCap`; sin el umbral de confianza → falla `TestDoubtfulVoiceNote`. Código restaurado. |
+| `go test ./tests/security/` | ✅ | Sin rutas nuevas; aislamiento entre negocios igual. |
+| `go test ./api/ ./internal/app/ -run 'TestContractAssistant\|TestEveryRouteIsDocumented'` | ✅ | El detalle de la bandeja con una nota pendiente valida contra el esquema (`transcript: PENDING`, `audioSeconds: 7`; `null` en los demás mensajes) y no expone la referencia (`mediaKey`). |
+| `go test -tags integration ./internal/app/ -run 'TestAssistantVoice\|TestAssistantInbox'` | ✅ | `TestAssistantVoiceOnPostgres`: la nota llega `PENDING` con referencia; al procesarla queda `DONE`, con el texto y sin referencia; uso 1 nota y 9 s; un segundo guardado se rechaza; el conteo por hora la ve; una nota que llega con el número encendido y se procesa apagado queda `SKIPPED` sin referencia; la base rechaza una referencia en una nota ya transcrita. |
+| `go test -tags aieval -run TestVoiceEvalCases` | ✅ | Los 60 casos de la evaluación piden un horario libre del profesional (sin llamar a ninguna API). |
+| `task check` | ✅ | build, vet, lint (0 issues), pruebas, `govulncheck` sin vulnerabilidades. `golangci-lint --build-tags aieval` del arnés: 0 issues. |
+| `task sqlc:check` | ✅ | |
+| `task test:integration` (suite completa) | ✅ | 63 paquetes, incluida `migrate` (Up/Down/Up con 00062). |
+| Evaluación de voz (60 notas, OpenAI + Claude reales) | ⏳ | Pendiente de `OPENAI_API_KEY`. |
+| Prueba en el celular | ⏳ | Pendiente. |
+
 ## 2026-12-17 · BOT4 · Bandeja del equipo
 
 | Comando / prueba | Resultado | Observaciones |

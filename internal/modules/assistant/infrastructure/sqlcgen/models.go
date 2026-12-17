@@ -50,21 +50,24 @@ type AssistantConversation struct {
 }
 
 type AssistantMessage struct {
-	ID             uuid.UUID
-	BusinessID     uuid.UUID
-	ConversationID uuid.UUID
-	Direction      string
-	Kind           string
-	Body           string
-	Buttons        []byte
-	WaMessageID    *string
-	Status         string
-	ErrorCode      *string
-	CreatedAt      time.Time
-	ProcessedAt    *time.Time
-	SentAt         *time.Time
-	AuthorUserID   *uuid.UUID
-	AuthorName     *string
+	ID              uuid.UUID
+	BusinessID      uuid.UUID
+	ConversationID  uuid.UUID
+	Direction       string
+	Kind            string
+	Body            string
+	Buttons         []byte
+	WaMessageID     *string
+	Status          string
+	ErrorCode       *string
+	CreatedAt       time.Time
+	ProcessedAt     *time.Time
+	SentAt          *time.Time
+	AuthorUserID    *uuid.UUID
+	AuthorName      *string
+	AudioSeconds    *int32
+	Media           []byte
+	TranscriptState *string
 }
 
 type AssistantProposal struct {

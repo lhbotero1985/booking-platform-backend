@@ -90,6 +90,10 @@ el cliente** (no las del personal):
   conversación en `HUMAN` y avisa por correo a dueños, recepción y auxiliares (uno por conversación
   cada 30 min). Cualquier miembro la toma, escribe desde el número del negocio (queda con su nombre)
   y la devuelve al asistente desde la bandeja del portal. Ver `docs/plan/decisions.md` (BOT4).
+  *Actualización (BOT2a, 2026-12-17):* las notas de voz se transcriben en el worker antes del turno
+  con OpenAI `gpt-transcribe` (Claude no recibe audio); el audio se descarga de Evolution con la
+  referencia que dio el webhook, vive solo en memoria y no se guarda: queda el texto. Ver
+  `docs/plan/decisions.md` (BOT2a).
 
 ### 5. Herramientas del modelo
 

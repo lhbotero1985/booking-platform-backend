@@ -2,6 +2,7 @@ package evolution_test
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -161,6 +162,41 @@ func TestPhoneOf(t *testing.T) {
 	for want, jids := range cases {
 		if got := evolution.PhoneOf(jids...); got != want {
 			t.Errorf("PhoneOf(%v) = %q, want %q", jids, got, want)
+		}
+	}
+}
+
+// A voice note is downloaded with the reference the webhook gave (Evolution need not store it).
+func TestDownloadMedia(t *testing.T) {
+	ctx := context.Background()
+	audio := []byte("OggS\x00voice")
+	c, calls := server(t, func(c call) (int, string) {
+		msg, _ := c.body["message"].(map[string]any)
+		key, _ := msg["key"].(map[string]any)
+		switch key["id"] {
+		case "BAD":
+			return http.StatusBadRequest, `{"status":400,"response":{"message":["Error: Not Found"]}}`
+		case "EMPTY":
+			return http.StatusCreated, `{"mediaType":"audioMessage","base64":""}`
+		case "HUGE":
+			return http.StatusCreated, `{"base64":"` + strings.Repeat("A", 17<<20) + `"}`
+		}
+		return http.StatusCreated, `{"mediaType":"audioMessage","mimetype":"audio/ogg; codecs=opus","base64":"` + base64.StdEncoding.EncodeToString(audio) + `"}`
+	})
+	ref := json.RawMessage(`{"key":{"id":"WA1","remoteJid":"573001112233@s.whatsapp.net"},"message":{"audioMessage":{"mediaKey":"a2V5","directPath":"/v/t62"}}}`)
+	m, err := c.DownloadMedia(ctx, "biz-1", ref)
+	if err != nil || string(m.Data) != string(audio) || m.MIMEType != "audio/ogg; codecs=opus" {
+		t.Fatalf("%+v %v", m, err)
+	}
+	got := (*calls)[0]
+	msg, _ := got.body["message"].(map[string]any)
+	if got.path != "/chat/getBase64FromMediaMessage/biz-1" || got.body["convertToMp4"] != false || msg["message"] == nil {
+		t.Fatalf("call %+v", got)
+	}
+	for id, code := range map[string]string{"BAD": evolution.CodeRejected, "EMPTY": evolution.CodeNoMedia, "HUGE": evolution.CodeTooLarge} {
+		r := json.RawMessage(strings.Replace(string(ref), `"WA1"`, `"`+id+`"`, 1))
+		if _, err := c.DownloadMedia(ctx, "biz-1", r); !evolution.IsCode(err, code) {
+			t.Fatalf("%s: %v", id, err)
 		}
 	}
 }

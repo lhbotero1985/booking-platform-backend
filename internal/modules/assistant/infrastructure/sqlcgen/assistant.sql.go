@@ -50,9 +50,12 @@ func (q *Queries) ActiveChannels(ctx context.Context) ([]AssistantChannel, error
 }
 
 const addUsage = `-- name: AddUsage :exec
-INSERT INTO assistant_usage AS u (business_id, month, replies, failures, tool_calls, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO assistant_usage AS u (business_id, month, replies, failures, tool_calls, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
+                                  transcriptions, audio_seconds)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 ON CONFLICT (business_id, month) DO UPDATE SET
+    transcriptions = u.transcriptions + EXCLUDED.transcriptions,
+    audio_seconds = u.audio_seconds + EXCLUDED.audio_seconds,
     replies = u.replies + EXCLUDED.replies,
     failures = u.failures + EXCLUDED.failures,
     tool_calls = u.tool_calls + EXCLUDED.tool_calls,
@@ -72,6 +75,8 @@ type AddUsageParams struct {
 	OutputTokens     int64
 	CacheReadTokens  int64
 	CacheWriteTokens int64
+	Transcriptions   int32
+	AudioSeconds     int32
 }
 
 func (q *Queries) AddUsage(ctx context.Context, arg AddUsageParams) error {
@@ -85,6 +90,8 @@ func (q *Queries) AddUsage(ctx context.Context, arg AddUsageParams) error {
 		arg.OutputTokens,
 		arg.CacheReadTokens,
 		arg.CacheWriteTokens,
+		arg.Transcriptions,
+		arg.AudioSeconds,
 	)
 	return err
 }
@@ -293,6 +300,27 @@ func (q *Queries) CountInboundSince(ctx context.Context, arg CountInboundSincePa
 	return count, err
 }
 
+const countTranscribedSince = `-- name: CountTranscribedSince :one
+SELECT count(*) FROM assistant_messages m
+JOIN assistant_conversations c ON c.business_id = m.business_id AND c.id = m.conversation_id
+WHERE m.business_id = $1 AND c.customer_phone = $2 AND m.direction = 'IN' AND m.kind = 'AUDIO'
+  AND m.transcript_state IN ('DONE', 'DOUBTFUL') AND m.created_at >= $3
+`
+
+type CountTranscribedSinceParams struct {
+	BusinessID    uuid.UUID
+	CustomerPhone string
+	CreatedAt     time.Time
+}
+
+// Voice notes of a number transcribed since a time, in any conversation (hourly cap, BOT2a).
+func (q *Queries) CountTranscribedSince(ctx context.Context, arg CountTranscribedSinceParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countTranscribedSince, arg.BusinessID, arg.CustomerPhone, arg.CreatedAt)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countWaiting = `-- name: CountWaiting :one
 SELECT count(*) FROM assistant_conversations WHERE business_id = $1 AND status = 'HUMAN' AND taken_by IS NULL
 `
@@ -429,19 +457,23 @@ func (q *Queries) InboxConversations(ctx context.Context, arg InboxConversations
 }
 
 const insertInbound = `-- name: InsertInbound :execrows
-INSERT INTO assistant_messages (id, business_id, conversation_id, direction, kind, body, wa_message_id, status, created_at)
-VALUES ($1, $2, $3, 'IN', $4, $5, $6, 'RECEIVED', $7)
+INSERT INTO assistant_messages (id, business_id, conversation_id, direction, kind, body, wa_message_id, status, created_at,
+                                audio_seconds, media, transcript_state)
+VALUES ($1, $2, $3, 'IN', $4, $5, $6, 'RECEIVED', $7, $8, $9, $10)
 ON CONFLICT (business_id, wa_message_id) WHERE direction = 'IN' DO NOTHING
 `
 
 type InsertInboundParams struct {
-	ID             uuid.UUID
-	BusinessID     uuid.UUID
-	ConversationID uuid.UUID
-	Kind           string
-	Body           string
-	WaMessageID    *string
-	CreatedAt      time.Time
+	ID              uuid.UUID
+	BusinessID      uuid.UUID
+	ConversationID  uuid.UUID
+	Kind            string
+	Body            string
+	WaMessageID     *string
+	CreatedAt       time.Time
+	AudioSeconds    *int32
+	Media           []byte
+	TranscriptState *string
 }
 
 func (q *Queries) InsertInbound(ctx context.Context, arg InsertInboundParams) (int64, error) {
@@ -453,6 +485,9 @@ func (q *Queries) InsertInbound(ctx context.Context, arg InsertInboundParams) (i
 		arg.Body,
 		arg.WaMessageID,
 		arg.CreatedAt,
+		arg.AudioSeconds,
+		arg.Media,
+		arg.TranscriptState,
 	)
 	if err != nil {
 		return 0, err
@@ -557,7 +592,8 @@ func (q *Queries) LockConversationSending(ctx context.Context, conversationID uu
 }
 
 const markProcessed = `-- name: MarkProcessed :exec
-UPDATE assistant_messages SET status = 'PROCESSED', processed_at = $1
+UPDATE assistant_messages SET status = 'PROCESSED', processed_at = $1, media = NULL,
+    transcript_state = CASE WHEN transcript_state = 'PENDING' THEN 'SKIPPED' ELSE transcript_state END
 WHERE business_id = $2 AND id = ANY($3::uuid[]) AND direction = 'IN'
 `
 
@@ -567,6 +603,8 @@ type MarkProcessedParams struct {
 	Ids         []uuid.UUID
 }
 
+// The reference to download a voice note goes with the processing; one not transcribed by then is
+// SKIPPED (BOT2a).
 func (q *Queries) MarkProcessed(ctx context.Context, arg MarkProcessedParams) error {
 	_, err := q.db.Exec(ctx, markProcessed, arg.ProcessedAt, arg.BusinessID, arg.Ids)
 	return err
@@ -605,7 +643,7 @@ func (q *Queries) OpenConversationForUpdate(ctx context.Context, arg OpenConvers
 }
 
 const pendingOutbound = `-- name: PendingOutbound :many
-SELECT id, business_id, conversation_id, direction, kind, body, buttons, wa_message_id, status, error_code, created_at, processed_at, sent_at, author_user_id, author_name FROM assistant_messages
+SELECT id, business_id, conversation_id, direction, kind, body, buttons, wa_message_id, status, error_code, created_at, processed_at, sent_at, author_user_id, author_name, audio_seconds, media, transcript_state FROM assistant_messages
 WHERE business_id = $1 AND conversation_id = $2 AND direction = 'OUT' AND status = 'PENDING'
 ORDER BY created_at, id
 `
@@ -640,6 +678,9 @@ func (q *Queries) PendingOutbound(ctx context.Context, arg PendingOutboundParams
 			&i.SentAt,
 			&i.AuthorUserID,
 			&i.AuthorName,
+			&i.AudioSeconds,
+			&i.Media,
+			&i.TranscriptState,
 		); err != nil {
 			return nil, err
 		}
@@ -714,7 +755,7 @@ func (q *Queries) PurgeMessages(ctx context.Context, createdAt time.Time) (int64
 }
 
 const receivedMessages = `-- name: ReceivedMessages :many
-SELECT id, business_id, conversation_id, direction, kind, body, buttons, wa_message_id, status, error_code, created_at, processed_at, sent_at, author_user_id, author_name FROM assistant_messages
+SELECT id, business_id, conversation_id, direction, kind, body, buttons, wa_message_id, status, error_code, created_at, processed_at, sent_at, author_user_id, author_name, audio_seconds, media, transcript_state FROM assistant_messages
 WHERE business_id = $1 AND conversation_id = $2 AND direction = 'IN' AND status = 'RECEIVED'
 ORDER BY created_at, id
 `
@@ -749,6 +790,9 @@ func (q *Queries) ReceivedMessages(ctx context.Context, arg ReceivedMessagesPara
 			&i.SentAt,
 			&i.AuthorUserID,
 			&i.AuthorName,
+			&i.AudioSeconds,
+			&i.Media,
+			&i.TranscriptState,
 		); err != nil {
 			return nil, err
 		}
@@ -761,7 +805,7 @@ func (q *Queries) ReceivedMessages(ctx context.Context, arg ReceivedMessagesPara
 }
 
 const recentMessages = `-- name: RecentMessages :many
-SELECT id, business_id, conversation_id, direction, kind, body, buttons, wa_message_id, status, error_code, created_at, processed_at, sent_at, author_user_id, author_name FROM assistant_messages
+SELECT id, business_id, conversation_id, direction, kind, body, buttons, wa_message_id, status, error_code, created_at, processed_at, sent_at, author_user_id, author_name, audio_seconds, media, transcript_state FROM assistant_messages
 WHERE business_id = $1 AND conversation_id = $2
 ORDER BY created_at DESC, id DESC
 LIMIT $3
@@ -799,6 +843,9 @@ func (q *Queries) RecentMessages(ctx context.Context, arg RecentMessagesParams) 
 			&i.SentAt,
 			&i.AuthorUserID,
 			&i.AuthorName,
+			&i.AudioSeconds,
+			&i.Media,
+			&i.TranscriptState,
 		); err != nil {
 			return nil, err
 		}
@@ -853,6 +900,33 @@ func (q *Queries) SaveOutboundResult(ctx context.Context, arg SaveOutboundResult
 		arg.SentAt,
 	)
 	return err
+}
+
+const saveTranscript = `-- name: SaveTranscript :execrows
+UPDATE assistant_messages SET body = $1, transcript_state = $2, media = NULL
+WHERE business_id = $3 AND id = $4 AND direction = 'IN' AND kind = 'AUDIO'
+  AND status = 'RECEIVED' AND transcript_state = 'PENDING'
+`
+
+type SaveTranscriptParams struct {
+	Body            string
+	TranscriptState *string
+	BusinessID      uuid.UUID
+	ID              uuid.UUID
+}
+
+// The text of a voice note (BOT2a), once: only while it waits to be transcribed and processed.
+func (q *Queries) SaveTranscript(ctx context.Context, arg SaveTranscriptParams) (int64, error) {
+	result, err := q.db.Exec(ctx, saveTranscript,
+		arg.Body,
+		arg.TranscriptState,
+		arg.BusinessID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const updateConversation = `-- name: UpdateConversation :exec

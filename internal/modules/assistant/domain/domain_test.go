@@ -132,22 +132,45 @@ func TestReplies(t *testing.T) {
 
 // With the model, free text and the menu's numbers go to it; buttons and the fixed words do not.
 func TestIntentOfWithChat(t *testing.T) {
-	cases := map[domain.Inbound]domain.Intent{
-		{Kind: domain.KindText, Text: "hola"}:                                       domain.IntentChat,
-		{Kind: domain.KindText, Text: "1"}:                                          domain.IntentChat,
-		{Kind: domain.KindText, Text: "¿Qué precio tiene el corte?"}:                domain.IntentChat,
-		{Kind: domain.KindText, Text: "Menú"}:                                       domain.IntentMenu,
-		{Kind: domain.KindText, Text: "STOP"}:                                       domain.IntentStop,
-		{Kind: domain.KindText, Text: "iniciar"}:                                    domain.IntentStart,
-		{Kind: domain.KindText, Text: "humano"}:                                     domain.IntentHuman,
-		{Kind: domain.KindButton, Text: domain.ButtonServices}:                      domain.IntentServices,
-		{Kind: domain.KindAudio}:                                                    domain.IntentUnsupported,
-		{Kind: domain.KindText, Text: "quiero hablar con una persona por favor ya"}: domain.IntentChat,
+	cases := []struct {
+		in   domain.Inbound
+		want domain.Intent
+	}{
+		{domain.Inbound{Kind: domain.KindText, Text: "hola"}, domain.IntentChat},
+		{domain.Inbound{Kind: domain.KindText, Text: "1"}, domain.IntentChat},
+		{domain.Inbound{Kind: domain.KindText, Text: "¿Qué precio tiene el corte?"}, domain.IntentChat},
+		{domain.Inbound{Kind: domain.KindText, Text: "Menú"}, domain.IntentMenu},
+		{domain.Inbound{Kind: domain.KindText, Text: "STOP"}, domain.IntentStop},
+		{domain.Inbound{Kind: domain.KindText, Text: "iniciar"}, domain.IntentStart},
+		{domain.Inbound{Kind: domain.KindText, Text: "humano"}, domain.IntentHuman},
+		{domain.Inbound{Kind: domain.KindButton, Text: domain.ButtonServices}, domain.IntentServices},
+		{domain.Inbound{Kind: domain.KindAudio}, domain.IntentUnsupported},
+		{domain.Inbound{Kind: domain.KindOther}, domain.IntentUnsupported},
+		// A voice note's transcript reads as written text (BOT2a).
+		{domain.Inbound{Kind: domain.KindAudio, Text: "  "}, domain.IntentUnsupported},
+		{domain.Inbound{Kind: domain.KindAudio, Text: "Quiero un corte mañana a las 3"}, domain.IntentChat},
+		{domain.Inbound{Kind: domain.KindAudio, Text: "Humano."}, domain.IntentHuman},
+		{domain.Inbound{Kind: domain.KindAudio, Text: "Stop"}, domain.IntentStop},
+		{domain.Inbound{Kind: domain.KindText, Text: "quiero hablar con una persona por favor ya"}, domain.IntentChat},
 	}
-	for in, want := range cases {
-		if got := domain.IntentOf(in, true); got != want {
-			t.Errorf("IntentOf(%v %q, chat) = %s, want %s", in.Kind, in.Text, got, want)
+	for _, c := range cases {
+		if got := domain.IntentOf(c.in, true); got != c.want {
+			t.Errorf("IntentOf(%v %q, chat) = %s, want %s", c.in.Kind, c.in.Text, got, c.want)
 		}
+	}
+}
+
+func TestAudioReplies(t *testing.T) {
+	seen := map[string]bool{}
+	for _, st := range []domain.TranscriptState{domain.TranscriptTooLong, domain.TranscriptLimit, domain.TranscriptFailed, domain.TranscriptSkipped} {
+		r := domain.AudioReply(st)
+		if r.Kind != domain.KindText || r.Text == "" || seen[r.Text] {
+			t.Errorf("AudioReply(%s) = %+v", st, r)
+		}
+		seen[r.Text] = true
+	}
+	if !domain.TranscriptDone.Heard() || !domain.TranscriptDoubtful.Heard() || domain.TranscriptFailed.Heard() || domain.TranscriptPending.Heard() {
+		t.Error("Heard")
 	}
 }
 

@@ -10,6 +10,7 @@ package evolution
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -54,7 +55,9 @@ const (
 	CodeProvider          = "PROVIDER_ERROR" // 5xx or an unreadable answer
 	CodeRejected          = "REJECTED"       // other 4xx
 	CodeAlreadyExists     = "INSTANCE_EXISTS"
-	maxResponse           = 256 << 10 // a QR code in base64 is ~10 KB
+	CodeTooLarge          = "TOO_LARGE" // an answer over the limit
+	CodeNoMedia           = "NO_MEDIA"  // the media could not be read from the answer
+	maxResponse           = 256 << 10   // a QR code in base64 is ~10 KB
 	instanceCreateTimeout = 30 * time.Second
 )
 
@@ -250,6 +253,42 @@ func (c *Client) SendText(ctx context.Context, name, number, text string) (strin
 	})
 }
 
+// maxMedia bounds a downloaded media message (its base64 answer): a 2-minute voice note is
+// ~0.5 MB; an audio file of the same length, a few MB.
+const maxMedia = 16 << 20
+
+// Media is a downloaded media message.
+type Media struct {
+	Data     []byte
+	MIMEType string
+}
+
+// DownloadMedia downloads and decrypts a media message the instance received. message is the
+// WhatsApp message as the webhook gave it ({"key":…,"message":{"audioMessage":…}}): Evolution
+// downloads it with that reference, without needing to have stored it.
+func (c *Client) DownloadMedia(ctx context.Context, name string, message json.RawMessage) (Media, error) {
+	status, raw, err := c.doLimit(ctx, http.MethodPost, "/chat/getBase64FromMediaMessage/"+url.PathEscape(name),
+		map[string]any{"message": message, "convertToMp4": false}, maxMedia)
+	if err != nil {
+		return Media{}, err
+	}
+	if err := expect(status, raw, http.StatusOK, http.StatusCreated); err != nil {
+		return Media{}, err
+	}
+	var out struct {
+		Base64   string `json:"base64"`
+		MIMEType string `json:"mimetype"`
+	}
+	if json.Unmarshal(raw, &out) != nil || out.Base64 == "" {
+		return Media{}, &Error{Status: status, Code: CodeNoMedia}
+	}
+	data, err := base64.StdEncoding.DecodeString(out.Base64)
+	if err != nil {
+		return Media{}, &Error{Status: status, Code: CodeNoMedia}
+	}
+	return Media{Data: data, MIMEType: out.MIMEType}, nil
+}
+
 // Button is a reply button: the label the customer sees and the id it answers with.
 type Button struct {
 	Label, ID string
@@ -287,6 +326,10 @@ func (c *Client) send(ctx context.Context, path, name string, body map[string]an
 }
 
 func (c *Client) do(ctx context.Context, method, path string, body any) (int, []byte, error) {
+	return c.doLimit(ctx, method, path, body, maxResponse)
+}
+
+func (c *Client) doLimit(ctx context.Context, method, path string, body any, limit int64) (int, []byte, error) {
 	var rd io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)
@@ -309,9 +352,12 @@ func (c *Client) do(ctx context.Context, method, path string, body any) (int, []
 		return 0, nil, &Error{Code: CodeUnreachable, err: unwrapTransport(err)}
 	}
 	defer func() { _ = resp.Body.Close() }()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxResponse))
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err != nil {
 		return 0, nil, &Error{Code: CodeUnreachable, err: unwrapTransport(err)}
+	}
+	if int64(len(raw)) > limit {
+		return 0, nil, &Error{Status: resp.StatusCode, Code: CodeTooLarge}
 	}
 	return resp.StatusCode, raw, nil
 }

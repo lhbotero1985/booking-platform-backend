@@ -24,6 +24,8 @@ type Querier interface {
 	CountActiveChannels(ctx context.Context) (int64, error)
 	// Messages a number sent to the business since a time, in any conversation (hourly cap).
 	CountInboundSince(ctx context.Context, arg CountInboundSinceParams) (int64, error)
+	// Voice notes of a number transcribed since a time, in any conversation (hourly cap, BOT2a).
+	CountTranscribedSince(ctx context.Context, arg CountTranscribedSinceParams) (int64, error)
 	// Conversations passed to a person that no one of the team took yet.
 	CountWaiting(ctx context.Context, businessID uuid.UUID) (int64, error)
 	CreateConversation(ctx context.Context, arg CreateConversationParams) (int64, error)
@@ -37,6 +39,8 @@ type Querier interface {
 	// WhatsApp assistant (BOT1). Every query names the business.
 	LockCapacity(ctx context.Context) error
 	LockConversationSending(ctx context.Context, conversationID uuid.UUID) error
+	// The reference to download a voice note goes with the processing; one not transcribed by then is
+	// SKIPPED (BOT2a).
 	MarkProcessed(ctx context.Context, arg MarkProcessedParams) error
 	OpenConversationForUpdate(ctx context.Context, arg OpenConversationForUpdateParams) (AssistantConversation, error)
 	PendingOutbound(ctx context.Context, arg PendingOutboundParams) ([]AssistantMessage, error)
@@ -48,6 +52,8 @@ type Querier interface {
 	RecentMessages(ctx context.Context, arg RecentMessagesParams) ([]AssistantMessage, error)
 	ReplaceOpenProposals(ctx context.Context, arg ReplaceOpenProposalsParams) (int64, error)
 	SaveOutboundResult(ctx context.Context, arg SaveOutboundResultParams) error
+	// The text of a voice note (BOT2a), once: only while it waits to be transcribed and processed.
+	SaveTranscript(ctx context.Context, arg SaveTranscriptParams) (int64, error)
 	UpdateConversation(ctx context.Context, arg UpdateConversationParams) error
 	UpsertChannel(ctx context.Context, arg UpsertChannelParams) error
 	UpsertContact(ctx context.Context, arg UpsertContactParams) error

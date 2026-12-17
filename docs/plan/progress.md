@@ -2616,3 +2616,25 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   devolvió la conversación; el asistente retomó (`test-results.md`).
 - **Sigue:** prompt para el frontend (bandeja en el portal);
   aprobación de BOT2a o del PR a `qa`.
+
+## 2026-12-17 · BOT2a · Notas de voz (local)
+
+- **Estado:** 🟡 Código y pruebas automáticas en `feature/bot2a-assistant-voice` (nace de BOT4).
+  Falta la evaluación con 60 audios (requiere `OPENAI_API_KEY`) y la prueba en el celular. Sin PR
+  (un solo PR a `qa` al final, con autorización).
+- **Cambio:**
+  - Migración 00062: duración, referencia temporal y estado de la transcripción en
+    `assistant_messages`; `transcriptions` y `audio_seconds` en `assistant_usage`.
+  - Webhook: guarda la duración y la referencia del audio (sin vista previa).
+  - `platform/evolution`: `DownloadMedia` (`/chat/getBase64FromMediaMessage`, tope 16 MB).
+  - Puerto `Transcriber` y paquete `assistant/infrastructure/openai` (`gpt-transcribe`, español,
+    pistas con los nombres del negocio, confianza por log-probabilidades).
+  - Worker: transcribe antes del turno, fuera de la transacción; límites de 2 min y 10 por hora;
+    respuestas fijas cuando no se puede; el modelo recibe «[Nota de voz:]» o «transcripción dudosa».
+  - Bandeja: `transcript` y `audioSeconds` en los mensajes (OpenAPI).
+  - Configuración: `OPENAI_API_KEY`, `ASSISTANT_TRANSCRIBE_MODEL` (DEV, QA y PROD).
+  - Evaluación de voz (`-tags aieval`, `TestVoiceEval`): 60 notas sintéticas con acentos y ruido.
+- **Decisiones:** `decisions.md` (2026-12-17 · BOT2a).
+- **Pruebas:** `test-results.md` (2026-12-17 · BOT2a).
+- **Sigue:** el usuario pone `OPENAI_API_KEY` en el `.env` local → evaluación de voz → prueba en el
+  celular; luego el PR único a `qa` (con autorización).

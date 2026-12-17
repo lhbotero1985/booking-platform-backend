@@ -54,6 +54,8 @@ type Deps struct {
 	Team Team
 	// Notifier emails the team when a customer asks for a person (BOT4); nil sends nothing.
 	Notifier TeamNotifier
+	// Transcriber turns voice notes into text (BOT2a); nil asks the customer to write instead.
+	Transcriber Transcriber
 }
 
 // Service implements the assistant use cases.
@@ -70,6 +72,8 @@ type Service struct {
 	booking   Booking
 	team      Team
 	notifier  TeamNotifier
+	// transcriber: nil when voice notes are not understood.
+	transcriber Transcriber
 }
 
 // NewService builds the service.
@@ -87,7 +91,8 @@ func NewService(d Deps) *Service {
 		d.Model = nil // the model needs the business's data and the bookings
 	}
 	return &Service{store: d.Store, gw: d.Gateway, biz: d.Businesses, authz: d.Authz, clock: d.Clock, logger: d.Logger, cfg: d.Config,
-		model: d.Model, knowledge: d.Knowledge, booking: d.Booking, team: d.Team, notifier: d.Notifier}
+		model: d.Model, knowledge: d.Knowledge, booking: d.Booking, team: d.Team, notifier: d.Notifier,
+		transcriber: d.Transcriber}
 }
 
 // Field error codes (Problem.errors[].message).

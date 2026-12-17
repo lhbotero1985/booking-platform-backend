@@ -179,6 +179,9 @@ type messageDTO struct {
 	Status     string     `json:"status"` // RECEIVED/PROCESSED (IN); PENDING/SENT/FAILED (OUT)
 	CreatedAt  time.Time  `json:"createdAt"`
 	SentAt     *time.Time `json:"sentAt"`
+	// Voice notes (BOT2a): text is the transcript; transcript says how it went.
+	Transcript   *string `json:"transcript"`
+	AudioSeconds *int    `json:"audioSeconds"`
 }
 
 func toMessageDTO(m domain.Message) messageDTO {
@@ -194,6 +197,13 @@ func toMessageDTO(m domain.Message) messageDTO {
 	}
 	for _, b := range m.Buttons {
 		d.Buttons = append(d.Buttons, b.Label)
+	}
+	if m.Kind == domain.KindAudio {
+		st, secs := string(m.Transcript), m.AudioSeconds
+		if st == "" {
+			st = string(domain.TranscriptSkipped) // received before BOT2a
+		}
+		d.Transcript, d.AudioSeconds = &st, &secs
 	}
 	return d
 }

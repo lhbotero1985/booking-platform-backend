@@ -235,6 +235,10 @@ func (t *tx) MarkProcessed(_ context.Context, businessID uuid.UUID, ids []uuid.U
 	for i, m := range t.s.Messages {
 		if m.BusinessID == businessID && slices.Contains(ids, m.ID) {
 			t.s.Messages[i].Status, t.s.Messages[i].ProcessedAt = domain.StatusProcessed, at
+			t.s.Messages[i].Media = nil
+			if m.Transcript == domain.TranscriptPending {
+				t.s.Messages[i].Transcript = domain.TranscriptSkipped
+			}
 		}
 	}
 	return nil
@@ -320,6 +324,8 @@ type Gateway struct {
 	Webhooks  map[string]int // name → times set
 	Deleted   []string
 	Sent      []Sent
+	// Downloads are the instances voice notes were downloaded from (BOT2a).
+	Downloads []string
 	// Fail, when set, is returned by the calls named by its key ("create", "connect", "text",
 	// "buttons", "fetch", "list").
 	Fail map[string]error

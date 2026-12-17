@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"encoding/json"
 	"strings"
 	"time"
 	"unicode"
@@ -72,7 +73,7 @@ type MessageKind string
 const (
 	KindText   MessageKind = "TEXT"   // written text
 	KindButton MessageKind = "BUTTON" // a reply button the customer pressed
-	KindAudio  MessageKind = "AUDIO"  // a voice note (transcribed from BOT2a)
+	KindAudio  MessageKind = "AUDIO"  // a voice note; Body is its transcript (BOT2a)
 	KindOther  MessageKind = "OTHER"  // image, sticker, location… (not understood)
 	KindNotice MessageKind = "NOTICE" // the privacy notice (outbound)
 	KindMenu   MessageKind = "MENU"   // the menu with buttons (outbound)
@@ -123,6 +124,11 @@ type Message struct {
 	// uuid.Nil for the customer's messages and the assistant's.
 	AuthorUserID uuid.UUID
 	AuthorName   string
+	// Voice notes (BOT2a): their length, the reference to download them while they wait (never
+	// the audio) and how the transcription went; Body is the transcript.
+	AudioSeconds int
+	Media        json.RawMessage
+	Transcript   TranscriptState
 }
 
 // Button is a reply button of an outbound message.
@@ -139,6 +145,9 @@ type Inbound struct {
 	Kind        MessageKind
 	Text        string // TEXT: the text; BUTTON: the button's id
 	SentAt      time.Time
+	// AUDIO (BOT2a): the length WhatsApp reports and what the gateway needs to download it.
+	AudioSeconds int
+	Media        json.RawMessage
 }
 
 // Truncate cuts s to MaxBody characters.
@@ -162,7 +171,7 @@ const (
 	IntentHuman        Intent = "HUMAN"        // "Hablar con una persona" button or HUMANO
 	IntentStop         Intent = "STOP"         // STOP: never answer this number again
 	IntentStart        Intent = "START"        // INICIAR: undo a STOP
-	IntentUnsupported  Intent = "UNSUPPORTED"  // audio or media (until BOT2a)
+	IntentUnsupported  Intent = "UNSUPPORTED"  // media, or a voice note without a transcript
 	IntentProposal     Intent = "PROPOSAL"     // a button of a proposal (BOT3)
 )
 
@@ -191,8 +200,12 @@ func IntentOf(m Inbound, chat bool) Intent {
 			return IntentProposal
 		}
 		return IntentMenu
-	case KindAudio, KindOther:
+	case KindOther:
 		return IntentUnsupported
+	case KindAudio: // its transcript reads as written text (BOT2a)
+		if strings.TrimSpace(m.Text) == "" {
+			return IntentUnsupported
+		}
 	default: // written text
 	}
 	switch word(m.Text) {

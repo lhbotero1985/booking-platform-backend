@@ -439,6 +439,38 @@ configurable desde su `.env`. Runbook `docs/operations/whatsapp-evolution.md`.
   y no se puede aceptar escribiendo (a propósito: solo el botón confirma); el cliente puede pedir
   una persona. Con Evolution 2.4 los botones funcionan (BOT1).
 
+## 2026-12-17 · BOT2a — Notas de voz (aprobado por el usuario: «arranca BOT2a con OpenAI»)
+
+- **Claude no recibe audio:** la API de Mensajes acepta texto, imágenes y PDF, no audio. Se necesita
+  un paso de voz a texto; el usuario aprobó OpenAI (decisión 12).
+- **Modelo de transcripción: `gpt-transcribe`** (USD 0,0045/min), no `gpt-4o-mini-transcribe`
+  (USD 0,003/min) como decía el plan. OpenAI marcó `gpt-4o-mini-transcribe` como obsoleto
+  (apagado el 2027-02-26); su reemplazo es `gpt-transcribe`, que además recibe pistas de
+  vocabulario (`keywords[]`). Configurable con `ASSISTANT_TRANSCRIBE_MODEL`: con los modelos
+  anteriores se manda el idioma y los nombres en el `prompt`.
+- **Pistas:** el nombre del negocio, de sus profesionales y de sus servicios (máx. 60) van como
+  `keywords[]`; idioma `es`. Los nombres propios son lo que más falla sin pistas.
+- **Dónde y cuándo:** en el worker, antes del turno y **fuera de la transacción** (como el modelo).
+  El webhook guarda la duración y la **referencia** para descargar el audio (la dirección cifrada
+  de WhatsApp, su llave y su tipo; nunca el audio ni su vista previa). El worker la pide a Evolution
+  (`POST /chat/getBase64FromMediaMessage`, con el mensaje completo: Evolution no guarda mensajes,
+  `DATABASE_SAVE_DATA_NEW_MESSAGE=false`), la manda a OpenAI y la descarta: el audio vive solo en
+  memoria. La referencia se borra al transcribir o al procesar el mensaje.
+- **Se guarda solo el texto** (`body`) y cómo fue (`transcript_state`): `DONE`, `DOUBTFUL`
+  (confianza baja), `TOO_LONG` (> 2 min, decisión 8), `LIMIT` (> 10 por hora por número, §9),
+  `FAILED` (no se pudo descargar ni escuchar, o era silencio) o `SKIPPED` (sin transcriptor, o el
+  asistente o el número apagados). Una nota se transcribe una sola vez aunque el job se repita.
+- **Confianza baja:** media geométrica de las probabilidades de los tokens (`include[]=logprobs`)
+  menor a 0,6 → `DOUBTFUL`. El modelo la recibe marcada «transcripción dudosa» y confirma servicio,
+  día y hora antes de proponer. Igual nada se agenda sin el botón del cliente (BOT3).
+- **La transcripción se lee como texto:** sirve para hablar con el modelo y también para los
+  comandos (decir «humano» o «stop» funciona). Sin transcripción, el cliente recibe una respuesta
+  fija según el motivo (más de 2 minutos, demasiadas notas, no se escuchó, o no hay notas de voz).
+- **El equipo ve la transcripción** en la bandeja (`text`, `transcript`, `audioSeconds`), también
+  cuando la conversación ya la atiende una persona.
+- **Uso:** `assistant_usage.transcriptions` y `audio_seconds` por mes (para los topes de BOT6).
+- **Sin `OPENAI_API_KEY`** el asistente sigue igual y pide escribir. Solo el worker usa la clave.
+
 ## 2026-12-17 · BOT4 — Bandeja del equipo (pasar a una persona; dentro del plan aprobado)
 
 - **Cualquier miembro atiende** (decisión 6): la bandeja la usan todos los roles del negocio

@@ -11388,7 +11388,7 @@ components:
     AssistantMessage:
       type: object
       additionalProperties: false
-      required: [id, direction, author, authorName, kind, text, buttons, status, createdAt, sentAt]
+      required: [id, direction, author, authorName, kind, text, buttons, status, createdAt, sentAt, transcript, audioSeconds]
       properties:
         id: { type: string, format: uuid }
         direction: { type: string, enum: [IN, OUT] }
@@ -11396,7 +11396,7 @@ components:
         authorName: { type: [string, "null"], description: The member who wrote it (STAFF). }
         kind:
           type: string
-          description: "TEXT, BUTTON (a button the customer pressed; text is its label), AUDIO and OTHER (no text), NOTICE, MENU or PROPOSAL."
+          description: "TEXT, BUTTON (a button the customer pressed; text is its label), AUDIO (a voice note; text is its transcript, empty when it could not be heard), OTHER (no text), NOTICE, MENU or PROPOSAL."
         text: { type: string }
         buttons:
           type: array
@@ -11407,6 +11407,14 @@ components:
           enum: [RECEIVED, PROCESSED, PENDING, SENT, FAILED]
         createdAt: { type: string, format: date-time }
         sentAt: { type: [string, "null"], format: date-time }
+        transcript:
+          type: [string, "null"]
+          enum: [PENDING, DONE, DOUBTFUL, TOO_LONG, LIMIT, FAILED, SKIPPED, null]
+          description: >-
+            Only for AUDIO: PENDING (being transcribed), DONE, DOUBTFUL (low confidence; read with care), TOO_LONG
+            (over 2 minutes), LIMIT (too many voice notes in an hour), FAILED (could not be heard) or SKIPPED (not
+            transcribed). The audio itself is never stored.
+        audioSeconds: { type: [integer, "null"], minimum: 0, description: Only for AUDIO, its length. }
     AssistantConversationDetail:
       type: object
       additionalProperties: false

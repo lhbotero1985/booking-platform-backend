@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"slices"
 	"time"
 
@@ -154,10 +155,16 @@ func (t *txStore) SaveConversation(ctx context.Context, c domain.Conversation) e
 }
 
 func (t *txStore) InsertInbound(ctx context.Context, m domain.Message) (bool, error) {
-	n, err := t.q.InsertInbound(ctx, sqlcgen.InsertInboundParams{
+	p := sqlcgen.InsertInboundParams{
 		ID: m.ID, BusinessID: m.BusinessID, ConversationID: m.ConversationID, Kind: string(m.Kind), Body: m.Body,
 		WaMessageID: optString(m.WAMessageID), CreatedAt: m.CreatedAt,
-	})
+		Media: media(m.Media), TranscriptState: optString(string(m.Transcript)),
+	}
+	if m.Kind == domain.KindAudio {
+		secs := int32(min(max(m.AudioSeconds, 0), math.MaxInt32)) //nolint:gosec // bounded
+		p.AudioSeconds = &secs
+	}
+	n, err := t.q.InsertInbound(ctx, p)
 	if err != nil || n == 0 {
 		return false, err
 	}
@@ -196,7 +203,30 @@ func (t *txStore) AddUsage(ctx context.Context, businessID uuid.UUID, month time
 		Replies: int32(u.Replies), Failures: int32(u.Failures), ToolCalls: int32(u.ToolCalls), //nolint:gosec // per turn: tiny
 		InputTokens: u.Tokens.InputTokens, OutputTokens: u.Tokens.OutputTokens,
 		CacheReadTokens: u.Tokens.CacheReadTokens, CacheWriteTokens: u.Tokens.CacheWriteTokens,
+		Transcriptions: int32(u.Transcriptions), AudioSeconds: int32(u.AudioSeconds), //nolint:gosec // per voice note: tiny
 	})
+}
+
+// SaveTranscript implements application.Tx (BOT2a).
+func (t *txStore) SaveTranscript(ctx context.Context, m domain.Message) (bool, error) {
+	n, err := t.q.SaveTranscript(ctx, sqlcgen.SaveTranscriptParams{
+		Body: m.Body, TranscriptState: optString(string(m.Transcript)), BusinessID: m.BusinessID, ID: m.ID,
+	})
+	return n > 0, err
+}
+
+// CountTranscribedSince implements application.Tx (BOT2a).
+func (t *txStore) CountTranscribedSince(ctx context.Context, businessID uuid.UUID, phone string, since time.Time) (int, error) {
+	n, err := t.q.CountTranscribedSince(ctx, sqlcgen.CountTranscribedSinceParams{BusinessID: businessID, CustomerPhone: phone, CreatedAt: since})
+	return int(n), err
+}
+
+// media is the stored reference of a voice note (NULL without one).
+func media(raw json.RawMessage) []byte {
+	if len(raw) == 0 {
+		return nil
+	}
+	return raw
 }
 
 func (t *txStore) MarkProcessed(ctx context.Context, businessID uuid.UUID, ids []uuid.UUID, at time.Time) error {
@@ -291,6 +321,10 @@ func toMessages(rows []sqlcgen.AssistantMessage) ([]domain.Message, error) {
 			Kind: domain.MessageKind(r.Kind), Body: r.Body, WAMessageID: str(r.WaMessageID), Status: domain.MessageStatus(r.Status),
 			ErrorCode: str(r.ErrorCode), CreatedAt: r.CreatedAt, ProcessedAt: tm(r.ProcessedAt), SentAt: tm(r.SentAt),
 			AuthorUserID: uid(r.AuthorUserID), AuthorName: str(r.AuthorName),
+			Media: json.RawMessage(r.Media), Transcript: domain.TranscriptState(str(r.TranscriptState)),
+		}
+		if r.AudioSeconds != nil {
+			m.AudioSeconds = int(*r.AudioSeconds)
 		}
 		if len(r.Buttons) > 0 {
 			if err := json.Unmarshal(r.Buttons, &m.Buttons); err != nil {

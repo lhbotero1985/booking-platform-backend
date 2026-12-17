@@ -22,6 +22,7 @@ type aiEnv struct {
 	model         *assistanttest.Model
 	know          *assistanttest.Knowledge
 	booking       *assistanttest.Booking
+	voice         *assistanttest.Transcriber
 	svcID, p1, p2 uuid.UUID
 	loc           *time.Location
 	month         time.Time
@@ -43,7 +44,7 @@ func newAIEnv(t *testing.T, mut func(*application.Config)) *aiEnv {
 			owner: identity.Principal{UserID: uuid.Must(uuid.NewV7())}, notifier: &assistanttest.Notifier{},
 		},
 		model: &assistanttest.Model{Usage: application.ModelUsage{InputTokens: 1000, OutputTokens: 100, CacheReadTokens: 800}},
-		know:  assistanttest.NewKnowledge(), booking: &assistanttest.Booking{},
+		know:  assistanttest.NewKnowledge(), booking: &assistanttest.Booking{}, voice: assistanttest.NewTranscriber(),
 		svcID: uuid.Must(uuid.NewV7()), p1: uuid.Must(uuid.NewV7()), p2: uuid.Must(uuid.NewV7()),
 		loc: loc, month: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC),
 	}
@@ -69,7 +70,7 @@ func newAIEnv(t *testing.T, mut func(*application.Config)) *aiEnv {
 	}
 	e.svc = application.NewService(application.Deps{
 		Store: e.store, Gateway: e.gw, Clock: e.clock, Config: cfg, Model: e.model, Knowledge: e.know, Booking: e.booking,
-		Notifier: e.notifier, Team: assistanttest.Team{e.biz: {e.owner.UserID: "Ana Dueña"}},
+		Notifier: e.notifier, Team: assistanttest.Team{e.biz: {e.owner.UserID: "Ana Dueña"}}, Transcriber: e.voice,
 		Businesses: assistanttest.Businesses{e.biz: {Name: "Barbería Don Pepe", Slug: "don-pepe", Open: true}},
 		Authz:      roles{e.owner.UserID: {e.biz: identity.RoleOwner}},
 	})

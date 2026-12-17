@@ -82,8 +82,9 @@ LIMIT @max_rows;
 SELECT count(*) FROM assistant_conversations WHERE business_id = $1 AND status = 'HUMAN' AND taken_by IS NULL;
 
 -- name: InsertInbound :execrows
-INSERT INTO assistant_messages (id, business_id, conversation_id, direction, kind, body, wa_message_id, status, created_at)
-VALUES ($1, $2, $3, 'IN', $4, $5, $6, 'RECEIVED', $7)
+INSERT INTO assistant_messages (id, business_id, conversation_id, direction, kind, body, wa_message_id, status, created_at,
+                                audio_seconds, media, transcript_state)
+VALUES ($1, $2, $3, 'IN', $4, $5, $6, 'RECEIVED', $7, $8, $9, $10)
 ON CONFLICT (business_id, wa_message_id) WHERE direction = 'IN' DO NOTHING;
 
 -- name: ReceivedMessages :many
@@ -92,7 +93,10 @@ WHERE business_id = $1 AND conversation_id = $2 AND direction = 'IN' AND status 
 ORDER BY created_at, id;
 
 -- name: MarkProcessed :exec
-UPDATE assistant_messages SET status = 'PROCESSED', processed_at = @processed_at
+-- The reference to download a voice note goes with the processing; one not transcribed by then is
+-- SKIPPED (BOT2a).
+UPDATE assistant_messages SET status = 'PROCESSED', processed_at = @processed_at, media = NULL,
+    transcript_state = CASE WHEN transcript_state = 'PENDING' THEN 'SKIPPED' ELSE transcript_state END
 WHERE business_id = @business_id AND id = ANY(@ids::uuid[]) AND direction = 'IN';
 
 -- name: InsertOutbound :exec
@@ -140,10 +144,26 @@ SELECT count(*) FROM assistant_messages m
 JOIN assistant_conversations c ON c.business_id = m.business_id AND c.id = m.conversation_id
 WHERE m.business_id = $1 AND c.customer_phone = $2 AND m.direction = 'IN' AND m.created_at >= $3;
 
+-- name: SaveTranscript :execrows
+-- The text of a voice note (BOT2a), once: only while it waits to be transcribed and processed.
+UPDATE assistant_messages SET body = @body, transcript_state = @transcript_state, media = NULL
+WHERE business_id = @business_id AND id = @id AND direction = 'IN' AND kind = 'AUDIO'
+  AND status = 'RECEIVED' AND transcript_state = 'PENDING';
+
+-- name: CountTranscribedSince :one
+-- Voice notes of a number transcribed since a time, in any conversation (hourly cap, BOT2a).
+SELECT count(*) FROM assistant_messages m
+JOIN assistant_conversations c ON c.business_id = m.business_id AND c.id = m.conversation_id
+WHERE m.business_id = $1 AND c.customer_phone = $2 AND m.direction = 'IN' AND m.kind = 'AUDIO'
+  AND m.transcript_state IN ('DONE', 'DOUBTFUL') AND m.created_at >= $3;
+
 -- name: AddUsage :exec
-INSERT INTO assistant_usage AS u (business_id, month, replies, failures, tool_calls, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO assistant_usage AS u (business_id, month, replies, failures, tool_calls, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
+                                  transcriptions, audio_seconds)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 ON CONFLICT (business_id, month) DO UPDATE SET
+    transcriptions = u.transcriptions + EXCLUDED.transcriptions,
+    audio_seconds = u.audio_seconds + EXCLUDED.audio_seconds,
     replies = u.replies + EXCLUDED.replies,
     failures = u.failures + EXCLUDED.failures,
     tool_calls = u.tool_calls + EXCLUDED.tool_calls,

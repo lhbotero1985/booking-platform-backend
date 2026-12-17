@@ -5,7 +5,8 @@
   Evolution de QA. BOT2 hecho y probado (`feature/bot2-assistant-ai`, PR #168).
   BOT3 aprobado y con código en `feature/bot3-assistant-booking` (probado en el celular).
   BOT4 aprobado y con código en `feature/bot4-assistant-inbox` (bandeja del equipo; probado en el
-  celular). Ninguna fase siguiente empieza sin aprobación.
+  celular). BOT2a aprobado y con código en `feature/bot2a-assistant-voice` (notas de voz; falta la
+  evaluación con 60 audios y el celular). Ninguna fase siguiente empieza sin aprobación.
 - **Decisiones de arquitectura:** ADR-0039 (asistente) y ADR-0040 (número por negocio).
 - **Nombres:** las fases se llaman BOT0…BOT7 para no confundirlas con los bloques A–E de la
   fase 12.
@@ -187,8 +188,10 @@ Conclusiones:
 
 ## 7. Transcripción
 
-**Proveedor:** OpenAI, modelo `gpt-4o-mini-transcribe`, elegido por Claude a pedido del usuario
-(sin comparar tres proveedores):
+**Proveedor:** OpenAI, elegido por Claude a pedido del usuario (sin comparar tres proveedores).
+Claude no recibe audio, por eso hace falta este paso. Modelo: **`gpt-transcribe`** (USD 0,0045/min),
+porque `gpt-4o-mini-transcribe` quedó obsoleto (OpenAI lo apaga el 2027-02-26; decisión de BOT2a en
+`decisions.md`). Se configura con `ASSISTANT_TRANSCRIBE_MODEL`:
 
 - buen desempeño en español y con ruido;
 - de los más baratos del mercado (del orden de USD 0.003 por minuto; confirmar el precio vigente);

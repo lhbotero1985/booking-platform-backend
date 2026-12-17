@@ -5,6 +5,7 @@ package gateway
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/application"
@@ -89,6 +90,15 @@ func (g *Gateway) SendButtons(ctx context.Context, name, to, title, text, footer
 		btns = append(btns, evolution.Button{Label: b.Label, ID: b.ID})
 	}
 	return g.c.SendButtons(ctx, name, to, title, text, footer, btns)
+}
+
+// DownloadAudio implements application.Gateway (BOT2a).
+func (g *Gateway) DownloadAudio(ctx context.Context, name string, media json.RawMessage) (application.Audio, error) {
+	m, err := g.c.DownloadMedia(ctx, name, media)
+	if err != nil {
+		return application.Audio{}, err
+	}
+	return application.Audio{Data: m.Data, MIME: m.MIMEType}, nil
 }
 
 // Permanent implements application.Gateway.

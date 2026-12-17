@@ -1,0 +1,1022 @@
+[
+ {
+  "id": "voz-01",
+  "text": "Hola, buenas. Soy Carlos Pérez, quiero un corte clásico mañana a las tres de la tarde con Beto.",
+  "voice": "coral",
+  "accent": "cali",
+  "instructions": "Habla en español como una persona de Cali, Colombia: acento caleño, cálido, natural, como en una nota de voz de WhatsApp.",
+  "noise": "none",
+  "snr": 0,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "cut",
+   "professional": "beto",
+   "date": "2026-12-18",
+   "time": "15:00"
+  }
+ },
+ {
+  "id": "voz-02",
+  "text": "Buenas tardes, habla Andrés Gómez. ¿Me puede agendar un arreglo de barba el sábado a las cinco de la tarde con Beto?",
+  "voice": "ash",
+  "accent": "paisa",
+  "instructions": "Habla en español como una persona de Medellín: acento paisa marcado y cantadito, natural, como en una nota de voz de WhatsApp.",
+  "noise": "none",
+  "snr": 0,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "beard",
+   "professional": "beto",
+   "date": "2026-12-19",
+   "time": "17:00"
+  }
+ },
+ {
+  "id": "voz-03",
+  "text": "Hola, mi nombre es Julián Ríos. Necesito corte y barba el martes a las diez de la mañana con Ana.",
+  "voice": "ballad",
+  "accent": "rolo",
+  "instructions": "Habla en español como una persona de Bogotá: acento rolo, cortés y pausado, como en una nota de voz de WhatsApp.",
+  "noise": "street",
+  "snr": 12,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "combo",
+   "professional": "ana",
+   "date": "2026-12-22",
+   "time": "10:00"
+  }
+ },
+ {
+  "id": "voz-04",
+  "text": "Buenas, soy Daniela Torres, quería un diseño de cejas con Ana el lunes a las once de la mañana.",
+  "voice": "sage",
+  "accent": "costa",
+  "instructions": "Habla en español como una persona de Barranquilla: acento costeño, rápido, aspirando algunas eses, como en una nota de voz de WhatsApp.",
+  "noise": "dryer",
+  "snr": 6,
+  "speed": 1.15,
+  "knownCustomer": false,
+  "expect": {
+   "service": "brows",
+   "professional": "ana",
+   "date": "2026-12-21",
+   "time": "11:00"
+  }
+ },
+ {
+  "id": "voz-05",
+  "text": "Quiubo, soy Sebastián Mejía. Un corte pues, pasado mañana a las cuatro y media de la tarde, con el que esté.",
+  "voice": "verse",
+  "accent": "rapido",
+  "instructions": "Habla en español colombiano muy rápido y con muletillas, algo apurado, como en una nota de voz de WhatsApp.",
+  "noise": "music",
+  "snr": 12,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "cut",
+   "professional": "",
+   "date": "2026-12-19",
+   "time": "16:30"
+  }
+ },
+ {
+  "id": "voz-06",
+  "text": "Hola, ¿qué más? Habla Felipe Castro. Quiero cortarme el pelo hoy a las cuatro de la tarde con Ana.",
+  "voice": "echo",
+  "accent": "cali",
+  "instructions": "Habla en español como una persona de Cali, Colombia: acento caleño, cálido, natural, como en una nota de voz de WhatsApp.",
+  "noise": "none",
+  "snr": 0,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "cut",
+   "professional": "ana",
+   "date": "2026-12-17",
+   "time": "16:00"
+  }
+ },
+ {
+  "id": "voz-07",
+  "text": "Buenos días, soy Mauricio Silva. Para el miércoles a las dos y media de la tarde, corte clásico con Beto, por favor.",
+  "voice": "nova",
+  "accent": "paisa",
+  "instructions": "Habla en español como una persona de Medellín: acento paisa marcado y cantadito, natural, como en una nota de voz de WhatsApp.",
+  "noise": "street",
+  "snr": 6,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "cut",
+   "professional": "beto",
+   "date": "2026-12-23",
+   "time": "14:30"
+  }
+ },
+ {
+  "id": "voz-08",
+  "text": "Hola, soy Camilo Rojas, quisiera barba mañana al mediodía con Beto.",
+  "voice": "onyx",
+  "accent": "rolo",
+  "instructions": "Habla en español como una persona de Bogotá: acento rolo, cortés y pausado, como en una nota de voz de WhatsApp.",
+  "noise": "none",
+  "snr": 0,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "beard",
+   "professional": "beto",
+   "date": "2026-12-18",
+   "time": "12:00"
+  }
+ },
+ {
+  "id": "voz-09",
+  "text": "Hola hola, soy Esteban Vargas. ¿Hay corte el sábado a las ocho de la mañana con Ana?",
+  "voice": "shimmer",
+  "accent": "costa",
+  "instructions": "Habla en español como una persona de Barranquilla: acento costeño, rápido, aspirando algunas eses, como en una nota de voz de WhatsApp.",
+  "noise": "music",
+  "snr": 12,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "cut",
+   "professional": "ana",
+   "date": "2026-12-19",
+   "time": "08:00"
+  }
+ },
+ {
+  "id": "voz-10",
+  "text": "Buenas noches, habla Ricardo León. Quiero corte más barba el viernes a las seis de la tarde con Beto.",
+  "voice": "alloy",
+  "accent": "rapido",
+  "instructions": "Habla en español colombiano muy rápido y con muletillas, algo apurado, como en una nota de voz de WhatsApp.",
+  "noise": "dryer",
+  "snr": 6,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "combo",
+   "professional": "beto",
+   "date": "2026-12-18",
+   "time": "18:00"
+  }
+ },
+ {
+  "id": "voz-11",
+  "text": "Hola, soy Natalia Cruz. Diseño de cejas mañana a las nueve de la mañana con Ana, porfa.",
+  "voice": "coral",
+  "accent": "cali",
+  "instructions": "Habla en español como una persona de Cali, Colombia: acento caleño, cálido, natural, como en una nota de voz de WhatsApp.",
+  "noise": "none",
+  "snr": 0,
+  "speed": 1.15,
+  "knownCustomer": false,
+  "expect": {
+   "service": "brows",
+   "professional": "ana",
+   "date": "2026-12-18",
+   "time": "09:00"
+  }
+ },
+ {
+  "id": "voz-12",
+  "text": "Ey, soy Jhon Fredy Ospina. Mándeme un corte para el jueves que viene a las siete de la noche con Beto.",
+  "voice": "ash",
+  "accent": "paisa",
+  "instructions": "Habla en español como una persona de Medellín: acento paisa marcado y cantadito, natural, como en una nota de voz de WhatsApp.",
+  "noise": "none",
+  "snr": 0,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "cut",
+   "professional": "beto",
+   "date": "2026-12-24",
+   "time": "19:00"
+  }
+ },
+ {
+  "id": "voz-13",
+  "text": "Hola, buenas tardes, mi nombre es Óscar Muñoz. Quiero agendar arreglo de barba el martes veintidós a las tres de la tarde.",
+  "voice": "ballad",
+  "accent": "rolo",
+  "instructions": "Habla en español como una persona de Bogotá: acento rolo, cortés y pausado, como en una nota de voz de WhatsApp.",
+  "noise": "street",
+  "snr": 6,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "beard",
+   "professional": "",
+   "date": "2026-12-22",
+   "time": "15:00"
+  }
+ },
+ {
+  "id": "voz-14",
+  "text": "Buenas, soy Alejandro Duque, ¿me separa un corte el sábado veintiséis a las once de la mañana con Ana?",
+  "voice": "sage",
+  "accent": "costa",
+  "instructions": "Habla en español como una persona de Barranquilla: acento costeño, rápido, aspirando algunas eses, como en una nota de voz de WhatsApp.",
+  "noise": "dryer",
+  "snr": 12,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "cut",
+   "professional": "ana",
+   "date": "2026-12-26",
+   "time": "11:00"
+  }
+ },
+ {
+  "id": "voz-15",
+  "text": "Hola, soy Laura. Quiero sacar otra cita, aparte de la que tengo: barba para mi esposo no, perdón, para mí, corte el sábado a las doce del día con Beto.",
+  "voice": "verse",
+  "accent": "rapido",
+  "instructions": "Habla en español colombiano muy rápido y con muletillas, algo apurado, como en una nota de voz de WhatsApp.",
+  "noise": "music",
+  "snr": 12,
+  "speed": 1.0,
+  "knownCustomer": true,
+  "expect": {
+   "service": "cut",
+   "professional": "beto",
+   "date": "2026-12-19",
+   "time": "12:00"
+  }
+ },
+ {
+  "id": "voz-16",
+  "text": "Hola, soy Laura Gómez. Además de mi cita de mañana quiero otra: diseño de cejas el lunes a las tres de la tarde con Ana.",
+  "voice": "echo",
+  "accent": "cali",
+  "instructions": "Habla en español como una persona de Cali, Colombia: acento caleño, cálido, natural, como en una nota de voz de WhatsApp.",
+  "noise": "none",
+  "snr": 0,
+  "speed": 1.0,
+  "knownCustomer": true,
+  "expect": {
+   "service": "brows",
+   "professional": "ana",
+   "date": "2026-12-21",
+   "time": "15:00"
+  }
+ },
+ {
+  "id": "voz-17",
+  "text": "Buenas, habla Tomás Arango. Eh, o sea, quiero un corte, ¿sí? Mañana, tipo cinco de la tarde, con Beto, pues.",
+  "voice": "nova",
+  "accent": "paisa",
+  "instructions": "Habla en español como una persona de Medellín: acento paisa marcado y cantadito, natural, como en una nota de voz de WhatsApp.",
+  "noise": "street",
+  "snr": 12,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "cut",
+   "professional": "beto",
+   "date": "2026-12-18",
+   "time": "17:00"
+  }
+ },
+ {
+  "id": "voz-18",
+  "text": "Hola, soy Kevin Palacios, ajá, quiero un corte y barba el sábado a las siete de la noche, con Beto mi hermano.",
+  "voice": "onyx",
+  "accent": "rolo",
+  "instructions": "Habla en español como una persona de Bogotá: acento rolo, cortés y pausado, como en una nota de voz de WhatsApp.",
+  "noise": "none",
+  "snr": 0,
+  "speed": 1.15,
+  "knownCustomer": false,
+  "expect": {
+   "service": "combo",
+   "professional": "beto",
+   "date": "2026-12-19",
+   "time": "19:00"
+  }
+ },
+ {
+  "id": "voz-19",
+  "text": "Hola, buen día, soy Martín Salazar. Para el martes a la una de la tarde, un corte con Beto.",
+  "voice": "shimmer",
+  "accent": "costa",
+  "instructions": "Habla en español como una persona de Barranquilla: acento costeño, rápido, aspirando algunas eses, como en una nota de voz de WhatsApp.",
+  "noise": "music",
+  "snr": 6,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "cut",
+   "professional": "beto",
+   "date": "2026-12-22",
+   "time": "13:00"
+  }
+ },
+ {
+  "id": "voz-20",
+  "text": "Muy buenas, soy Germán Restrepo. Necesito el corte clásico el miércoles veintitrés a las nueve y media de la mañana con Ana.",
+  "voice": "alloy",
+  "accent": "rapido",
+  "instructions": "Habla en español colombiano muy rápido y con muletillas, algo apurado, como en una nota de voz de WhatsApp.",
+  "noise": "dryer",
+  "snr": 12,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "cut",
+   "professional": "ana",
+   "date": "2026-12-23",
+   "time": "09:30"
+  }
+ },
+ {
+  "id": "voz-21",
+  "text": "Hola, soy Valentina Ortiz. Cejas con Ana, este viernes, a las dos de la tarde.",
+  "voice": "coral",
+  "accent": "cali",
+  "instructions": "Habla en español como una persona de Cali, Colombia: acento caleño, cálido, natural, como en una nota de voz de WhatsApp.",
+  "noise": "none",
+  "snr": 0,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "brows",
+   "professional": "ana",
+   "date": "2026-12-18",
+   "time": "14:00"
+  }
+ },
+ {
+  "id": "voz-22",
+  "text": "Holi, soy Mateo Zapata, quiero corte hoy a las seis de la tarde con Beto.",
+  "voice": "ash",
+  "accent": "paisa",
+  "instructions": "Habla en español como una persona de Medellín: acento paisa marcado y cantadito, natural, como en una nota de voz de WhatsApp.",
+  "noise": "none",
+  "snr": 0,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "cut",
+   "professional": "beto",
+   "date": "2026-12-17",
+   "time": "18:00"
+  }
+ },
+ {
+  "id": "voz-23",
+  "text": "Buenas tardes. Mi nombre es Luis Fernando Patiño. Quisiera un arreglo de barba el lunes veintiuno a las cuatro de la tarde con Ana.",
+  "voice": "ballad",
+  "accent": "rolo",
+  "instructions": "Habla en español como una persona de Bogotá: acento rolo, cortés y pausado, como en una nota de voz de WhatsApp.",
+  "noise": "street",
+  "snr": 12,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "beard",
+   "professional": "ana",
+   "date": "2026-12-21",
+   "time": "16:00"
+  }
+ },
+ {
+  "id": "voz-24",
+  "text": "Hola, soy David Cardona. Corte y barba pasado mañana a las diez de la mañana con Ana.",
+  "voice": "sage",
+  "accent": "costa",
+  "instructions": "Habla en español como una persona de Barranquilla: acento costeño, rápido, aspirando algunas eses, como en una nota de voz de WhatsApp.",
+  "noise": "dryer",
+  "snr": 12,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "combo",
+   "professional": "ana",
+   "date": "2026-12-19",
+   "time": "10:00"
+  }
+ },
+ {
+  "id": "voz-25",
+  "text": "Hola, soy Santiago Herrera, ¿me agenda corte el miércoles a las cinco y media de la tarde con Beto?",
+  "voice": "verse",
+  "accent": "rapido",
+  "instructions": "Habla en español colombiano muy rápido y con muletillas, algo apurado, como en una nota de voz de WhatsApp.",
+  "noise": "music",
+  "snr": 6,
+  "speed": 1.15,
+  "knownCustomer": false,
+  "expect": {
+   "service": "cut",
+   "professional": "beto",
+   "date": "2026-12-23",
+   "time": "17:30"
+  }
+ },
+ {
+  "id": "voz-26",
+  "text": "Buenas, habla Diego Morales. Barba el martes a las once y media de la mañana con Ana.",
+  "voice": "echo",
+  "accent": "cali",
+  "instructions": "Habla en español como una persona de Cali, Colombia: acento caleño, cálido, natural, como en una nota de voz de WhatsApp.",
+  "noise": "none",
+  "snr": 0,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "beard",
+   "professional": "ana",
+   "date": "2026-12-22",
+   "time": "11:30"
+  }
+ },
+ {
+  "id": "voz-27",
+  "text": "Hola, soy Juan Pablo Quintero. Necesito un corte mañana a las ocho de la noche... no, perdón, a las siete y media de la noche, con Beto.",
+  "voice": "nova",
+  "accent": "paisa",
+  "instructions": "Habla en español como una persona de Medellín: acento paisa marcado y cantadito, natural, como en una nota de voz de WhatsApp.",
+  "noise": "street",
+  "snr": 12,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "cut",
+   "professional": "beto",
+   "date": "2026-12-18",
+   "time": "19:30"
+  }
+ },
+ {
+  "id": "voz-28",
+  "text": "Hola, soy Brayan Castaño. Un corte el sábado a las tres de la tarde, con cualquiera.",
+  "voice": "onyx",
+  "accent": "rolo",
+  "instructions": "Habla en español como una persona de Bogotá: acento rolo, cortés y pausado, como en una nota de voz de WhatsApp.",
+  "noise": "none",
+  "snr": 0,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "cut",
+   "professional": "",
+   "date": "2026-12-19",
+   "time": "15:00"
+  }
+ },
+ {
+  "id": "voz-29",
+  "text": "Buenos días, soy Hernán Valencia, quiero corte clásico el jueves veinticuatro a las diez de la mañana con Ana.",
+  "voice": "shimmer",
+  "accent": "costa",
+  "instructions": "Habla en español como una persona de Barranquilla: acento costeño, rápido, aspirando algunas eses, como en una nota de voz de WhatsApp.",
+  "noise": "music",
+  "snr": 12,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "cut",
+   "professional": "ana",
+   "date": "2026-12-24",
+   "time": "10:00"
+  }
+ },
+ {
+  "id": "voz-30",
+  "text": "Hola, soy Fabián Londoño, ¿hay barba hoy a las cinco de la tarde con Ana?",
+  "voice": "alloy",
+  "accent": "rapido",
+  "instructions": "Habla en español colombiano muy rápido y con muletillas, algo apurado, como en una nota de voz de WhatsApp.",
+  "noise": "dryer",
+  "snr": 12,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "beard",
+   "professional": "ana",
+   "date": "2026-12-17",
+   "time": "17:00"
+  }
+ },
+ {
+  "id": "voz-31",
+  "text": "Hola, soy Iván Trujillo. Corte más barba el martes a las cuatro de la tarde con Beto.",
+  "voice": "coral",
+  "accent": "cali",
+  "instructions": "Habla en español como una persona de Cali, Colombia: acento caleño, cálido, natural, como en una nota de voz de WhatsApp.",
+  "noise": "none",
+  "snr": 0,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "combo",
+   "professional": "beto",
+   "date": "2026-12-22",
+   "time": "16:00"
+  }
+ },
+ {
+  "id": "voz-32",
+  "text": "Buenas, soy Paola Jiménez, quiero diseño de cejas el miércoles a las diez y media de la mañana con Ana.",
+  "voice": "ash",
+  "accent": "paisa",
+  "instructions": "Habla en español como una persona de Medellín: acento paisa marcado y cantadito, natural, como en una nota de voz de WhatsApp.",
+  "noise": "none",
+  "snr": 0,
+  "speed": 1.15,
+  "knownCustomer": false,
+  "expect": {
+   "service": "brows",
+   "professional": "ana",
+   "date": "2026-12-23",
+   "time": "10:30"
+  }
+ },
+ {
+  "id": "voz-33",
+  "text": "Hola, soy Nicolás Bedoya. Quiero un corte el sábado diecinueve a las dos de la tarde con Beto.",
+  "voice": "ballad",
+  "accent": "rolo",
+  "instructions": "Habla en español como una persona de Bogotá: acento rolo, cortés y pausado, como en una nota de voz de WhatsApp.",
+  "noise": "street",
+  "snr": 12,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "cut",
+   "professional": "beto",
+   "date": "2026-12-19",
+   "time": "14:00"
+  }
+ },
+ {
+  "id": "voz-34",
+  "text": "Hola, soy Gustavo Peña, barba mañana a las cuatro de la tarde con Ana.",
+  "voice": "sage",
+  "accent": "costa",
+  "instructions": "Habla en español como una persona de Barranquilla: acento costeño, rápido, aspirando algunas eses, como en una nota de voz de WhatsApp.",
+  "noise": "dryer",
+  "snr": 6,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "beard",
+   "professional": "ana",
+   "date": "2026-12-18",
+   "time": "16:00"
+  }
+ },
+ {
+  "id": "voz-35",
+  "text": "Buenas, soy Cristian Arias. Corte el lunes a las nueve de la mañana con Ana.",
+  "voice": "verse",
+  "accent": "rapido",
+  "instructions": "Habla en español colombiano muy rápido y con muletillas, algo apurado, como en una nota de voz de WhatsApp.",
+  "noise": "music",
+  "snr": 12,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "cut",
+   "professional": "ana",
+   "date": "2026-12-21",
+   "time": "09:00"
+  }
+ },
+ {
+  "id": "voz-36",
+  "text": "Hola, soy Wilson Agudelo, quiero corte el martes a las seis y media de la tarde con Beto.",
+  "voice": "echo",
+  "accent": "cali",
+  "instructions": "Habla en español como una persona de Cali, Colombia: acento caleño, cálido, natural, como en una nota de voz de WhatsApp.",
+  "noise": "none",
+  "snr": 0,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "cut",
+   "professional": "beto",
+   "date": "2026-12-22",
+   "time": "18:30"
+  }
+ },
+ {
+  "id": "voz-37",
+  "text": "Hola, soy Jorge Ramírez. Corte y barba mañana a las dos de la tarde con Beto.",
+  "voice": "nova",
+  "accent": "paisa",
+  "instructions": "Habla en español como una persona de Medellín: acento paisa marcado y cantadito, natural, como en una nota de voz de WhatsApp.",
+  "noise": "street",
+  "snr": 6,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "combo",
+   "professional": "beto",
+   "date": "2026-12-18",
+   "time": "14:00"
+  }
+ },
+ {
+  "id": "voz-38",
+  "text": "Buenas, soy Edwin Rincón, barba el jueves que viene a las doce del día con Beto.",
+  "voice": "onyx",
+  "accent": "rolo",
+  "instructions": "Habla en español como una persona de Bogotá: acento rolo, cortés y pausado, como en una nota de voz de WhatsApp.",
+  "noise": "none",
+  "snr": 0,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "beard",
+   "professional": "beto",
+   "date": "2026-12-24",
+   "time": "12:00"
+  }
+ },
+ {
+  "id": "voz-39",
+  "text": "Hola, soy Sergio Lozano. Corte el miércoles a las tres y media de la tarde con Ana.",
+  "voice": "shimmer",
+  "accent": "costa",
+  "instructions": "Habla en español como una persona de Barranquilla: acento costeño, rápido, aspirando algunas eses, como en una nota de voz de WhatsApp.",
+  "noise": "music",
+  "snr": 12,
+  "speed": 1.15,
+  "knownCustomer": false,
+  "expect": {
+   "service": "cut",
+   "professional": "ana",
+   "date": "2026-12-23",
+   "time": "15:30"
+  }
+ },
+ {
+  "id": "voz-40",
+  "text": "Hola, soy Manuela Giraldo, cejas pasado mañana a las nueve de la mañana con Ana.",
+  "voice": "alloy",
+  "accent": "rapido",
+  "instructions": "Habla en español colombiano muy rápido y con muletillas, algo apurado, como en una nota de voz de WhatsApp.",
+  "noise": "dryer",
+  "snr": 6,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "brows",
+   "professional": "ana",
+   "date": "2026-12-19",
+   "time": "09:00"
+  }
+ },
+ {
+  "id": "voz-41",
+  "text": "Hola, soy Leonardo Pineda. Quiero un corte el sábado veintiséis a las cinco de la tarde con Beto.",
+  "voice": "coral",
+  "accent": "cali",
+  "instructions": "Habla en español como una persona de Cali, Colombia: acento caleño, cálido, natural, como en una nota de voz de WhatsApp.",
+  "noise": "none",
+  "snr": 0,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "cut",
+   "professional": "beto",
+   "date": "2026-12-26",
+   "time": "17:00"
+  }
+ },
+ {
+  "id": "voz-42",
+  "text": "Buenas, soy Rafael Mosquera, arreglo de barba el martes a las nueve de la mañana con Ana.",
+  "voice": "ash",
+  "accent": "paisa",
+  "instructions": "Habla en español como una persona de Medellín: acento paisa marcado y cantadito, natural, como en una nota de voz de WhatsApp.",
+  "noise": "none",
+  "snr": 0,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "beard",
+   "professional": "ana",
+   "date": "2026-12-22",
+   "time": "09:00"
+  }
+ },
+ {
+  "id": "voz-43",
+  "text": "Hola, soy Héctor Cárdenas. Corte mañana a las once de la mañana con Ana.",
+  "voice": "ballad",
+  "accent": "rolo",
+  "instructions": "Habla en español como una persona de Bogotá: acento rolo, cortés y pausado, como en una nota de voz de WhatsApp.",
+  "noise": "street",
+  "snr": 6,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "cut",
+   "professional": "ana",
+   "date": "2026-12-18",
+   "time": "11:00"
+  }
+ },
+ {
+  "id": "voz-44",
+  "text": "Hola, soy Álvaro Montoya, quiero corte y barba el miércoles a las cuatro de la tarde con Ana.",
+  "voice": "sage",
+  "accent": "costa",
+  "instructions": "Habla en español como una persona de Barranquilla: acento costeño, rápido, aspirando algunas eses, como en una nota de voz de WhatsApp.",
+  "noise": "dryer",
+  "snr": 12,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "combo",
+   "professional": "ana",
+   "date": "2026-12-23",
+   "time": "16:00"
+  }
+ },
+ {
+  "id": "voz-45",
+  "text": "Hola, soy Pedro Navarro. Corte el sábado a las seis de la tarde con Beto.",
+  "voice": "verse",
+  "accent": "rapido",
+  "instructions": "Habla en español colombiano muy rápido y con muletillas, algo apurado, como en una nota de voz de WhatsApp.",
+  "noise": "music",
+  "snr": 12,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "cut",
+   "professional": "beto",
+   "date": "2026-12-19",
+   "time": "18:00"
+  }
+ },
+ {
+  "id": "voz-46",
+  "text": "Buenas, soy Simón Echeverri, barba el lunes a las dos de la tarde con Ana.",
+  "voice": "echo",
+  "accent": "cali",
+  "instructions": "Habla en español como una persona de Cali, Colombia: acento caleño, cálido, natural, como en una nota de voz de WhatsApp.",
+  "noise": "none",
+  "snr": 0,
+  "speed": 1.15,
+  "knownCustomer": false,
+  "expect": {
+   "service": "beard",
+   "professional": "ana",
+   "date": "2026-12-21",
+   "time": "14:00"
+  }
+ },
+ {
+  "id": "voz-47",
+  "text": "Hola, soy Andrea Velásquez. Cejas el martes a las cinco de la tarde con Ana.",
+  "voice": "nova",
+  "accent": "paisa",
+  "instructions": "Habla en español como una persona de Medellín: acento paisa marcado y cantadito, natural, como en una nota de voz de WhatsApp.",
+  "noise": "street",
+  "snr": 12,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "brows",
+   "professional": "ana",
+   "date": "2026-12-22",
+   "time": "17:00"
+  }
+ },
+ {
+  "id": "voz-48",
+  "text": "Hola, soy Emilio Franco, corte hoy a las siete de la noche con Beto.",
+  "voice": "onyx",
+  "accent": "rolo",
+  "instructions": "Habla en español como una persona de Bogotá: acento rolo, cortés y pausado, como en una nota de voz de WhatsApp.",
+  "noise": "none",
+  "snr": 0,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "cut",
+   "professional": "beto",
+   "date": "2026-12-17",
+   "time": "19:00"
+  }
+ },
+ {
+  "id": "voz-49",
+  "text": "Hola, soy Rodrigo Salcedo. Corte y barba el jueves veinticuatro a las cinco de la tarde con Beto.",
+  "voice": "shimmer",
+  "accent": "costa",
+  "instructions": "Habla en español como una persona de Barranquilla: acento costeño, rápido, aspirando algunas eses, como en una nota de voz de WhatsApp.",
+  "noise": "music",
+  "snr": 6,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "combo",
+   "professional": "beto",
+   "date": "2026-12-24",
+   "time": "17:00"
+  }
+ },
+ {
+  "id": "voz-50",
+  "text": "Hola, soy Fernando Ochoa, quiero barba el sábado a las diez y media de la mañana con Ana.",
+  "voice": "alloy",
+  "accent": "rapido",
+  "instructions": "Habla en español colombiano muy rápido y con muletillas, algo apurado, como en una nota de voz de WhatsApp.",
+  "noise": "dryer",
+  "snr": 12,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "beard",
+   "professional": "ana",
+   "date": "2026-12-19",
+   "time": "10:30"
+  }
+ },
+ {
+  "id": "voz-51",
+  "text": "Hola, soy Gabriel Uribe. Un corte para el miércoles a las doce del día con Beto.",
+  "voice": "coral",
+  "accent": "cali",
+  "instructions": "Habla en español como una persona de Cali, Colombia: acento caleño, cálido, natural, como en una nota de voz de WhatsApp.",
+  "noise": "none",
+  "snr": 0,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "cut",
+   "professional": "beto",
+   "date": "2026-12-23",
+   "time": "12:00"
+  }
+ },
+ {
+  "id": "voz-52",
+  "text": "Hola, soy Eduardo Sierra, corte mañana a las cinco y media de la tarde con Ana.",
+  "voice": "ash",
+  "accent": "paisa",
+  "instructions": "Habla en español como una persona de Medellín: acento paisa marcado y cantadito, natural, como en una nota de voz de WhatsApp.",
+  "noise": "none",
+  "snr": 0,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "cut",
+   "professional": "ana",
+   "date": "2026-12-18",
+   "time": "17:30"
+  }
+ },
+ {
+  "id": "voz-53",
+  "text": "Hola, buenas tardes, ¿cómo están? Les habla Ramiro Benítez. Mire, le cuento, es que tengo un matrimonio de un primo el sábado en la noche y pues necesito estar bien presentado, ¿sí me entiende? Entonces quería ver si me pueden hacer el corte y también arreglarme la barba, las dos cosas. Yo antes iba a otra barbería pero me dijeron que ustedes son muy buenos, entonces quiero probar. Me queda difícil entre semana porque trabajo hasta tarde, entonces sería el mismo sábado. Si se puede, a las once de la mañana con Ana, que me la recomendaron mucho. Bueno, quedo pendiente, muchas gracias, que estén bien.",
+  "voice": "ballad",
+  "accent": "rolo",
+  "instructions": "Habla en español como una persona de Bogotá: acento rolo, cortés y pausado, como en una nota de voz de WhatsApp.",
+  "noise": "street",
+  "snr": 12,
+  "speed": 1.15,
+  "knownCustomer": false,
+  "expect": {
+   "service": "combo",
+   "professional": "ana",
+   "date": "2026-12-19",
+   "time": "11:00"
+  }
+ },
+ {
+  "id": "voz-54",
+  "text": "Buenas, buenas. Habla Jairo Mendoza. Oiga, le cuento que yo soy cliente nuevo, nunca he ido allá, pero un amigo me pasó el número. Lo que pasa es que tengo el pelo muy largo y ya no me lo aguanto con este calor, entonces necesito un corte clásico, nada raro, normalito. Yo puedo el martes, el martes de la otra semana no, el de esta, el que viene, el martes veintidós. Y por la tarde, tipo cuatro y media de la tarde, si tienen con Beto mejor, porque mi amigo dice que Beto corta muy bien. Bueno, eso era todo, muchas gracias, quedo atento a lo que me digan.",
+  "voice": "sage",
+  "accent": "costa",
+  "instructions": "Habla en español como una persona de Barranquilla: acento costeño, rápido, aspirando algunas eses, como en una nota de voz de WhatsApp.",
+  "noise": "dryer",
+  "snr": 12,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "cut",
+   "professional": "beto",
+   "date": "2026-12-22",
+   "time": "16:30"
+  }
+ },
+ {
+  "id": "voz-55",
+  "text": "Hola, ¿qué tal? Soy Liliana Cortés. Les escribo, bueno, les mando audio porque estoy manejando y no puedo escribir. Necesito un diseño de cejas, es que tengo una entrevista de trabajo el martes y quiero verme bien arreglada. Entonces yo había pensado en el lunes, el lunes veintiuno, por la tarde, como a las tres de la tarde, con Ana, porque leí que es ella la que hace las cejas. Si no se puede a esa hora me dicen y miramos otra. Ah, y otra cosita, ¿cuánto vale? Bueno, gracias, chao.",
+  "voice": "verse",
+  "accent": "rapido",
+  "instructions": "Habla en español colombiano muy rápido y con muletillas, algo apurado, como en una nota de voz de WhatsApp.",
+  "noise": "music",
+  "snr": 6,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "brows",
+   "professional": "ana",
+   "date": "2026-12-21",
+   "time": "15:00"
+  }
+ },
+ {
+  "id": "voz-56",
+  "text": "Quiubo, quiubo, ¿bien o qué? Habla Yeison Holguín. Parce, mire, necesito una cita pa' un corte, pero que sea rapidito porque yo trabajo en construcción y salgo muy cansado. Entonces lo mejor es el viernes, o sea mañana, por la noche, a las siete de la noche, con Beto. Ah, y pues si me pueden hacer el corte normal, el clásico, no necesito nada más, ni barba ni nada, porque la barba me la arreglo yo mismo en la casa. Bueno, listo, quedo pendiente, muchas gracias, hágale pues.",
+  "voice": "echo",
+  "accent": "cali",
+  "instructions": "Habla en español como una persona de Cali, Colombia: acento caleño, cálido, natural, como en una nota de voz de WhatsApp.",
+  "noise": "none",
+  "snr": 0,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "cut",
+   "professional": "beto",
+   "date": "2026-12-18",
+   "time": "19:00"
+  }
+ },
+ {
+  "id": "voz-57",
+  "text": "Hola, soy Marcela Duarte. ¿Tienen corte el lunes a las cuatro y media de la tarde con Ana?",
+  "voice": "fable",
+  "accent": "paisa",
+  "instructions": "Habla en español como una persona de Medellín: acento paisa marcado y cantadito, natural, como en una nota de voz de WhatsApp.",
+  "noise": "street",
+  "snr": 9,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "cut",
+   "professional": "ana",
+   "date": "2026-12-21",
+   "time": "16:30"
+  }
+ },
+ {
+  "id": "voz-58",
+  "text": "Buenas, soy Ignacio Plata, barba pasado mañana a las cuatro de la tarde con Beto.",
+  "voice": "onyx",
+  "accent": "costa",
+  "instructions": "Habla en español como una persona de Barranquilla: acento costeño, rápido, aspirando algunas eses, como en una nota de voz de WhatsApp.",
+  "noise": "none",
+  "snr": 0,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "beard",
+   "professional": "beto",
+   "date": "2026-12-19",
+   "time": "16:00"
+  }
+ },
+ {
+  "id": "voz-59",
+  "text": "Hola, soy Samuel Correa. Corte y barba el martes a las doce del día con Beto.",
+  "voice": "coral",
+  "accent": "rolo",
+  "instructions": "Habla en español como una persona de Bogotá: acento rolo, cortés y pausado, como en una nota de voz de WhatsApp.",
+  "noise": "music",
+  "snr": 9,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "combo",
+   "professional": "beto",
+   "date": "2026-12-22",
+   "time": "12:00"
+  }
+ },
+ {
+  "id": "voz-60",
+  "text": "Hola, soy Tatiana Rendón, quiero cejas mañana a las doce y media con Ana.",
+  "voice": "echo",
+  "accent": "cali",
+  "instructions": "Habla en español como una persona de Cali, Colombia: acento caleño, cálido, natural, como en una nota de voz de WhatsApp.",
+  "noise": "none",
+  "snr": 0,
+  "speed": 1.0,
+  "knownCustomer": false,
+  "expect": {
+   "service": "brows",
+   "professional": "ana",
+   "date": "2026-12-18",
+   "time": "12:30"
+  }
+ }
+]

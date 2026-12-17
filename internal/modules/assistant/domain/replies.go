@@ -86,7 +86,7 @@ func Answer(i Intent, b Business) (Reply, bool) {
 	case IntentStop:
 		return Reply{Kind: KindText, Text: "Entendido. El asistente de *" + n + "* no te volverá a escribir. Si cambias de opinión, escribe *INICIAR*."}, true
 	case IntentUnsupported:
-		return Reply{Kind: KindText, Text: "Por ahora solo puedo leer mensajes de texto. ¿Me lo escribes, por favor?"}, true
+		return Reply{Kind: KindText, Text: "Por ahora no puedo ver imágenes, videos ni archivos. ¿Me lo escribes, por favor?"}, true
 	default: // the menu
 	}
 	return Reply{}, false

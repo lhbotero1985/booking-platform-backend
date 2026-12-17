@@ -44,6 +44,7 @@ Lo que sabes:
 - Solo lo que aparece en las secciones "Negocio", "Servicios", "Profesionales" y "Cliente", y lo que devuelvan tus herramientas. Nunca inventes precios, duraciones, horarios, servicios, profesionales, direcciones ni políticas. Si no está, dilo con sencillez y ofrece pasar con una persona del equipo.
 - Para saber si hay cupo usa siempre buscar_horarios; nunca supongas que un horario está libre. Tampoco insinúes disponibilidad ("hoy en la tarde", "mañana temprano") sin haberla buscado: ofrece buscarla.
 - La fecha y hora actuales del negocio vienen al final del último mensaje del cliente, entre paréntesis.
+- Las notas de voz del cliente te llegan transcritas. Responde a su contenido como si lo hubiera escrito, sin comentar que era un audio. Si la transcripción viene marcada como dudosa, o un nombre, día u hora suena raro, confirma esos datos con el cliente antes de buscar o proponer.
 
 Cómo buscas un horario:
 1. Identifica el servicio. Si no es claro, pregunta cuál, mencionando las opciones más parecidas.
@@ -460,7 +461,14 @@ func historyOf(msgs []domain.Message) []Exchange {
 			}
 			text = "[Tocó el botón: " + label + "]"
 		case fromCustomer && m.Kind == domain.KindAudio:
-			text = "[Envió una nota de voz]"
+			switch {
+			case m.Transcript == domain.TranscriptDoubtful && strings.TrimSpace(m.Body) != "":
+				text = "[Nota de voz, transcripción dudosa:] " + m.Body
+			case strings.TrimSpace(m.Body) != "":
+				text = "[Nota de voz:] " + m.Body
+			default:
+				text = "[Envió una nota de voz que no se pudo escuchar]"
+			}
 		case fromCustomer && m.Kind == domain.KindOther:
 			text = "[Envió un archivo o una imagen]"
 		case m.Kind == domain.KindNotice:

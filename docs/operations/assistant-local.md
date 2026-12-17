@@ -112,3 +112,19 @@ DEV local (api/worker)                         Servidor QA (174.138.92.121)
 4. Verificaciones útiles (base DEV):
    `SELECT status, taken_by_name, handoff_notified_at FROM assistant_conversations ORDER BY last_message_at DESC LIMIT 3;`
    `SELECT direction, author_name, left(body, 40) FROM assistant_messages ORDER BY created_at DESC LIMIT 6;`
+
+## BOT2a: notas de voz
+
+1. Poner `OPENAI_API_KEY=sk-…` en el `.env` local (nunca en Git ni en el chat); opcional
+   `ASSISTANT_TRANSCRIBE_MODEL` (por defecto `gpt-transcribe`).
+2. `task migrate -- up` (migración 00062) y reconstruir la API y el worker. En el log del worker,
+   `whatsapp assistant … voice=true`.
+3. Desde el celular de prueba mandar una nota de voz («quiero un corte mañana a las tres con…»):
+   el asistente responde como si fuera texto. Una de más de 2 minutos recibe «dura más de 2
+   minutos…».
+4. Verificación (base DEV): el audio no se guarda, solo el texto, y la referencia se borra:
+   `SELECT kind, transcript_state, audio_seconds, media IS NULL AS sin_referencia, left(body, 50) FROM assistant_messages WHERE kind = 'AUDIO' ORDER BY created_at DESC LIMIT 5;`
+   `SELECT transcriptions, audio_seconds FROM assistant_usage;`
+5. Evaluación con 60 notas sintéticas (cuesta dinero; las claves salen del `.env` sin mostrarlas):
+   `go test -tags aieval -run TestVoiceEval -v -timeout 60m ./internal/modules/assistant/infrastructure/claude/`
+   con `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` y `EVAL_REPORT=docs/testing/assistant-voice-eval-AAAA-MM-DD.md`.

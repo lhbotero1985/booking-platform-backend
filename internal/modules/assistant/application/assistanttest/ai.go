@@ -47,7 +47,7 @@ func (t *tx) AddUsage(_ context.Context, businessID uuid.UUID, month time.Time, 
 	o := t.s.Usage[k]
 	t.s.Usage[k] = application.Usage{
 		Replies: o.Replies + u.Replies, Failures: o.Failures + u.Failures, ToolCalls: o.ToolCalls + u.ToolCalls,
-		Tokens: o.Tokens.Add(u.Tokens),
+		Tokens: o.Tokens.Add(u.Tokens), Transcriptions: o.Transcriptions + u.Transcriptions, AudioSeconds: o.AudioSeconds + u.AudioSeconds,
 	}
 	return nil
 }

@@ -8,6 +8,7 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -72,6 +73,9 @@ type Gateway interface {
 	DeleteInstance(ctx context.Context, name string) error
 	SendText(ctx context.Context, name, to, text string) (string, error)
 	SendButtons(ctx context.Context, name, to, title, text, footer string, buttons []domain.Button) (string, error)
+	// DownloadAudio fetches the audio of a voice note from its reference (BOT2a); it is kept in
+	// memory only.
+	DownloadAudio(ctx context.Context, name string, media json.RawMessage) (Audio, error)
 	// Permanent reports whether a send error cannot be fixed by retrying (no WhatsApp).
 	Permanent(err error) bool
 	// Code is a short, loggable code of an error (never its text); CodeGatewayRejected when the
@@ -151,6 +155,11 @@ type Tx interface {
 	RecentMessages(ctx context.Context, businessID, conversationID uuid.UUID, limit int) ([]domain.Message, error)
 	// CountInboundSince counts the messages a number sent to the business since a time.
 	CountInboundSince(ctx context.Context, businessID uuid.UUID, phone string, since time.Time) (int, error)
+	// SaveTranscript stores how a voice note waiting to be transcribed went (its transcript in
+	// Body) and drops its reference; false when it was not waiting anymore (BOT2a).
+	SaveTranscript(ctx context.Context, m domain.Message) (bool, error)
+	// CountTranscribedSince counts the voice notes of a number transcribed since a time.
+	CountTranscribedSince(ctx context.Context, businessID uuid.UUID, phone string, since time.Time) (int, error)
 	// AddUsage adds to the business's usage of the month (first day, UTC).
 	AddUsage(ctx context.Context, businessID uuid.UUID, month time.Time, u Usage) error
 
@@ -208,4 +217,6 @@ type TeamNotifier interface {
 type Usage struct {
 	Replies, Failures, ToolCalls int
 	Tokens                       ModelUsage
+	// Transcriptions and AudioSeconds: the voice notes transcribed (BOT2a).
+	Transcriptions, AudioSeconds int
 }

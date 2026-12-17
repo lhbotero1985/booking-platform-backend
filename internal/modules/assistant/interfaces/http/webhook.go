@@ -214,6 +214,11 @@ func parseMessage(e rawEvent) (domain.Inbound, string) {
 		in.Kind, in.Text = domain.KindText, m.ExtendedTextMessage.Text
 	case m.AudioMessage != nil:
 		in.Kind = domain.KindAudio
+		var k struct {
+			Key json.RawMessage `json:"key"`
+		}
+		_ = json.Unmarshal(e.Data, &k) // read above already
+		in.AudioSeconds, in.Media = audioRef(k.Key, *m.AudioMessage)
 	default:
 		in.Kind = domain.KindOther
 	}
@@ -221,6 +226,39 @@ func parseMessage(e rawEvent) (domain.Inbound, string) {
 		in.Kind, in.Text = domain.KindOther, ""
 	}
 	return in, ""
+}
+
+// audioRef reads the length of a voice note and keeps what the gateway needs to download it later
+// (BOT2a): the message's key and the audio's address, key and type, never its preview. No
+// reference (nil) when it cannot be read; the worker then says it could not hear it.
+func audioRef(key json.RawMessage, audio json.RawMessage) (int, json.RawMessage) {
+	var a map[string]json.RawMessage
+	if json.Unmarshal(audio, &a) != nil {
+		return 0, nil
+	}
+	var secs int
+	if v, ok := a["seconds"]; ok {
+		var n json.Number
+		if json.Unmarshal(v, &n) == nil {
+			if i, err := n.Int64(); err == nil && i >= 0 && i < 1<<20 {
+				secs = int(i)
+			}
+		}
+	}
+	keep := map[string]json.RawMessage{}
+	for _, f := range []string{"url", "directPath", "mediaKey", "mimetype", "fileEncSha256", "fileSha256", "fileLength", "seconds", "ptt", "mediaKeyTimestamp"} {
+		if v, ok := a[f]; ok {
+			keep[f] = v
+		}
+	}
+	if _, ok := keep["mediaKey"]; !ok || len(key) == 0 {
+		return secs, nil
+	}
+	ref, err := json.Marshal(map[string]any{"key": key, "message": map[string]any{"audioMessage": keep}})
+	if err != nil || len(ref) > domain.MaxMediaRef {
+		return secs, nil
+	}
+	return secs, ref
 }
 
 // jidKind names the kind of a WhatsApp address without its number (for the logs).
