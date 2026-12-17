@@ -2506,3 +2506,5 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   pedido o cita más cercana; P64 sin confirmar; P65 y P66 aceptadas; P67 vincula otro celular; P68
   textos legales ajustados (§8); transcripción: un solo proveedor elegido por Claude (OpenAI
   `gpt-4o-mini-transcribe`), sin comparación. Plan y ADR-0039 ajustados.
+- **Aprobación (2026-12-17):** el usuario aprobó ADR-0039, ADR-0040 y el plan; ADR → Aceptado. Falta
+  la prueba de capacidad (§6) para cerrar BOT0.

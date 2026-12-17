@@ -1,6 +1,6 @@
 # ADR-0040: Un número de WhatsApp por negocio para el asistente
 
-- **Estado:** Propuesto (BOT0, 2026-12-17). Pasa a Aceptado con la aprobación del usuario.
+- **Estado:** Aceptado (2026-12-17, aprobado por el usuario en BOT0).
 - **Relacionado:** ADR-0039 (asistente), ADR-0037 y ADR-0038 (Evolution con el número de Booka),
   ADR-0009 (Meta, destino final). Plan: `docs/plan/assistant-plan.md`.
 

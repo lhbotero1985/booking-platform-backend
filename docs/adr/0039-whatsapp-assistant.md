@@ -1,6 +1,6 @@
 # ADR-0039: Asistente de WhatsApp con IA (módulo `assistant`)
 
-- **Estado:** Propuesto (BOT0, 2026-12-17). Pasa a Aceptado con la aprobación del usuario.
+- **Estado:** Aceptado (2026-12-17, aprobado por el usuario en BOT0).
 - **Relacionado:** ADR-0040 (un número de WhatsApp por negocio), ADR-0037 y ADR-0038 (Evolution),
   ADR-0004 (doble reserva), ADR-0007 (aislamiento multiempresa), ADR-0008 (River), ADR-0023
   (planes). Plan completo: `docs/plan/assistant-plan.md`.

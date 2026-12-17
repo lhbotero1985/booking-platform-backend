@@ -1,6 +1,7 @@
 # Plan del asistente de WhatsApp (BOT0–BOT7)
 
-- **Estado:** BOT0 (diseño) en curso, 2026-12-17. Ninguna fase de código empieza sin aprobación.
+- **Estado:** plan y ADR **aprobados por el usuario (2026-12-17)**. BOT0 pendiente solo de la prueba
+  de capacidad (§6). Ninguna fase de código empieza sin aprobación.
 - **Decisiones de arquitectura:** ADR-0039 (asistente) y ADR-0040 (número por negocio).
 - **Nombres:** las fases se llaman BOT0…BOT7 para no confundirlas con los bloques A–E de la
   fase 12.
