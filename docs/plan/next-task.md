@@ -1,9 +1,11 @@
 # Siguiente tarea
 
 ## Última tarea completada
-**2026-12-17 — BOT0: ADR-0039, ADR-0040 y `assistant-plan.md` aprobados por el usuario.**
-**Sigue:** prueba de capacidad de Evolution en QA (§6) cuando el usuario vincule el segundo
-celular; después, aprobación de BOT1. La cuenta de OpenAI hace falta recién en BOT2a.
+**2026-12-17 — BOT0 cerrado:** ADR-0039, ADR-0040 y `assistant-plan.md` aprobados; prueba de
+capacidad en QA hecha (≈ 34 MiB por número vinculado; tope del piloto `ASSISTANT_MAX_INSTANCES = 5`;
+≈ 25 negocios en el servidor actual; `assistant-plan.md` §6.1).
+**Sigue:** PR de `feature/b0-whatsapp-assistant` a `qa` (autorización) y aprobación de BOT1. La
+cuenta de OpenAI hace falta recién en BOT2a.
 
 **2026-12-17 — Incidente de páginas públicas en 404, cerrado** (Booka `05a3def`, clínico
 `332a2c5`): las webs y todo lo de Booka en la red compartida usan `booka-api`; la API clínica se

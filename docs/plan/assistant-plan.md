@@ -1,7 +1,7 @@
 # Plan del asistente de WhatsApp (BOT0–BOT7)
 
-- **Estado:** plan y ADR **aprobados por el usuario (2026-12-17)**. BOT0 pendiente solo de la prueba
-  de capacidad (§6). Ninguna fase de código empieza sin aprobación.
+- **Estado:** plan y ADR **aprobados por el usuario (2026-12-17)**. Prueba de capacidad (§6) hecha
+  el 2026-12-17: **BOT0 cerrado**. Ninguna fase de código empieza sin aprobación (BOT1 pendiente).
 - **Decisiones de arquitectura:** ADR-0039 (asistente) y ADR-0040 (número por negocio).
 - **Nombres:** las fases se llaman BOT0…BOT7 para no confundirlas con los bloques A–E de la
   fase 12.
@@ -139,6 +139,47 @@ Objetivo: memoria y CPU por instancia, para saber cuántos negocios aguanta el s
 
 Resultado: memoria por instancia vinculada, tope recomendado (`ASSISTANT_MAX_INSTANCES`) y si hace
 falta un servidor más grande (decisión de costo del usuario).
+
+### 6.1 Resultado (2026-12-17, QA, Evolution 2.4.0-rc2)
+
+Servidor QA: 2 GB / 1 vCPU; contenedor `evolution` con límite de 384 MiB. Desviaciones del protocolo,
+aceptadas por el usuario ("el resultado es suficiente"): se vinculó **un** número (el segundo
+celular, P67; el de QA quedó sin vincular) y la carga fue de unos 20 mensajes de texto, audio y foto
+durante 4 minutos, no 20 por minuto durante 10.
+
+| Medición | Memoria Evolution | CPU |
+|---|---|---|
+| Reposo, sin instancias de prueba | 80,8 MiB | 0 % |
+| 20 instancias sin vincular (`captest-01..20`) | 139,1 MiB (≈ 2,9 MiB por instancia) | 0 % |
+| + 1 instancia vinculada, en reposo | 173,4 MiB (**≈ +34 MiB por instancia vinculada**) | 0 % |
+| Recibiendo mensajes (muestreo cada 3 s, 4 min) | 173 → 159 MiB (el recolector liberó memoria) | picos de 0,2–3,9 %, resto 0 % |
+| Tras borrar las 20 instancias | 160 MiB | 0 % |
+
+Extrapolación con margen del 50 % (≈ 50 MiB por negocio vinculado, más ≈ 150 MiB base):
+
+| Negocios vinculados | Memoria Evolution estimada |
+|---|---|
+| 5 | ≈ 0,4 GB |
+| 25 | ≈ 1,4 GB |
+| 50 | ≈ 2,7 GB |
+| 100 | ≈ 5,2 GB |
+| 200 | ≈ 10,2 GB |
+
+PROD hoy (`booking-prod`, 2026-12-17): 4 GB / 2 vCPU, ≈ 2,9 GB disponibles; Evolution usa 144 MiB
+de su límite de 512 MiB (solo la instancia `booka` de recordatorios).
+
+Conclusiones:
+
+- **CPU no es el límite**; la memoria sí.
+- **`ASSISTANT_MAX_INSTANCES = 5`** para el piloto, sin tocar nada: cabe en el límite actual de
+  512 MiB del contenedor.
+- Hasta **≈ 25 negocios** en el servidor actual subiendo el límite del contenedor a 1,5 GB (cambio
+  de compose, sin costo), dejando ≈ 1,4 GB libres para el resto de la pila.
+- Más de ≈ 25 negocios exige un servidor de 8 GB o mover Evolution a su propio droplet: **recurso
+  pago, decisión del usuario** cuando se acerque ese número.
+- La cifra por instancia sale de un teléfono con poco historial (`SYNC_FULL_HISTORY` apagado). Se
+  vuelve a medir en BOT1 y en el piloto con números reales de negocios, y el monitor de canales de
+  BOT1 registra la memoria de Evolution.
 
 ## 7. Transcripción
 
@@ -296,7 +337,7 @@ Más: 30 mensajes y 10 audios por hora por teléfono; 8 vueltas de herramientas 
 
 | Fase | Contenido | Criterio de aceptación |
 |---|---|---|
-| **BOT0** | ADR-0039 y 0040, este plan, prueba de capacidad (§6) | Usuario aprueba ADR y plan; tope de instancias conocido |
+| **BOT0** ✅ | ADR-0039 y 0040, este plan, prueba de capacidad (§6) | Usuario aprueba ADR y plan; tope de instancias conocido (5 en el piloto, §6.1) |
 | **BOT1** | Módulo `assistant`, `platform/evolution`, canal por negocio (vincular, estados, monitor), webhook del asistente, conversaciones y mensajes, interruptores, menú de botones sin IA, retención | En QA: vincular un número de prueba, recibir y responder con menú; aislamiento probado |
 | **BOT2** | Claude en solo lectura: `info_negocio`, `listar_servicios`, `listar_profesionales`, `historial_cliente`, `buscar_horarios` (más cercano), `mis_citas`; reconocer al cliente; caché; topes de uso; conjunto de texto | Evaluación de texto: 0 datos inventados, 0 datos ajenos, horario más cercano correcto |
 | **BOT2a** | Transcripción con OpenAI: descarga, `Transcriber`, límites, baja confianza; validación con 60 audios | Evaluación de audio ≥ 95 % en fecha y hora |

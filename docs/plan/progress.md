@@ -2506,5 +2506,11 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   pedido o cita más cercana; P64 sin confirmar; P65 y P66 aceptadas; P67 vincula otro celular; P68
   textos legales ajustados (§8); transcripción: un solo proveedor elegido por Claude (OpenAI
   `gpt-4o-mini-transcribe`), sin comparación. Plan y ADR-0039 ajustados.
-- **Aprobación (2026-12-17):** el usuario aprobó ADR-0039, ADR-0040 y el plan; ADR → Aceptado. Falta
-  la prueba de capacidad (§6) para cerrar BOT0.
+- **Aprobación (2026-12-17):** el usuario aprobó ADR-0039, ADR-0040 y el plan; ADR → Aceptado.
+- **Prueba de capacidad (2026-12-17, QA):** 20 instancias sin vincular ≈ 2,9 MiB cada una; una
+  vinculada (segundo celular del usuario) ≈ +34 MiB; ~20 mensajes en 4 min: CPU con picos < 4 %,
+  memoria estable. Con margen del 50 %: `ASSISTANT_MAX_INSTANCES = 5` en el piloto (límite actual de
+  512 MiB), ≈ 25 negocios en el servidor PROD de 4 GB subiendo el límite a 1,5 GB, más de eso servidor
+  más grande (decisión de costo). Instancias `captest-*` desvinculadas y borradas; `booka-qa` intacta.
+  Detalle en `assistant-plan.md` §6.1.
+- **Estado final:** ✅ BOT0 cerrado. **Sigue:** aprobación de BOT1.

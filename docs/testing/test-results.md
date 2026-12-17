@@ -2328,3 +2328,14 @@ Rama `feature/phase13-prod-stack` (desde `qa` `ee56712`).
 | `aliases_unique` en `/opt/booking/prod` y `/opt/clinical/prod` tras todo | ✅ pasa | |
 | `prod-uptime` (manual) | ✅ 4/4 jobs | `public pages agree with the API` incluido. |
 | `app.booka.com.co/talu-studio`, `/yessik-arboleda-nails`, sitemap | ✅ 200, los dos en el sitemap | |
+
+## 2026-12-17 · BOT0 · Prueba de capacidad de Evolution (QA)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `docker stats` de `booking-qa-evolution-1` en reposo | 80,8 MiB / 384 MiB, CPU 0 % | Servidor QA 2 GB / 1 vCPU. |
+| `POST /instance/create` × 20 (`captest-01..20`, sin vincular) | ✅ 139,1 MiB, CPU 0 % | ≈ 2,9 MiB por instancia. |
+| Vincular `captest-01` por QR (segundo celular del usuario) | ✅ `open`; 173,4 MiB, CPU 0 % | ≈ +34 MiB por instancia vinculada. |
+| Muestreo cada 3 s durante 4 min con ~20 mensajes entrantes (texto, audio, foto) | ✅ 173 → 159 MiB; CPU picos 0,2–3,9 % | Sin crecimiento de memoria. |
+| `DELETE /instance/logout/captest-01` y `DELETE /instance/delete/captest-*` | ✅ 200 × 21 | `fetchInstances` → solo `booka-qa`; 160 MiB al final. |
+| PROD `free -m` y `docker stats` (solo lectura) | 4 GB / 2 vCPU, ≈ 2,9 GB disponibles; Evolution 144 MiB / 512 MiB | Base para el tope `ASSISTANT_MAX_INSTANCES = 5`. |
