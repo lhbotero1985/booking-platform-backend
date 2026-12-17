@@ -298,6 +298,72 @@ func toMessages(rows []sqlcgen.AssistantMessage) ([]domain.Message, error) {
 	return out, nil
 }
 
+// InsertProposal implements application.Tx.
+func (t *txStore) InsertProposal(ctx context.Context, p domain.Proposal) error {
+	var start *time.Time
+	if !p.Start.IsZero() {
+		start = &p.Start
+	}
+	return t.q.InsertProposal(ctx, sqlcgen.InsertProposalParams{
+		ID: p.ID, BusinessID: p.BusinessID, ConversationID: p.ConversationID, CustomerPhone: p.CustomerPhone, Kind: string(p.Kind),
+		ServiceID: optUUID(p.ServiceID), ProfessionalID: optUUID(p.ProfessionalID), AppointmentID: optUUID(p.AppointmentID),
+		StartAt: start, CustomerName: optString(p.CustomerName), Summary: p.Summary, ExpiresAt: p.ExpiresAt, CreatedAt: p.CreatedAt,
+	})
+}
+
+// ProposalForUpdate implements application.Tx.
+func (t *txStore) ProposalForUpdate(ctx context.Context, businessID, id uuid.UUID) (domain.Proposal, error) {
+	r, err := t.q.ProposalForUpdate(ctx, sqlcgen.ProposalForUpdateParams{BusinessID: businessID, ID: id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.Proposal{}, application.ErrNotFound
+	}
+	if err != nil {
+		return domain.Proposal{}, err
+	}
+	return domain.Proposal{
+		ID: r.ID, BusinessID: r.BusinessID, ConversationID: r.ConversationID, CustomerPhone: r.CustomerPhone, Kind: domain.ProposalKind(r.Kind),
+		ServiceID: uid(r.ServiceID), ProfessionalID: uid(r.ProfessionalID), AppointmentID: uid(r.AppointmentID),
+		Start: tm(r.StartAt).UTC(), CustomerName: str(r.CustomerName), Summary: r.Summary, ExpiresAt: r.ExpiresAt.UTC(),
+		UsedAt: tm(r.UsedAt).UTC(), Result: domain.ProposalResult(str(r.Result)), ErrorCode: str(r.ErrorCode), CreatedAt: r.CreatedAt.UTC(),
+	}, nil
+}
+
+// CloseProposal implements application.Tx.
+func (t *txStore) CloseProposal(ctx context.Context, p domain.Proposal) error {
+	return t.q.CloseProposal(ctx, sqlcgen.CloseProposalParams{
+		BusinessID: p.BusinessID, ID: p.ID, UsedAt: optTime(p.UsedAt), Result: optString(string(p.Result)),
+		ErrorCode: optString(p.ErrorCode), AppointmentID: optUUID(p.AppointmentID),
+	})
+}
+
+// ReplaceOpenProposals implements application.Tx.
+func (t *txStore) ReplaceOpenProposals(ctx context.Context, businessID, conversationID uuid.UUID, at time.Time) error {
+	_, err := t.q.ReplaceOpenProposals(ctx, sqlcgen.ReplaceOpenProposalsParams{BusinessID: businessID, ConversationID: conversationID, UsedAt: &at})
+	return err
+}
+
+// Savepoint implements application.Tx with a nested transaction (SAVEPOINT).
+func (t *txStore) Savepoint(ctx context.Context, fn func(ctx context.Context) error) error {
+	sp, err := t.tx.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	if err := fn(db.ContextWithTx(ctx, sp)); err != nil {
+		if rbErr := sp.Rollback(context.WithoutCancel(ctx)); rbErr != nil {
+			return errors.Join(err, rbErr)
+		}
+		return err
+	}
+	return sp.Commit(ctx)
+}
+
+func uid(id *uuid.UUID) uuid.UUID {
+	if id == nil {
+		return uuid.Nil
+	}
+	return *id
+}
+
 func optString(s string) *string {
 	if s == "" {
 		return nil

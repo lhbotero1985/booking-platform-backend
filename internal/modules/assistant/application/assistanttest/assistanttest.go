@@ -34,6 +34,7 @@ type Store struct {
 	Audits        []*audit.Entry
 	Jobs          []Job
 	Usage         map[string]application.Usage // key: business|2006-01
+	Proposals     map[uuid.UUID]domain.Proposal
 }
 
 // NewStore returns an empty store.
@@ -41,6 +42,7 @@ func NewStore() *Store {
 	return &Store{
 		Channels: map[uuid.UUID]domain.Channel{}, Contacts: map[string]domain.Contact{},
 		Conversations: map[uuid.UUID]domain.Conversation{}, Usage: map[string]application.Usage{},
+		Proposals: map[uuid.UUID]domain.Proposal{},
 	}
 }
 
@@ -64,13 +66,14 @@ type snapshot struct {
 	audits        int
 	jobs          int
 	usage         map[string]application.Usage
+	proposals     map[uuid.UUID]domain.Proposal
 }
 
 func (s *Store) copy() snapshot {
 	sn := snapshot{
 		channels: map[uuid.UUID]domain.Channel{}, contacts: map[string]domain.Contact{},
 		conversations: map[uuid.UUID]domain.Conversation{}, messages: slices.Clone(s.Messages),
-		audits: len(s.Audits), jobs: len(s.Jobs), usage: maps.Clone(s.Usage),
+		audits: len(s.Audits), jobs: len(s.Jobs), usage: maps.Clone(s.Usage), proposals: maps.Clone(s.Proposals),
 	}
 	for k, v := range s.Channels {
 		sn.channels[k] = v
@@ -87,6 +90,7 @@ func (s *Store) copy() snapshot {
 func (s *Store) restore(sn snapshot) {
 	s.Channels, s.Contacts, s.Conversations, s.Messages = sn.channels, sn.contacts, sn.conversations, sn.messages
 	s.Audits, s.Jobs, s.Usage = s.Audits[:sn.audits], s.Jobs[:sn.jobs], sn.usage
+	s.Proposals = sn.proposals
 }
 
 // Outbound returns the outbound messages of a business, oldest first.
@@ -297,8 +301,8 @@ func (t *tx) AppendAudit(_ context.Context, e *audit.Entry) error {
 
 // Sent is a message the fake gateway sent.
 type Sent struct {
-	Instance, To, Title, Text string
-	Buttons                   []domain.Button
+	Instance, To, Title, Text, Footer string
+	Buttons                           []domain.Button
 }
 
 // GatewayError is an error of the fake gateway.
@@ -463,13 +467,13 @@ func (g *Gateway) SendText(_ context.Context, name, to, text string) (string, er
 }
 
 // SendButtons records a message with buttons.
-func (g *Gateway) SendButtons(_ context.Context, name, to, title, text, _ string, buttons []domain.Button) (string, error) {
+func (g *Gateway) SendButtons(_ context.Context, name, to, title, text, footer string, buttons []domain.Button) (string, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if err := g.Fail["buttons"]; err != nil {
 		return "", err
 	}
-	g.Sent = append(g.Sent, Sent{Instance: name, To: to, Title: title, Text: text, Buttons: buttons})
+	g.Sent = append(g.Sent, Sent{Instance: name, To: to, Title: title, Text: text, Footer: footer, Buttons: buttons})
 	return uuid.NewString(), nil
 }
 

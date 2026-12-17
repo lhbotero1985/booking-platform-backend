@@ -91,6 +91,19 @@ func (t *tx) SetBookingTimeouts(context.Context) error { return nil }
 
 func (t *tx) LockCustomerBookings(context.Context, uuid.UUID) error { return nil }
 
+func (t *tx) LockPhoneBookings(context.Context, uuid.UUID, string) error { return nil }
+
+func (t *tx) ActiveFutureAppointmentsOfPhone(_ context.Context, businessID uuid.UUID, phone string, now time.Time) (int, error) {
+	n := 0
+	for _, a := range t.appts {
+		if a.BusinessID == businessID && a.Customer.Phone == phone && a.Start.After(now) &&
+			(a.Status == domain.StatusPendingConfirmation || a.Status == domain.StatusConfirmed) {
+			n++
+		}
+	}
+	return n, nil
+}
+
 func (t *tx) ActiveFutureAppointmentsOf(_ context.Context, userID, businessID uuid.UUID, now time.Time) (total, inBusiness int, err error) {
 	for _, a := range t.appts {
 		if a.Customer.UserID != userID || !a.Start.After(now) ||

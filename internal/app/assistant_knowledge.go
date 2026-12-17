@@ -147,6 +147,7 @@ func (k AssistantKnowledge) Customer(ctx context.Context, businessID uuid.UUID, 
 		out := make([]application.Visit, 0, len(items))
 		for _, a := range items {
 			out = append(out, application.Visit{
+				ID: a.ID, ServiceID: a.Service.ServiceID, ProfessionalID: a.ProfessionalID,
 				Start: a.Start, Service: a.Service.Name, Professional: a.ProfessionalName, Status: string(a.Status),
 			})
 		}

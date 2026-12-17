@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -191,4 +192,126 @@ func (k *Knowledge) Customer(_ context.Context, businessID uuid.UUID, phone stri
 		return c, application.ErrNotFound
 	}
 	return c, nil
+}
+
+// InsertProposal implements application.Tx.
+func (t *tx) InsertProposal(_ context.Context, p domain.Proposal) error {
+	t.s.Proposals[p.ID] = p
+	return nil
+}
+
+// ProposalForUpdate implements application.Tx.
+func (t *tx) ProposalForUpdate(_ context.Context, businessID, id uuid.UUID) (domain.Proposal, error) {
+	p, ok := t.s.Proposals[id]
+	if !ok || p.BusinessID != businessID {
+		return domain.Proposal{}, application.ErrNotFound
+	}
+	return p, nil
+}
+
+// CloseProposal implements application.Tx.
+func (t *tx) CloseProposal(_ context.Context, p domain.Proposal) error {
+	cur, ok := t.s.Proposals[p.ID]
+	if !ok || cur.BusinessID != p.BusinessID || !cur.UsedAt.IsZero() {
+		return nil
+	}
+	cur.UsedAt, cur.Result, cur.ErrorCode, cur.AppointmentID = p.UsedAt, p.Result, p.ErrorCode, p.AppointmentID
+	t.s.Proposals[p.ID] = cur
+	return nil
+}
+
+// ReplaceOpenProposals implements application.Tx.
+func (t *tx) ReplaceOpenProposals(_ context.Context, businessID, conversationID uuid.UUID, at time.Time) error {
+	for id, p := range t.s.Proposals {
+		if p.BusinessID == businessID && p.ConversationID == conversationID && p.UsedAt.IsZero() {
+			p.UsedAt, p.Result = at, domain.ResultReplaced
+			t.s.Proposals[id] = p
+		}
+	}
+	return nil
+}
+
+// Savepoint implements application.Tx: fn's changes to this store are undone when it fails.
+func (t *tx) Savepoint(ctx context.Context, fn func(ctx context.Context) error) error {
+	snap := t.s.copy()
+	if err := fn(ctx); err != nil {
+		t.s.restore(snap)
+		return err
+	}
+	return nil
+}
+
+// ProposalsOf returns the proposals of a conversation, oldest first.
+func (s *Store) ProposalsOf(conversationID uuid.UUID) []domain.Proposal {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []domain.Proposal
+	for _, p := range s.Proposals {
+		if p.ConversationID == conversationID {
+			out = append(out, p)
+		}
+	}
+	// Ids are UUIDv7: increasing even under a fixed clock.
+	slices.SortFunc(out, func(a, b domain.Proposal) int { return strings.Compare(a.ID.String(), b.ID.String()) })
+	return out
+}
+
+// BookingCall is a call the fake Booking received.
+type BookingCall struct {
+	Kind          string // "book", "cancel" or "reschedule"
+	Request       application.BookingRequest
+	AppointmentID uuid.UUID
+	Phone         string
+	Start         time.Time
+}
+
+// Booking is a scripted application.Booking: it records the calls and returns Err (one per call
+// in Errs first, then Err).
+type Booking struct {
+	mu    sync.Mutex
+	Calls []BookingCall
+	Errs  []error
+	Err   error
+	// Before runs at each call (a test can change the world, e.g. take the slot).
+	Before func()
+}
+
+func (b *Booking) next(c BookingCall) error {
+	if b.Before != nil {
+		b.Before()
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.Calls = append(b.Calls, c)
+	if len(b.Errs) > 0 {
+		err := b.Errs[0]
+		b.Errs = b.Errs[1:]
+		return err
+	}
+	return b.Err
+}
+
+// Book implements application.Booking.
+func (b *Booking) Book(_ context.Context, r application.BookingRequest) (uuid.UUID, error) {
+	if err := b.next(BookingCall{Kind: "book", Request: r, Phone: r.Phone, Start: r.Start}); err != nil {
+		return uuid.Nil, err
+	}
+	return uuid.Must(uuid.NewV7()), nil
+}
+
+// Cancel implements application.Booking.
+func (b *Booking) Cancel(_ context.Context, _, appointmentID uuid.UUID, phone string) error {
+	return b.next(BookingCall{Kind: "cancel", AppointmentID: appointmentID, Phone: phone})
+}
+
+// Reschedule implements application.Booking.
+func (b *Booking) Reschedule(_ context.Context, _, appointmentID uuid.UUID, phone string, start time.Time) error {
+	return b.next(BookingCall{Kind: "reschedule", AppointmentID: appointmentID, Phone: phone, Start: start})
+}
+
+// CallsOf returns a copy of the calls.
+func (b *Booking) CallsOf() []BookingCall {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return slices.Clone(b.Calls)
 }

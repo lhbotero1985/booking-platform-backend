@@ -35,6 +35,16 @@ const (
 	EventCreated EventType = "CREATED"
 )
 
+// CreatedVia says where an appointment or a customer record came from (BOT3, ADR-0039 §4).
+type CreatedVia string
+
+// Origins (match the created_via CHECKs).
+const (
+	ViaApp       CreatedVia = "APP"       // the customer's account
+	ViaStaff     CreatedVia = "STAFF"     // the business's portal
+	ViaAssistant CreatedVia = "ASSISTANT" // a proposal of the WhatsApp assistant accepted with a button
+)
+
 // ErrInvalidAppointment signals a programming error building an appointment.
 var ErrInvalidAppointment = errors.New("scheduling: invalid appointment")
 
@@ -85,27 +95,47 @@ type Appointment struct {
 	CancelledAt         time.Time // zero unless the status is the canceled one
 	CancelReason        string
 	CancelledBy         ActorRole
-	CreatedBy           uuid.UUID
-	CreatedAt           time.Time
-	UpdatedAt           time.Time
+	// CreatedBy is the account that created it; uuid.Nil only when CreatedVia is ViaAssistant.
+	CreatedBy  uuid.UUID
+	CreatedVia CreatedVia
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
 }
 
 // OccupiedUntil is the end of the service plus the preparation time.
 func (a Appointment) OccupiedUntil() time.Time { return a.End.Add(a.Buffer) }
 
 // NewAppointment books a slot already validated by the availability engine. It starts
-// PENDING_CONFIRMATION (booking-lifecycle.md §2).
+// PENDING_CONFIRMATION (booking-lifecycle.md §2). via is ViaApp or ViaStaff, with the account
+// that creates it.
 func NewAppointment(id, businessID, professionalID uuid.UUID, svc ServiceSnapshot, c Customer, start time.Time,
-	buffer time.Duration, createdBy uuid.UUID, now time.Time,
+	buffer time.Duration, createdBy uuid.UUID, via CreatedVia, now time.Time,
+) (Appointment, error) {
+	if createdBy == uuid.Nil || (via != ViaApp && via != ViaStaff) {
+		return Appointment{}, ErrInvalidAppointment
+	}
+	return newAppointment(id, businessID, professionalID, svc, c, start, buffer, createdBy, via, now)
+}
+
+// NewAssistantAppointment books a slot for a customer who accepted a proposal of the WhatsApp
+// assistant (BOT3): no account creates it.
+func NewAssistantAppointment(id, businessID, professionalID uuid.UUID, svc ServiceSnapshot, c Customer, start time.Time,
+	buffer time.Duration, now time.Time,
+) (Appointment, error) {
+	return newAppointment(id, businessID, professionalID, svc, c, start, buffer, uuid.Nil, ViaAssistant, now)
+}
+
+func newAppointment(id, businessID, professionalID uuid.UUID, svc ServiceSnapshot, c Customer, start time.Time,
+	buffer time.Duration, createdBy uuid.UUID, via CreatedVia, now time.Time,
 ) (Appointment, error) {
 	if id == uuid.Nil || businessID == uuid.Nil || professionalID == uuid.Nil || svc.ServiceID == uuid.Nil ||
-		svc.DurationMinutes <= 0 || buffer < 0 || c.Name == "" || c.Phone == "" || createdBy == uuid.Nil {
+		svc.DurationMinutes <= 0 || buffer < 0 || c.Name == "" || c.Phone == "" {
 		return Appointment{}, ErrInvalidAppointment
 	}
 	start = start.UTC()
 	return Appointment{
 		ID: id, BusinessID: businessID, ProfessionalID: professionalID, Service: svc, Customer: c,
 		Start: start, End: start.Add(time.Duration(svc.DurationMinutes) * time.Minute), Buffer: buffer,
-		Status: StatusPendingConfirmation, Version: 1, CreatedBy: createdBy, CreatedAt: now.UTC(), UpdatedAt: now.UTC(),
+		Status: StatusPendingConfirmation, Version: 1, CreatedBy: createdBy, CreatedVia: via, CreatedAt: now.UTC(), UpdatedAt: now.UTC(),
 	}, nil
 }

@@ -397,3 +397,44 @@ configurable desde su `.env`. Runbook `docs/operations/whatsapp-evolution.md`.
   asistente sigue con el menú de BOT1.
 - **Uso por negocio y mes** en `assistant_usage` (respuestas, fallos, herramientas y tokens), para
   los topes de BOT5.
+
+## 2026-12-17 · BOT3 — Agendar, cambiar y cancelar con botón (Claude, dentro del plan aprobado)
+
+- **Nada se escribe sin el botón del cliente.** El modelo tiene tres herramientas nuevas
+  (`proponer_cita`, `proponer_cancelacion`, `proponer_cambio`) que **no escriben en la agenda**:
+  validan la propuesta (servicio y profesional del catálogo, hora ofrecida ahora por el motor, cita
+  próxima del mismo número y en estado pendiente o confirmada, nombre si el cliente es nuevo) y la
+  dejan para el final del turno. El servidor la guarda (`assistant_proposals`) y envía, después
+  del texto del modelo, un resumen generado por el servidor (no por el modelo) con dos botones.
+- **El botón lo atiende el servidor, sin el modelo**, en la transacción del turno: comprueba número,
+  negocio, vigencia y uso único (bloqueo de la fila); ejecuta el cambio en un **savepoint** con el
+  contrato de `scheduling`, que se une a esa transacción (`db.ContextWithTx`); marca la propuesta
+  usada y responde. Una regla que lo impide (hora ocupada, plazo vencido, tope de citas, límite de
+  cambios, cita ya no activa) se explica y cierra la propuesta; un error técnico deja la propuesta
+  abierta para volver a tocar el botón; la agenda ocupada (`ErrBusy`) reintenta el turno. El
+  savepoint deja la transacción usable tras un error de PostgreSQL, para guardar la respuesta.
+- **Id del botón = id de la propuesta** (`prop:<uuid>:yes|no`), sin código secreto aparte. ADR-0038
+  usa un código secreto porque sus enlaces viajan por correo y pueden reenviarse; aquí la respuesta
+  al botón llega por el webhook autenticado y desde el número del cliente, y el servidor exige que
+  sea el número de la propuesta. Guardar un hash no protegería nada: los botones enviados quedan
+  en `assistant_messages`.
+- **Una propuesta abierta por conversación:** la nueva reemplaza la anterior (`REPLACED`). Vence a
+  los 30 minutos o al inicio de la cita, lo que ocurra primero.
+- **Origen de citas y clientes (`created_via`):** `appointments.created_by` y
+  `customers.created_by` pasan a admitir `NULL`; columna `created_via` (`APP`, `STAFF`,
+  `ASSISTANT`) con `created_by` obligatorio salvo `ASSISTANT` (migración 00059, con backfill).
+  **Cambio frente al texto de ADR-0039 §4:** la historia de la cita registra el actor `CUSTOMER`
+  sin usuario (el cliente tocó el botón), como los botones de los recordatorios (T7.5), y no un
+  actor nuevo `ASSISTANT`: el frontend y las notificaciones ya entienden `CUSTOMER`; el origen queda
+  en `created_via`.
+- **Reglas del cliente, contadas por número:** `BookForAssistant` (scheduling) usa la política
+  pública, la hora ofrecida bajo el bloqueo de la agenda (ADR-0004) y el tope de 10 citas activas
+  por negocio, contado por número y serializado con un bloqueo por negocio y número. Cliente nuevo:
+  se crea con el nombre que dio en el chat; cliente conocido: se usa su ficha y su nombre (gana
+  sobre el que pase el modelo). Cancelar y cambiar usan `CancelAsCustomer` / `RescheduleAsCustomer`
+  (plazos y límite de cambios del negocio) tras comprobar que la cita es del número.
+- **Notificaciones:** el worker usa un solo servicio de `scheduling` completo para el asistente,
+  enlazado a notificaciones: una cita del asistente avisa como una reserva desde la app.
+- **Límite conocido:** si Evolution rechaza los botones, la propuesta llega como texto sin botones
+  y no se puede aceptar escribiendo (a propósito: solo el botón confirma); el cliente puede pedir
+  una persona. Con Evolution 2.4 los botones funcionan (BOT1).

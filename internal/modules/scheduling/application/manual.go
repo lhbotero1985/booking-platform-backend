@@ -164,7 +164,7 @@ func (s *Service) BookManual(ctx context.Context, p identity.Principal, business
 			domain.ServiceSnapshot{ServiceID: in.ServiceID, Name: svc.Name, DurationMinutes: svc.DurationMinutes, PriceMinor: svc.PriceMinor, Currency: svc.Currency,
 				ListPriceMinor: svc.ListPriceMinor, DiscountPercent: svc.DiscountPercent},
 			domain.Customer{CustomerID: customer.ID, UserID: customer.UserID, Name: customer.FullName, Phone: customer.Phone},
-			in.Start, time.Duration(pol.BufferMinutes)*time.Minute, p.UserID, now)
+			in.Start, time.Duration(pol.BufferMinutes)*time.Minute, p.UserID, domain.ViaStaff, now)
 		if err != nil {
 			return err
 		}

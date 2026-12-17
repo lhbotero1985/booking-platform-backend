@@ -1,6 +1,15 @@
 # Siguiente tarea
 
 ## Última tarea completada
+**2026-12-17 — BOT3 (agendar, cambiar y cancelar con botón) en `feature/bot3-assistant-booking`:**
+el modelo propone y el cliente confirma con un botón que atiende el servidor; nada se escribe sin
+el botón. `task check`, `sqlc:check`, integración (concurrencia incluida) ✅ y evaluación 47/47
+con Claude real. PR #168 (BOT0–BOT2) abierto con CI en verde, **sin merge** (el usuario quiere un
+solo PR a `qa` al final).
+**Sigue:** prueba en el celular con el montaje local (reabrir la instancia de prueba, con
+autorización); luego aprobación de BOT4 o BOT2a; al terminar las fases locales, un PR a `qa`,
+despliegue en QA y limpieza del montaje (todo con autorización).
+
 **2026-12-17 — BOT2 (Claude en solo lectura) en `feature/bot2-assistant-ai`:** responde el texto
 libre con los datos del negocio, busca horarios reales con `buscar_horarios`, pasa a una persona
 con `pasar_a_humano`, cae al menú si el modelo falla; tope por hora y uso mensual. `task check`,

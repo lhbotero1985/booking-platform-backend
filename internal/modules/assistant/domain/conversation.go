@@ -69,6 +69,8 @@ const (
 	KindOther  MessageKind = "OTHER"  // image, sticker, location… (not understood)
 	KindNotice MessageKind = "NOTICE" // the privacy notice (outbound)
 	KindMenu   MessageKind = "MENU"   // the menu with buttons (outbound)
+	// KindProposal: a proposal of the assistant with its buttons (outbound, BOT3).
+	KindProposal MessageKind = "PROPOSAL"
 )
 
 // Direction of a message.
@@ -150,6 +152,7 @@ const (
 	IntentStop         Intent = "STOP"         // STOP: never answer this number again
 	IntentStart        Intent = "START"        // INICIAR: undo a STOP
 	IntentUnsupported  Intent = "UNSUPPORTED"  // audio or media (until BOT2a)
+	IntentProposal     Intent = "PROPOSAL"     // a button of a proposal (BOT3)
 )
 
 // Button ids of the menu.
@@ -172,6 +175,9 @@ func IntentOf(m Inbound, chat bool) Intent {
 			return IntentAppointments
 		case ButtonHuman:
 			return IntentHuman
+		}
+		if _, _, ok := ParseProposalButton(m.Text); ok {
+			return IntentProposal
 		}
 		return IntentMenu
 	case KindAudio, KindOther:

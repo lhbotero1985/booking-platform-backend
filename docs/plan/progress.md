@@ -2573,3 +2573,24 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   natural).
 - **Entorno local:** memoria de Docker Desktop subida de 2 a 8 GB (se caía al compilar).
 - **Sigue:** PR a `qa` con BOT0 + BOT1 + BOT2 (autorizado por el usuario).
+
+## 2026-12-17 · BOT3 · Agendar, cambiar y cancelar con botón (local)
+
+- **Estado:** ✅ Código y pruebas en `feature/bot3-assistant-booking` (nace de BOT2). PR #168
+  (BOT0–BOT2 → `qa`) sigue abierto con CI en verde, sin merge: el usuario prefiere probar todo en
+  local y pasar a QA al final con un solo PR. Falta la prueba en el celular.
+- **Cambio:**
+  - `scheduling`: migración 00059 (`created_by` opcional y `created_via` APP/STAFF/ASSISTANT con
+    backfill); `NewAssistantAppointment`; `BookForAssistant` (reglas de la app, tope por número,
+    bloqueo por negocio y número, cliente creado por el asistente).
+  - `assistant`: migración 00060 (`assistant_proposals`, tipo de mensaje `PROPOSAL`); herramientas
+    `proponer_cita`, `proponer_cancelacion` y `proponer_cambio`; resumen del servidor con dos
+    botones; el botón se atiende sin el modelo, en un savepoint de la transacción del turno;
+    puerto `Booking` y adaptador `internal/app/AssistantBooking`.
+  - El worker usa un `scheduling` completo enlazado a notificaciones.
+  - Instrucciones del modelo: propone y pide tocar el botón; nunca dice que ya quedó hecho.
+- **Decisiones:** `decisions.md` (2026-12-17 · BOT3) y nota en ADR-0039 §4.
+- **Pruebas:** `test-results.md` (2026-12-17 · BOT3); evaluación 47/47
+  (`docs/testing/assistant-eval-bot3-2026-12-17.md`).
+- **Sigue:** prueba en el celular (reabrir la instancia de prueba en Evolution de QA, con
+  autorización); después, aprobación de BOT4 (bandeja del equipo) o BOT2a (notas de voz).

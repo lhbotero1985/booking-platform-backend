@@ -149,3 +149,41 @@ func TestIntentOfWithChat(t *testing.T) {
 		}
 	}
 }
+
+func TestProposalButtonsAndExpiry(t *testing.T) {
+	id := uuid.Must(uuid.NewV7())
+	for _, yes := range []bool{true, false} {
+		b := domain.ProposalButtonID(id, yes)
+		got, gotYes, ok := domain.ParseProposalButton(b)
+		if !ok || got != id || gotYes != yes || len(b) > 100 {
+			t.Fatalf("%q → %v %v %v", b, got, gotYes, ok)
+		}
+		if domain.IntentOf(domain.Inbound{Kind: domain.KindButton, Text: b}, true) != domain.IntentProposal {
+			t.Fatalf("intent of %q", b)
+		}
+	}
+	for _, bad := range []string{"prop:", "prop:x:yes", "prop:" + id.String() + ":maybe", "prop:" + id.String(), "menu:services"} {
+		if _, _, ok := domain.ParseProposalButton(bad); ok {
+			t.Errorf("%q parsed", bad)
+		}
+	}
+	// Typed, the id is text, not a button.
+	if domain.IntentOf(domain.Inbound{Kind: domain.KindText, Text: domain.ProposalButtonID(id, true)}, true) != domain.IntentChat {
+		t.Error("typed id is not chat")
+	}
+	now := time.Date(2026, 12, 17, 15, 0, 0, 0, time.UTC)
+	if got := domain.ProposalExpiry(now, now.Add(2*time.Hour)); !got.Equal(now.Add(domain.ProposalTTL)) {
+		t.Errorf("expiry: %v", got)
+	}
+	if got := domain.ProposalExpiry(now, now.Add(10*time.Minute)); !got.Equal(now.Add(10 * time.Minute)) {
+		t.Errorf("expiry before the start: %v", got)
+	}
+	p := domain.Proposal{ExpiresAt: now.Add(time.Minute)}
+	if !p.Open(now) || p.Open(now.Add(time.Minute)) {
+		t.Error("open")
+	}
+	p.UsedAt = now
+	if p.Open(now) {
+		t.Error("used is open")
+	}
+}

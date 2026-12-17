@@ -20,6 +20,8 @@ type Querier interface {
 	// Active future appointments of a customer account: in total and in one business (S3). Per
 	// account, like "my appointments": it spans businesses on purpose.
 	ActiveFutureAppointmentsOfCustomer(ctx context.Context, arg ActiveFutureAppointmentsOfCustomerParams) (ActiveFutureAppointmentsOfCustomerRow, error)
+	// Active future appointments of a mobile in one business (BOT3: the assistant's cap).
+	ActiveFutureAppointmentsOfPhone(ctx context.Context, arg ActiveFutureAppointmentsOfPhoneParams) (int32, error)
 	// Agenda of a business in [from_at, to_at) (T6.5), every status, by start; optionally only some
 	// professionals; keyset pagination after (after_start, after_id).
 	AgendaAppointments(ctx context.Context, arg AgendaAppointmentsParams) ([]Appointment, error)
@@ -86,6 +88,8 @@ type Querier interface {
 	// Serializes the bookings of one customer account until commit (phase 12, S3: the cap of active
 	// appointments holds under concurrent requests).
 	LockCustomerBookings(ctx context.Context, userID uuid.UUID) error
+	// Serializes the bookings of the WhatsApp assistant for one mobile in one business (BOT3).
+	LockPhoneBookings(ctx context.Context, arg LockPhoneBookingsParams) error
 	LockReview(ctx context.Context, arg LockReviewParams) (AppointmentReview, error)
 	NewCustomersByPeriod(ctx context.Context, arg NewCustomersByPeriodParams) ([]NewCustomersByPeriodRow, error)
 	// Visible reviews of the professionals of a business.

@@ -83,6 +83,9 @@ el cliente** (no las del personal):
   columna `created_via` (`APP`, `STAFF`, `ASSISTANT`); la historia de la cita registra el actor
   `ASSISTANT` (`actor_user_id` ya admite `NULL`). Alternativa descartada: un usuario de sistema
   falso en `users`, que mezclaría cuentas reales con cuentas técnicas.
+  *Actualización (BOT3, 2026-12-17):* la historia registra el actor `CUSTOMER` sin usuario (el
+  cliente tocó el botón), como los botones de los recordatorios; el origen queda en `created_via`.
+  Ver `docs/plan/decisions.md` (BOT3).
 
 ### 5. Herramientas del modelo
 

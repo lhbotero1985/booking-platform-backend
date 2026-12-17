@@ -26,14 +26,16 @@ type AssistantBusinesses interface {
 
 // NewAssistantService wires the WhatsApp assistant (BOT1, ADR-0039, ADR-0040): one Evolution
 // instance per business on the server of the reminders; its events come back through the
-// assistant's own webhook. With knowledge (the worker: it runs the turns) and ANTHROPIC_API_KEY,
-// Claude answers the free text (BOT2). Only the switches are logged, never a key or token.
+// assistant's own webhook. With knowledge and booking (the worker: it runs the turns) and
+// ANTHROPIC_API_KEY, Claude answers the free text (BOT2) and proposes bookings, cancellations and
+// reschedules the customer accepts with a button (BOT3). Only the switches are logged, never a key
+// or token.
 func NewAssistantService(cfg config.Config, pool *pgxpool.Pool, jobs postgres.JobInserter, biz AssistantBusinesses,
-	authz identity.Authorizer, knowledge application.Knowledge, logger *slog.Logger,
+	authz identity.Authorizer, knowledge application.Knowledge, booking application.Booking, logger *slog.Logger,
 ) *application.Service {
 	a := cfg.Assistant
 	var model application.Model
-	if knowledge != nil && a.AnthropicAPIKey != "" {
+	if knowledge != nil && booking != nil && a.AnthropicAPIKey != "" {
 		model = claude.New(claude.Config{APIKey: a.AnthropicAPIKey, Model: a.Model, Effort: a.Effort})
 	}
 	logger.Info("whatsapp assistant", slog.Bool("enabled", a.Enabled), slog.Int("max_instances", a.MaxInstances),
@@ -48,6 +50,7 @@ func NewAssistantService(cfg config.Config, pool *pgxpool.Pool, jobs postgres.Jo
 		Gateway:    gw,
 		Model:      model,
 		Knowledge:  knowledge,
+		Booking:    booking,
 		Businesses: assistantBusinesses{biz},
 		Authz:      authz,
 		Clock:      clock.System{},

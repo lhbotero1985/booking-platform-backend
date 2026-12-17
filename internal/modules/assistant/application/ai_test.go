@@ -21,6 +21,7 @@ type aiEnv struct {
 	*env
 	model         *assistanttest.Model
 	know          *assistanttest.Knowledge
+	booking       *assistanttest.Booking
 	svcID, p1, p2 uuid.UUID
 	loc           *time.Location
 	month         time.Time
@@ -42,7 +43,7 @@ func newAIEnv(t *testing.T, mut func(*application.Config)) *aiEnv {
 			owner: identity.Principal{UserID: uuid.Must(uuid.NewV7())},
 		},
 		model: &assistanttest.Model{Usage: application.ModelUsage{InputTokens: 1000, OutputTokens: 100, CacheReadTokens: 800}},
-		know:  assistanttest.NewKnowledge(),
+		know:  assistanttest.NewKnowledge(), booking: &assistanttest.Booking{},
 		svcID: uuid.Must(uuid.NewV7()), p1: uuid.Must(uuid.NewV7()), p2: uuid.Must(uuid.NewV7()),
 		loc: loc, month: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC),
 	}
@@ -67,7 +68,7 @@ func newAIEnv(t *testing.T, mut func(*application.Config)) *aiEnv {
 		mut(&cfg)
 	}
 	e.svc = application.NewService(application.Deps{
-		Store: e.store, Gateway: e.gw, Clock: e.clock, Config: cfg, Model: e.model, Knowledge: e.know,
+		Store: e.store, Gateway: e.gw, Clock: e.clock, Config: cfg, Model: e.model, Knowledge: e.know, Booking: e.booking,
 		Businesses: assistanttest.Businesses{e.biz: {Name: "Barbería Don Pepe", Slug: "don-pepe", Open: true}},
 		Authz:      roles{e.owner.UserID: {e.biz: identity.RoleOwner}},
 	})
@@ -104,7 +105,7 @@ func TestChatIsAnsweredByTheModel(t *testing.T) {
 		!strings.Contains(turn.History[0].Text, "17 de diciembre") {
 		t.Fatalf("history: %+v", turn.History)
 	}
-	if len(turn.Tools) != 2 || turn.Instructions == "" {
+	if len(turn.Tools) != 5 || turn.Instructions == "" {
 		t.Fatalf("tools %d, instructions %d", len(turn.Tools), len(turn.Instructions))
 	}
 	if c := e.conversation(t); !c.BusyUntil.IsZero() || c.Status != domain.ConversationBot {

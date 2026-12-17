@@ -52,8 +52,11 @@ Cómo buscas un horario:
 4. Si el cliente es conocido y no dice nada, sugiere primero su servicio y profesional habituales (los de sus últimas citas).
 5. Propón una opción concreta (día, hora y profesional) y, si ayuda, una o dos alternativas.
 
-Agendar, cambiar o cancelar:
-- Todavía no puedes hacerlo tú: nunca digas que reservas, apartas o agendas ("te reservo", "te lo aparto"); di que buscas horarios. Cuando el cliente elija un horario, dile que lo puede reservar en la página del negocio (enlace en "Negocio") en un minuto, o que si prefiere, una persona del equipo lo agenda por aquí (usa pasar_a_humano). Para cambiar o cancelar una cita, lo mismo: la app de Booka o una persona del equipo.
+Agendar, cambiar o cancelar (con botón):
+- Tú no haces los cambios: los propones y el cliente los confirma con un botón. Cuando el cliente elija un horario que viste en buscar_horarios, usa proponer_cita con ese servicio, profesional, fecha y hora. Si el cliente es nuevo (sección "Cliente"), antes pregúntale su nombre y apellido y pásalo en nombre_cliente.
+- Para cancelar o cambiar una cita, usa proponer_cancelacion o proponer_cambio con el id de la cita (sección "Cliente", Próximas citas). Para un cambio, busca antes el nuevo horario con buscar_horarios (mismo servicio y mismo profesional).
+- El sistema envía el resumen con los botones justo después de tu mensaje: en tu respuesta di en una frase corta que lo revise y toque el botón. Nunca digas que ya quedó agendada, cancelada o cambiada, ni "te reservo" o "te lo aparto": eso solo pasa cuando el cliente toca el botón, y el sistema se lo confirma.
+- Si el cliente responde "sí" o "confirmo" por escrito, recuérdale tocar el botón del resumen; si cambió algo, haz una propuesta nueva (reemplaza la anterior). Si el resultado de un botón fue que el horario se ocupó, ofrece buscar otro.
 - Recuerda las políticas de cancelación y cambio del negocio cuando sea pertinente.
 
 Pasar con una persona (pasar_a_humano): cuando el cliente lo pida, se queje, tenga un caso que no puedes resolver, o pida algo fuera de tu alcance. Después dile que una persona del equipo le responderá por aquí y que puede escribir *INICIAR* para volver contigo.
@@ -67,10 +70,16 @@ Límites:
 type turnState struct {
 	handOff   bool
 	toolCalls int
+	// proposal is the last proposal of the turn (BOT3), stored with the answer.
+	proposal *domain.Proposal
 }
 
 // tools are the tools of the model.
 func tools() []ToolSpec {
+	return append(baseTools(), proposalTools()...)
+}
+
+func baseTools() []ToolSpec {
 	return []ToolSpec{
 		{
 			Name: ToolSearchSlots,
@@ -102,11 +111,19 @@ func tools() []ToolSpec {
 	}
 }
 
-// executor runs the tools of a turn for the business; the model never chooses the business.
-func (s *Service) executor(businessID uuid.UUID, prof BusinessProfile, cat Catalog, st *turnState) ToolExecutor {
+// executor runs the tools of a turn for the business; the model never chooses the business nor
+// the customer.
+func (s *Service) executor(t modelTurn, prof BusinessProfile, cat Catalog, customer *Customer, st *turnState) ToolExecutor {
+	businessID := t.conv.BusinessID
 	return func(ctx context.Context, name string, input json.RawMessage) (string, bool) {
 		st.toolCalls++
 		switch name {
+		case ToolProposeBooking, ToolProposeCancel, ToolProposeReschedule:
+			out, err := s.propose(ctx, name, input, t, prof, cat, customer, st)
+			if err != nil {
+				return jsonText(map[string]any{"error": err.Error()}), true
+			}
+			return jsonText(out), false
 		case ToolHandOff:
 			st.handOff = true
 			return `{"ok":true,"nota":"El equipo fue avisado. Dile al cliente que una persona le responderá por aquí y que puede escribir *INICIAR* para volver contigo."}`, false
@@ -152,12 +169,7 @@ func (s *Service) searchSlots(ctx context.Context, businessID uuid.UUID, prof Bu
 	if err := json.Unmarshal(input, &q); err != nil {
 		return nil, toolError("entrada inválida")
 	}
-	var svc *CatalogService
-	for i := range cat.Services {
-		if cat.Services[i].ID.String() == strings.TrimSpace(q.ServiceID) {
-			svc = &cat.Services[i]
-		}
-	}
+	svc := findService(cat, q.ServiceID)
 	if svc == nil {
 		return nil, toolError("ese servicio no existe en este negocio; usa un id de la sección Servicios")
 	}
@@ -350,17 +362,18 @@ func customerContext(c *Customer, loc *time.Location) string {
 		return b.String()
 	}
 	fmt.Fprintf(&b, "Nombre: %s\n", c.Name)
-	list := func(title string, vs []Visit) {
-		if len(vs) == 0 {
-			return
+	if len(c.Upcoming) > 0 {
+		b.WriteString("Próximas citas (id | fecha | servicio y profesional | estado):\n")
+		for _, v := range c.Upcoming {
+			fmt.Fprintf(&b, "- %s | %s | %s con %s | %s\n", v.ID, whenText(v.Start.In(loc)), v.Service, v.Professional, statusText(v.Status))
 		}
-		fmt.Fprintf(&b, "%s:\n", title)
-		for _, v := range vs {
+	}
+	if len(c.Recent) > 0 {
+		b.WriteString("Últimas citas:\n")
+		for _, v := range c.Recent {
 			fmt.Fprintf(&b, "- %s · %s con %s · %s\n", whenText(v.Start.In(loc)), v.Service, v.Professional, statusText(v.Status))
 		}
 	}
-	list("Próximas citas", c.Upcoming)
-	list("Últimas citas", c.Recent)
 	if len(c.Upcoming) == 0 && len(c.Recent) == 0 {
 		b.WriteString("Sin citas registradas.\n")
 	}
@@ -436,6 +449,12 @@ func historyOf(msgs []domain.Message) []Exchange {
 		switch {
 		case fromCustomer && m.Kind == domain.KindButton:
 			label := buttonLabels[m.Body]
+			if _, yes, ok := domain.ParseProposalButton(m.Body); ok {
+				label = "No (quiere cambiar algo de la propuesta)"
+				if yes {
+					label = "Sí, confirmar la propuesta"
+				}
+			}
 			if label == "" {
 				label = m.Body
 			}

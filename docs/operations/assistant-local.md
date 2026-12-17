@@ -77,3 +77,19 @@ DEV local (api/worker)                         Servidor QA (174.138.92.121)
    asistente sigue con el menú de BOT1.
 4. Cada mensaje de texto libre es una llamada facturada a Anthropic; el uso queda en
    `assistant_usage` (por negocio y mes).
+
+## BOT3: agendar, cambiar y cancelar con botón
+
+1. `task migrate -- up` (migraciones 00059 `created_via` y 00060 `assistant_proposals`) y
+   reconstruir la API y el worker.
+2. Desde el celular de prueba (número de cliente, no el del negocio): pedir una cita
+   ("quiero un corte mañana a las 3"). Si el número es nuevo para el negocio, el asistente pide nombre
+   y apellido. Llega el texto del modelo y después un resumen con **✅ Agendar / ✏️ Cambiar**.
+3. Antes de tocar el botón no hay nada en `appointments`. Al tocar **Agendar**: cita
+   `PENDING_CONFIRMATION` con `created_via = 'ASSISTANT'` y `created_by` vacío, cliente creado con el
+   mismo origen, evento `CREATED` con actor `CUSTOMER` sin usuario, propuesta `ACCEPTED`. La cita se
+   ve en el portal del negocio y genera las notificaciones de una reserva desde la app.
+4. "Quiero cancelar mi cita" / "muévela a las 4": resumen con **Cancelar cita / No, mantenerla** o
+   **Confirmar cambio / No, dejarla igual**; se aplican los plazos del negocio.
+5. Verificaciones útiles (base DEV):
+   `SELECT kind, result, error_code, expires_at FROM assistant_proposals ORDER BY created_at DESC LIMIT 5;`

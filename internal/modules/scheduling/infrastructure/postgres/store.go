@@ -44,6 +44,15 @@ func (t *txStore) LockCustomerBookings(ctx context.Context, userID uuid.UUID) er
 	return t.q.LockCustomerBookings(ctx, userID)
 }
 
+func (t *txStore) LockPhoneBookings(ctx context.Context, businessID uuid.UUID, phone string) error {
+	return t.q.LockPhoneBookings(ctx, sqlcgen.LockPhoneBookingsParams{BusinessID: businessID, Phone: phone})
+}
+
+func (t *txStore) ActiveFutureAppointmentsOfPhone(ctx context.Context, businessID uuid.UUID, phone string, now time.Time) (int, error) {
+	n, err := t.q.ActiveFutureAppointmentsOfPhone(ctx, sqlcgen.ActiveFutureAppointmentsOfPhoneParams{BusinessID: businessID, Phone: phone, NowAt: now})
+	return int(n), err
+}
+
 func (t *txStore) ActiveFutureAppointmentsOf(ctx context.Context, userID, businessID uuid.UUID, now time.Time) (int, int, error) {
 	r, err := t.q.ActiveFutureAppointmentsOfCustomer(ctx, sqlcgen.ActiveFutureAppointmentsOfCustomerParams{
 		UserID: &userID, NowAt: now, BusinessID: businessID})
@@ -84,7 +93,7 @@ func (t *txStore) InsertAppointment(ctx context.Context, a domain.Appointment) e
 		Status: string(a.Status), ServiceName: a.Service.Name, DurationMinutes: int16(a.Service.DurationMinutes), //nolint:gosec // 5–480, CHECK
 		PriceMinor: a.Service.PriceMinor, Currency: a.Service.Currency, Version: int32(a.Version), //nolint:gosec // small counter
 		ListPriceMinor: a.Service.ListPrice(), DiscountPercent: int16(a.Service.DiscountPercent), //nolint:gosec // 0..90
-		CreatedBy: a.CreatedBy, CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt,
+		CreatedBy: optional(a.CreatedBy), CreatedVia: string(a.CreatedVia), CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt,
 		CancelledAt: optionalTime(a.CancelledAt), CancelReason: optionalText(a.CancelReason), CancelledBy: optionalText(string(a.CancelledBy)),
 	})
 	if db.IsExclusionViolation(err) {
@@ -199,7 +208,7 @@ func toAppointment(r sqlcgen.Appointment) domain.Appointment {
 			PriceMinor: r.PriceMinor, Currency: r.Currency, ListPriceMinor: r.ListPriceMinor, DiscountPercent: int(r.DiscountPercent)},
 		Customer: domain.Customer{CustomerID: record, UserID: customer, Name: r.CustomerName, Phone: r.CustomerPhone},
 		Start:    r.StartAt.UTC(), End: r.EndAt.UTC(), Buffer: time.Duration(r.BufferMinutes) * time.Minute,
-		Status: domain.Status(r.Status), Version: int(r.Version), CreatedBy: r.CreatedBy,
+		Status: domain.Status(r.Status), Version: int(r.Version), CreatedBy: deref(r.CreatedBy), CreatedVia: domain.CreatedVia(r.CreatedVia),
 		CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(), CancelledAt: cancelledAt(r.CancelledAt),
 		CancelReason: text(r.CancelReason), CancelledBy: domain.ActorRole(text(r.CancelledBy)),
 		CustomerReschedules: int(r.CustomerReschedules),
@@ -322,6 +331,13 @@ func optionalText(s string) *string {
 	return &s
 }
 
+func deref(id *uuid.UUID) uuid.UUID {
+	if id == nil {
+		return uuid.Nil
+	}
+	return *id
+}
+
 func optional(id uuid.UUID) *uuid.UUID {
 	if id == uuid.Nil {
 		return nil
@@ -340,7 +356,7 @@ func customerPhoneTaken(err error) error {
 func (t *txStore) InsertCustomer(ctx context.Context, c domain.BusinessCustomer) error {
 	return customerPhoneTaken(t.q.InsertCustomer(ctx, sqlcgen.InsertCustomerParams{
 		ID: c.ID, BusinessID: c.BusinessID, FullName: c.FullName, Phone: c.Phone, Email: optionalText(c.Email), UserID: optional(c.UserID),
-		CreatedBy: c.CreatedBy, CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt,
+		CreatedBy: optional(c.CreatedBy), CreatedVia: string(c.CreatedVia), CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt,
 	}))
 }
 
@@ -389,7 +405,7 @@ func toCustomer(r sqlcgen.Customer, err error) (domain.BusinessCustomer, error) 
 	}
 	return domain.BusinessCustomer{
 		ID: r.ID, BusinessID: r.BusinessID, FullName: r.FullName, Phone: r.Phone, Email: email, UserID: user,
-		CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(),
+		CreatedBy: deref(r.CreatedBy), CreatedVia: domain.CreatedVia(r.CreatedVia), CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(),
 	}, nil
 }
 

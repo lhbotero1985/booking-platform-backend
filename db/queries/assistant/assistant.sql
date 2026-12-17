@@ -122,3 +122,21 @@ ON CONFLICT (business_id, month) DO UPDATE SET
     output_tokens = u.output_tokens + EXCLUDED.output_tokens,
     cache_read_tokens = u.cache_read_tokens + EXCLUDED.cache_read_tokens,
     cache_write_tokens = u.cache_write_tokens + EXCLUDED.cache_write_tokens;
+
+-- Proposals (BOT3).
+-- name: InsertProposal :exec
+INSERT INTO assistant_proposals (id, business_id, conversation_id, customer_phone, kind, service_id, professional_id,
+    appointment_id, start_at, customer_name, summary, expires_at, created_at)
+VALUES (@id, @business_id, @conversation_id, @customer_phone, @kind, @service_id, @professional_id,
+    @appointment_id, @start_at, @customer_name, @summary, @expires_at, @created_at);
+
+-- name: ProposalForUpdate :one
+SELECT * FROM assistant_proposals WHERE business_id = @business_id AND id = @id FOR UPDATE;
+
+-- name: CloseProposal :exec
+UPDATE assistant_proposals SET used_at = @used_at, result = @result, error_code = @error_code, appointment_id = @appointment_id
+WHERE business_id = @business_id AND id = @id AND used_at IS NULL;
+
+-- name: ReplaceOpenProposals :execrows
+UPDATE assistant_proposals SET used_at = @used_at, result = 'REPLACED'
+WHERE business_id = @business_id AND conversation_id = @conversation_id AND used_at IS NULL;

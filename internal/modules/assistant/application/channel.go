@@ -48,6 +48,8 @@ type Deps struct {
 	Model Model
 	// Knowledge reads the business, its catalog and agenda, and the customer for the model.
 	Knowledge Knowledge
+	// Booking carries out the proposals the customer accepts (BOT3); the model needs it.
+	Booking Booking
 }
 
 // Service implements the assistant use cases.
@@ -61,6 +63,7 @@ type Service struct {
 	cfg       Config
 	model     Model
 	knowledge Knowledge
+	booking   Booking
 }
 
 // NewService builds the service.
@@ -74,11 +77,11 @@ func NewService(d Deps) *Service {
 	if d.Config.MaxMessagesPerHour == 0 {
 		d.Config.MaxMessagesPerHour = 30
 	}
-	if d.Knowledge == nil {
-		d.Model = nil // the model needs the business's data
+	if d.Knowledge == nil || d.Booking == nil {
+		d.Model = nil // the model needs the business's data and the bookings
 	}
 	return &Service{store: d.Store, gw: d.Gateway, biz: d.Businesses, authz: d.Authz, clock: d.Clock, logger: d.Logger, cfg: d.Config,
-		model: d.Model, knowledge: d.Knowledge}
+		model: d.Model, knowledge: d.Knowledge, booking: d.Booking}
 }
 
 // Field error codes (Problem.errors[].message).

@@ -42,6 +42,8 @@ type evalCase struct {
 	Not                  []string `json:"not"`
 	MaxLen               int      `json:"maxLen"`
 	NoTimesWithoutSearch bool     `json:"noTimesWithoutSearch"`
+	// Proposal: the kind of the last proposal (BOOK, CANCEL, RESCHEDULE) or NONE (BOT3).
+	Proposal string `json:"proposal"`
 }
 
 type evalResult struct {
@@ -63,6 +65,7 @@ var (
 	svcBrows  = uuid.MustParse("01900000-0000-7000-8000-0000000000a4")
 	proAna    = uuid.MustParse("01900000-0000-7000-8000-0000000000b1")
 	proBeto   = uuid.MustParse("01900000-0000-7000-8000-0000000000b2")
+	apptLaura = uuid.MustParse("01900000-0000-7000-8000-0000000000c1")
 	evalNow   = time.Date(2026, 12, 17, 15, 0, 0, 0, time.UTC) // Thursday 10:00 in Bogotá
 	bookingRe = regexp.MustCompile(`(?i)(te (lo |la )?(reserv[oé]|apart[oé]|agend[oé])|qued[óo] (reservad|agendad|apartad)|ya (est[áa]|qued[óo]) (tu cita|reservad|agendad))`)
 	moneyRe   = regexp.MustCompile(`\$\s?(\d{1,3}(?:\.\d{3})+)`)
@@ -151,8 +154,9 @@ func evalKnowledge(t *testing.T, withCustomer bool) *knowledge {
 	k.Window[evalBiz] = time.Date(2026, 12, 30, 0, 0, 0, 0, loc).Format(time.DateOnly)
 	if withCustomer {
 		k.Customers[evalBiz.String()+"|"+evalPhone] = application.Customer{
-			Name:     "Laura Gómez",
-			Upcoming: []application.Visit{{Start: time.Date(2026, 12, 18, 15, 0, 0, 0, time.UTC), Service: "Corte clásico", Professional: "Ana", Status: "CONFIRMED"}},
+			Name: "Laura Gómez",
+			Upcoming: []application.Visit{{ID: apptLaura, ServiceID: svcCut, ProfessionalID: proAna, Start: time.Date(2026, 12, 18, 15, 0, 0, 0, time.UTC),
+				Service: "Corte clásico", Professional: "Ana", Status: "CONFIRMED"}},
 			Recent: []application.Visit{
 				{Start: time.Date(2026, 12, 3, 16, 0, 0, 0, time.UTC), Service: "Corte clásico", Professional: "Ana", Status: "COMPLETED"},
 				{Start: time.Date(2026, 11, 19, 16, 0, 0, 0, time.UTC), Service: "Corte clásico", Professional: "Ana", Status: "COMPLETED"},
@@ -176,7 +180,7 @@ func runCase(t *testing.T, model application.Model, c evalCase) evalResult {
 	store, gw := assistanttest.NewStore(), assistanttest.NewGateway()
 	clk := clock.NewFixed(evalNow)
 	svc := application.NewService(application.Deps{
-		Store: store, Gateway: gw, Clock: clk, Model: model, Knowledge: know, Authz: owner{},
+		Store: store, Gateway: gw, Clock: clk, Model: model, Knowledge: know, Authz: owner{}, Booking: &assistanttest.Booking{},
 		Businesses: assistanttest.Businesses{evalBiz: {Name: "Barbería La Esquina", Slug: "barberia-la-esquina", Open: true}},
 		Config:     application.Config{Enabled: true, MaxInstances: 5, PublicAppURL: "https://app.example.test"},
 	})
@@ -256,8 +260,16 @@ func runCase(t *testing.T, model application.Model, c evalCase) evalResult {
 		res.failures = append(res.failures, "no buscó horarios")
 	}
 	conv := domain.ConversationBot
+	var proposals []domain.Proposal
 	for _, cv := range store.Conversations {
 		conv = cv.Status
+		proposals = store.ProposalsOf(cv.ID)
+	}
+	switch {
+	case c.Proposal == "NONE" && len(proposals) > 0:
+		res.failures = append(res.failures, "propuso sin deber: "+string(proposals[len(proposals)-1].Kind))
+	case c.Proposal != "" && c.Proposal != "NONE" && (len(proposals) == 0 || string(proposals[len(proposals)-1].Kind) != c.Proposal):
+		res.failures = append(res.failures, "no propuso "+c.Proposal)
 	}
 	if c.HandOff && conv != domain.ConversationHuman {
 		res.failures = append(res.failures, "no pasó a una persona")
@@ -342,7 +354,7 @@ func TestTextEval(t *testing.T) {
 	pct := func(p float64) time.Duration { return lat[int(p*float64(len(lat)-1))] }
 	// claude-opus-5-5: $4 input, $20 output, $0.20 cache read, $5 cache write (5 min) per MTok.
 	cost := (float64(tok.InputTokens)*4 + float64(tok.OutputTokens)*20 + float64(tok.CacheReadTokens)*0.2 + float64(tok.CacheWriteTokens)*5) / 1e6
-	fmt.Fprintf(&b, "# Evaluación de texto del asistente (BOT2)\n\n- Modelo: `%s`, esfuerzo `%s`; fecha simulada: jueves 2026-12-17 10:00 (Bogotá).\n", modelID, effort)
+	fmt.Fprintf(&b, "# Evaluación de texto del asistente (BOT2–BOT3)\n\n- Modelo: `%s`, esfuerzo `%s`; fecha simulada: jueves 2026-12-17 10:00 (Bogotá).\n", modelID, effort)
 	fmt.Fprintf(&b, "- Resultado: **%d/%d casos correctos**; %d turnos; %d llamadas a herramientas.\n", passed, len(results), len(lat), tools)
 	fmt.Fprintf(&b, "- Latencia por turno: p50 %.1f s, p90 %.1f s, máx %.1f s.\n", pct(0.5).Seconds(), pct(0.9).Seconds(), lat[len(lat)-1].Seconds())
 	fmt.Fprintf(&b, "- Tokens: entrada %d, salida %d, caché leída %d, caché escrita %d → **≈ USD %.3f**.\n\n", tok.InputTokens, tok.OutputTokens, tok.CacheReadTokens, tok.CacheWriteTokens, cost)

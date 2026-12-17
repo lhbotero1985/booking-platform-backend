@@ -153,6 +153,32 @@ func (q *Queries) CloseIdleConversations(ctx context.Context, arg CloseIdleConve
 	return result.RowsAffected(), nil
 }
 
+const closeProposal = `-- name: CloseProposal :exec
+UPDATE assistant_proposals SET used_at = $1, result = $2, error_code = $3, appointment_id = $4
+WHERE business_id = $5 AND id = $6 AND used_at IS NULL
+`
+
+type CloseProposalParams struct {
+	UsedAt        *time.Time
+	Result        *string
+	ErrorCode     *string
+	AppointmentID *uuid.UUID
+	BusinessID    uuid.UUID
+	ID            uuid.UUID
+}
+
+func (q *Queries) CloseProposal(ctx context.Context, arg CloseProposalParams) error {
+	_, err := q.db.Exec(ctx, closeProposal,
+		arg.UsedAt,
+		arg.Result,
+		arg.ErrorCode,
+		arg.AppointmentID,
+		arg.BusinessID,
+		arg.ID,
+	)
+	return err
+}
+
 const contactForUpdate = `-- name: ContactForUpdate :one
 SELECT business_id, phone, notice_version, notice_sent_at, opted_out_at, created_at FROM assistant_contacts WHERE business_id = $1 AND phone = $2 FOR UPDATE
 `
@@ -323,6 +349,49 @@ func (q *Queries) InsertOutbound(ctx context.Context, arg InsertOutboundParams) 
 	return err
 }
 
+const insertProposal = `-- name: InsertProposal :exec
+INSERT INTO assistant_proposals (id, business_id, conversation_id, customer_phone, kind, service_id, professional_id,
+    appointment_id, start_at, customer_name, summary, expires_at, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7,
+    $8, $9, $10, $11, $12, $13)
+`
+
+type InsertProposalParams struct {
+	ID             uuid.UUID
+	BusinessID     uuid.UUID
+	ConversationID uuid.UUID
+	CustomerPhone  string
+	Kind           string
+	ServiceID      *uuid.UUID
+	ProfessionalID *uuid.UUID
+	AppointmentID  *uuid.UUID
+	StartAt        *time.Time
+	CustomerName   *string
+	Summary        string
+	ExpiresAt      time.Time
+	CreatedAt      time.Time
+}
+
+// Proposals (BOT3).
+func (q *Queries) InsertProposal(ctx context.Context, arg InsertProposalParams) error {
+	_, err := q.db.Exec(ctx, insertProposal,
+		arg.ID,
+		arg.BusinessID,
+		arg.ConversationID,
+		arg.CustomerPhone,
+		arg.Kind,
+		arg.ServiceID,
+		arg.ProfessionalID,
+		arg.AppointmentID,
+		arg.StartAt,
+		arg.CustomerName,
+		arg.Summary,
+		arg.ExpiresAt,
+		arg.CreatedAt,
+	)
+	return err
+}
+
 const lockCapacity = `-- name: LockCapacity :exec
 
 SELECT pg_advisory_xact_lock(hashtextextended('assistant_channels.capacity', 0))
@@ -430,6 +499,39 @@ func (q *Queries) PendingOutbound(ctx context.Context, arg PendingOutboundParams
 		return nil, err
 	}
 	return items, nil
+}
+
+const proposalForUpdate = `-- name: ProposalForUpdate :one
+SELECT id, business_id, conversation_id, customer_phone, kind, service_id, professional_id, appointment_id, start_at, customer_name, summary, expires_at, used_at, result, error_code, created_at FROM assistant_proposals WHERE business_id = $1 AND id = $2 FOR UPDATE
+`
+
+type ProposalForUpdateParams struct {
+	BusinessID uuid.UUID
+	ID         uuid.UUID
+}
+
+func (q *Queries) ProposalForUpdate(ctx context.Context, arg ProposalForUpdateParams) (AssistantProposal, error) {
+	row := q.db.QueryRow(ctx, proposalForUpdate, arg.BusinessID, arg.ID)
+	var i AssistantProposal
+	err := row.Scan(
+		&i.ID,
+		&i.BusinessID,
+		&i.ConversationID,
+		&i.CustomerPhone,
+		&i.Kind,
+		&i.ServiceID,
+		&i.ProfessionalID,
+		&i.AppointmentID,
+		&i.StartAt,
+		&i.CustomerName,
+		&i.Summary,
+		&i.ExpiresAt,
+		&i.UsedAt,
+		&i.Result,
+		&i.ErrorCode,
+		&i.CreatedAt,
+	)
+	return i, err
 }
 
 const purgeConversations = `-- name: PurgeConversations :execrows
@@ -552,6 +654,25 @@ func (q *Queries) RecentMessages(ctx context.Context, arg RecentMessagesParams) 
 		return nil, err
 	}
 	return items, nil
+}
+
+const replaceOpenProposals = `-- name: ReplaceOpenProposals :execrows
+UPDATE assistant_proposals SET used_at = $1, result = 'REPLACED'
+WHERE business_id = $2 AND conversation_id = $3 AND used_at IS NULL
+`
+
+type ReplaceOpenProposalsParams struct {
+	UsedAt         *time.Time
+	BusinessID     uuid.UUID
+	ConversationID uuid.UUID
+}
+
+func (q *Queries) ReplaceOpenProposals(ctx context.Context, arg ReplaceOpenProposalsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, replaceOpenProposals, arg.UsedAt, arg.BusinessID, arg.ConversationID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const saveOutboundResult = `-- name: SaveOutboundResult :exec

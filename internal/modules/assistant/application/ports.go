@@ -153,6 +153,19 @@ type Tx interface {
 	CountInboundSince(ctx context.Context, businessID uuid.UUID, phone string, since time.Time) (int, error)
 	// AddUsage adds to the business's usage of the month (first day, UTC).
 	AddUsage(ctx context.Context, businessID uuid.UUID, month time.Time, u Usage) error
+
+	// InsertProposal stores a proposal (BOT3).
+	InsertProposal(ctx context.Context, p domain.Proposal) error
+	// ProposalForUpdate locks a proposal of the business; ErrNotFound.
+	ProposalForUpdate(ctx context.Context, businessID, id uuid.UUID) (domain.Proposal, error)
+	// CloseProposal stores the use of an open proposal (UsedAt, Result, ErrorCode, AppointmentID).
+	CloseProposal(ctx context.Context, p domain.Proposal) error
+	// ReplaceOpenProposals closes, as replaced, the open proposals of a conversation.
+	ReplaceOpenProposals(ctx context.Context, businessID, conversationID uuid.UUID, at time.Time) error
+	// Savepoint runs fn in a savepoint of this transaction: fn's ctx carries the transaction, so
+	// other modules' contracts join it (db.ContextWithTx), and an error of fn undoes only what fn
+	// did, leaving the transaction usable.
+	Savepoint(ctx context.Context, fn func(ctx context.Context) error) error
 }
 
 // Usage is what the model did for a business (assistant_usage).

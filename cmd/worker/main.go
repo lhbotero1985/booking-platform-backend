@@ -135,15 +135,17 @@ func run() error {
 	periodic := append(append(subscriptionsworker.PeriodicJobs(), businessesworker.PeriodicJobs()...), identityworker.PeriodicJobs()...)
 	// The WhatsApp assistant (BOT1): its turns, replies, the check of the numbers and the retention.
 	// With ANTHROPIC_API_KEY its model (BOT2) reads the public catalog and availability and the
-	// customer who writes; only then the worker builds the full scheduling service.
+	// customer who writes, and the customer's buttons book, cancel and reschedule (BOT3); only then
+	// the worker builds the full scheduling service, whose changes notify like any other.
 	var knowledge assistantapp.Knowledge
+	var booking assistantapp.Booking
 	if cfg.Assistant.AnthropicAPIKey != "" {
-		knowledge = app.AssistantKnowledge{
-			Businesses: businessesSvc, Offer: catalogSvc,
-			Scheduling: app.NewSchedulingService(pool, identitySvc, businessesSvc, catalogSvc, professionalsSvc),
-		}
+		sched := app.NewSchedulingService(pool, identitySvc, businessesSvc, catalogSvc, professionalsSvc)
+		app.LinkNotifications(sched, notificationsSvc)
+		knowledge = app.AssistantKnowledge{Businesses: businessesSvc, Offer: catalogSvc, Scheduling: sched}
+		booking = app.AssistantBooking{Scheduling: sched}
 	}
-	assistantSvc := app.NewAssistantService(cfg, pool, inserter, businessesSvc, identitySvc, knowledge, logger)
+	assistantSvc := app.NewAssistantService(cfg, pool, inserter, businessesSvc, identitySvc, knowledge, booking, logger)
 	if err := assistantworker.Register(workers, assistantSvc); err != nil {
 		return err
 	}

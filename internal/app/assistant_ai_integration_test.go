@@ -109,7 +109,7 @@ func TestAssistantAIOnPostgres(t *testing.T) {
 	}
 	asvc := assistantapp.NewService(assistantapp.Deps{
 		Store: assistantpg.NewStore(pool, inserter), Gateway: gw, Businesses: assistantBusinesses{biz}, Authz: identity,
-		Clock: clk, Logger: logger, Model: model, Knowledge: know,
+		Clock: clk, Logger: logger, Model: model, Knowledge: know, Booking: AssistantBooking{Scheduling: sched},
 		Config: assistantapp.Config{Enabled: true, MaxInstances: 5, PublicAppURL: "https://app.example.test", MaxMessagesPerHour: 2},
 	})
 	if _, err := asvc.Link(ctx, owner, b.ID(), assistantapp.LinkInput{AcceptTerms: true, TermsVersion: domain.TermsVersion}); err != nil {

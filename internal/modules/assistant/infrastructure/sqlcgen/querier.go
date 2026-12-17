@@ -17,6 +17,7 @@ type Querier interface {
 	Channel(ctx context.Context, businessID uuid.UUID) (AssistantChannel, error)
 	ChannelForUpdate(ctx context.Context, businessID uuid.UUID) (AssistantChannel, error)
 	CloseIdleConversations(ctx context.Context, arg CloseIdleConversationsParams) (int64, error)
+	CloseProposal(ctx context.Context, arg CloseProposalParams) error
 	ContactForUpdate(ctx context.Context, arg ContactForUpdateParams) (AssistantContact, error)
 	ConversationForUpdate(ctx context.Context, arg ConversationForUpdateParams) (AssistantConversation, error)
 	CountActiveChannels(ctx context.Context) (int64, error)
@@ -25,17 +26,21 @@ type Querier interface {
 	CreateConversation(ctx context.Context, arg CreateConversationParams) (int64, error)
 	InsertInbound(ctx context.Context, arg InsertInboundParams) (int64, error)
 	InsertOutbound(ctx context.Context, arg InsertOutboundParams) error
+	// Proposals (BOT3).
+	InsertProposal(ctx context.Context, arg InsertProposalParams) error
 	// WhatsApp assistant (BOT1). Every query names the business.
 	LockCapacity(ctx context.Context) error
 	LockConversationSending(ctx context.Context, conversationID uuid.UUID) error
 	MarkProcessed(ctx context.Context, arg MarkProcessedParams) error
 	OpenConversationForUpdate(ctx context.Context, arg OpenConversationForUpdateParams) (AssistantConversation, error)
 	PendingOutbound(ctx context.Context, arg PendingOutboundParams) ([]AssistantMessage, error)
+	ProposalForUpdate(ctx context.Context, arg ProposalForUpdateParams) (AssistantProposal, error)
 	PurgeConversations(ctx context.Context, lastMessageAt time.Time) (int64, error)
 	PurgeMessages(ctx context.Context, createdAt time.Time) (int64, error)
 	ReceivedMessages(ctx context.Context, arg ReceivedMessagesParams) ([]AssistantMessage, error)
 	// The last messages of a conversation for the model's history (newest first; the caller reverses).
 	RecentMessages(ctx context.Context, arg RecentMessagesParams) ([]AssistantMessage, error)
+	ReplaceOpenProposals(ctx context.Context, arg ReplaceOpenProposalsParams) (int64, error)
 	SaveOutboundResult(ctx context.Context, arg SaveOutboundResultParams) error
 	UpdateConversation(ctx context.Context, arg UpdateConversationParams) error
 	UpsertChannel(ctx context.Context, arg UpsertChannelParams) error

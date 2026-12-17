@@ -68,6 +68,7 @@ type Customer struct {
 
 // Visit is an appointment of the customer.
 type Visit struct {
+	ID, ServiceID, ProfessionalID uuid.UUID
 	Start                         time.Time
 	Service, Professional, Status string
 }

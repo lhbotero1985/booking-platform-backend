@@ -173,7 +173,19 @@ func (s *Service) ProcessConversation(ctx context.Context, businessID, conversat
 		if err != nil {
 			return err
 		}
-		replies, wantsModel := s.turn(&conv, &contact, msgs, info, now, s.model != nil)
+		var propErr error
+		accept := func(button string) (domain.Reply, bool) {
+			r, err := s.acceptProposal(ctx, tx, conv, button, now)
+			if err != nil {
+				propErr = err
+				return domain.Reply{}, false
+			}
+			return r, true
+		}
+		replies, wantsModel := s.turn(&conv, &contact, msgs, info, now, s.model != nil, accept)
+		if propErr != nil {
+			return propErr
+		}
 		if wantsModel {
 			n, err := tx.CountInboundSince(ctx, businessID, conv.CustomerPhone, now.Add(-time.Hour))
 			if err != nil {
@@ -243,9 +255,21 @@ func (s *Service) answerWithModel(ctx context.Context, t modelTurn) error {
 		case cur.Status == domain.ConversationHuman && !usage.handOff:
 			// The team took it meanwhile (BOT4): nothing from the model.
 		default:
-			replies = []domain.Reply{reply}
+			if strings.TrimSpace(reply.Text) != "" || usage.proposal == nil {
+				replies = []domain.Reply{reply}
+			}
 			if usage.handOff && cur.Status != domain.ConversationHuman {
 				cur.Status, cur.HandedOffAt = domain.ConversationHuman, now
+			}
+			if p := usage.proposal; p != nil && cur.Status == domain.ConversationBot {
+				// One open proposal per conversation: the newest replaces the others.
+				if err := tx.ReplaceOpenProposals(ctx, businessID, cur.ID, now); err != nil {
+					return err
+				}
+				if err := tx.InsertProposal(ctx, *p); err != nil {
+					return err
+				}
+				replies = append(replies, domain.ProposalReply(*p))
 			}
 		}
 		if err := tx.SaveConversation(ctx, cur); err != nil {
@@ -262,6 +286,8 @@ func (s *Service) answerWithModel(ctx context.Context, t modelTurn) error {
 type modelUsage struct {
 	Usage
 	handOff bool
+	// proposal is sent after the answer, with its buttons (BOT3).
+	proposal *domain.Proposal
 }
 
 // runModel asks the model; on any failure the answer is the menu.
@@ -315,7 +341,7 @@ func (s *Service) runModel(ctx context.Context, t modelTurn) (domain.Reply, mode
 		History:       hist,
 		Tools:         tools(),
 		MaxToolRounds: maxToolRounds,
-	}, s.executor(businessID, prof, cat, st))
+	}, s.executor(t, prof, cat, customer, st))
 	usage := modelUsage{Usage: Usage{ToolCalls: st.toolCalls, Tokens: ans.Usage}, handOff: st.handOff}
 	if err != nil || ans.Refused {
 		reply, u := fallback("model", err)
@@ -330,15 +356,26 @@ func (s *Service) runModel(ctx context.Context, t modelTurn) (domain.Reply, mode
 		return reply, u
 	}
 	usage.Replies = 1
+	if !st.handOff {
+		usage.proposal = st.proposal
+	}
 	return domain.Reply{Kind: domain.KindText, Text: ans.Text}, usage
 }
 
 // turn decides the replies to msgs and updates the conversation and the contact. With chat (a
-// model is configured) free text is left to the model: wantsModel, after the replies.
-func (s *Service) turn(conv *domain.Conversation, contact *domain.Contact, msgs []domain.Message, info BusinessInfo, now time.Time, chat bool) (replies []domain.Reply, wantsModel bool) {
+// model is configured) free text is left to the model: wantsModel, after the replies. The last
+// proposal button of the messages is answered by accept (BOT3), after the privacy notice.
+func (s *Service) turn(conv *domain.Conversation, contact *domain.Contact, msgs []domain.Message, info BusinessInfo, now time.Time, chat bool,
+	accept func(button string) (domain.Reply, bool),
+) (replies []domain.Reply, wantsModel bool) {
 	intents := make([]domain.Intent, 0, len(msgs))
+	proposal := ""
 	for _, m := range msgs {
-		intents = append(intents, domain.IntentOf(domain.Inbound{Kind: m.Kind, Text: m.Body}, chat))
+		i := domain.IntentOf(domain.Inbound{Kind: m.Kind, Text: m.Body}, chat)
+		if i == domain.IntentProposal {
+			proposal = m.Body
+		}
+		intents = append(intents, i)
 	}
 	last := intents[len(intents)-1]
 	has := func(i domain.Intent) bool {
@@ -375,6 +412,14 @@ func (s *Service) turn(conv *domain.Conversation, contact *domain.Contact, msgs 
 	if contact.NoticeVersion == "" {
 		contact.NoticeVersion, contact.NoticeSentAt = domain.NoticeVersion, now
 		out = append(out, domain.Notice(biz))
+	}
+	if proposal != "" && accept != nil && !has(domain.IntentHuman) {
+		if r, ok := accept(proposal); ok {
+			out = append(out, r)
+		}
+		if last == domain.IntentProposal {
+			return out, false
+		}
 	}
 	if has(domain.IntentHuman) {
 		conv.Status, conv.HandedOffAt = domain.ConversationHuman, now
@@ -463,7 +508,11 @@ func (s *Service) SendPending(ctx context.Context, businessID, conversationID uu
 func (s *Service) send(ctx context.Context, instance, to string, m domain.Message) (string, error) {
 	if len(m.Buttons) > 0 {
 		title, text, _ := strings.Cut(m.Body, "\n")
-		id, err := s.gw.SendButtons(ctx, instance, to, title, text, domain.MenuFooter, m.Buttons)
+		footer := domain.MenuFooter
+		if m.Kind == domain.KindProposal {
+			footer = domain.ProposalFooter
+		}
+		id, err := s.gw.SendButtons(ctx, instance, to, title, text, footer, m.Buttons)
 		if err == nil || s.gw.Code(err) != CodeGatewayRejected {
 			return id, err
 		}
