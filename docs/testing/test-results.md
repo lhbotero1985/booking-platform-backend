@@ -2339,3 +2339,17 @@ Rama `feature/phase13-prod-stack` (desde `qa` `ee56712`).
 | Muestreo cada 3 s durante 4 min con ~20 mensajes entrantes (texto, audio, foto) | ✅ 173 → 159 MiB; CPU picos 0,2–3,9 % | Sin crecimiento de memoria. |
 | `DELETE /instance/logout/captest-01` y `DELETE /instance/delete/captest-*` | ✅ 200 × 21 | `fetchInstances` → solo `booka-qa`; 160 MiB al final. |
 | PROD `free -m` y `docker stats` (solo lectura) | 4 GB / 2 vCPU, ≈ 2,9 GB disponibles; Evolution 144 MiB / 512 MiB | Base para el tope `ASSISTANT_MAX_INSTANCES = 5`. |
+
+## 2026-12-17 · BOT1 · Canal del asistente de WhatsApp (local)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `go test ./internal/modules/assistant/... ./internal/platform/evolution/ ./internal/platform/config/` | ✅ | Dominio, servicio (vincular, términos, capacidad, aviso + menú, humano, STOP/INICIAR, aislamiento, reintentos de envío, monitor, retención), webhook, cliente Evolution, config. |
+| `go test ./internal/app/ -run 'TestContractAssistantChannel\|TestEveryRouteIsDocumented'` | ✅ | Las 4 rutas nuevas documentadas en OpenAPI. |
+| `go test ./tests/security/` | ✅ (tras registrar el módulo en la suite) | 401 sin sesión y 404 idéntico entre negocio ajeno e inexistente en las rutas del asistente. |
+| `go test -tags integration ./internal/app/ -run TestAssistantOnPostgres` | ✅ | Mismo `wa_message_id` guardado una vez, una conversación abierta por teléfono con mensajes concurrentes, trabajos River en la misma transacción, negocios aislados, cierre a 24 h, purga a 90 días, desvincular. |
+| `task check` | ✅ | Lint 0 hallazgos; govulncheck "No vulnerabilities found" (reintento por DNS local). |
+| `task sqlc:check` | ✅ | |
+| `task test:integration` (suite completa) | ✅ exit 0 | |
+| Compose QA/PROD (`yaml.safe_load`) | ✅ | api y worker reciben `ASSISTANT_*` y `EVOLUTION_ASSISTANT_WEBHOOK_*`; Caddy ya responde 404 a `/webhooks/evolution*`. |
+| Prueba con un número real en QA | ⏳ pendiente | Requiere PR y despliegue autorizados. |
