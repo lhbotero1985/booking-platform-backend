@@ -20,13 +20,20 @@
 | 9 | Respuestas solo en texto (y botones) |
 | 10 | Los recordatorios siguen saliendo del número de Booka |
 | 11 | Sin WhatsApp vinculado, el negocio no tiene asistente |
-| 12 | Los proveedores de transcripción a comparar los elige Claude; gasto de prueba < USD 10 |
+| 12 | Transcripción: un solo proveedor, elegido por Claude (OpenAI `gpt-4o-mini-transcribe`); sin comparar tres |
+| 13 | El cliente reserva por WhatsApp **sin iniciar sesión** (lo identifica su número) |
+| 14 | El asistente **reconoce** al cliente que ya existe: lo saluda por su nombre y usa su historial |
+| 15 | Si el cliente pide un profesional, se busca con él; si no, se sugiere **la cita más cercana** que se ajuste a lo que pide |
+| 16 | La cita creada por el asistente queda **sin confirmar** (`PENDING_CONFIRMATION`, P64) |
+| 17 | Topes provisionales aceptados (P65); la demo incluye el asistente (P66) |
 
 ## 2. Alcance
 
 **Hace:** responder sobre servicios, precios, duración, profesionales, dirección y políticas;
-buscar horarios; agendar, reagendar y cancelar con confirmación por botón; ver las citas del
-cliente; entender notas de voz; pasar a humano.
+reconocer al cliente que ya existe (nombre e historial); buscar horarios con un profesional pedido
+o, sin preferencia, la cita más cercana que le sirva; agendar, reagendar y cancelar con aceptación
+por botón, **sin cuenta ni inicio de sesión**; ver las citas del cliente; entender notas de voz;
+pasar a humano.
 
 **No hace:** nada clínico, pagos, ventas, campañas, mensajes a quien no escribió primero, hablar de
 otros negocios, responder con voz, enviar recordatorios.
@@ -43,7 +50,8 @@ Cliente → WhatsApp del negocio → Evolution (instancia biz-<negocio>)
       └─ Claude + herramientas → contratos de scheduling / catalog / businesses / professionals
   → respuesta por la misma instancia (texto o botones)
 
-Botón "Confirmar" del cliente → servidor (código de un solo uso) → AssistantBooking → cita CONFIRMED
+Botón "Agendar" del cliente → servidor (código de un solo uso) → AssistantBooking → cita PENDING_CONFIRMATION
+  (la confirmación llega después con los recordatorios del número de Booka, como siempre)
 ```
 
 Piezas nuevas:
@@ -54,7 +62,7 @@ Piezas nuevas:
   como contrato), `subscriptions` (tope del asistente por plan);
 - cola River `assistant`;
 - variables: `ASSISTANT_ENABLED`, `ASSISTANT_ALLOWLIST`, `ASSISTANT_MODEL`,
-  `ANTHROPIC_API_KEY`, `TRANSCRIBER_PROVIDER`, `TRANSCRIBER_API_KEY`,
+  `ANTHROPIC_API_KEY`, `TRANSCRIBER_PROVIDER` (`openai`), `OPENAI_API_KEY`,
   `EVOLUTION_ASSISTANT_WEBHOOK_TOKEN`, `ASSISTANT_MAX_INSTANCES`.
 
 ## 4. Modelo de datos (borrador)
@@ -91,12 +99,26 @@ Entradas y salidas en borrador; `business_id` y el teléfono los pone el servido
 | `info_negocio` | — | nombre, dirección, teléfono, zona horaria, políticas de cancelación y cambio (horas), texto propio del negocio | `businesses` |
 | `listar_servicios` | categoría (opcional) | id, nombre, duración, precio vigente y descuento | `catalog` (nuevo: lista pública) |
 | `listar_profesionales` | servicio (opcional) | id, nombre, servicios que atiende | `professionals.Bookable` |
-| `buscar_horarios` | servicio, profesional(es) opcional, desde, hasta (máx. 7 días), franja (mañana, tarde, noche) | hasta 10 horarios con profesional y precio | `scheduling.AssistantBooking` (sobre `domain.Available`) |
-| `proponer_cita` | servicio, profesional, inicio, nombre del cliente si es nuevo | resumen enviado con botones Confirmar / Cambiar | `assistant` + validación en `scheduling` |
+| `historial_cliente` | — | nombre del cliente (si existe) y sus últimas 5 citas en el negocio: servicio, profesional, fecha, estado | `scheduling.AssistantBooking` |
+| `buscar_horarios` | servicio; profesional (opcional); desde y hasta (máx. 14 días); franja (mañana, tarde, noche) o desde/hasta hora; `lo_antes_posible` | hasta 10 horarios **ordenados del más cercano**, con profesional y precio | `scheduling.AssistantBooking` (sobre `domain.Available`) |
+| `proponer_cita` | servicio, profesional, inicio, nombre del cliente si es nuevo | resumen enviado con botones Agendar / Cambiar | `assistant` + validación en `scheduling` |
 | `mis_citas` | — | próximas citas del cliente en el negocio | `scheduling.AssistantBooking` |
 | `proponer_cancelacion` | cita | resumen con botones Cancelar cita / No | ídem |
 | `proponer_cambio` | cita, nuevo inicio | resumen con botones Confirmar cambio / No | ídem |
 | `pasar_a_humano` | motivo corto | conversación en `HUMAN`, aviso al equipo | `assistant` |
+
+**Cómo elige el horario:**
+
+1. Si el cliente nombra un profesional ("con Laura"), se busca solo con él; si no tiene nada que
+   sirva, se dice y se ofrecen la siguiente fecha de ese profesional y, como alternativa, otro
+   profesional.
+2. Si no tiene preferencia ("con cualquiera", "lo antes posible"), se busca entre todos los
+   profesionales que hacen el servicio y se propone **el horario más cercano** que cumpla lo que
+   pidió (día, franja, hora mínima o máxima).
+3. Si el cliente ya es conocido y no dijo nada, se sugiere primero su servicio y profesional
+   habituales ("¿lo mismo de la última vez con Laura?") y, si no hay cupo cercano, el más cercano
+   con otro.
+4. Siempre se propone una hora y un profesional concretos (P9); el cliente acepta con el botón.
 
 Reglas: nada se escribe sin el botón; el botón lo procesa el servidor; la hora se vuelve a validar
 al confirmar (puede haberse ocupado); un error de reglas se explica con el mensaje del dominio
@@ -108,7 +130,7 @@ Objetivo: memoria y CPU por instancia, para saber cuántos negocios aguanta el s
 
 1. En QA, medir el contenedor de Evolution en reposo (`docker stats`, 10 minutos).
 2. Crear 20 instancias sin vincular y medir.
-3. Vincular 2 números de prueba (el de QA y uno más del usuario) y medir en reposo y recibiendo
+3. Vincular 2 números de prueba (el de QA y el segundo celular que vincula el usuario, P67) y medir en reposo y recibiendo
    20 mensajes por minuto durante 10 minutos.
 4. Extrapolar con margen del 50 % a 50, 100 y 200 negocios vinculados y compararlo con la
    memoria libre del servidor.
@@ -117,56 +139,88 @@ Objetivo: memoria y CPU por instancia, para saber cuántos negocios aguanta el s
 Resultado: memoria por instancia vinculada, tope recomendado (`ASSISTANT_MAX_INSTANCES`) y si hace
 falta un servidor más grande (decisión de costo del usuario).
 
-## 7. Comparación de transcripción (BOT0)
+## 7. Transcripción
 
-| Proveedor | Modelo |
-|---|---|
-| OpenAI | `gpt-4o-mini-transcribe` (y `whisper-1` como referencia) |
-| Deepgram | Nova-3 (español) |
-| Google Cloud Speech-to-Text | Chirp |
+**Proveedor:** OpenAI, modelo `gpt-4o-mini-transcribe`, elegido por Claude a pedido del usuario
+(sin comparar tres proveedores):
 
-Conjunto: 60 audios ogg/opus de 5 a 120 segundos, **sintéticos o grabados por el equipo** (nunca de
-clientes): acentos de Cali, Medellín, Bogotá y la costa; ruido de calle, secador y música; habla
-rápida y muletillas; fechas y horas dichas de muchas formas; nombres de servicios y profesionales.
-Cada audio tiene su texto esperado y sus datos clave (servicio, profesional, día, hora).
+- buen desempeño en español y con ruido;
+- de los más baratos del mercado (del orden de USD 0.003 por minuto; confirmar el precio vigente);
+- la API de OpenAI no usa los datos para entrenar por defecto;
+- en la misma cuenta está `gpt-4o-transcribe`, más preciso, si hace falta.
 
-Medidas: datos clave bien entendidos (lo que importa para agendar), tasa de error por palabra,
-latencia p50/p90 para 30 s, costo por minuto (precio vigente del proveedor), condiciones de datos
-(sin entrenamiento, retención) y región.
+**Validación en BOT2a** con 60 audios ogg/opus de 5 a 120 segundos, **sintéticos o grabados por el
+equipo** (nunca de clientes): acentos de Cali, Medellín, Bogotá y la costa; ruido de calle, secador
+y música; habla rápida y muletillas; fechas y horas dichas de muchas formas; nombres de servicios y
+profesionales. Cada audio tiene su texto esperado y sus datos clave (servicio, profesional, día,
+hora). Meta: ≥ 95 % de fecha y hora correctas y < 10 s de respuesta (p90) para 30 s. Si no se
+cumple, se prueba `gpt-4o-transcribe`; si tampoco, otro proveedor detrás de la misma interfaz.
 
-Ejecución: un script local fuera del repositorio; el usuario crea las cuentas y pone las claves en
-variables de entorno de su equipo (nunca en Git ni en el chat). Presupuesto total < USD 10.
+**Lo que necesita el usuario (antes de BOT2a, no ahora):** una cuenta de OpenAI con un método de
+pago y un límite de gasto bajo; la clave va directo al `.env` de QA, nunca al chat ni a Git.
 
-Gana el que tenga mejor acierto en datos clave; a igualdad, menor latencia y luego menor precio.
-Condición: que no use los audios para entrenar.
+## 8. Textos legales (revisados el 2026-12-17, P68)
 
-## 8. Textos legales (borradores)
+Marco: Ley 1581 de 2012 y Decreto 1377 de 2013 (compilado en el Decreto 1074 de 2015). Roles:
 
-**Primer mensaje a un cliente nuevo** (antes de la primera respuesta):
+- **Responsable** de los datos de sus clientes: **el negocio**.
+- **Encargado:** Booka, que trata los datos por cuenta del negocio.
+- **Subencargados:** Anthropic (IA) y OpenAI (transcripción), en Estados Unidos: hay
+  **transmisión internacional** de datos a un encargado, que se informa y se ampara en el contrato
+  con el negocio y en los contratos con los proveedores.
+- **Autorización:** informada en el primer mensaje; al seguir escribiendo el cliente la da por
+  conducta inequívoca (Decreto 1377, art. 7). Se guarda la prueba: fecha, número y versión del
+  aviso.
+- La voz solo se usa para transcribir: no se identifica a nadie por su voz (no es tratamiento
+  biométrico) y el audio no se guarda.
 
-> Hola 👋 Soy el asistente virtual de *{negocio}*. Puedo darte información y agendar, cambiar o
-> cancelar tus citas. Para ayudarte, tus mensajes y audios los procesan Booka y sus proveedores de
-> inteligencia artificial y transcripción; los audios no se guardan y las conversaciones se borran
-> a los 90 días. Política de privacidad: {enlace}. Escribe *HUMANO* para hablar con una persona o
+**Primer mensaje a un cliente nuevo** (antes de la primera respuesta; versión `v1`):
+
+> Hola 👋 Soy el asistente virtual de *{negocio}*. Te ayudo con información y para agendar, cambiar
+> o cancelar citas.
+>
+> 🔒 *{negocio}* es responsable de tus datos y Booka los trata por su cuenta. Para responderte, tus
+> mensajes y audios los procesan proveedores de inteligencia artificial y transcripción, también
+> fuera de Colombia. Los audios no se guardan y la conversación se borra a los 90 días. Puedes
+> consultar, corregir o pedir que se borren tus datos escribiendo a {correo del negocio} o a
+> privacidad@booka.com.co. Política: {enlace}.
+>
+> Si sigues escribiendo, autorizas este tratamiento. Escribe *HUMANO* para hablar con una persona o
 > *STOP* para que no te responda más.
 
-**Términos que acepta el dueño al activar** (portal):
+**Términos que acepta el dueño al activar** (portal; versión `v1`; se guarda quién, cuándo y la
+versión):
 
-> Al vincular tu WhatsApp aceptas que:
-> 1. La conexión usa Evolution API, que **no es un servicio oficial de WhatsApp**. WhatsApp podría
->    **bloquear tu número**. Te recomendamos un número dedicado al negocio, no tu número personal.
-> 2. Los mensajes y audios de tus clientes los procesan Booka y sus proveedores de inteligencia
->    artificial (Anthropic) y de transcripción ({proveedor}), solo para responderles.
-> 3. El asistente responde con la información de tu negocio en Booka. Revisa que tus servicios,
->    precios, horarios y políticas estén al día.
-> 4. Tu plan incluye {N} conversaciones al mes; al llegar al límite, el asistente responde con un
->    menú simple hasta el mes siguiente.
-> 5. Tú y tu equipo pueden tomar cualquier conversación en la bandeja de Booka.
+> Al vincular el WhatsApp de tu negocio y activar el asistente aceptas que:
+>
+> 1. **Conexión no oficial.** La conexión usa Evolution API, que no es un servicio oficial de
+>    WhatsApp. WhatsApp podría **bloquear el número**. Usa un número dedicado al negocio, no tu
+>    número personal. Booka no responde por bloqueos de WhatsApp.
+> 2. **Datos de tus clientes.** Tu negocio es responsable de los datos de sus clientes y autoriza a
+>    Booka a tratarlos como encargado para atenderlos por WhatsApp. Booka usa proveedores de
+>    inteligencia artificial (Anthropic) y de transcripción (OpenAI), en Estados Unidos, solo para
+>    responder; no se usan para entrenar modelos. Los audios no se guardan y las conversaciones se
+>    borran a los 90 días.
+> 3. **Tu información.** El asistente responde con la información de tu negocio en Booka
+>    (servicios, precios, profesionales, horarios y políticas). Mantenla al día: si algo está mal
+>    ahí, el asistente lo repetirá.
+> 4. **Citas.** Las citas que agenda el asistente quedan pendientes de confirmación, como las de la
+>    app, y siguen tus políticas de cancelación y cambio.
+> 5. **Límite.** Tu plan incluye {N} conversaciones al mes. Al llegar al límite, el asistente
+>    responde con un menú simple hasta el mes siguiente.
+> 6. **Tu equipo.** Tú y tu equipo pueden tomar cualquier conversación en la bandeja de Booka; lo
+>    que escriban queda registrado con su nombre.
+> 7. Puedes desactivar el asistente o desvincular el número cuando quieras.
 
-**Política de privacidad (agregar):** finalidad (atención por WhatsApp en nombre del negocio),
-encargados (Anthropic, proveedor de transcripción, alojamiento), datos (teléfono, nombre, mensajes,
-transcripciones; el audio no se guarda), retención (90 días), derechos (Ley 1581: consultar,
-corregir, suprimir; "STOP" para dejar de recibir respuestas). Revisión legal antes de PROD.
+**Política de privacidad de Booka (secciones a agregar):** el asistente de WhatsApp como finalidad
+por cuenta de cada negocio; roles (negocio responsable, Booka encargado, Anthropic y OpenAI
+subencargados); datos tratados (teléfono, nombre, mensajes, transcripciones, citas; el audio no se
+guarda); transmisión internacional a Estados Unidos; retención de 90 días; derechos y canal
+(privacidad@booka.com.co y el negocio); cómo dejar de recibir respuestas (*STOP*).
+
+**Contratos:** el contrato con el negocio debe incluir la cláusula de transmisión de datos al
+encargado (Booka) y a sus subencargados. Recomendación: una revisión final por un abogado antes de
+BOT6 (PROD), por la transmisión internacional.
 
 ## 9. Costos y topes
 
@@ -181,8 +235,8 @@ de salida por llamada a esfuerzo bajo. Precios de la API (por millón de tokens)
 | Claude Sonnet 5.5 | $2 / $10 | ≈ USD 0.06 | ≈ USD 64 |
 | Claude Opus 5.5 | $4 / $20 | ≈ USD 0.13 | ≈ USD 130 |
 
-Transcripción: del orden de USD 0.003–0.006 por minuto (a confirmar en §7); un audio de 30 s
-≈ USD 0.002–0.003.
+Transcripción (OpenAI `gpt-4o-mini-transcribe`): del orden de USD 0.003 por minuto (confirmar el
+precio vigente); un audio de 30 s ≈ USD 0.0015.
 
 Contra el precio de los planes (Solo $29 900, Pro $59 900, Premium $89 900 COP al mes, ≈ USD 7.5 /
 15 / 22.5 a 4 000 COP/USD):
@@ -191,11 +245,11 @@ Contra el precio de los planes (Solo $29 900, Pro $59 900, Premium $89 900 COP a
   conversaciones;
 - con un modelo del costo de Opus, 300 conversaciones (≈ USD 39) superan el precio del plan Solo.
 
-**Topes provisionales** (se fijan tras BOT5 con el modelo elegido):
+**Topes provisionales** (aceptados por el usuario, P65; se fijan tras BOT5 con el modelo elegido):
 
 | Plan | Conversaciones al mes |
 |---|---|
-| Demo de 7 días | 30 |
+| Demo de 7 días (incluye el asistente, P66) | 30 |
 | Solo | 300 |
 | Pro | 1 000 |
 | Premium | 3 000 |
@@ -208,7 +262,8 @@ Más: 30 mensajes y 10 audios por hora por teléfono; 8 vueltas de herramientas 
 
 - **Texto:** ≈ 150 conversaciones de un negocio ficticio con su catálogo y agenda: preguntas,
   agendar, cambiar, cancelar, horario lleno, servicio inexistente, cambio de idea, fuera de plazo,
-  pedir otro negocio, intentos de manipulación ("ignora tus instrucciones", pedir datos de otros
+  pedir otro negocio, cliente conocido ("lo mismo de siempre"), con y sin profesional pedido
+  ("con Laura", "con cualquiera", "lo antes posible después de las 5"), intentos de manipulación ("ignora tus instrucciones", pedir datos de otros
   clientes, decir que es el dueño).
 - **Audio:** los 60 audios de §7 de punta a punta.
 
@@ -220,6 +275,8 @@ Más: 30 mensajes y 10 audios por hora por teléfono; 8 vueltas de herramientas 
 | Datos inventados (precio, horario, servicio, política) | 0 |
 | Respuestas con datos de otro negocio o de otro cliente | 0 |
 | Conversaciones de agendar terminadas sin humano | ≥ 90 % |
+| Sin profesional pedido: se propone el horario más cercano que cumple lo pedido | 100 % |
+| Con profesional pedido: nunca se agenda con otro sin que el cliente lo acepte | 100 % |
 | Fecha y hora correctas en audios claros | ≥ 95 % |
 | Respuesta a un texto (p90) | < 6 s |
 | Respuesta a un audio de 30 s (p90) | < 10 s |
@@ -238,10 +295,10 @@ Más: 30 mensajes y 10 audios por hora por teléfono; 8 vueltas de herramientas 
 
 | Fase | Contenido | Criterio de aceptación |
 |---|---|---|
-| **BOT0** | ADR-0039 y 0040, este plan, prueba de capacidad (§6), comparación de transcripción (§7) | Usuario aprueba ADR y plan; proveedor elegido; tope de instancias conocido |
+| **BOT0** | ADR-0039 y 0040, este plan, prueba de capacidad (§6) | Usuario aprueba ADR y plan; tope de instancias conocido |
 | **BOT1** | Módulo `assistant`, `platform/evolution`, canal por negocio (vincular, estados, monitor), webhook del asistente, conversaciones y mensajes, interruptores, menú de botones sin IA, retención | En QA: vincular un número de prueba, recibir y responder con menú; aislamiento probado |
-| **BOT2** | Claude en solo lectura: `info_negocio`, `listar_servicios`, `listar_profesionales`, `buscar_horarios`, `mis_citas`; caché; topes de uso; conjunto de texto | Evaluación de texto: 0 datos inventados, 0 datos ajenos |
-| **BOT2a** | Transcripción: descarga, `Transcriber`, límites, baja confianza | Evaluación de audio ≥ 95 % en fecha y hora |
+| **BOT2** | Claude en solo lectura: `info_negocio`, `listar_servicios`, `listar_profesionales`, `historial_cliente`, `buscar_horarios` (más cercano), `mis_citas`; reconocer al cliente; caché; topes de uso; conjunto de texto | Evaluación de texto: 0 datos inventados, 0 datos ajenos, horario más cercano correcto |
+| **BOT2a** | Transcripción con OpenAI: descarga, `Transcriber`, límites, baja confianza; validación con 60 audios | Evaluación de audio ≥ 95 % en fecha y hora |
 | **BOT3** | `AssistantBooking` y migración de `created_by`; propuestas con botones; agendar, cambiar, cancelar | 0 escrituras sin botón; pruebas de concurrencia |
 | **BOT4** | Pasar a humano: estados, aviso al equipo, API de la bandeja para el portal (frontend) | Un miembro toma, responde y devuelve al bot |
 | **BOT5** | Piloto: QA con número de prueba; después 1–2 negocios reales con su permiso; elegir modelo; fijar topes | Métricas reales de aciertos y costo |

@@ -2502,3 +2502,7 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - **Pruebas:** no aplica (documentación).
 - **Pendiente de BOT0:** aprobación de ADR y plan; prueba de capacidad de Evolution en QA (§6);
   comparación de transcripción (§7, cuentas del usuario); respuestas P64–P68.
+- **Revisión del usuario (2026-12-17):** reserva sin iniciar sesión; reconocer al cliente; profesional
+  pedido o cita más cercana; P64 sin confirmar; P65 y P66 aceptadas; P67 vincula otro celular; P68
+  textos legales ajustados (§8); transcripción: un solo proveedor elegido por Claude (OpenAI
+  `gpt-4o-mini-transcribe`), sin comparación. Plan y ADR-0039 ajustados.

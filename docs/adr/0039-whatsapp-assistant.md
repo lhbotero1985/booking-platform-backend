@@ -13,7 +13,9 @@ reagende y cancele citas. Decisiones del usuario (2026-12-17): número por negoc
 planes, modelo de IA elegido en el piloto, ciclo del agente en el worker Go, conversaciones 90
 días, cualquier miembro del equipo atiende, transcripción con API externa, audios de hasta 2
 minutos, respuestas solo en texto, recordatorios desde el número de Booka, sin WhatsApp vinculado
-no hay asistente.
+no hay asistente. Revisión del 2026-12-17: el cliente reserva **sin iniciar sesión**; el asistente
+**reconoce** a quien ya es cliente; si el cliente no pide un profesional, el asistente le sugiere
+**la cita más cercana** que se ajuste a lo que necesita; la cita queda **sin confirmar** (P64).
 
 Hechos del código que condicionan el diseño:
 
@@ -52,8 +54,13 @@ Evolution (instancia del negocio) → POST /webhooks/evolution/assistant (secret
 
 - `business_id` sale de la **instancia** que recibió el mensaje (ADR-0040).
 - El cliente es el `customers` del negocio con el **teléfono del remitente** (E.164). El mensaje
-  llega desde ese número de WhatsApp, así que el teléfono queda comprobado para el asistente. Si no
-  existe, el asistente pide el nombre y lo crea al agendar.
+  llega desde ese número de WhatsApp, así que el teléfono queda comprobado para el asistente.
+  **No hace falta cuenta ni iniciar sesión.** Si no existe, el asistente pide el nombre y lo crea
+  al agendar.
+- **Cliente que ya se reconoce:** si el teléfono ya es cliente del negocio, el asistente lo saluda
+  por su nombre y usa su historial en ese negocio (últimos servicios y profesionales) para
+  sugerir, por ejemplo, "¿lo mismo de la última vez con Laura?". Solo ve el historial de ese
+  cliente en ese negocio.
 - Cada herramienta recibe esos dos valores del servidor, no del modelo.
 
 ### 4. Actor "asistente" en `scheduling`
@@ -68,7 +75,10 @@ el cliente** (no las del personal):
 | Cancelar / reagendar | `CancellationCutoffHours`, `RescheduleCutoffHours`, `MaxCustomerReschedules` |
 | Ver citas | Solo las del cliente de ese teléfono en ese negocio |
 
-- La cita queda **`CONFIRMED`**: el cliente la confirmó con un botón en el chat (pregunta P64).
+- La cita queda **`PENDING_CONFIRMATION`**, como una reserva desde la app (decisión del usuario,
+  P64). La confirmación sigue el flujo de siempre: los recordatorios salen del número de Booka con
+  sus botones. El botón del chat del asistente acepta la **propuesta** (crea la cita); no la
+  confirma.
 - Migración: `appointments.created_by` y `customers.created_by` pasan a admitir `NULL` con una
   columna `created_via` (`APP`, `STAFF`, `ASSISTANT`); la historia de la cita registra el actor
   `ASSISTANT` (`actor_user_id` ya admite `NULL`). Alternativa descartada: un usuario de sistema
@@ -84,11 +94,16 @@ o nuevo:
 | `info_negocio` | Nombre, dirección, teléfono, políticas de cancelación y cambio |
 | `listar_servicios` | Servicios activos con precio vigente (descuentos) y duración |
 | `listar_profesionales` | Quién atiende qué servicio |
-| `buscar_horarios` | Horarios libres de un servicio en un rango corto de días, para uno o varios profesionales |
+| `historial_cliente` | Nombre del cliente y sus últimas citas en el negocio (servicio, profesional, fecha) |
+| `buscar_horarios` | Horarios libres de un servicio. **Con profesional pedido:** los más cercanos de ese profesional. **Sin preferencia:** los más cercanos entre todos los profesionales que hacen el servicio, ordenados por hora. En ambos casos respeta lo que pidió el cliente (día, franja, "lo antes posible", "después de las 5") |
 | `proponer_cita` | Valida la elección y envía al cliente un resumen con botones **Confirmar / Cambiar** |
 | `mis_citas` | Citas próximas del cliente |
 | `cancelar_cita` / `reagendar_cita` | Propone y pide confirmación por botón, igual que agendar |
 | `pasar_a_humano` | Marca la conversación para el equipo y avisa al negocio |
+
+Cuando el cliente no pide profesional, el asistente propone **un profesional concreto** (el del
+horario más cercano que le sirve, o el de su última cita si también está libre); la cita siempre
+queda con un profesional (P9).
 
 **Nada se crea, cancela ni mueve sin el botón del cliente.** El botón lo procesa el servidor
 (no el modelo): el botón lleva un código de un solo uso atado a la propuesta, como en ADR-0038.
@@ -105,8 +120,10 @@ o nuevo:
 
 ### 7. Transcripción
 
-Interfaz propia `Transcriber` en el módulo; proveedor externo elegido en BOT0 por comparación
-(OpenAI, Deepgram, Google). Audios de hasta 2 minutos; el audio no se guarda. Baja confianza o
+Interfaz propia `Transcriber` en el módulo. Proveedor: **OpenAI `gpt-4o-mini-transcribe`**
+(elegido por Claude a pedido del usuario: buen español, bajo costo, sin entrenamiento con datos de
+la API por defecto); `gpt-4o-transcribe` como opción más precisa en la misma cuenta. Se valida en
+BOT2a con el conjunto de 60 audios; la interfaz permite cambiarlo. Audios de hasta 2 minutos; el audio no se guarda. Baja confianza o
 texto vacío: se pide repetir o escribir.
 
 ### 8. Límites y apagado
