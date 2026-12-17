@@ -1,0 +1,70 @@
+package app
+
+import (
+	"context"
+	"log/slog"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/application"
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/infrastructure/gateway"
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/infrastructure/postgres"
+	businesses "github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/contract"
+	identity "github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/contract"
+	"github.com/lhbotero1985/booking-platform-backend/internal/platform/clock"
+	"github.com/lhbotero1985/booking-platform-backend/internal/platform/config"
+	"github.com/lhbotero1985/booking-platform-backend/internal/platform/evolution"
+)
+
+// AssistantBusinesses is what the assistant reads of the businesses.
+type AssistantBusinesses interface {
+	businesses.PublicBooking
+	businesses.Pauses
+}
+
+// NewAssistantService wires the WhatsApp assistant (BOT1, ADR-0039, ADR-0040): one Evolution
+// instance per business on the server of the reminders; its events come back through the
+// assistant's own webhook. Only the switch and the cap are logged, never a key or token.
+func NewAssistantService(cfg config.Config, pool *pgxpool.Pool, jobs postgres.JobInserter, biz AssistantBusinesses,
+	authz identity.Authorizer, logger *slog.Logger,
+) *application.Service {
+	a := cfg.Assistant
+	logger.Info("whatsapp assistant", slog.Bool("enabled", a.Enabled), slog.Int("max_instances", a.MaxInstances),
+		slog.Int("allowlist", len(a.Allowlist)))
+	gw := gateway.New(
+		evolution.New(evolution.Config{BaseURL: cfg.Notifications.EvolutionAPIURL, APIKey: cfg.Notifications.EvolutionAPIKey}),
+		gateway.Config{WebhookURL: a.WebhookURL, WebhookToken: a.WebhookToken},
+	)
+	return application.NewService(application.Deps{
+		Store:      postgres.NewStore(pool, jobs),
+		Gateway:    gw,
+		Businesses: assistantBusinesses{biz},
+		Authz:      authz,
+		Clock:      clock.System{},
+		Logger:     logger,
+		Config: application.Config{
+			Enabled: a.Enabled, Allowlist: a.Allowlist, MaxInstances: a.MaxInstances, PublicAppURL: cfg.PublicAppURL,
+		},
+	})
+}
+
+type assistantBusinesses struct{ biz AssistantBusinesses }
+
+// BusinessInfo implements application.Businesses: a business answers while it is ACTIVE and its
+// owner has not paused it.
+func (a assistantBusinesses) BusinessInfo(ctx context.Context, businessID uuid.UUID) (application.BusinessInfo, error) {
+	sums, err := a.biz.BusinessSummaries(ctx, []uuid.UUID{businessID})
+	if err != nil {
+		return application.BusinessInfo{}, err
+	}
+	s, ok := sums[businessID]
+	if !ok {
+		return application.BusinessInfo{}, application.ErrNotFound
+	}
+	paused, err := a.biz.Inactive(ctx, businessID)
+	if err != nil {
+		return application.BusinessInfo{}, err
+	}
+	return application.BusinessInfo{Name: s.Name, Slug: s.Slug, Open: s.Status == "ACTIVE" && !paused}, nil
+}

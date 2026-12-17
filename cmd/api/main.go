@@ -26,6 +26,7 @@ import (
 
 	"github.com/lhbotero1985/booking-platform-backend/internal/app"
 	appversionshttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/appversions/interfaces/http"
+	assistanthttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/interfaces/http"
 	businesseshttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/interfaces/http"
 	cataloghttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/catalog/interfaces/http"
 	geographyhttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/geography/interfaces/http"
@@ -148,6 +149,8 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	app.LinkNotifications(schedulingSvc, notificationsSvc)
 	app.LinkPause(businessesSvc, identitySvc, schedulingSvc) // after LinkNotifications: the cancellations tell the customers
 	app.LinkAccountDeactivation(identitySvc, schedulingSvc, professionalsSvc, businessesSvc)
+	// The WhatsApp assistant of the businesses (BOT1, ADR-0039/0040).
+	assistantSvc := app.NewAssistantService(cfg, pool, jobClient, businessesSvc, identitySvc, logger)
 
 	// Tokens of Booka Clínica, the clinical backend (ADR-0034).
 	clinicalTokens, err := app.NewClinicalTokens(cfg, identitySvc, subscriptionsSvc, app.NewClinicalAnchorStore(pool), identityHandler.RequireAuth, logger)
@@ -181,6 +184,9 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 			notificationshttp.NewEvolutionWebhook(notificationsSvc, notificationshttp.EvolutionWebhookConfig{
 				Token: cfg.Notifications.EvolutionWebhookToken, Instance: cfg.Notifications.EvolutionInstance,
 			}, logger),
+			assistanthttp.New(assistantSvc, logger, identityHandler.RequireAuth),
+			// The events of the businesses' instances (internal).
+			assistanthttp.NewWebhook(assistantSvc, cfg.Assistant.WebhookToken, logger),
 		},
 		APILimiter:     limiters.API,
 		Media:          mediaStore.Handler(),

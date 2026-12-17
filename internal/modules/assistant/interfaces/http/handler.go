@@ -1,0 +1,220 @@
+// Package httpapi exposes the WhatsApp assistant (BOT1, ADR-0039, ADR-0040): the business's
+// number for its team (the owner links, switches and unlinks it) and the internal webhook where
+// Evolution posts the events of the businesses' instances.
+package httpapi
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/application"
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/contract"
+	"github.com/lhbotero1985/booking-platform-backend/internal/platform/httpx"
+)
+
+// Problem codes of this module.
+const (
+	CodeDisabled       = "ASSISTANT_DISABLED"
+	CodeAlreadyLinked  = "ASSISTANT_ALREADY_LINKED"
+	CodeNotLinked      = "ASSISTANT_NOT_LINKED"
+	CodeCapacity       = "ASSISTANT_CAPACITY_REACHED"
+	CodeGatewayFailure = "WHATSAPP_GATEWAY_UNAVAILABLE"
+)
+
+// Service is the subset of the application used by the team's endpoints.
+type Service interface {
+	Channel(ctx context.Context, p contract.Principal, businessID uuid.UUID) (application.ChannelView, error)
+	Link(ctx context.Context, p contract.Principal, businessID uuid.UUID, in application.LinkInput) (application.LinkResult, error)
+	Unlink(ctx context.Context, p contract.Principal, businessID uuid.UUID) error
+	SetEnabled(ctx context.Context, p contract.Principal, businessID uuid.UUID, enabled bool) (application.ChannelView, error)
+}
+
+// Handler serves the team's endpoints.
+type Handler struct {
+	svc         Service
+	logger      *slog.Logger
+	requireAuth httpx.Middleware
+}
+
+// New builds the handler. requireAuth is the identity module's authentication middleware.
+func New(svc Service, logger *slog.Logger, requireAuth httpx.Middleware) *Handler {
+	return &Handler{svc: svc, logger: logger, requireAuth: requireAuth}
+}
+
+// Routes registers the endpoints.
+func (h *Handler) Routes(rt *httpx.Router) {
+	auth := func(f http.HandlerFunc) http.Handler { return h.requireAuth(f) }
+	const base = "/api/v1/business/{businessId}/assistant/channel"
+	rt.Handle("GET "+base, auth(h.get))
+	rt.Handle("PATCH "+base, auth(h.patch))
+	rt.Handle("DELETE "+base, auth(h.unlink))
+	rt.Handle("POST "+base+"/link", auth(h.link))
+}
+
+type channelDTO struct {
+	Status              string     `json:"status"`
+	Phone               *string    `json:"phone"`
+	Enabled             bool       `json:"enabled"`
+	LinkedAt            *time.Time `json:"linkedAt"`
+	TermsVersion        *string    `json:"termsVersion"`
+	TermsAcceptedAt     *time.Time `json:"termsAcceptedAt"`
+	CurrentTermsVersion string     `json:"currentTermsVersion"`
+	Available           bool       `json:"available"`
+}
+
+func toDTO(v application.ChannelView) channelDTO {
+	d := channelDTO{Status: v.Status, Enabled: v.Enabled, CurrentTermsVersion: v.CurrentTermsVersion, Available: v.Available}
+	if v.Phone != "" {
+		d.Phone = &v.Phone
+	}
+	if !v.LinkedAt.IsZero() {
+		d.LinkedAt = &v.LinkedAt
+	}
+	if v.TermsVersion != "" {
+		d.TermsVersion, d.TermsAcceptedAt = &v.TermsVersion, &v.TermsAcceptedAt
+	}
+	return d
+}
+
+func businessIDParam(r *http.Request) (uuid.UUID, bool) {
+	id, err := uuid.Parse(r.PathValue("businessId"))
+	return id, err == nil && id != uuid.Nil
+}
+
+func notFound(w http.ResponseWriter, r *http.Request) {
+	httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusNotFound, httpx.CodeNotFound, ""))
+}
+
+func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
+	id, ok := businessIDParam(r)
+	if !ok {
+		notFound(w, r)
+		return
+	}
+	p, _ := contract.PrincipalFrom(r.Context())
+	v, err := h.svc.Channel(r.Context(), p, id)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	httpx.WriteJSON(w, http.StatusOK, toDTO(v))
+}
+
+type linkRequest struct {
+	AcceptTerms  bool   `json:"acceptTerms"`
+	TermsVersion string `json:"termsVersion"`
+	PhoneNumber  string `json:"phoneNumber"`
+}
+
+type linkResponse struct {
+	Channel     channelDTO `json:"channel"`
+	QRCode      *string    `json:"qrCode"`
+	PairingCode *string    `json:"pairingCode"`
+}
+
+func (h *Handler) link(w http.ResponseWriter, r *http.Request) {
+	id, ok := businessIDParam(r)
+	if !ok {
+		notFound(w, r)
+		return
+	}
+	var in linkRequest
+	if !httpx.DecodeJSON(w, r, &in) {
+		return
+	}
+	p, _ := contract.PrincipalFrom(r.Context())
+	res, err := h.svc.Link(r.Context(), p, id, application.LinkInput{
+		AcceptTerms: in.AcceptTerms, TermsVersion: in.TermsVersion, PhoneNumber: in.PhoneNumber,
+	})
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	out := linkResponse{Channel: toDTO(res.Channel)}
+	if res.QR != "" {
+		out.QRCode = &res.QR
+	}
+	if res.PairingCode != "" {
+		out.PairingCode = &res.PairingCode
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	httpx.WriteJSON(w, http.StatusOK, out)
+}
+
+type patchRequest struct {
+	Enabled *bool `json:"enabled"`
+}
+
+func (h *Handler) patch(w http.ResponseWriter, r *http.Request) {
+	id, ok := businessIDParam(r)
+	if !ok {
+		notFound(w, r)
+		return
+	}
+	var in patchRequest
+	if !httpx.DecodeJSON(w, r, &in) {
+		return
+	}
+	if in.Enabled == nil {
+		p := httpx.NewProblem(http.StatusBadRequest, httpx.CodeInvalidRequest, "one or more fields are invalid")
+		p.Errors = []httpx.FieldError{{Field: "enabled", Message: application.CodeRequired}}
+		httpx.WriteProblem(w, r, p)
+		return
+	}
+	p, _ := contract.PrincipalFrom(r.Context())
+	v, err := h.svc.SetEnabled(r.Context(), p, id, *in.Enabled)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, toDTO(v))
+}
+
+func (h *Handler) unlink(w http.ResponseWriter, r *http.Request) {
+	id, ok := businessIDParam(r)
+	if !ok {
+		notFound(w, r)
+		return
+	}
+	p, _ := contract.PrincipalFrom(r.Context())
+	if err := h.svc.Unlink(r.Context(), p, id); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
+	if httpx.WriteAuthzProblem(w, r, err) {
+		return
+	}
+	var verr *application.ValidationError
+	switch {
+	case errors.As(err, &verr):
+		p := httpx.NewProblem(http.StatusBadRequest, httpx.CodeInvalidRequest, "one or more fields are invalid")
+		for _, f := range verr.Fields {
+			p.Errors = append(p.Errors, httpx.FieldError{Field: f.Field, Message: f.Code})
+		}
+		httpx.WriteProblem(w, r, p)
+	case errors.Is(err, application.ErrDisabled):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeDisabled, "the WhatsApp assistant is not available"))
+	case errors.Is(err, application.ErrAlreadyLinked):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeAlreadyLinked, "the number is already linked; unlink it first"))
+	case errors.Is(err, application.ErrNotLinked):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeNotLinked, "the business has no WhatsApp number linked"))
+	case errors.Is(err, application.ErrCapacity):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeCapacity, "no more numbers can be linked for now; try again later"))
+	case errors.Is(err, application.ErrGateway):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusBadGateway, CodeGatewayFailure, "the WhatsApp connection is not available; try again"))
+	default:
+		h.logger.ErrorContext(r.Context(), "assistant request failed",
+			slog.String("request_id", httpx.RequestIDFrom(r.Context())), slog.String("error", err.Error()))
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusInternalServerError, httpx.CodeInternal, ""))
+	}
+}

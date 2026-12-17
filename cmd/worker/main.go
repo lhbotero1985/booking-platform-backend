@@ -18,6 +18,8 @@ import (
 	"github.com/riverqueue/river"
 
 	"github.com/lhbotero1985/booking-platform-backend/internal/app"
+	assistantapp "github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/application"
+	assistantworker "github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/infrastructure/worker"
 	businessesworker "github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/infrastructure/worker"
 	identityworker "github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/infrastructure/worker"
 	notificationsworker "github.com/lhbotero1985/booking-platform-backend/internal/modules/notifications/infrastructure/worker"
@@ -130,6 +132,16 @@ func run() error {
 	// Evolution API (W1): warn when the phone is no longer linked.
 	app.StartWhatsAppMonitor(ctx, cfg, logger)
 	periodic := append(append(subscriptionsworker.PeriodicJobs(), businessesworker.PeriodicJobs()...), identityworker.PeriodicJobs()...)
+	// The WhatsApp assistant (BOT1): its turns, replies, the check of the numbers and the retention.
+	assistantSvc := app.NewAssistantService(cfg, pool, inserter, businessesSvc, identitySvc, logger)
+	if err := assistantworker.Register(workers, assistantSvc); err != nil {
+		return err
+	}
+	if cfg.Assistant.Enabled {
+		periodic = append(periodic, assistantworker.PeriodicJobs(assistantapp.MonitorInterval)...)
+	} else {
+		periodic = append(periodic, assistantworker.PeriodicJobs(assistantapp.MonitorInterval)[1:]...) // retention only
+	}
 	client, err := jobs.NewWorkerClient(pool, logger, workers, river.Config{PeriodicJobs: periodic})
 	if err != nil {
 		return err

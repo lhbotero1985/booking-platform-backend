@@ -181,6 +181,8 @@ type Config struct {
 	RateLimit RateLimit
 	// Notifications switches WhatsApp and push.
 	Notifications Notifications
+	// Assistant is the WhatsApp assistant of the businesses (ADR-0039, ADR-0040).
+	Assistant Assistant
 	// AppDownloadURL is where GET /app redirects (store page of the app, P40); empty shows a
 	// "coming soon" page.
 	AppDownloadURL string
@@ -201,6 +203,21 @@ type Config struct {
 	Payments Payments
 	// ClinicalToken signs the tokens of Booka Clínica (ADR-0034).
 	ClinicalToken ClinicalToken
+}
+
+// Assistant configures the WhatsApp assistant (BOT1). It uses the Evolution API server of
+// Notifications (EVOLUTION_API_URL and EVOLUTION_API_KEY), one instance per business.
+type Assistant struct {
+	// Enabled is the platform's switch (ASSISTANT_ENABLED, default off).
+	Enabled bool
+	// Allowlist (E.164) are the only numbers the assistant answers; required outside production.
+	Allowlist []string
+	// MaxInstances caps the linked numbers (ASSISTANT_MAX_INSTANCES; capacity test of BOT0: 5).
+	MaxInstances int
+	// WebhookToken authenticates Evolution's calls to the assistant's webhook (API: verifies it;
+	// both processes configure it in each instance, pointing at WebhookURL). Secret: never logged.
+	WebhookToken string
+	WebhookURL   string
 }
 
 // ClinicalToken configures the Ed25519 key that signs the tokens of Booka Clínica (ADR-0034).
@@ -344,6 +361,13 @@ func Load(getenv func(string) string) (Config, error) {
 			EvolutionWebhookURL:        p.str("EVOLUTION_WEBHOOK_URL", "http://booka-api:8080/webhooks/evolution"),
 		},
 	}
+	cfg.Assistant = Assistant{
+		Enabled:      p.boolean("ASSISTANT_ENABLED", false),
+		Allowlist:    p.phones("ASSISTANT_ALLOWLIST"),
+		MaxInstances: int(p.intRange("ASSISTANT_MAX_INSTANCES", 5, 0, 500)),
+		WebhookToken: strings.TrimSpace(p.getenv("EVOLUTION_ASSISTANT_WEBHOOK_TOKEN")),
+		WebhookURL:   p.str("EVOLUTION_ASSISTANT_WEBHOOK_URL", "http://booka-api:8080/webhooks/evolution/assistant"),
+	}
 	if cfg.Database.MigratorURL == "" {
 		cfg.Database.MigratorURL = cfg.Database.URL
 	}
@@ -364,6 +388,7 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 	p.validateWhatsApp(cfg.Env, cfg.Notifications)
 	p.validateWebhook(cfg.Notifications)
+	p.validateAssistant(cfg.Env, cfg.Assistant, cfg.Notifications)
 	if u := cfg.AppDownloadURL; u != "" {
 		if pu, err := url.Parse(u); err != nil || pu.Scheme != "https" || pu.Host == "" {
 			p.fail("APP_DOWNLOAD_URL", "must be an absolute https URL")
@@ -773,6 +798,36 @@ func (p *parser) validateEvolution(env Env, n Notifications) {
 	if u, err := url.Parse(n.EvolutionWebhookURL); err != nil || u.Host == "" || u.RawQuery != "" || u.User != nil ||
 		(u.Scheme != "http" && u.Scheme != "https") {
 		p.fail("EVOLUTION_WEBHOOK_URL", "must be an http(s) URL, e.g. http://booka-api:8080/webhooks/evolution")
+	}
+}
+
+// validateAssistant checks the WhatsApp assistant's settings (BOT1); values are never echoed.
+func (p *parser) validateAssistant(env Env, a Assistant, n Notifications) {
+	if a.WebhookToken != "" && !evolutionKey.MatchString(a.WebhookToken) {
+		p.fail("EVOLUTION_ASSISTANT_WEBHOOK_TOKEN", "must be 32-200 letters, digits, - or _")
+	}
+	if !a.Enabled {
+		return
+	}
+	if u, err := url.Parse(n.EvolutionAPIURL); err != nil || u.Host == "" || u.Path != "" || u.RawQuery != "" || u.User != nil ||
+		(u.Scheme != "http" && u.Scheme != "https") {
+		p.fail("EVOLUTION_API_URL", "must be an http(s) origin when ASSISTANT_ENABLED is true, e.g. http://evolution:8080")
+	}
+	if !evolutionKey.MatchString(n.EvolutionAPIKey) {
+		p.fail("EVOLUTION_API_KEY", "must be 32-200 letters, digits, - or _ when ASSISTANT_ENABLED is true")
+	}
+	if a.WebhookToken == "" {
+		p.fail("EVOLUTION_ASSISTANT_WEBHOOK_TOKEN", "is required when ASSISTANT_ENABLED is true (the customers' messages come back through it)")
+	}
+	if a.WebhookToken != "" && a.WebhookToken == n.EvolutionWebhookToken {
+		p.fail("EVOLUTION_ASSISTANT_WEBHOOK_TOKEN", "must differ from EVOLUTION_WEBHOOK_TOKEN")
+	}
+	if u, err := url.Parse(a.WebhookURL); err != nil || u.Host == "" || u.RawQuery != "" || u.User != nil ||
+		(u.Scheme != "http" && u.Scheme != "https") {
+		p.fail("EVOLUTION_ASSISTANT_WEBHOOK_URL", "must be an http(s) URL, e.g. http://booka-api:8080/webhooks/evolution/assistant")
+	}
+	if env != EnvProduction && len(a.Allowlist) == 0 {
+		p.fail("ASSISTANT_ALLOWLIST", fmt.Sprintf("is required in %s when ASSISTANT_ENABLED is true", env))
 	}
 }
 

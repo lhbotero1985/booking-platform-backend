@@ -1,0 +1,305 @@
+// Package postgres implements the assistant's application.Store on PostgreSQL (sqlc + pgx).
+// The jobs a change triggers are inserted in the same transaction (River, ADR-0008).
+package postgres
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/rivertype"
+
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/application"
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/domain"
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/infrastructure/sqlcgen"
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/infrastructure/worker"
+	"github.com/lhbotero1985/booking-platform-backend/internal/platform/audit"
+	"github.com/lhbotero1985/booking-platform-backend/internal/platform/db"
+)
+
+// JobInserter inserts River jobs inside a transaction.
+type JobInserter interface {
+	InsertTx(ctx context.Context, tx pgx.Tx, args river.JobArgs, opts *river.InsertOpts) (*rivertype.JobInsertResult, error)
+}
+
+// Store implements application.Store.
+type Store struct {
+	pool *pgxpool.Pool
+	jobs JobInserter
+}
+
+// NewStore builds the store; jobs may be nil where nothing is queued.
+func NewStore(pool *pgxpool.Pool, jobs JobInserter) *Store { return &Store{pool: pool, jobs: jobs} }
+
+// WithinTx implements application.Store.
+func (s *Store) WithinTx(ctx context.Context, fn func(tx application.Tx) error) error {
+	return db.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
+		return fn(&txStore{tx: tx, q: sqlcgen.New(tx), jobs: s.jobs})
+	})
+}
+
+type txStore struct {
+	tx   pgx.Tx
+	q    *sqlcgen.Queries
+	jobs JobInserter
+}
+
+func notFound(err error) error {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return application.ErrNotFound
+	}
+	return err
+}
+
+func (t *txStore) LockCapacity(ctx context.Context) error { return t.q.LockCapacity(ctx) }
+
+func (t *txStore) CountActiveChannels(ctx context.Context) (int, error) {
+	n, err := t.q.CountActiveChannels(ctx)
+	return int(n), err
+}
+
+func (t *txStore) ActiveChannels(ctx context.Context) ([]domain.Channel, error) {
+	rows, err := t.q.ActiveChannels(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.Channel, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, toChannel(r))
+	}
+	return out, nil
+}
+
+func (t *txStore) Channel(ctx context.Context, businessID uuid.UUID) (domain.Channel, error) {
+	r, err := t.q.Channel(ctx, businessID)
+	if err != nil {
+		return domain.Channel{}, notFound(err)
+	}
+	return toChannel(r), nil
+}
+
+func (t *txStore) ChannelForUpdate(ctx context.Context, businessID uuid.UUID) (domain.Channel, error) {
+	r, err := t.q.ChannelForUpdate(ctx, businessID)
+	if err != nil {
+		return domain.Channel{}, notFound(err)
+	}
+	return toChannel(r), nil
+}
+
+func (t *txStore) SaveChannel(ctx context.Context, c domain.Channel) error {
+	return t.q.UpsertChannel(ctx, sqlcgen.UpsertChannelParams{
+		BusinessID: c.BusinessID, Instance: c.Instance, Status: string(c.Status), Phone: optString(c.Phone),
+		Enabled: c.Enabled, LinkedAt: optTime(c.LinkedAt), TermsVersion: c.TermsVersion,
+		TermsAcceptedBy: optUUID(c.TermsAcceptedBy), TermsAcceptedAt: c.TermsAcceptedAt,
+		CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt,
+	})
+}
+
+func (t *txStore) ContactForUpdate(ctx context.Context, businessID uuid.UUID, phone string) (domain.Contact, error) {
+	r, err := t.q.ContactForUpdate(ctx, sqlcgen.ContactForUpdateParams{BusinessID: businessID, Phone: phone})
+	if err != nil {
+		return domain.Contact{}, notFound(err)
+	}
+	return domain.Contact{
+		BusinessID: r.BusinessID, Phone: r.Phone, NoticeVersion: str(r.NoticeVersion), NoticeSentAt: tm(r.NoticeSentAt),
+		OptedOutAt: tm(r.OptedOutAt), CreatedAt: r.CreatedAt,
+	}, nil
+}
+
+func (t *txStore) SaveContact(ctx context.Context, c domain.Contact) error {
+	return t.q.UpsertContact(ctx, sqlcgen.UpsertContactParams{
+		BusinessID: c.BusinessID, Phone: c.Phone, NoticeVersion: optString(c.NoticeVersion),
+		NoticeSentAt: optTime(c.NoticeSentAt), OptedOutAt: optTime(c.OptedOutAt), CreatedAt: c.CreatedAt,
+	})
+}
+
+func (t *txStore) OpenConversationForUpdate(ctx context.Context, businessID uuid.UUID, phone string) (domain.Conversation, error) {
+	r, err := t.q.OpenConversationForUpdate(ctx, sqlcgen.OpenConversationForUpdateParams{BusinessID: businessID, CustomerPhone: phone})
+	if err != nil {
+		return domain.Conversation{}, notFound(err)
+	}
+	return toConversation(r), nil
+}
+
+func (t *txStore) ConversationForUpdate(ctx context.Context, businessID, id uuid.UUID) (domain.Conversation, error) {
+	r, err := t.q.ConversationForUpdate(ctx, sqlcgen.ConversationForUpdateParams{BusinessID: businessID, ID: id})
+	if err != nil {
+		return domain.Conversation{}, notFound(err)
+	}
+	return toConversation(r), nil
+}
+
+func (t *txStore) CreateConversation(ctx context.Context, c domain.Conversation) (bool, error) {
+	n, err := t.q.CreateConversation(ctx, sqlcgen.CreateConversationParams{
+		ID: c.ID, BusinessID: c.BusinessID, CustomerPhone: c.CustomerPhone, Status: string(c.Status),
+		OpenedAt: c.OpenedAt, LastMessageAt: c.LastMessageAt,
+	})
+	return n == 1, err
+}
+
+func (t *txStore) SaveConversation(ctx context.Context, c domain.Conversation) error {
+	return t.q.UpdateConversation(ctx, sqlcgen.UpdateConversationParams{
+		BusinessID: c.BusinessID, ID: c.ID, Status: string(c.Status), LastMessageAt: c.LastMessageAt,
+		HandedOffAt: optTime(c.HandedOffAt), ClosedAt: optTime(c.ClosedAt),
+	})
+}
+
+func (t *txStore) InsertInbound(ctx context.Context, m domain.Message) (bool, error) {
+	n, err := t.q.InsertInbound(ctx, sqlcgen.InsertInboundParams{
+		ID: m.ID, BusinessID: m.BusinessID, ConversationID: m.ConversationID, Kind: string(m.Kind), Body: m.Body,
+		WaMessageID: optString(m.WAMessageID), CreatedAt: m.CreatedAt,
+	})
+	if err != nil || n == 0 {
+		return false, err
+	}
+	_, err = t.jobs.InsertTx(ctx, t.tx, worker.ProcessArgs{BusinessID: m.BusinessID, ConversationID: m.ConversationID, MessageID: m.ID}, nil)
+	return err == nil, err
+}
+
+func (t *txStore) ReceivedMessages(ctx context.Context, businessID, conversationID uuid.UUID) ([]domain.Message, error) {
+	rows, err := t.q.ReceivedMessages(ctx, sqlcgen.ReceivedMessagesParams{BusinessID: businessID, ConversationID: conversationID})
+	if err != nil {
+		return nil, err
+	}
+	return toMessages(rows)
+}
+
+func (t *txStore) MarkProcessed(ctx context.Context, businessID uuid.UUID, ids []uuid.UUID, at time.Time) error {
+	return t.q.MarkProcessed(ctx, sqlcgen.MarkProcessedParams{ProcessedAt: &at, BusinessID: businessID, Ids: ids})
+}
+
+func (t *txStore) InsertOutbound(ctx context.Context, m domain.Message) error {
+	var buttons []byte
+	if len(m.Buttons) > 0 {
+		b, err := json.Marshal(m.Buttons)
+		if err != nil {
+			return err
+		}
+		buttons = b
+	}
+	if err := t.q.InsertOutbound(ctx, sqlcgen.InsertOutboundParams{
+		ID: m.ID, BusinessID: m.BusinessID, ConversationID: m.ConversationID, Kind: string(m.Kind), Body: m.Body,
+		Buttons: buttons, CreatedAt: m.CreatedAt,
+	}); err != nil {
+		return err
+	}
+	_, err := t.jobs.InsertTx(ctx, t.tx, worker.SendArgs{BusinessID: m.BusinessID, ConversationID: m.ConversationID}, nil)
+	return err
+}
+
+func (t *txStore) LockConversationSending(ctx context.Context, conversationID uuid.UUID) error {
+	return t.q.LockConversationSending(ctx, conversationID)
+}
+
+func (t *txStore) PendingOutbound(ctx context.Context, businessID, conversationID uuid.UUID) ([]domain.Message, error) {
+	rows, err := t.q.PendingOutbound(ctx, sqlcgen.PendingOutboundParams{BusinessID: businessID, ConversationID: conversationID})
+	if err != nil {
+		return nil, err
+	}
+	return toMessages(rows)
+}
+
+func (t *txStore) SaveOutboundResult(ctx context.Context, m domain.Message) error {
+	return t.q.SaveOutboundResult(ctx, sqlcgen.SaveOutboundResultParams{
+		BusinessID: m.BusinessID, ID: m.ID, Status: string(m.Status), WaMessageID: optString(m.WAMessageID),
+		ErrorCode: optString(m.ErrorCode), SentAt: optTime(m.SentAt),
+	})
+}
+
+func (t *txStore) CloseIdleConversations(ctx context.Context, now, before time.Time) (int64, error) {
+	return t.q.CloseIdleConversations(ctx, sqlcgen.CloseIdleConversationsParams{Now: now, Before: before})
+}
+
+func (t *txStore) PurgeMessages(ctx context.Context, before time.Time) (int64, error) {
+	n, err := t.q.PurgeMessages(ctx, before)
+	if err != nil {
+		return 0, err
+	}
+	if _, err := t.q.PurgeConversations(ctx, before); err != nil {
+		return 0, err
+	}
+	return n, nil
+}
+
+func (t *txStore) AppendAudit(ctx context.Context, e *audit.Entry) error {
+	return audit.Append(ctx, t.tx, e)
+}
+
+// --- conversions -------------------------------------------------------------------------------
+
+func toChannel(r sqlcgen.AssistantChannel) domain.Channel {
+	c := domain.Channel{
+		BusinessID: r.BusinessID, Instance: r.Instance, Status: domain.ChannelStatus(r.Status), Phone: str(r.Phone),
+		Enabled: r.Enabled, LinkedAt: tm(r.LinkedAt), TermsVersion: r.TermsVersion, TermsAcceptedAt: r.TermsAcceptedAt,
+		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+	}
+	if r.TermsAcceptedBy != nil {
+		c.TermsAcceptedBy = *r.TermsAcceptedBy
+	}
+	return c
+}
+
+func toConversation(r sqlcgen.AssistantConversation) domain.Conversation {
+	return domain.Conversation{
+		ID: r.ID, BusinessID: r.BusinessID, CustomerPhone: r.CustomerPhone, Status: domain.ConversationStatus(r.Status),
+		OpenedAt: r.OpenedAt, LastMessageAt: r.LastMessageAt, HandedOffAt: tm(r.HandedOffAt), ClosedAt: tm(r.ClosedAt),
+	}
+}
+
+func toMessages(rows []sqlcgen.AssistantMessage) ([]domain.Message, error) {
+	out := make([]domain.Message, 0, len(rows))
+	for _, r := range rows {
+		m := domain.Message{
+			ID: r.ID, BusinessID: r.BusinessID, ConversationID: r.ConversationID, Direction: domain.Direction(r.Direction),
+			Kind: domain.MessageKind(r.Kind), Body: r.Body, WAMessageID: str(r.WaMessageID), Status: domain.MessageStatus(r.Status),
+			ErrorCode: str(r.ErrorCode), CreatedAt: r.CreatedAt, ProcessedAt: tm(r.ProcessedAt), SentAt: tm(r.SentAt),
+		}
+		if len(r.Buttons) > 0 {
+			if err := json.Unmarshal(r.Buttons, &m.Buttons); err != nil {
+				return nil, err
+			}
+		}
+		out = append(out, m)
+	}
+	return out, nil
+}
+
+func optString(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+func optTime(t time.Time) *time.Time {
+	if t.IsZero() {
+		return nil
+	}
+	return &t
+}
+
+func optUUID(id uuid.UUID) *uuid.UUID {
+	if id == uuid.Nil {
+		return nil
+	}
+	return &id
+}
+
+func str(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
+func tm(t *time.Time) time.Time {
+	if t == nil {
+		return time.Time{}
+	}
+	return *t
+}

@@ -1,0 +1,149 @@
+// Package application holds the use cases of the WhatsApp assistant (BOT1, ADR-0039,
+// ADR-0040): the owner links the business's number, the gateway's events are stored once and the
+// worker answers each conversation in order with the menu (no AI yet).
+//
+// Rules (enforced by depguard): may import domain, the contracts of other modules and platform
+// packages (audit, clock); no HTTP, database drivers or River.
+package application
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/domain"
+	identity "github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/contract"
+	"github.com/lhbotero1985/booking-platform-backend/internal/platform/audit"
+)
+
+// Errors of the use cases.
+var (
+	ErrNotFound = errors.New("assistant: not found")
+	// ErrDisabled: the assistant is switched off for the whole platform (ASSISTANT_ENABLED).
+	ErrDisabled = errors.New("assistant: disabled")
+	// ErrAlreadyLinked: the number is linked; unlink it first.
+	ErrAlreadyLinked = errors.New("assistant: number already linked")
+	// ErrNotLinked: the business has no number linked or being linked.
+	ErrNotLinked = errors.New("assistant: no number linked")
+	// ErrCapacity: the server serves ASSISTANT_MAX_INSTANCES numbers already.
+	ErrCapacity = errors.New("assistant: no capacity for another number")
+	// ErrGateway: the WhatsApp gateway did not answer or refused the call.
+	ErrGateway = errors.New("assistant: whatsapp gateway unavailable")
+)
+
+// Audited actions (audit_log.action).
+const (
+	AuditLinkStarted   = "assistant.link_started"
+	AuditUnlinked      = "assistant.unlinked"
+	AuditEnabledChange = "assistant.enabled_changed"
+)
+
+// Authorizer is the part of the identity contract these use cases need.
+type Authorizer interface {
+	RequireBusinessRole(ctx context.Context, p identity.Principal, businessID uuid.UUID, allowed ...identity.Role) (identity.Role, error)
+}
+
+// GatewayInstance is an instance as the gateway reports it.
+type GatewayInstance struct {
+	Name  string
+	State string // domain.GatewayOpen, GatewayConnecting or GatewayClose
+	Phone string // E.164 when open
+}
+
+// GatewayLink is what the owner needs to link the phone.
+type GatewayLink struct {
+	QR          string // data:image/png;base64,…
+	PairingCode string
+}
+
+// Gateway is the WhatsApp gateway (Evolution API). Errors are opaque; Permanent tells the ones a
+// retry cannot fix.
+type Gateway interface {
+	// CreateInstance creates the instance; an existing one is not an error.
+	CreateInstance(ctx context.Context, name string) error
+	Connect(ctx context.Context, name, number string) (GatewayLink, error)
+	// FetchInstance reads one instance; ErrNotFound when it does not exist.
+	FetchInstance(ctx context.Context, name string) (GatewayInstance, error)
+	ListInstances(ctx context.Context) ([]GatewayInstance, error)
+	SetWebhook(ctx context.Context, name string) error
+	Logout(ctx context.Context, name string) error
+	DeleteInstance(ctx context.Context, name string) error
+	SendText(ctx context.Context, name, to, text string) (string, error)
+	SendButtons(ctx context.Context, name, to, title, text, footer string, buttons []domain.Button) (string, error)
+	// Permanent reports whether a send error cannot be fixed by retrying (no WhatsApp).
+	Permanent(err error) bool
+	// Code is a short, loggable code of an error (never its text); CodeGatewayRejected when the
+	// gateway refused the request itself.
+	Code(err error) string
+}
+
+// CodeGatewayRejected is Gateway.Code of a request the gateway refused (a 4xx other than a
+// number without WhatsApp).
+const CodeGatewayRejected = "REJECTED"
+
+// BusinessInfo is what the assistant says about a business.
+type BusinessInfo struct {
+	Name string
+	Slug string
+	// Open: ACTIVE and not paused by its owner; a closed business gets no answers.
+	Open bool
+}
+
+// Businesses reads the businesses (no authorization).
+type Businesses interface {
+	// BusinessInfo returns the business; ErrNotFound when it does not exist.
+	BusinessInfo(ctx context.Context, businessID uuid.UUID) (BusinessInfo, error)
+}
+
+// Store runs a unit of work in a database transaction.
+type Store interface {
+	WithinTx(ctx context.Context, fn func(tx Tx) error) error
+}
+
+// Tx is the persistence available inside a transaction. Every read and write names the business.
+type Tx interface {
+	// LockCapacity serializes the links of new numbers (the count against the cap).
+	LockCapacity(ctx context.Context) error
+	CountActiveChannels(ctx context.Context) (int, error)
+	ActiveChannels(ctx context.Context) ([]domain.Channel, error)
+	// Channel reads (ChannelForUpdate also locks) the channel of a business; ErrNotFound.
+	Channel(ctx context.Context, businessID uuid.UUID) (domain.Channel, error)
+	ChannelForUpdate(ctx context.Context, businessID uuid.UUID) (domain.Channel, error)
+	SaveChannel(ctx context.Context, c domain.Channel) error
+
+	// Contact reads (and locks) a number of a business; ErrNotFound.
+	ContactForUpdate(ctx context.Context, businessID uuid.UUID, phone string) (domain.Contact, error)
+	SaveContact(ctx context.Context, c domain.Contact) error
+
+	// OpenConversationForUpdate locks the open conversation of a number; ErrNotFound.
+	OpenConversationForUpdate(ctx context.Context, businessID uuid.UUID, phone string) (domain.Conversation, error)
+	// ConversationForUpdate locks a conversation; ErrNotFound.
+	ConversationForUpdate(ctx context.Context, businessID, id uuid.UUID) (domain.Conversation, error)
+	// CreateConversation inserts c; false when another open one for the number won the race.
+	CreateConversation(ctx context.Context, c domain.Conversation) (bool, error)
+	SaveConversation(ctx context.Context, c domain.Conversation) error
+
+	// InsertInbound stores an inbound message and queues its processing; false when its WhatsApp
+	// id was stored already.
+	InsertInbound(ctx context.Context, m domain.Message) (bool, error)
+	// ReceivedMessages are the inbound messages of a conversation not answered yet, oldest first.
+	ReceivedMessages(ctx context.Context, businessID, conversationID uuid.UUID) ([]domain.Message, error)
+	MarkProcessed(ctx context.Context, businessID uuid.UUID, ids []uuid.UUID, at time.Time) error
+	// InsertOutbound stores an outbound message and queues the sending of the conversation.
+	InsertOutbound(ctx context.Context, m domain.Message) error
+	// LockConversationSending serializes the senders of a conversation (advisory lock).
+	LockConversationSending(ctx context.Context, conversationID uuid.UUID) error
+	// PendingOutbound are the outbound messages of a conversation to send, oldest first.
+	PendingOutbound(ctx context.Context, businessID, conversationID uuid.UUID) ([]domain.Message, error)
+	SaveOutboundResult(ctx context.Context, m domain.Message) error
+
+	// CloseIdleConversations closes, at now, the open conversations without messages since before.
+	CloseIdleConversations(ctx context.Context, now, before time.Time) (int64, error)
+	// PurgeMessages deletes the messages created before, and the closed conversations whose last
+	// message was before.
+	PurgeMessages(ctx context.Context, before time.Time) (int64, error)
+
+	AppendAudit(ctx context.Context, e *audit.Entry) error
+}
