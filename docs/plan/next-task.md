@@ -6,8 +6,10 @@ worker descarga la nota de Evolution, la transcribe con OpenAI `gpt-transcribe` 
 nombres del negocio), guarda solo el texto y responde como si fuera escrita; límites de 2 min y
 10 por hora; confianza baja marcada para que el modelo confirme. Bandeja con la transcripción.
 `task check` e integración ✅.
-**Sigue:** el usuario agrega `OPENAI_API_KEY` al `.env` local → evaluación con 60 notas sintéticas
-(meta ≥ 95 % de fecha y hora en audios claros; costo estimado < USD 3) → prueba en el celular.
+Evaluación con 60 notas sintéticas: fecha y hora 60/60, p90 7,2 s, ≈ USD 1,13
+(`docs/testing/assistant-voice-eval-2026-12-17.md`).
+**Sigue:** prueba en el celular (nota de voz real, ogg/opus). Revocar la clave de OpenAI que se pegó
+en el chat al terminar las pruebas locales.
 Después, con autorización: el PR único a `qa` (BOT0–BOT4 + BOT2a), despliegue en QA con las dos
 claves y limpieza del montaje local. El frontend ya tiene su prompt (canal y bandeja).
 

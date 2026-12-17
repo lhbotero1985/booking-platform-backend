@@ -66,9 +66,13 @@ const maxAnswer = 1 << 20
 type Error struct {
 	Status int
 	Type   string
+	Param  string // the request field OpenAI objected to
 }
 
 func (e *Error) Error() string {
+	if e.Param != "" {
+		return fmt.Sprintf("openai: transcription failed (%d %s, %s)", e.Status, e.Type, e.Param)
+	}
 	return fmt.Sprintf("openai: transcription failed (%d %s)", e.Status, e.Type)
 }
 
@@ -103,8 +107,9 @@ func (t *Transcriber) Transcribe(ctx context.Context, a application.Audio, hints
 	if resp.StatusCode != http.StatusOK {
 		var e struct {
 			Error struct {
-				Type string `json:"type"`
-				Code string `json:"code"`
+				Type  string `json:"type"`
+				Code  string `json:"code"`
+				Param string `json:"param"`
 			} `json:"error"`
 		}
 		_ = json.Unmarshal(raw, &e)
@@ -112,7 +117,11 @@ func (t *Transcriber) Transcribe(ctx context.Context, a application.Audio, hints
 		if typ == "" {
 			typ = e.Error.Type
 		}
-		return application.Transcript{}, &Error{Status: resp.StatusCode, Type: short(typ)}
+		param := ""
+		if e.Error.Param != "" {
+			param = short(e.Error.Param)
+		}
+		return application.Transcript{}, &Error{Status: resp.StatusCode, Type: short(typ), Param: param}
 	}
 	var out struct {
 		Text     string `json:"text"`

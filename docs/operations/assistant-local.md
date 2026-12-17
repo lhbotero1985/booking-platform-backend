@@ -127,4 +127,6 @@ DEV local (api/worker)                         Servidor QA (174.138.92.121)
    `SELECT transcriptions, audio_seconds FROM assistant_usage;`
 5. Evaluación con 60 notas sintéticas (cuesta dinero; las claves salen del `.env` sin mostrarlas):
    `go test -tags aieval -run TestVoiceEval -v -timeout 60m ./internal/modules/assistant/infrastructure/claude/`
-   con `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` y `EVAL_REPORT=docs/testing/assistant-voice-eval-AAAA-MM-DD.md`.
+   con `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` y `EVAL_REPORT` con **ruta absoluta** (`go test` corre en la
+   carpeta del paquete), p. ej. `$(pwd)/docs/testing/assistant-voice-eval-AAAA-MM-DD.md`. Los audios
+   quedan en `EVAL_AUDIO_DIR` y no se vuelven a generar.

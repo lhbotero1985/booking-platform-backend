@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"math"
 	"math/rand/v2"
 	"net/http"
@@ -207,7 +208,9 @@ func wav(pcm []int16) []byte {
 	b.WriteString("RIFF")
 	_ = binary.Write(&b, binary.LittleEndian, 36+size)
 	b.WriteString("WAVEfmt ")
-	_ = binary.Write(&b, binary.LittleEndian, []any{uint32(16), uint16(1), uint16(1), uint32(sampleRate), uint32(sampleRate * 2), uint16(2), uint16(16)})
+	for _, v := range []any{uint32(16), uint16(1), uint16(1), uint32(sampleRate), uint32(sampleRate * 2), uint16(2), uint16(16)} {
+		_ = binary.Write(&b, binary.LittleEndian, v) // fmt chunk: PCM, mono, 24 kHz, 16-bit
+	}
 	b.WriteString("data")
 	_ = binary.Write(&b, binary.LittleEndian, size)
 	_ = binary.Write(&b, binary.LittleEndian, pcm)
@@ -251,9 +254,9 @@ func runVoiceCase(t *testing.T, model application.Model, tr application.Transcri
 	gw := &voiceGateway{Gateway: assistanttest.NewGateway(), audio: audio}
 	svc := application.NewService(application.Deps{
 		Store: store, Gateway: gw, Clock: clock.NewFixed(evalNow), Model: model, Knowledge: know, Authz: owner{}, Booking: &assistanttest.Booking{},
-		Transcriber: tr,
-		Businesses:  assistanttest.Businesses{evalBiz: {Name: "Barbería La Esquina", Slug: "barberia-la-esquina", Open: true}},
-		Config:      application.Config{Enabled: true, MaxInstances: 5, PublicAppURL: "https://app.example.test"},
+		Transcriber: tr, Logger: slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn})),
+		Businesses: assistanttest.Businesses{evalBiz: {Name: "Barbería La Esquina", Slug: "barberia-la-esquina", Open: true}},
+		Config:     application.Config{Enabled: true, MaxInstances: 5, PublicAppURL: "https://app.example.test"},
 	})
 	if _, err := svc.Link(ctx, identity.Principal{UserID: uuid.New()}, evalBiz, application.LinkInput{AcceptTerms: true, TermsVersion: domain.TermsVersion}); err != nil {
 		t.Fatal(err)

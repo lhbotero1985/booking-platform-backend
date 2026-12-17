@@ -2620,7 +2620,8 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 ## 2026-12-17 · BOT2a · Notas de voz (local)
 
 - **Estado:** 🟡 Código y pruebas automáticas en `feature/bot2a-assistant-voice` (nace de BOT4).
-  Falta la evaluación con 60 audios (requiere `OPENAI_API_KEY`) y la prueba en el celular. Sin PR
+  Evaluación con 60 notas sintéticas: **fecha y hora 60/60**, p90 7,2 s, ≈ USD 1,13. Falta la prueba
+  en el celular. Sin PR
   (un solo PR a `qa` al final, con autorización).
 - **Cambio:**
   - Migración 00062: duración, referencia temporal y estado de la transcripción en
@@ -2636,5 +2637,6 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   - Evaluación de voz (`-tags aieval`, `TestVoiceEval`): 60 notas sintéticas con acentos y ruido.
 - **Decisiones:** `decisions.md` (2026-12-17 · BOT2a).
 - **Pruebas:** `test-results.md` (2026-12-17 · BOT2a).
-- **Sigue:** el usuario pone `OPENAI_API_KEY` en el `.env` local → evaluación de voz → prueba en el
-  celular; luego el PR único a `qa` (con autorización).
+- **Clave de OpenAI:** el usuario la pegó en el chat; queda en el `.env` local (fuera de Git). Se le
+  recomendó revocarla al terminar las pruebas locales y crear otra para QA directo en el servidor.
+- **Sigue:** prueba en el celular; luego el PR único a `qa` (con autorización).

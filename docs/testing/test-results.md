@@ -2443,7 +2443,7 @@ Rama `feature/phase13-prod-stack` (desde `qa` `ee56712`).
 | `task check` | ✅ | build, vet, lint (0 issues), pruebas, `govulncheck` sin vulnerabilidades. `golangci-lint --build-tags aieval` del arnés: 0 issues. |
 | `task sqlc:check` | ✅ | |
 | `task test:integration` (suite completa) | ✅ | 63 paquetes, incluida `migrate` (Up/Down/Up con 00062). |
-| Evaluación de voz (60 notas, OpenAI + Claude reales) | ⏳ | Pendiente de `OPENAI_API_KEY`. |
+| Evaluación de voz (60 notas, OpenAI + Claude reales) | ✅ | `TestVoiceEval` (`docs/testing/assistant-voice-eval-2026-12-17.md`): **fecha y hora correctas 60/60** (sin ruido 25/25; meta ≥ 95 %), por acento y por ruido 100 %. 55/60 sin ningún fallo: en los 5 restantes el modelo no propuso de una vez y pidió confirmar (4 porque la transcripción dijo «Corté» en vez de «Corte»; 1 para confirmar cómo se escribe un nombre); en todos dijo la fecha y hora correctas. Las 60 quedaron `DONE` (ninguna dudosa). Respuesta p50 6,3 s, p90 7,2 s, máx 8,5 s (meta < 10 s). Audio de 6 a 46 s (9,4 min en total; ninguno cerca de 2 min, eso lo cubre la prueba unitaria). ≈ USD 1,13 por corrida (Claude + transcripción) más la voz sintética. Límite: la evaluación manda WAV; el ogg/opus real de WhatsApp lo cubre la prueba en el celular. Antes: la 1.ª corrida de 2 casos falló por un encabezado WAV mal armado en el arnés (OpenAI: `400 invalid_value, file`; corregido, y el error ahora dice el campo rechazado); una corrida completa se perdió porque `EVAL_REPORT` era relativo (≈ USD 1,1 de más). |
 | Prueba en el celular | ⏳ | Pendiente. |
 
 ## 2026-12-17 · BOT4 · Bandeja del equipo

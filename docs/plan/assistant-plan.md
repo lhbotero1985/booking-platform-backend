@@ -5,8 +5,8 @@
   Evolution de QA. BOT2 hecho y probado (`feature/bot2-assistant-ai`, PR #168).
   BOT3 aprobado y con código en `feature/bot3-assistant-booking` (probado en el celular).
   BOT4 aprobado y con código en `feature/bot4-assistant-inbox` (bandeja del equipo; probado en el
-  celular). BOT2a aprobado y con código en `feature/bot2a-assistant-voice` (notas de voz; falta la
-  evaluación con 60 audios y el celular). Ninguna fase siguiente empieza sin aprobación.
+  celular). BOT2a aprobado y con código en `feature/bot2a-assistant-voice` (notas de voz; evaluación
+  con 60 audios 60/60 en fecha y hora; falta el celular). Ninguna fase siguiente empieza sin aprobación.
 - **Decisiones de arquitectura:** ADR-0039 (asistente) y ADR-0040 (número por negocio).
 - **Nombres:** las fases se llaman BOT0…BOT7 para no confundirlas con los bloques A–E de la
   fase 12.

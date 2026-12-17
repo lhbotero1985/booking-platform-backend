@@ -98,6 +98,12 @@ func TestTranscribeErrors(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "401 invalid_api_key") || strings.Contains(err.Error(), "sk-") {
 		t.Fatalf("err = %v", err)
 	}
+	var got2 seen
+	bad := server(t, http.StatusBadRequest, `{"error":{"message":"Invalid file format.","type":"invalid_request_error","param":"file","code":"invalid_value"}}`, &got2)
+	_, err = openai.New(openai.Config{APIKey: key, BaseURL: bad.URL}).Transcribe(context.Background(), application.Audio{Data: []byte("x")}, application.TranscribeHints{})
+	if err == nil || !strings.Contains(err.Error(), "400 invalid_value, file") || strings.Contains(err.Error(), "Invalid file") {
+		t.Fatalf("err = %v", err)
+	}
 	if _, err := tr.Transcribe(context.Background(), application.Audio{}, application.TranscribeHints{}); err == nil {
 		t.Fatal("empty audio")
 	}
