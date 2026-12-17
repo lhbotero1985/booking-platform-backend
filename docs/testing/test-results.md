@@ -2372,3 +2372,17 @@ Rama `feature/phase13-prod-stack` (desde `qa` `ee56712`).
 | `TestLinkPairingCodeAfterQR`, `TestLinkPairingCodeNeverLogsOutALinkedPhone`, `TestChannelReconnectsWhileLinking`, `TestParseEventIgnoredReason` | ✅ | Las tres de vinculación fallan con el código anterior (comprobado). |
 | STOP / INICIAR en el celular (número en modo "persona") | ✅ STOP confirmado y baja guardada; INICIAR levanta la baja y muestra el menú | ⚠️ La conversación seguía en HUMAN: los botones del menú no habrían respondido. Corregido: INICIAR devuelve la conversación al asistente. |
 | `TestStartResumesTheAssistant` | ✅ | Falla con el código anterior (comprobado). Mensaje de "Hablar con una persona" ahora dice cómo volver (*INICIAR*). |
+
+## 2026-12-17 · BOT2 · Claude en solo lectura (local)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `go test ./internal/modules/assistant/...` | ✅ | Nuevas: `TestChatIsAnsweredByTheModel`, `TestButtonsStayDeterministicWithAI`, `TestSearchSlotsTool` (orden, franja, hora máxima, profesional, servicio ajeno, franja inválida, fuera de la ventana, herramienta desconocida), `TestHandOffTool`, `TestModelFailureFallsBackToTheMenu` (error, negativa, sin datos), `TestBusyConversationWaits`, `TestTeamTakesOverWhileTheModelAnswers`, `TestHourlyCap`, `TestIntentOfWithChat`. Modelo simulado: no se llamó a la API real. |
+| Mutaciones (quitar la espera por ocupada, el tope por hora y el chequeo de HUMAN) | ✅ fallan las 3 pruebas correspondientes | Código restaurado después. |
+| `go test ./internal/modules/assistant/infrastructure/claude/` | ✅ | Servidor HTTP falso: herramientas, respuesta devuelta sin cambios (con thinking), `tool_result`, caché en el sistema, `effort: low`, `fallbacks: default` + beta, sin `thinking`; negativa; error 400 sin el cuerpo en el mensaje; tope de rondas. |
+| `go test ./internal/modules/scheduling/application/ -run TestCustomerForAssistant` | ✅ | |
+| `go test ./internal/platform/config/ -run TestAssistantConfig` | ✅ | Valores por defecto y validación de `ANTHROPIC_API_KEY`, `ASSISTANT_MODEL`, `ASSISTANT_EFFORT`, `ASSISTANT_MAX_MESSAGES_PER_HOUR`; la clave nunca aparece en el error. |
+| `go test -tags integration ./internal/app/ -run 'TestAssistantAIOnPostgres\|TestAssistantOnPostgres'` | ✅ | Conocimiento real (perfil, catálogo, horarios del motor, fuera de ventana, cliente inexistente), `busy_until`, historial en orden, `assistant_usage` sumado, tope por hora. |
+| `task check` | ✅ | Lint 0 hallazgos (corregidos `errname` y `misspell`); govulncheck sin vulnerabilidades. |
+| `task sqlc:check` | ✅ | |
+| Prueba real con Claude en el celular | ⏳ pendiente | Requiere que el usuario ponga `ANTHROPIC_API_KEY` en su `.env` local. |

@@ -2547,3 +2547,18 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   encontraron y corrigieron dos errores de la vinculación por código (código tras un QR y
   reconexión tras el reinicio 515) y se agregaron logs del motivo de descarte. Falta STOP/INICIAR
   en el celular. El montaje sigue encendido hasta que el usuario pida limpiarlo.
+
+## 2026-12-17 · BOT2 · Claude en solo lectura (local)
+
+- **Estado:** ✅ Código y pruebas en `feature/bot2-assistant-ai` (nace de BOT1). Falta la prueba
+  real en el celular con la clave de Anthropic y el conjunto de evaluación de texto.
+- **Cambio:** puerto `Model` y adaptador `infrastructure/claude` (SDK oficial de Go); puerto
+  `Knowledge` y su adaptador en `internal/app` (perfil, catálogo público, disponibilidad pública y
+  `CustomerForAssistant` de scheduling); herramientas `buscar_horarios` y `pasar_a_humano`; turno
+  en tres pasos con `busy_until`; tope por hora; uso mensual en `assistant_usage` (migración
+  00058); variables `ANTHROPIC_API_KEY`, `ASSISTANT_MODEL`, `ASSISTANT_EFFORT`,
+  `ASSISTANT_MAX_MESSAGES_PER_HOUR` (solo worker) en compose y `.env.example`.
+- **Decisiones:** `decisions.md` (2026-12-17 · BOT2).
+- **Pruebas:** `test-results.md` (2026-12-17 · BOT2).
+- **Sigue:** el usuario pone `ANTHROPIC_API_KEY` en su `.env` local; reconstruir DEV y probar en
+  el celular; luego el conjunto de evaluación de texto (cuesta dinero: con aprobación).

@@ -685,14 +685,18 @@ func TestAssistantConfig(t *testing.T) {
 	// Off by default; nothing else is required then.
 	cfg, err := Load(envFrom(map[string]string{"APP_ENV": "development"}))
 	if err != nil || cfg.Assistant.Enabled || cfg.Assistant.MaxInstances != 5 ||
-		cfg.Assistant.WebhookURL != "http://booka-api:8080/webhooks/evolution/assistant" {
+		cfg.Assistant.WebhookURL != "http://booka-api:8080/webhooks/evolution/assistant" || cfg.Assistant.AnthropicAPIKey != "" ||
+		cfg.Assistant.Model != "claude-opus-5-5" || cfg.Assistant.Effort != "low" || cfg.Assistant.MaxMessagesPerHour != 30 {
 		t.Fatalf("defaults: %+v %v", cfg.Assistant, err)
 	}
-	cfg, err = Load(envFrom(qa(map[string]string{"ASSISTANT_MAX_INSTANCES": "12"})))
+	aiKey := "sk-ant-" + strings.Repeat("x", 40)
+	cfg, err = Load(envFrom(qa(map[string]string{"ASSISTANT_MAX_INSTANCES": "12", "ANTHROPIC_API_KEY": aiKey,
+		"ASSISTANT_MODEL": "claude-sonnet-5-5", "ASSISTANT_EFFORT": "medium", "ASSISTANT_MAX_MESSAGES_PER_HOUR": "10"})))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a := cfg.Assistant; !a.Enabled || a.MaxInstances != 12 || a.WebhookToken != token || len(a.Allowlist) != 1 {
+	if a := cfg.Assistant; !a.Enabled || a.MaxInstances != 12 || a.WebhookToken != token || len(a.Allowlist) != 1 ||
+		a.AnthropicAPIKey != aiKey || a.Model != "claude-sonnet-5-5" || a.Effort != "medium" || a.MaxMessagesPerHour != 10 {
 		t.Errorf("%+v", a)
 	}
 	// In production the allowlist is optional.
@@ -713,6 +717,10 @@ func TestAssistantConfig(t *testing.T) {
 		{map[string]string{"EVOLUTION_ASSISTANT_WEBHOOK_URL": "api:8080"}, "EVOLUTION_ASSISTANT_WEBHOOK_URL"},
 		{map[string]string{"ASSISTANT_MAX_INSTANCES": "501"}, "ASSISTANT_MAX_INSTANCES"},
 		{map[string]string{"ASSISTANT_ENABLED": "maybe"}, "ASSISTANT_ENABLED"},
+		{map[string]string{"ANTHROPIC_API_KEY": "short secret!"}, "ANTHROPIC_API_KEY: must be"},
+		{map[string]string{"ASSISTANT_MODEL": "gpt-5"}, "ASSISTANT_MODEL"},
+		{map[string]string{"ASSISTANT_EFFORT": "max"}, "ASSISTANT_EFFORT"},
+		{map[string]string{"ASSISTANT_MAX_MESSAGES_PER_HOUR": "0"}, "ASSISTANT_MAX_MESSAGES_PER_HOUR"},
 	}
 	for _, c := range cases {
 		_, err := Load(envFrom(qa(c.extra)))

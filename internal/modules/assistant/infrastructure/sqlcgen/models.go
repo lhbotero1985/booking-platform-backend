@@ -42,6 +42,7 @@ type AssistantConversation struct {
 	LastMessageAt time.Time
 	HandedOffAt   *time.Time
 	ClosedAt      *time.Time
+	BusyUntil     *time.Time
 }
 
 type AssistantMessage struct {

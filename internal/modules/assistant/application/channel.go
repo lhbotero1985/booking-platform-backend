@@ -30,6 +30,9 @@ type Config struct {
 	// PublicAppURL is the client web (the business's page is PublicAppURL/<slug>; the privacy
 	// policy, PublicAppURL/privacidad).
 	PublicAppURL string
+	// MaxMessagesPerHour caps what the model answers to one number (plan §9: 30); more are
+	// received but not answered by the model.
+	MaxMessagesPerHour int
 }
 
 // Deps of the service.
@@ -41,17 +44,23 @@ type Deps struct {
 	Clock      clock.Clock
 	Logger     *slog.Logger
 	Config     Config
+	// Model answers free text (BOT2); nil keeps the menu assistant of BOT1.
+	Model Model
+	// Knowledge reads the business, its catalog and agenda, and the customer for the model.
+	Knowledge Knowledge
 }
 
 // Service implements the assistant use cases.
 type Service struct {
-	store  Store
-	gw     Gateway
-	biz    Businesses
-	authz  Authorizer
-	clock  clock.Clock
-	logger *slog.Logger
-	cfg    Config
+	store     Store
+	gw        Gateway
+	biz       Businesses
+	authz     Authorizer
+	clock     clock.Clock
+	logger    *slog.Logger
+	cfg       Config
+	model     Model
+	knowledge Knowledge
 }
 
 // NewService builds the service.
@@ -62,7 +71,14 @@ func NewService(d Deps) *Service {
 	if d.Logger == nil {
 		d.Logger = slog.New(slog.DiscardHandler)
 	}
-	return &Service{store: d.Store, gw: d.Gateway, biz: d.Businesses, authz: d.Authz, clock: d.Clock, logger: d.Logger, cfg: d.Config}
+	if d.Config.MaxMessagesPerHour == 0 {
+		d.Config.MaxMessagesPerHour = 30
+	}
+	if d.Knowledge == nil {
+		d.Model = nil // the model needs the business's data
+	}
+	return &Service{store: d.Store, gw: d.Gateway, biz: d.Businesses, authz: d.Authz, clock: d.Clock, logger: d.Logger, cfg: d.Config,
+		model: d.Model, knowledge: d.Knowledge}
 }
 
 // Field error codes (Problem.errors[].message).

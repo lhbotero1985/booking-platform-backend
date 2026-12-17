@@ -150,7 +150,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	app.LinkPause(businessesSvc, identitySvc, schedulingSvc) // after LinkNotifications: the cancellations tell the customers
 	app.LinkAccountDeactivation(identitySvc, schedulingSvc, professionalsSvc, businessesSvc)
 	// The WhatsApp assistant of the businesses (BOT1, ADR-0039/0040).
-	assistantSvc := app.NewAssistantService(cfg, pool, jobClient, businessesSvc, identitySvc, logger)
+	assistantSvc := app.NewAssistantService(cfg, pool, jobClient, businessesSvc, identitySvc, nil, logger)
 
 	// Tokens of Booka Clínica, the clinical backend (ADR-0034).
 	clinicalTokens, err := app.NewClinicalTokens(cfg, identitySvc, subscriptionsSvc, app.NewClinicalAnchorStore(pool), identityHandler.RequireAuth, logger)

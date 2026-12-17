@@ -37,6 +37,8 @@ type Conversation struct {
 	LastMessageAt time.Time
 	HandedOffAt   time.Time
 	ClosedAt      time.Time
+	// BusyUntil: the model is answering a turn until then (BOT2); other turns wait.
+	BusyUntil time.Time
 }
 
 // Contact is a number that wrote to a business: the privacy notice it got and its STOP.
@@ -140,7 +142,8 @@ type Intent string
 
 // Intents.
 const (
-	IntentMenu         Intent = "MENU"         // anything else: show the menu
+	IntentMenu         Intent = "MENU"         // the word "menú", or anything else without the model
+	IntentChat         Intent = "CHAT"         // free text for the model (BOT2)
 	IntentServices     Intent = "SERVICES"     // "Servicios" button
 	IntentAppointments Intent = "APPOINTMENTS" // "Mis citas" button
 	IntentHuman        Intent = "HUMAN"        // "Hablar con una persona" button or HUMANO
@@ -156,8 +159,10 @@ const (
 	ButtonHuman        = "menu:human"
 )
 
-// IntentOf reads what an inbound message asks.
-func IntentOf(m Inbound) Intent {
+// IntentOf reads what an inbound message asks. With chat (the model answers, BOT2) free text is
+// IntentChat and the menu's numbers are left to the model, which sees the menu in the history: a
+// "1" may answer one of its own questions.
+func IntentOf(m Inbound, chat bool) Intent {
 	switch m.Kind {
 	case KindButton:
 		switch m.Text {
@@ -180,6 +185,13 @@ func IntentOf(m Inbound) Intent {
 		return IntentStart
 	case "humano", "persona", "asesor", "asesora":
 		return IntentHuman
+	case "menu":
+		return IntentMenu
+	}
+	if chat {
+		return IntentChat
+	}
+	switch word(m.Text) {
 	case "1", "servicios":
 		return IntentServices
 	case "2", "citas", "mis citas":

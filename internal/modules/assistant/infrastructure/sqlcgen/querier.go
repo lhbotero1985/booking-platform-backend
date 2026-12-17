@@ -13,12 +13,15 @@ import (
 
 type Querier interface {
 	ActiveChannels(ctx context.Context) ([]AssistantChannel, error)
+	AddUsage(ctx context.Context, arg AddUsageParams) error
 	Channel(ctx context.Context, businessID uuid.UUID) (AssistantChannel, error)
 	ChannelForUpdate(ctx context.Context, businessID uuid.UUID) (AssistantChannel, error)
 	CloseIdleConversations(ctx context.Context, arg CloseIdleConversationsParams) (int64, error)
 	ContactForUpdate(ctx context.Context, arg ContactForUpdateParams) (AssistantContact, error)
 	ConversationForUpdate(ctx context.Context, arg ConversationForUpdateParams) (AssistantConversation, error)
 	CountActiveChannels(ctx context.Context) (int64, error)
+	// Messages a number sent to the business since a time, in any conversation (hourly cap).
+	CountInboundSince(ctx context.Context, arg CountInboundSinceParams) (int64, error)
 	CreateConversation(ctx context.Context, arg CreateConversationParams) (int64, error)
 	InsertInbound(ctx context.Context, arg InsertInboundParams) (int64, error)
 	InsertOutbound(ctx context.Context, arg InsertOutboundParams) error
@@ -31,6 +34,8 @@ type Querier interface {
 	PurgeConversations(ctx context.Context, lastMessageAt time.Time) (int64, error)
 	PurgeMessages(ctx context.Context, createdAt time.Time) (int64, error)
 	ReceivedMessages(ctx context.Context, arg ReceivedMessagesParams) ([]AssistantMessage, error)
+	// The last messages of a conversation for the model's history (newest first; the caller reverses).
+	RecentMessages(ctx context.Context, arg RecentMessagesParams) ([]AssistantMessage, error)
 	SaveOutboundResult(ctx context.Context, arg SaveOutboundResultParams) error
 	UpdateConversation(ctx context.Context, arg UpdateConversationParams) error
 	UpsertChannel(ctx context.Context, arg UpsertChannelParams) error

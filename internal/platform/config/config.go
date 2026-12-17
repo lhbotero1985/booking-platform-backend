@@ -218,6 +218,14 @@ type Assistant struct {
 	// both processes configure it in each instance, pointing at WebhookURL). Secret: never logged.
 	WebhookToken string
 	WebhookURL   string
+	// BOT2 (ADR-0040): with AnthropicAPIKey (ANTHROPIC_API_KEY; secret, never logged) the free text
+	// is answered by Claude (Model, ASSISTANT_MODEL; Effort, ASSISTANT_EFFORT). Without a key the
+	// assistant keeps the menu of BOT1. MaxMessagesPerHour (ASSISTANT_MAX_MESSAGES_PER_HOUR) caps
+	// what one number gets answered by the model per hour.
+	AnthropicAPIKey    string
+	Model              string
+	Effort             string
+	MaxMessagesPerHour int
 }
 
 // ClinicalToken configures the Ed25519 key that signs the tokens of Booka Clínica (ADR-0034).
@@ -367,6 +375,11 @@ func Load(getenv func(string) string) (Config, error) {
 		MaxInstances: int(p.intRange("ASSISTANT_MAX_INSTANCES", 5, 0, 500)),
 		WebhookToken: strings.TrimSpace(p.getenv("EVOLUTION_ASSISTANT_WEBHOOK_TOKEN")),
 		WebhookURL:   p.str("EVOLUTION_ASSISTANT_WEBHOOK_URL", "http://booka-api:8080/webhooks/evolution/assistant"),
+
+		AnthropicAPIKey:    strings.TrimSpace(p.getenv("ANTHROPIC_API_KEY")),
+		Model:              p.str("ASSISTANT_MODEL", "claude-opus-5-5"),
+		Effort:             p.str("ASSISTANT_EFFORT", "low"),
+		MaxMessagesPerHour: int(p.intRange("ASSISTANT_MAX_MESSAGES_PER_HOUR", 30, 1, 500)),
 	}
 	if cfg.Database.MigratorURL == "" {
 		cfg.Database.MigratorURL = cfg.Database.URL
@@ -802,9 +815,25 @@ func (p *parser) validateEvolution(env Env, n Notifications) {
 }
 
 // validateAssistant checks the WhatsApp assistant's settings (BOT1); values are never echoed.
+var (
+	anthropicKey = regexp.MustCompile(`^[A-Za-z0-9_-]{20,300}$`)
+	modelName    = regexp.MustCompile(`^claude-[a-z0-9-]{1,60}$`)
+)
+
 func (p *parser) validateAssistant(env Env, a Assistant, n Notifications) {
 	if a.WebhookToken != "" && !evolutionKey.MatchString(a.WebhookToken) {
 		p.fail("EVOLUTION_ASSISTANT_WEBHOOK_TOKEN", "must be 32-200 letters, digits, - or _")
+	}
+	if a.AnthropicAPIKey != "" && !anthropicKey.MatchString(a.AnthropicAPIKey) {
+		p.fail("ANTHROPIC_API_KEY", "must be 20-300 letters, digits, - or _")
+	}
+	if !modelName.MatchString(a.Model) {
+		p.fail("ASSISTANT_MODEL", "must be a Claude model id, e.g. claude-opus-5-5")
+	}
+	switch a.Effort {
+	case "low", "medium", "high":
+	default:
+		p.fail("ASSISTANT_EFFORT", "must be low, medium or high")
 	}
 	if !a.Enabled {
 		return

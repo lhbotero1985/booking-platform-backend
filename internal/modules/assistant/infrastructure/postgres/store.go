@@ -6,10 +6,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/rivertype"
@@ -145,7 +147,7 @@ func (t *txStore) CreateConversation(ctx context.Context, c domain.Conversation)
 func (t *txStore) SaveConversation(ctx context.Context, c domain.Conversation) error {
 	return t.q.UpdateConversation(ctx, sqlcgen.UpdateConversationParams{
 		BusinessID: c.BusinessID, ID: c.ID, Status: string(c.Status), LastMessageAt: c.LastMessageAt,
-		HandedOffAt: optTime(c.HandedOffAt), ClosedAt: optTime(c.ClosedAt),
+		HandedOffAt: optTime(c.HandedOffAt), ClosedAt: optTime(c.ClosedAt), BusyUntil: optTime(c.BusyUntil),
 	})
 }
 
@@ -167,6 +169,32 @@ func (t *txStore) ReceivedMessages(ctx context.Context, businessID, conversation
 		return nil, err
 	}
 	return toMessages(rows)
+}
+
+// RecentMessages returns the last messages of a conversation, oldest first (the model's history).
+func (t *txStore) RecentMessages(ctx context.Context, businessID, conversationID uuid.UUID, limit int) ([]domain.Message, error) {
+	rows, err := t.q.RecentMessages(ctx, sqlcgen.RecentMessagesParams{
+		BusinessID: businessID, ConversationID: conversationID, Limit: int32(min(max(limit, 0), 200)), //nolint:gosec // bounded above
+	})
+	if err != nil {
+		return nil, err
+	}
+	slices.Reverse(rows)
+	return toMessages(rows)
+}
+
+func (t *txStore) CountInboundSince(ctx context.Context, businessID uuid.UUID, phone string, since time.Time) (int, error) {
+	n, err := t.q.CountInboundSince(ctx, sqlcgen.CountInboundSinceParams{BusinessID: businessID, CustomerPhone: phone, CreatedAt: since})
+	return int(n), err
+}
+
+func (t *txStore) AddUsage(ctx context.Context, businessID uuid.UUID, month time.Time, u application.Usage) error {
+	return t.q.AddUsage(ctx, sqlcgen.AddUsageParams{
+		BusinessID: businessID, Month: pgtype.Date{Time: month, Valid: true},
+		Replies: int32(u.Replies), Failures: int32(u.Failures), ToolCalls: int32(u.ToolCalls), //nolint:gosec // per turn: tiny
+		InputTokens: u.Tokens.InputTokens, OutputTokens: u.Tokens.OutputTokens,
+		CacheReadTokens: u.Tokens.CacheReadTokens, CacheWriteTokens: u.Tokens.CacheWriteTokens,
+	})
 }
 
 func (t *txStore) MarkProcessed(ctx context.Context, businessID uuid.UUID, ids []uuid.UUID, at time.Time) error {
@@ -248,6 +276,7 @@ func toConversation(r sqlcgen.AssistantConversation) domain.Conversation {
 	return domain.Conversation{
 		ID: r.ID, BusinessID: r.BusinessID, CustomerPhone: r.CustomerPhone, Status: domain.ConversationStatus(r.Status),
 		OpenedAt: r.OpenedAt, LastMessageAt: r.LastMessageAt, HandedOffAt: tm(r.HandedOffAt), ClosedAt: tm(r.ClosedAt),
+		BusyUntil: tm(r.BusyUntil),
 	}
 }
 

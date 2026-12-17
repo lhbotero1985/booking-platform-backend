@@ -423,6 +423,8 @@ linters:
               desc: la aplicación no conoce el transporte
             - pkg: github.com/lhbotero1985/booking-platform-backend/internal/platform/evolution
               desc: la aplicación usa el puerto Gateway, no el cliente de Evolution
+            - pkg: github.com/anthropics/anthropic-sdk-go
+              desc: la aplicación usa el puerto Model, no el SDK de Anthropic (BOT2)
     forbidigo:
       forbid:
         - pattern: ^(fmt\.Print.*|print|println)$

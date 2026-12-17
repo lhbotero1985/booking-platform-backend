@@ -1,8 +1,9 @@
 # Plan del asistente de WhatsApp (BOT0–BOT7)
 
 - **Estado:** plan y ADR **aprobados por el usuario (2026-12-17)**. Prueba de capacidad (§6) hecha
-  el 2026-12-17: **BOT0 cerrado**. BOT1 aprobado y con código en `feature/bot1-assistant-channel` (falta probarlo
-  en QA). Ninguna fase siguiente empieza sin aprobación.
+  el 2026-12-17: **BOT0 cerrado**. BOT1 aprobado, con código en `feature/bot1-assistant-channel` y probado localmente contra
+  Evolution de QA. BOT2 aprobado y con código en `feature/bot2-assistant-ai` (falta la prueba real
+  con Claude y la evaluación de texto). Ninguna fase siguiente empieza sin aprobación.
 - **Decisiones de arquitectura:** ADR-0039 (asistente) y ADR-0040 (número por negocio).
 - **Nombres:** las fases se llaman BOT0…BOT7 para no confundirlas con los bloques A–E de la
   fase 12.

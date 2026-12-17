@@ -5,12 +5,14 @@ package worker
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/riverqueue/river"
 
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/application"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/jobs"
 )
 
@@ -80,11 +82,19 @@ type processWorker struct {
 	svc Service
 }
 
+// busyRetry is how long a turn waits while the model answers an earlier one (BOT2).
+const busyRetry = 3 * time.Second
+
 func (w *processWorker) Work(ctx context.Context, job *river.Job[ProcessArgs]) error {
-	return w.svc.ProcessConversation(ctx, job.Args.BusinessID, job.Args.ConversationID)
+	err := w.svc.ProcessConversation(ctx, job.Args.BusinessID, job.Args.ConversationID)
+	if errors.Is(err, application.ErrBusy) {
+		return river.JobSnooze(busyRetry)
+	}
+	return err
 }
 
-func (w *processWorker) Timeout(*river.Job[ProcessArgs]) time.Duration { return 30 * time.Second }
+// Timeout covers a turn with the model (its own limit is 60 s) and both transactions.
+func (w *processWorker) Timeout(*river.Job[ProcessArgs]) time.Duration { return 2 * time.Minute }
 
 type sendWorker struct {
 	river.WorkerDefaults[SendArgs]

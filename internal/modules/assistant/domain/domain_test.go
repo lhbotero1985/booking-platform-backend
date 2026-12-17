@@ -94,7 +94,7 @@ func TestIntentOf(t *testing.T) {
 		{domain.Inbound{Kind: domain.KindOther}, domain.IntentUnsupported},
 	}
 	for _, c := range cases {
-		if got := domain.IntentOf(c.in); got != c.want {
+		if got := domain.IntentOf(c.in, false); got != c.want {
 			t.Errorf("IntentOf(%v %q) = %s, want %s", c.in.Kind, c.in.Text, got, c.want)
 		}
 	}
@@ -126,5 +126,26 @@ func TestReplies(t *testing.T) {
 	long := domain.Truncate(strings.Repeat("ñ", domain.MaxBody+10))
 	if len([]rune(long)) != domain.MaxBody {
 		t.Errorf("truncate = %d runes", len([]rune(long)))
+	}
+}
+
+// With the model, free text and the menu's numbers go to it; buttons and the fixed words do not.
+func TestIntentOfWithChat(t *testing.T) {
+	cases := map[domain.Inbound]domain.Intent{
+		{Kind: domain.KindText, Text: "hola"}:                                       domain.IntentChat,
+		{Kind: domain.KindText, Text: "1"}:                                          domain.IntentChat,
+		{Kind: domain.KindText, Text: "¿Qué precio tiene el corte?"}:                domain.IntentChat,
+		{Kind: domain.KindText, Text: "Menú"}:                                       domain.IntentMenu,
+		{Kind: domain.KindText, Text: "STOP"}:                                       domain.IntentStop,
+		{Kind: domain.KindText, Text: "iniciar"}:                                    domain.IntentStart,
+		{Kind: domain.KindText, Text: "humano"}:                                     domain.IntentHuman,
+		{Kind: domain.KindButton, Text: domain.ButtonServices}:                      domain.IntentServices,
+		{Kind: domain.KindAudio}:                                                    domain.IntentUnsupported,
+		{Kind: domain.KindText, Text: "quiero hablar con una persona por favor ya"}: domain.IntentChat,
+	}
+	for in, want := range cases {
+		if got := domain.IntentOf(in, true); got != want {
+			t.Errorf("IntentOf(%v %q, chat) = %s, want %s", in.Kind, in.Text, got, want)
+		}
 	}
 }

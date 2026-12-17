@@ -67,3 +67,13 @@ DEV local (api/worker)                         Servidor QA (174.138.92.121)
   pide WhatsApp justo después de vincular (código 515). Corregido en BOT1: la API cierra la sesión
   solo si hace falta para el código (nunca con el número ya vinculado) y, mientras el dueño vincula,
   `GET …/assistant/channel` reabre la sesión guardada si quedó cerrada.
+
+## BOT2: Claude en el montaje local
+
+1. El usuario agrega `ANTHROPIC_API_KEY=…` a su `.env` local (nunca en Git ni en el chat). Opcional:
+   `ASSISTANT_MODEL` (por defecto `claude-opus-5-5`), `ASSISTANT_EFFORT` (`low`).
+2. `task migrate -- up` (migración 00058) y reconstruir: `docker compose … up -d --build api worker`.
+3. El log del worker debe decir `"whatsapp assistant" … "ai":true`. Sin clave dice `"ai":false` y el
+   asistente sigue con el menú de BOT1.
+4. Cada mensaje de texto libre es una llamada facturada a Anthropic; el uso queda en
+   `assistant_usage` (por negocio y mes).

@@ -50,7 +50,7 @@ ON CONFLICT (business_id, customer_phone) WHERE status <> 'CLOSED' DO NOTHING;
 
 -- name: UpdateConversation :exec
 UPDATE assistant_conversations
-SET status = $3, last_message_at = $4, handed_off_at = $5, closed_at = $6
+SET status = $3, last_message_at = $4, handed_off_at = $5, closed_at = $6, busy_until = $7
 WHERE business_id = $1 AND id = $2;
 
 -- name: InsertInbound :execrows
@@ -97,3 +97,28 @@ WHERE status = 'CLOSED' AND last_message_at < $1
     SELECT 1 FROM assistant_messages
     WHERE assistant_messages.business_id = assistant_conversations.business_id
       AND assistant_messages.conversation_id = assistant_conversations.id);
+
+-- name: RecentMessages :many
+-- The last messages of a conversation for the model's history (newest first; the caller reverses).
+SELECT * FROM assistant_messages
+WHERE business_id = $1 AND conversation_id = $2
+ORDER BY created_at DESC, id DESC
+LIMIT $3;
+
+-- name: CountInboundSince :one
+-- Messages a number sent to the business since a time, in any conversation (hourly cap).
+SELECT count(*) FROM assistant_messages m
+JOIN assistant_conversations c ON c.business_id = m.business_id AND c.id = m.conversation_id
+WHERE m.business_id = $1 AND c.customer_phone = $2 AND m.direction = 'IN' AND m.created_at >= $3;
+
+-- name: AddUsage :exec
+INSERT INTO assistant_usage AS u (business_id, month, replies, failures, tool_calls, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+ON CONFLICT (business_id, month) DO UPDATE SET
+    replies = u.replies + EXCLUDED.replies,
+    failures = u.failures + EXCLUDED.failures,
+    tool_calls = u.tool_calls + EXCLUDED.tool_calls,
+    input_tokens = u.input_tokens + EXCLUDED.input_tokens,
+    output_tokens = u.output_tokens + EXCLUDED.output_tokens,
+    cache_read_tokens = u.cache_read_tokens + EXCLUDED.cache_read_tokens,
+    cache_write_tokens = u.cache_write_tokens + EXCLUDED.cache_write_tokens;

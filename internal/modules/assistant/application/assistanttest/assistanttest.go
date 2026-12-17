@@ -5,6 +5,7 @@ package assistanttest
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"sort"
 	"sync"
@@ -32,13 +33,14 @@ type Store struct {
 	Messages      []domain.Message
 	Audits        []*audit.Entry
 	Jobs          []Job
+	Usage         map[string]application.Usage // key: business|2006-01
 }
 
 // NewStore returns an empty store.
 func NewStore() *Store {
 	return &Store{
 		Channels: map[uuid.UUID]domain.Channel{}, Contacts: map[string]domain.Contact{},
-		Conversations: map[uuid.UUID]domain.Conversation{},
+		Conversations: map[uuid.UUID]domain.Conversation{}, Usage: map[string]application.Usage{},
 	}
 }
 
@@ -61,13 +63,14 @@ type snapshot struct {
 	messages      []domain.Message
 	audits        int
 	jobs          int
+	usage         map[string]application.Usage
 }
 
 func (s *Store) copy() snapshot {
 	sn := snapshot{
 		channels: map[uuid.UUID]domain.Channel{}, contacts: map[string]domain.Contact{},
 		conversations: map[uuid.UUID]domain.Conversation{}, messages: slices.Clone(s.Messages),
-		audits: len(s.Audits), jobs: len(s.Jobs),
+		audits: len(s.Audits), jobs: len(s.Jobs), usage: maps.Clone(s.Usage),
 	}
 	for k, v := range s.Channels {
 		sn.channels[k] = v
@@ -83,7 +86,7 @@ func (s *Store) copy() snapshot {
 
 func (s *Store) restore(sn snapshot) {
 	s.Channels, s.Contacts, s.Conversations, s.Messages = sn.channels, sn.contacts, sn.conversations, sn.messages
-	s.Audits, s.Jobs = s.Audits[:sn.audits], s.Jobs[:sn.jobs]
+	s.Audits, s.Jobs, s.Usage = s.Audits[:sn.audits], s.Jobs[:sn.jobs], sn.usage
 }
 
 // Outbound returns the outbound messages of a business, oldest first.

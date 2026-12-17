@@ -116,9 +116,18 @@ func (s *Service) openConversation(ctx context.Context, tx Tx, businessID uuid.U
 // maxRepliesPerTurn bounds what one turn sends (the notice and one answer, or the menu).
 const maxRepliesPerTurn = 2
 
+// modelTurn is a turn the model answers after the first transaction (BOT2).
+type modelTurn struct {
+	conv  domain.Conversation
+	info  BusinessInfo
+	until time.Time
+}
+
 // ProcessConversation answers the messages of a conversation received since its last turn
-// (worker; one turn at a time per conversation). The menu assistant answers the last message;
-// a STOP anywhere wins, and a request for a person hands the conversation to the team.
+// (worker; one turn at a time per conversation). Fixed words and buttons are answered at once; a
+// STOP anywhere wins, and a request for a person hands the conversation to the team. Free text
+// goes to the model (when there is one) outside the transaction: the conversation is marked busy
+// meanwhile and a turn that finds it busy returns ErrBusy (retried shortly).
 func (s *Service) ProcessConversation(ctx context.Context, businessID, conversationID uuid.UUID) error {
 	info, err := s.biz.BusinessInfo(ctx, businessID)
 	if errors.Is(err, ErrNotFound) {
@@ -127,7 +136,8 @@ func (s *Service) ProcessConversation(ctx context.Context, businessID, conversat
 		return err
 	}
 	now := s.clock.Now()
-	return s.store.WithinTx(ctx, func(tx Tx) error {
+	var ask *modelTurn
+	err = s.store.WithinTx(ctx, func(tx Tx) error {
 		conv, err := tx.ConversationForUpdate(ctx, businessID, conversationID)
 		if errors.Is(err, ErrNotFound) {
 			return nil
@@ -138,6 +148,9 @@ func (s *Service) ProcessConversation(ctx context.Context, businessID, conversat
 		msgs, err := tx.ReceivedMessages(ctx, businessID, conversationID)
 		if err != nil || len(msgs) == 0 {
 			return err
+		}
+		if conv.BusyUntil.After(now) {
+			return ErrBusy
 		}
 		ids := make([]uuid.UUID, 0, len(msgs))
 		for _, m := range msgs {
@@ -160,35 +173,172 @@ func (s *Service) ProcessConversation(ctx context.Context, businessID, conversat
 		if err != nil {
 			return err
 		}
-		replies := s.turn(&conv, &contact, msgs, info, now)
+		replies, wantsModel := s.turn(&conv, &contact, msgs, info, now, s.model != nil)
+		if wantsModel {
+			n, err := tx.CountInboundSince(ctx, businessID, conv.CustomerPhone, now.Add(-time.Hour))
+			if err != nil {
+				return err
+			}
+			if n > s.cfg.MaxMessagesPerHour {
+				s.logger.WarnContext(ctx, "assistant hourly cap reached", slog.String("business_id", businessID.String()),
+					slog.String("conversation_id", conv.ID.String()))
+			} else {
+				conv.BusyUntil = now.Add(busyLease).Truncate(time.Microsecond) // as stored
+				ask = &modelTurn{conv: conv, info: info, until: conv.BusyUntil}
+			}
+		}
 		if err := tx.SaveContact(ctx, contact); err != nil {
 			return err
 		}
 		if err := tx.SaveConversation(ctx, conv); err != nil {
 			return err
 		}
-		for i, r := range replies {
-			out := domain.Message{
-				ID: uuid.Must(uuid.NewV7()), BusinessID: businessID, ConversationID: conv.ID, Direction: domain.Out,
-				Kind: r.Kind, Body: domain.Truncate(r.Text), Buttons: r.Buttons, Status: domain.StatusPending,
-				CreatedAt: now.Add(time.Duration(i) * time.Microsecond),
-			}
-			if r.Title != "" {
-				out.Body = domain.Truncate(r.Title + "\n" + r.Text)
-			}
-			if err := tx.InsertOutbound(ctx, out); err != nil {
-				return err
+		return s.insertReplies(ctx, tx, conv, replies, now)
+	})
+	if err != nil || ask == nil {
+		return err
+	}
+	return s.answerWithModel(ctx, *ask)
+}
+
+// insertReplies stores the replies of a turn, in order.
+func (s *Service) insertReplies(ctx context.Context, tx Tx, conv domain.Conversation, replies []domain.Reply, now time.Time) error {
+	for i, r := range replies {
+		out := domain.Message{
+			ID: uuid.Must(uuid.NewV7()), BusinessID: conv.BusinessID, ConversationID: conv.ID, Direction: domain.Out,
+			Kind: r.Kind, Body: domain.Truncate(r.Text), Buttons: r.Buttons, Status: domain.StatusPending,
+			CreatedAt: now.Add(time.Duration(i) * time.Microsecond),
+		}
+		if r.Title != "" {
+			out.Body = domain.Truncate(r.Title + "\n" + r.Text)
+		}
+		if err := tx.InsertOutbound(ctx, out); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// answerWithModel runs the model for a conversation marked busy and stores its answer; when the
+// model fails or declines, the customer gets the menu. The conversation is freed either way.
+func (s *Service) answerWithModel(ctx context.Context, t modelTurn) error {
+	businessID, conv := t.conv.BusinessID, t.conv
+	reply, usage := s.runModel(ctx, t)
+	now := s.clock.Now()
+	return s.store.WithinTx(ctx, func(tx Tx) error {
+		cur, err := tx.ConversationForUpdate(ctx, businessID, conv.ID)
+		if errors.Is(err, ErrNotFound) {
+			return nil // purged meanwhile
+		}
+		if err != nil {
+			return err
+		}
+		if !cur.BusyUntil.Equal(t.until) {
+			return nil // the lease expired and another turn took it: this answer is late
+		}
+		cur.BusyUntil = time.Time{}
+		var replies []domain.Reply
+		switch {
+		case cur.Status == domain.ConversationClosed:
+		case cur.Status == domain.ConversationHuman && !usage.handOff:
+			// The team took it meanwhile (BOT4): nothing from the model.
+		default:
+			replies = []domain.Reply{reply}
+			if usage.handOff && cur.Status != domain.ConversationHuman {
+				cur.Status, cur.HandedOffAt = domain.ConversationHuman, now
 			}
 		}
-		return nil
+		if err := tx.SaveConversation(ctx, cur); err != nil {
+			return err
+		}
+		month := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
+		if err := tx.AddUsage(ctx, businessID, month, usage.Usage); err != nil {
+			return err
+		}
+		return s.insertReplies(ctx, tx, cur, replies, now)
 	})
 }
 
-// turn decides the replies to msgs and updates the conversation and the contact.
-func (s *Service) turn(conv *domain.Conversation, contact *domain.Contact, msgs []domain.Message, info BusinessInfo, now time.Time) []domain.Reply {
+type modelUsage struct {
+	Usage
+	handOff bool
+}
+
+// runModel asks the model; on any failure the answer is the menu.
+func (s *Service) runModel(ctx context.Context, t modelTurn) (domain.Reply, modelUsage) {
+	businessID := t.conv.BusinessID
+	biz := s.business(t.info)
+	fallback := func(reason string, err error) (domain.Reply, modelUsage) {
+		attrs := []any{slog.String("business_id", businessID.String()), slog.String("conversation_id", t.conv.ID.String()), slog.String("reason", reason)}
+		if err != nil {
+			attrs = append(attrs, slog.String("error", err.Error()))
+		}
+		s.logger.WarnContext(ctx, "assistant model fallback to the menu", attrs...)
+		return domain.Menu(biz), modelUsage{Usage: Usage{Failures: 1}}
+	}
+	ctx, cancel := context.WithTimeout(ctx, turnTimeout)
+	defer cancel()
+	prof, err := s.knowledge.Profile(ctx, businessID)
+	if err != nil {
+		return fallback("profile", err)
+	}
+	cat, err := s.knowledge.Catalog(ctx, businessID)
+	if err != nil {
+		return fallback("catalog", err)
+	}
+	var customer *Customer
+	if c, err := s.knowledge.Customer(ctx, businessID, t.conv.CustomerPhone); err == nil {
+		customer = &c
+	} else if !errors.Is(err, ErrNotFound) {
+		return fallback("customer", err)
+	}
+	var msgs []domain.Message
+	if err := s.store.WithinTx(ctx, func(tx Tx) (err error) {
+		msgs, err = tx.RecentMessages(ctx, businessID, t.conv.ID, historyLimit)
+		return err
+	}); err != nil {
+		return fallback("history", err)
+	}
+	hist := historyOf(msgs)
+	if len(hist) == 0 || !hist[len(hist)-1].FromCustomer {
+		return fallback("history", nil)
+	}
+	if prof.Location == nil {
+		prof.Location = time.UTC
+	}
+	loc := prof.Location
+	hist[len(hist)-1].Text += "\n\n(Fecha y hora actual en el negocio: " + whenText(s.clock.Now().In(loc)) + ")"
+	st := &turnState{}
+	ans, err := s.model.Run(ctx, ModelTurn{
+		Instructions:  instructions,
+		Context:       businessContext(prof, cat, biz.PublicURL) + customerContext(customer, loc),
+		History:       hist,
+		Tools:         tools(),
+		MaxToolRounds: maxToolRounds,
+	}, s.executor(businessID, prof, cat, st))
+	usage := modelUsage{Usage: Usage{ToolCalls: st.toolCalls, Tokens: ans.Usage}, handOff: st.handOff}
+	if err != nil || ans.Refused {
+		reply, u := fallback("model", err)
+		if ans.Refused {
+			reply, u = fallback("refused", nil)
+		}
+		u.ToolCalls, u.Tokens, u.handOff = usage.ToolCalls, usage.Tokens, st.handOff
+		if st.handOff {
+			r, _ := domain.Answer(domain.IntentHuman, biz)
+			return r, u
+		}
+		return reply, u
+	}
+	usage.Replies = 1
+	return domain.Reply{Kind: domain.KindText, Text: ans.Text}, usage
+}
+
+// turn decides the replies to msgs and updates the conversation and the contact. With chat (a
+// model is configured) free text is left to the model: wantsModel, after the replies.
+func (s *Service) turn(conv *domain.Conversation, contact *domain.Contact, msgs []domain.Message, info BusinessInfo, now time.Time, chat bool) (replies []domain.Reply, wantsModel bool) {
 	intents := make([]domain.Intent, 0, len(msgs))
 	for _, m := range msgs {
-		intents = append(intents, domain.IntentOf(domain.Inbound{Kind: m.Kind, Text: m.Body}))
+		intents = append(intents, domain.IntentOf(domain.Inbound{Kind: m.Kind, Text: m.Body}, chat))
 	}
 	last := intents[len(intents)-1]
 	has := func(i domain.Intent) bool {
@@ -203,11 +353,11 @@ func (s *Service) turn(conv *domain.Conversation, contact *domain.Contact, msgs 
 	switch {
 	case has(domain.IntentStop):
 		if contact.OptedOut() {
-			return nil
+			return nil, false
 		}
 		contact.OptedOutAt = now
 		r, _ := domain.Answer(domain.IntentStop, biz)
-		return []domain.Reply{r}
+		return []domain.Reply{r}, false
 	case has(domain.IntentStart):
 		// INICIAR asks for the assistant: it lifts an opt-out and takes the conversation back from
 		// the team (otherwise the menu it shows would not answer).
@@ -217,9 +367,9 @@ func (s *Service) turn(conv *domain.Conversation, contact *domain.Contact, msgs 
 		}
 		last = domain.IntentMenu
 	case contact.OptedOut():
-		return nil
+		return nil, false
 	case conv.Status == domain.ConversationHuman:
-		return nil // the team answers from the business's phone (the inbox comes in BOT4)
+		return nil, false // the team answers from the business's phone (the inbox comes in BOT4)
 	}
 	var out []domain.Reply
 	if contact.NoticeVersion == "" {
@@ -230,6 +380,9 @@ func (s *Service) turn(conv *domain.Conversation, contact *domain.Contact, msgs 
 		conv.Status, conv.HandedOffAt = domain.ConversationHuman, now
 		last = domain.IntentHuman
 	}
+	if chat && last == domain.IntentChat {
+		return out, true
+	}
 	if r, ok := domain.Answer(last, biz); ok && last != domain.IntentStart {
 		out = append(out, r)
 	} else {
@@ -238,7 +391,7 @@ func (s *Service) turn(conv *domain.Conversation, contact *domain.Contact, msgs 
 	if len(out) > maxRepliesPerTurn {
 		out = out[:maxRepliesPerTurn]
 	}
-	return out
+	return out, false
 }
 
 // business is what the replies say about a business.

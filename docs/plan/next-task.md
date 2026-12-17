@@ -1,6 +1,14 @@
 # Siguiente tarea
 
 ## Última tarea completada
+**2026-12-17 — BOT2 (Claude en solo lectura) en `feature/bot2-assistant-ai`:** responde el texto
+libre con los datos del negocio, busca horarios reales con `buscar_horarios`, pasa a una persona
+con `pasar_a_humano`, cae al menú si el modelo falla; tope por hora y uso mensual. `task check`,
+`sqlc:check` e integración ✅ (modelo simulado).
+**Sigue:** prueba real en el celular con el montaje local (el usuario pone `ANTHROPIC_API_KEY` en
+su `.env`, nunca en el chat); conjunto de evaluación de texto (con aprobación: cuesta dinero);
+luego un PR a `qa` con BOT0 + BOT1 + BOT2 (autorización) y aprobación de BOT2a.
+
 **2026-12-17 — BOT1 (canal del asistente, sin IA) listo en `feature/bot1-assistant-channel`:**
 módulo `assistant`, cliente `platform/evolution`, migración 00057, endpoints del dueño (vincular
 por QR o código con términos, estado, encender/apagar, desvincular), webhook interno, aviso +

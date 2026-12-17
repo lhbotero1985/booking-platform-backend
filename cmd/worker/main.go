@@ -98,7 +98,8 @@ func run() error {
 	professionalsSvc := app.NewProfessionalsService(pool, identitySvc)
 	app.LinkPlanLimits(subscriptionsSvc, professionalsSvc)
 	// The hourly stamp of the completed setups asks the catalog (task M3).
-	app.LinkPublicCatalog(businessesSvc, app.NewCatalogService(pool, identitySvc, businessesSvc, professionalsSvc), professionalsSvc, businessesSvc)
+	catalogSvc := app.NewCatalogService(pool, identitySvc, businessesSvc, professionalsSvc)
+	app.LinkPublicCatalog(businessesSvc, catalogSvc, professionalsSvc, businessesSvc)
 	if err := businessesworker.Register(workers, businessesSvc, logger); err != nil {
 		return err
 	}
@@ -133,7 +134,16 @@ func run() error {
 	app.StartWhatsAppMonitor(ctx, cfg, logger)
 	periodic := append(append(subscriptionsworker.PeriodicJobs(), businessesworker.PeriodicJobs()...), identityworker.PeriodicJobs()...)
 	// The WhatsApp assistant (BOT1): its turns, replies, the check of the numbers and the retention.
-	assistantSvc := app.NewAssistantService(cfg, pool, inserter, businessesSvc, identitySvc, logger)
+	// With ANTHROPIC_API_KEY its model (BOT2) reads the public catalog and availability and the
+	// customer who writes; only then the worker builds the full scheduling service.
+	var knowledge assistantapp.Knowledge
+	if cfg.Assistant.AnthropicAPIKey != "" {
+		knowledge = app.AssistantKnowledge{
+			Businesses: businessesSvc, Offer: catalogSvc,
+			Scheduling: app.NewSchedulingService(pool, identitySvc, businessesSvc, catalogSvc, professionalsSvc),
+		}
+	}
+	assistantSvc := app.NewAssistantService(cfg, pool, inserter, businessesSvc, identitySvc, knowledge, logger)
 	if err := assistantworker.Register(workers, assistantSvc); err != nil {
 		return err
 	}

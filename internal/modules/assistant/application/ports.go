@@ -146,4 +146,17 @@ type Tx interface {
 	PurgeMessages(ctx context.Context, before time.Time) (int64, error)
 
 	AppendAudit(ctx context.Context, e *audit.Entry) error
+
+	// RecentMessages returns the last limit messages of a conversation, oldest first (BOT2).
+	RecentMessages(ctx context.Context, businessID, conversationID uuid.UUID, limit int) ([]domain.Message, error)
+	// CountInboundSince counts the messages a number sent to the business since a time.
+	CountInboundSince(ctx context.Context, businessID uuid.UUID, phone string, since time.Time) (int, error)
+	// AddUsage adds to the business's usage of the month (first day, UTC).
+	AddUsage(ctx context.Context, businessID uuid.UUID, month time.Time, u Usage) error
+}
+
+// Usage is what the model did for a business (assistant_usage).
+type Usage struct {
+	Replies, Failures, ToolCalls int
+	Tokens                       ModelUsage
 }

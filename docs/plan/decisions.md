@@ -370,3 +370,30 @@ configurable desde su `.env`. Runbook `docs/operations/whatsapp-evolution.md`.
 - **INICIAR devuelve la conversación al asistente** aunque el cliente haya pedido una persona
   (además de levantar la baja): es un pedido explícito del bot, y sin esto el menú que muestra no
   respondería. El mensaje de "Hablar con una persona" lo dice. Probado en el celular del usuario.
+
+## 2026-12-17 · BOT2 — Claude en solo lectura (Claude, dentro del plan aprobado)
+
+- **Datos del negocio en el contexto, no en herramientas:** perfil, catálogo (con precio del día y
+  quién hace cada servicio) y el cliente que escribe (próximas y últimas 5 citas) van en el
+  mensaje de sistema, cacheado. El plan preveía `info_negocio`, `listar_servicios`,
+  `listar_profesionales`, `historial_cliente` y `mis_citas` como herramientas; cada herramienta
+  es una ida y vuelta más al modelo, y la meta es p90 < 6 s. Solo quedan `buscar_horarios`
+  (necesita parámetros) y `pasar_a_humano`. Tope de 60 servicios en el contexto.
+- **Turno en tres pasos:** (1) transacción corta: marca los mensajes, decide y, si hace falta el
+  modelo, marca la conversación ocupada (`busy_until`, 90 s) y guarda el aviso; (2) el modelo, fuera
+  de toda transacción, con 60 s de tope; (3) transacción corta: guarda la respuesta (o el menú si
+  el modelo falla o se niega), libera la conversación, aplica el paso a persona y suma el uso. Un
+  turno que encuentra la conversación ocupada se reintenta a los 3 s (`JobSnooze`). Motivo: el
+  worker tiene 4 conexiones y 5 trabajos del asistente; sostener una transacción durante la
+  llamada al modelo podía agotarlas. Si el equipo tomó la conversación mientras el modelo
+  respondía, la respuesta no se envía.
+- **Determinista con IA:** botones, STOP/INICIAR, "humano/persona/asesor" y "menú" no pasan por
+  el modelo; el resto del texto (también 1/2/3) sí. Las notas de voz siguen sin soporte (BOT2a).
+- **Tope por número:** 30 mensajes por hora (`ASSISTANT_MAX_MESSAGES_PER_HOUR`); pasado el tope el
+  modelo no responde (silencio, para no alimentar un bucle con otro bot) y se registra en el log.
+- **Modelo:** `claude-opus-5-5` por defecto (`ASSISTANT_MODEL`), esfuerzo `low` (`ASSISTANT_EFFORT`),
+  respaldo del servidor ante negativas (`fallbacks: default`). El piloto elige el modelo midiendo
+  (decisión 3 del plan). La clave (`ANTHROPIC_API_KEY`) solo la usa el worker; sin clave, el
+  asistente sigue con el menú de BOT1.
+- **Uso por negocio y mes** en `assistant_usage` (respuestas, fallos, herramientas y tokens), para
+  los topes de BOT5.

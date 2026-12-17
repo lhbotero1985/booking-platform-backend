@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/application"
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/infrastructure/claude"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/infrastructure/gateway"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/infrastructure/postgres"
 	businesses "github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/contract"
@@ -25,13 +26,19 @@ type AssistantBusinesses interface {
 
 // NewAssistantService wires the WhatsApp assistant (BOT1, ADR-0039, ADR-0040): one Evolution
 // instance per business on the server of the reminders; its events come back through the
-// assistant's own webhook. Only the switch and the cap are logged, never a key or token.
+// assistant's own webhook. With knowledge (the worker: it runs the turns) and ANTHROPIC_API_KEY,
+// Claude answers the free text (BOT2). Only the switches are logged, never a key or token.
 func NewAssistantService(cfg config.Config, pool *pgxpool.Pool, jobs postgres.JobInserter, biz AssistantBusinesses,
-	authz identity.Authorizer, logger *slog.Logger,
+	authz identity.Authorizer, knowledge application.Knowledge, logger *slog.Logger,
 ) *application.Service {
 	a := cfg.Assistant
+	var model application.Model
+	if knowledge != nil && a.AnthropicAPIKey != "" {
+		model = claude.New(claude.Config{APIKey: a.AnthropicAPIKey, Model: a.Model, Effort: a.Effort})
+	}
 	logger.Info("whatsapp assistant", slog.Bool("enabled", a.Enabled), slog.Int("max_instances", a.MaxInstances),
-		slog.Int("allowlist", len(a.Allowlist)))
+		slog.Int("allowlist", len(a.Allowlist)), slog.Bool("ai", model != nil), slog.String("model", a.Model),
+		slog.String("effort", a.Effort))
 	gw := gateway.New(
 		evolution.New(evolution.Config{BaseURL: cfg.Notifications.EvolutionAPIURL, APIKey: cfg.Notifications.EvolutionAPIKey}),
 		gateway.Config{WebhookURL: a.WebhookURL, WebhookToken: a.WebhookToken},
@@ -39,12 +46,15 @@ func NewAssistantService(cfg config.Config, pool *pgxpool.Pool, jobs postgres.Jo
 	return application.NewService(application.Deps{
 		Store:      postgres.NewStore(pool, jobs),
 		Gateway:    gw,
+		Model:      model,
+		Knowledge:  knowledge,
 		Businesses: assistantBusinesses{biz},
 		Authz:      authz,
 		Clock:      clock.System{},
 		Logger:     logger,
 		Config: application.Config{
 			Enabled: a.Enabled, Allowlist: a.Allowlist, MaxInstances: a.MaxInstances, PublicAppURL: cfg.PublicAppURL,
+			MaxMessagesPerHour: a.MaxMessagesPerHour,
 		},
 	})
 }
