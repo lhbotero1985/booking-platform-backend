@@ -670,3 +670,57 @@ func TestWhatsAppEvolutionConfig(t *testing.T) {
 		t.Errorf("auto meta: %v", err)
 	}
 }
+
+func TestAssistantConfig(t *testing.T) {
+	key, token := strings.Repeat("k", 40), strings.Repeat("a", 40)
+	qa := func(extra map[string]string) map[string]string {
+		m := map[string]string{"APP_ENV": "qa", "PUBLIC_APP_URL": "https://app.example.com", "PUBLIC_API_URL": "https://api.example.com", "SMTP_TLS": "starttls",
+			"EVOLUTION_API_URL": "http://evolution:8080", "EVOLUTION_API_KEY": key,
+			"ASSISTANT_ENABLED": "true", "ASSISTANT_ALLOWLIST": "+573001234567", "EVOLUTION_ASSISTANT_WEBHOOK_TOKEN": token}
+		for k, v := range extra {
+			m[k] = v
+		}
+		return m
+	}
+	// Off by default; nothing else is required then.
+	cfg, err := Load(envFrom(map[string]string{"APP_ENV": "development"}))
+	if err != nil || cfg.Assistant.Enabled || cfg.Assistant.MaxInstances != 5 ||
+		cfg.Assistant.WebhookURL != "http://booka-api:8080/webhooks/evolution/assistant" {
+		t.Fatalf("defaults: %+v %v", cfg.Assistant, err)
+	}
+	cfg, err = Load(envFrom(qa(map[string]string{"ASSISTANT_MAX_INSTANCES": "12"})))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a := cfg.Assistant; !a.Enabled || a.MaxInstances != 12 || a.WebhookToken != token || len(a.Allowlist) != 1 {
+		t.Errorf("%+v", a)
+	}
+	// In production the allowlist is optional.
+	if _, err := Load(envFrom(qa(map[string]string{"APP_ENV": "production", "ASSISTANT_ALLOWLIST": ""}))); err != nil &&
+		strings.Contains(err.Error(), "ASSISTANT_ALLOWLIST") {
+		t.Errorf("production allowlist: %v", err)
+	}
+	cases := []struct {
+		extra map[string]string
+		want  string
+	}{
+		{map[string]string{"ASSISTANT_ALLOWLIST": ""}, "ASSISTANT_ALLOWLIST: is required in qa"},
+		{map[string]string{"EVOLUTION_ASSISTANT_WEBHOOK_TOKEN": ""}, "EVOLUTION_ASSISTANT_WEBHOOK_TOKEN: is required"},
+		{map[string]string{"EVOLUTION_ASSISTANT_WEBHOOK_TOKEN": "short secret!"}, "EVOLUTION_ASSISTANT_WEBHOOK_TOKEN: must be"},
+		{map[string]string{"EVOLUTION_WEBHOOK_TOKEN": token}, "must differ from EVOLUTION_WEBHOOK_TOKEN"},
+		{map[string]string{"EVOLUTION_API_KEY": ""}, "EVOLUTION_API_KEY"},
+		{map[string]string{"EVOLUTION_API_URL": "ftp://evolution"}, "EVOLUTION_API_URL"},
+		{map[string]string{"EVOLUTION_ASSISTANT_WEBHOOK_URL": "api:8080"}, "EVOLUTION_ASSISTANT_WEBHOOK_URL"},
+		{map[string]string{"ASSISTANT_MAX_INSTANCES": "501"}, "ASSISTANT_MAX_INSTANCES"},
+		{map[string]string{"ASSISTANT_ENABLED": "maybe"}, "ASSISTANT_ENABLED"},
+	}
+	for _, c := range cases {
+		_, err := Load(envFrom(qa(c.extra)))
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%v: got %v, want %q", c.extra, err, c.want)
+		}
+		if err != nil && strings.Contains(err.Error(), "short secret") {
+			t.Errorf("secret echoed: %v", err)
+		}
+	}
+}

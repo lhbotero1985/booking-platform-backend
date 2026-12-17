@@ -340,3 +340,19 @@ la API oficial de Meta (negocio "Booka" ya verificado) queda para después: por 
 Evolution. **Aplicación:** `qa → main` (PR #158) y `release-prod` de `d158456`; base `evolution`
 en el clúster administrado; `.env` de PROD con secretos propios; `WHATSAPP_ENABLED` de QA
 configurable desde su `.env`. Runbook `docs/operations/whatsapp-evolution.md`.
+
+## 2026-12-17 · BOT1 — Decisiones de implementación (Claude, dentro del plan aprobado)
+
+- **`assistant_contacts` en lugar de `assistant_optouts`:** una fila por (negocio, teléfono) guarda
+  la baja (STOP) y la prueba del aviso de privacidad (versión y fecha); la baja se levanta con
+  INICIAR sin borrar la prueba del aviso.
+- **No se refactoriza el cliente de Evolution de `notifications`:** el asistente usa un cliente
+  nuevo en `internal/platform/evolution`; los recordatorios en PROD quedan intactos. Unificarlos
+  queda para cuando el asistente esté estable.
+- **Menú sin datos en BOT1:** Servicios y Mis citas responden con enlaces (página pública del
+  negocio y app); consultar datos y reservar llega con la IA (BOT2+).
+- **Un trabajo por mensaje y envíos en orden:** `assistant.process` (único por mensaje, serializado
+  por el bloqueo de la conversación) y `assistant.send` (bloqueo consultivo por conversación).
+  River no permite «único mientras corre» por conversación sin perder mensajes.
+- **Webhook interno con secreto propio** (`EVOLUTION_ASSISTANT_WEBHOOK_TOKEN`, distinto del de los
+  recordatorios); Caddy ya responde 404 a `/webhooks/evolution*` desde internet.

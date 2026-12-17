@@ -39,6 +39,10 @@ tags:
     description: Service categories and services of a business (T5.5).
   - name: Notifications
     description: Messages to customers about their appointments (WhatsApp, push; Phase 7).
+  - name: Assistant
+    description: |
+      WhatsApp assistant of the business (BOT1, ADR-0039/0040): the owner links the business's own
+      number and the assistant answers its customers there (a menu for now; AI from BOT2).
   - name: Operations
     description: Liveness and readiness probes. Public, no authentication.
   - name: Auth
@@ -1092,6 +1096,132 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+
+  /api/v1/business/{businessId}/assistant/channel:
+    parameters:
+      - name: businessId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Assistant]
+      operationId: getAssistantChannel
+      summary: The business's WhatsApp number for the assistant (staff)
+      description: |
+        `UNLINKED` until the owner links a number. While `LINKING`, each call also asks the gateway,
+        so the page sees `CONNECTED` as soon as the phone is linked (poll every few seconds while
+        the QR is shown). `available` is false while the platform's assistant is off.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The number.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AssistantChannel" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [Assistant]
+      operationId: setAssistantEnabled
+      summary: Switch the assistant on or off without unlinking the number (OWNER)
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AssistantChannelPatch" }
+      responses:
+        "200":
+          description: The number with the switch stored.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AssistantChannel" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+    delete:
+      tags: [Assistant]
+      operationId: unlinkAssistantChannel
+      summary: Unlink the business's WhatsApp number (OWNER)
+      description: The phone is logged out and its connection deleted; the assistant stops answering.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "204":
+          description: Unlinked.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/v1/business/{businessId}/assistant/channel/link:
+    parameters:
+      - name: businessId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Assistant]
+      operationId: linkAssistantChannel
+      summary: Start linking the business's WhatsApp number (OWNER)
+      description: |
+        The owner accepts the terms (`currentTermsVersion`, text in assistant-plan.md §8) and gets a
+        QR to scan in WhatsApp → Linked devices (it expires in about 40 seconds: call again for a
+        new one). With `phoneNumber` it also gets an 8-character code to type in WhatsApp instead.
+        Calling again while `LINKING` or `DISCONNECTED` restarts the link.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AssistantLinkRequest" }
+      responses:
+        "200":
+          description: What the owner needs to link the phone.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AssistantLinkResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "502":
+          description: The WhatsApp gateway did not answer (`WHATSAPP_GATEWAY_UNAVAILABLE`); try again.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
 
   /api/v1/admin/businesses/{id}/whatsapp-limit:
     parameters:
@@ -10942,6 +11072,46 @@ components:
         whatsapp: { type: boolean }
         email: { type: boolean }
         reminders: { type: boolean, description: Reminders before the appointment, on each wanted channel. }
+    AssistantChannel:
+      type: object
+      additionalProperties: false
+      required: [status, phone, enabled, linkedAt, termsVersion, termsAcceptedAt, currentTermsVersion, available]
+      properties:
+        status:
+          type: string
+          enum: [UNLINKED, LINKING, CONNECTED, DISCONNECTED]
+          description: DISCONNECTED means the phone dropped; the owner links it again.
+        phone: { type: [string, "null"], description: The linked number (E.164). }
+        enabled: { type: boolean, description: The owner's switch. }
+        linkedAt: { type: [string, "null"], format: date-time }
+        termsVersion: { type: [string, "null"], description: The terms the owner accepted. }
+        termsAcceptedAt: { type: [string, "null"], format: date-time }
+        currentTermsVersion: { type: string, description: The version to accept when linking. }
+        available: { type: boolean, description: The platform's assistant is on. }
+    AssistantChannelPatch:
+      type: object
+      additionalProperties: false
+      required: [enabled]
+      properties:
+        enabled: { type: boolean }
+    AssistantLinkRequest:
+      type: object
+      additionalProperties: false
+      required: [acceptTerms, termsVersion]
+      properties:
+        acceptTerms: { type: boolean, description: "Must be true (`TERMS_NOT_ACCEPTED`)." }
+        termsVersion: { type: string, description: "currentTermsVersion (`TERMS_VERSION_OUTDATED`)." }
+        phoneNumber:
+          type: string
+          description: "Optional, E.164 (`INVALID_PHONE`): also get an 8-character pairing code."
+    AssistantLinkResponse:
+      type: object
+      additionalProperties: false
+      required: [channel, qrCode, pairingCode]
+      properties:
+        channel: { $ref: "#/components/schemas/AssistantChannel" }
+        qrCode: { type: [string, "null"], description: "PNG as a data URL (data:image/png;base64,…)." }
+        pairingCode: { type: [string, "null"], description: Only when phoneNumber was sent. }
     ProfessionalNotificationPreferences:
       type: object
       additionalProperties: false
@@ -11613,7 +11783,10 @@ components:
         (`INVALID_TRANSITION`, `TOO_EARLY`, `APPOINTMENT_STARTED`, `CUTOFF_PASSED`,
         `RESCHEDULE_LIMIT_REACHED`, `APPOINTMENT_CHANGED`), or the appointment cannot be reviewed
         (`NOT_REVIEWABLE`: not COMPLETED; `REVIEW_WINDOW_CLOSED`: more than 30 days after it), or an absence or weekly schedule would break active appointments
-        (`AGENDA_CONFLICTS`, listed in `conflicts`).
+        (`AGENDA_CONFLICTS`, listed in `conflicts`), or the WhatsApp assistant is off
+        (`ASSISTANT_DISABLED`), its number is linked already (`ASSISTANT_ALREADY_LINKED`) or not linked
+        (`ASSISTANT_NOT_LINKED`), or the server has no room for another number
+        (`ASSISTANT_CAPACITY_REACHED`).
       headers:
         X-Request-ID:
           $ref: "#/components/headers/XRequestID"

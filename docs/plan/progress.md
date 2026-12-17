@@ -2514,3 +2514,30 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   más grande (decisión de costo). Instancias `captest-*` desvinculadas y borradas; `booka-qa` intacta.
   Detalle en `assistant-plan.md` §6.1.
 - **Estado final:** ✅ BOT0 cerrado. **Sigue:** aprobación de BOT1.
+
+## 2026-12-17 · BOT1 — Canal del asistente de WhatsApp (sin IA)
+
+- **Estado:** 🚧 código y pruebas listos en `feature/bot1-assistant-channel` (nace de
+  `feature/b0-whatsapp-assistant`; un solo PR a `qa` más adelante, con autorización).
+- **Archivos:**
+  - Migración `00057_assistant.sql` (`assistant_channels`, `assistant_contacts`,
+    `assistant_conversations`, `assistant_messages`; todo con `business_id` y `ON DELETE CASCADE`
+    desde `businesses`) y consultas `db/queries/assistant/`.
+  - `internal/platform/evolution/` (cliente compartido de Evolution: instancias, QR o código,
+    webhook, envío de texto y botones; los errores nunca citan el teléfono).
+  - Módulo `internal/modules/assistant/` (dominio, aplicación, postgres, gateway, worker River,
+    HTTP del dueño y webhook interno) + `internal/app/assistant.go`, `cmd/api`, `cmd/worker`,
+    reglas depguard, cola River `assistant` (5 workers), `config` (`ASSISTANT_*`,
+    `EVOLUTION_ASSISTANT_WEBHOOK_*`), OpenAPI (tag `Assistant`), compose QA/PROD, `.env.example`.
+- **Qué hace:** el dueño vincula el número del negocio (QR o código, aceptando los términos v1),
+  ve el estado, lo apaga/enciende o lo desvincula. El cliente que escribe recibe una vez el aviso de
+  privacidad y luego el menú (Servicios → página pública, Mis citas → app, Hablar con una persona →
+  el bot calla en esa conversación); STOP/INICIAR. Interruptor global (`ASSISTANT_ENABLED`), por
+  negocio y lista de números fuera de PROD. Monitor de canales cada 15 min, cierre por 24 h sin
+  mensajes y retención de 90 días.
+- **Pruebas:** unitarias (dominio, aplicación, webhook, cliente Evolution, config), contrato
+  OpenAPI, suites de seguridad (401 y aislamiento entre negocios en las 4 rutas nuevas) e
+  integración con PostgreSQL. `task check` ✅. Detalle en `docs/testing/test-results.md`.
+- **Pendiente de BOT1 (con autorización):** PR a `qa`; en QA, `.env` con `ASSISTANT_ENABLED=true`,
+  allowlist y token generado en el servidor; vincular un número de prueba y probar el menú; prompt
+  para el frontend (panel del dueño).

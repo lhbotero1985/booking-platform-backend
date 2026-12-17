@@ -1,6 +1,15 @@
 # Siguiente tarea
 
 ## Última tarea completada
+**2026-12-17 — BOT1 (canal del asistente, sin IA) listo en `feature/bot1-assistant-channel`:**
+módulo `assistant`, cliente `platform/evolution`, migración 00057, endpoints del dueño (vincular
+por QR o código con términos, estado, encender/apagar, desvincular), webhook interno, aviso +
+menú, STOP/INICIAR, monitor y retención; `task check` e integración ✅.
+**Sigue (cada paso con autorización):** un PR a `qa` con BOT0 + BOT1; en QA `.env` con
+`ASSISTANT_ENABLED=true`, `ASSISTANT_ALLOWLIST` y `EVOLUTION_ASSISTANT_WEBHOOK_TOKEN` (generado en el
+servidor), vincular un número de prueba y probar el menú; prompt para el frontend (panel del
+dueño); luego aprobación de BOT2a.
+
 **2026-12-17 — BOT0 cerrado:** ADR-0039, ADR-0040 y `assistant-plan.md` aprobados; prueba de
 capacidad en QA hecha (≈ 34 MiB por número vinculado; tope del piloto `ASSISTANT_MAX_INSTANCES = 5`;
 ≈ 25 negocios en el servidor actual; `assistant-plan.md` §6.1).

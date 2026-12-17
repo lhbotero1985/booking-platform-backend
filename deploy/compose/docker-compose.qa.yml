@@ -199,6 +199,16 @@ services:
       # W2 (ADR-0038): the answers to Evolution's reply buttons (internal webhook; empty: off).
       EVOLUTION_WEBHOOK_TOKEN: ${EVOLUTION_WEBHOOK_TOKEN:-}
       EVOLUTION_INSTANCE: ${EVOLUTION_INSTANCE:-booka-qa}
+      # WhatsApp assistant (BOT1, ADR-0039/0040): the owner links the business's number from the
+      # API (QR or code) and the customers' messages come back to its internal webhook. Off
+      # unless ASSISTANT_ENABLED=true; outside PROD only ASSISTANT_ALLOWLIST numbers are served.
+      EVOLUTION_API_URL: http://evolution:8080
+      EVOLUTION_API_KEY: ${EVOLUTION_API_KEY:-}
+      ASSISTANT_ENABLED: ${ASSISTANT_ENABLED:-false}
+      ASSISTANT_ALLOWLIST: ${ASSISTANT_ALLOWLIST:-}
+      ASSISTANT_MAX_INSTANCES: ${ASSISTANT_MAX_INSTANCES:-5}
+      EVOLUTION_ASSISTANT_WEBHOOK_TOKEN: ${EVOLUTION_ASSISTANT_WEBHOOK_TOKEN:-}
+      EVOLUTION_ASSISTANT_WEBHOOK_URL: http://booka-api:8080/webhooks/evolution/assistant
       # Booka Clinical QA (medical-qa, ADR-0034): the key that signs its tokens (published in
       # /.well-known/jwks.json) and the public key of its access log anchors. Empty: off.
       CLINICAL_TOKEN_KEY_ID: ${CLINICAL_TOKEN_KEY_ID:-}
@@ -247,6 +257,12 @@ services:
       EVOLUTION_BUTTONS: ${EVOLUTION_BUTTONS:-false}
       EVOLUTION_WEBHOOK_TOKEN: ${EVOLUTION_WEBHOOK_TOKEN:-}
       EVOLUTION_WEBHOOK_URL: http://booka-api:8080/webhooks/evolution
+      # WhatsApp assistant (BOT1): replies, channel monitor and 90-day retention.
+      ASSISTANT_ENABLED: ${ASSISTANT_ENABLED:-false}
+      ASSISTANT_ALLOWLIST: ${ASSISTANT_ALLOWLIST:-}
+      ASSISTANT_MAX_INSTANCES: ${ASSISTANT_MAX_INSTANCES:-5}
+      EVOLUTION_ASSISTANT_WEBHOOK_TOKEN: ${EVOLUTION_ASSISTANT_WEBHOOK_TOKEN:-}
+      EVOLUTION_ASSISTANT_WEBHOOK_URL: http://booka-api:8080/webhooks/evolution/assistant
       ARGON2_MAX_CONCURRENT: "1"
       GOMEMLIMIT: 110MiB
       # The deletion of a business whose retention ended removes its images (ADR-0025).

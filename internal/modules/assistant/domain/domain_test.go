@@ -1,0 +1,130 @@
+package domain_test
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/domain"
+)
+
+func TestInstanceNameRoundTrip(t *testing.T) {
+	id := uuid.Must(uuid.NewV7())
+	name := domain.InstanceName(id)
+	if name != "biz-"+id.String() {
+		t.Fatalf("name = %q", name)
+	}
+	got, ok := domain.BusinessOfInstance(name)
+	if !ok || got != id {
+		t.Fatalf("BusinessOfInstance = %v %v", got, ok)
+	}
+	for _, bad := range []string{"booka", "booka-qa", "biz-", "biz-not-a-uuid", "biz-" + strings.ToUpper(id.String()),
+		"biz-00000000-0000-0000-0000-000000000000", "xbiz-" + id.String(), "biz-" + id.String() + "x"} {
+		if domain.IsBusinessInstance(bad) {
+			t.Errorf("%q accepted as a business instance", bad)
+		}
+	}
+}
+
+func TestChannelObserve(t *testing.T) {
+	now := time.Date(2026, 12, 17, 15, 0, 0, 0, time.UTC)
+	base := domain.Channel{Status: domain.ChannelLinking, Enabled: true}
+	cases := []struct {
+		name       string
+		from       domain.ChannelStatus
+		state      string
+		phone      string
+		want       domain.ChannelStatus
+		wantChange bool
+	}{
+		{"linking stays while the QR is not scanned (close)", domain.ChannelLinking, domain.GatewayClose, "", domain.ChannelLinking, false},
+		{"linking stays while connecting", domain.ChannelLinking, domain.GatewayConnecting, "", domain.ChannelLinking, false},
+		{"linking becomes connected", domain.ChannelLinking, domain.GatewayOpen, "+573001112233", domain.ChannelConnected, true},
+		{"connected drops", domain.ChannelConnected, domain.GatewayClose, "", domain.ChannelDisconnected, true},
+		{"connected reconnecting is disconnected", domain.ChannelConnected, domain.GatewayConnecting, "", domain.ChannelDisconnected, true},
+		{"disconnected comes back", domain.ChannelDisconnected, domain.GatewayOpen, "+573001112233", domain.ChannelConnected, true},
+		{"removed never changes", domain.ChannelRemoved, domain.GatewayOpen, "+573001112233", domain.ChannelRemoved, false},
+		{"connected stays connected", domain.ChannelConnected, domain.GatewayOpen, "", domain.ChannelConnected, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			ch := base
+			ch.Status = c.from
+			got, changed := ch.Observe(c.state, c.phone, now)
+			if got.Status != c.want || changed != c.wantChange {
+				t.Fatalf("got %s changed=%v, want %s changed=%v", got.Status, changed, c.want, c.wantChange)
+			}
+			if c.want == domain.ChannelConnected && c.wantChange && (got.Phone != c.phone || !got.LinkedAt.Equal(now)) {
+				t.Fatalf("phone %q linkedAt %v", got.Phone, got.LinkedAt)
+			}
+		})
+	}
+	c := domain.Channel{Status: domain.ChannelConnected, Enabled: true}
+	if !c.Serves() {
+		t.Error("connected and enabled must serve")
+	}
+	c.Enabled = false
+	if c.Serves() {
+		t.Error("a switched-off channel must not serve")
+	}
+}
+
+func TestIntentOf(t *testing.T) {
+	cases := []struct {
+		in   domain.Inbound
+		want domain.Intent
+	}{
+		{domain.Inbound{Kind: domain.KindText, Text: "STOP"}, domain.IntentStop},
+		{domain.Inbound{Kind: domain.KindText, Text: "  stop. "}, domain.IntentStop},
+		{domain.Inbound{Kind: domain.KindText, Text: "Iniciar"}, domain.IntentStart},
+		{domain.Inbound{Kind: domain.KindText, Text: "HUMANO"}, domain.IntentHuman},
+		{domain.Inbound{Kind: domain.KindText, Text: "húmano!"}, domain.IntentHuman},
+		{domain.Inbound{Kind: domain.KindText, Text: "1"}, domain.IntentServices},
+		{domain.Inbound{Kind: domain.KindText, Text: "Mis citas"}, domain.IntentAppointments},
+		{domain.Inbound{Kind: domain.KindText, Text: "3"}, domain.IntentHuman},
+		{domain.Inbound{Kind: domain.KindText, Text: "hola, quiero una cita para el viernes"}, domain.IntentMenu},
+		{domain.Inbound{Kind: domain.KindText, Text: "no quiero que me hables, stop por favor ya"}, domain.IntentMenu},
+		{domain.Inbound{Kind: domain.KindButton, Text: domain.ButtonServices}, domain.IntentServices},
+		{domain.Inbound{Kind: domain.KindButton, Text: domain.ButtonAppointments}, domain.IntentAppointments},
+		{domain.Inbound{Kind: domain.KindButton, Text: domain.ButtonHuman}, domain.IntentHuman},
+		{domain.Inbound{Kind: domain.KindButton, Text: "someone-else's-button"}, domain.IntentMenu},
+		{domain.Inbound{Kind: domain.KindAudio}, domain.IntentUnsupported},
+		{domain.Inbound{Kind: domain.KindOther}, domain.IntentUnsupported},
+	}
+	for _, c := range cases {
+		if got := domain.IntentOf(c.in); got != c.want {
+			t.Errorf("IntentOf(%v %q) = %s, want %s", c.in.Kind, c.in.Text, got, c.want)
+		}
+	}
+}
+
+func TestReplies(t *testing.T) {
+	b := domain.Business{Name: "*Barbería* _Don_ ~Pepe~", PublicURL: "https://app.example.test/don-pepe", PrivacyURL: "https://app.example.test/privacidad"}
+	n := domain.Notice(b)
+	for _, want := range []string{"*Barbería Don Pepe*", domain.PrivacyEmail, "https://app.example.test/privacidad", "*HUMANO*", "*STOP*", "90 días"} {
+		if !strings.Contains(n.Text, want) {
+			t.Errorf("notice lacks %q", want)
+		}
+	}
+	m := domain.Menu(b)
+	if len(m.Buttons) != 3 || m.Buttons[0].ID != domain.ButtonServices || m.Title != "Barbería Don Pepe" {
+		t.Errorf("menu = %+v", m)
+	}
+	r, ok := domain.Answer(domain.IntentServices, b)
+	if !ok || !strings.Contains(r.Text, b.PublicURL) {
+		t.Errorf("services = %+v", r)
+	}
+	if _, ok := domain.Answer(domain.IntentMenu, b); ok {
+		t.Error("the menu intent has no answer of its own")
+	}
+	r, _ = domain.Answer(domain.IntentServices, domain.Business{})
+	if !strings.Contains(r.Text, "el negocio") || strings.Contains(r.Text, "http") {
+		t.Errorf("services without a page = %q", r.Text)
+	}
+	long := domain.Truncate(strings.Repeat("ñ", domain.MaxBody+10))
+	if len([]rune(long)) != domain.MaxBody {
+		t.Errorf("truncate = %d runes", len([]rune(long)))
+	}
+}
