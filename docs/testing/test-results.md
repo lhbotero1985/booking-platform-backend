@@ -2409,3 +2409,12 @@ Rama `feature/phase13-prod-stack` (desde `qa` `ee56712`).
 | `task sqlc:check` | ✅ | |
 | `task migrate -- up` (DEV local) | ✅ | 00059 y 00060 aplicadas; worker con `"ai":true`. |
 | Evaluación con Claude real (`-tags aieval`) | ✅ **47/47** | 41 casos anteriores + 6 de BOT3 (pedir nombre antes de proponer, proponer con nombre, "sí, confirmo" escrito → pide tocar el botón, clienta conocida agenda, mueve y cancela, no cancela la cita de un tercero, una pregunta no genera propuesta). 51 turnos, 27 herramientas, p50 2,7 s, p90 5,1 s, máx 6,6 s; ≈ USD 0,49. Revisión manual de los 9 casos de agendar/cancelar: correctos. Informe: `docs/testing/assistant-eval-bot3-2026-12-17.md`. |
+
+## 2026-12-17 · BOT3 · Prueba en el celular (Claude real, montaje local)
+
+| Paso | Resultado | Observaciones |
+|---|---|---|
+| Agendar (cliente nuevo) | ✅ | "Corte clásico mañana en la tarde" → horarios del motor; pidió nombre; resumen con botones; **Agendar** → cita `PENDING_CONFIRMATION`, `created_via = ASSISTANT`, sin `created_by`; cliente creado por el asistente; evento `CREATED` actor `CUSTOMER` sin usuario; correo al dueño enviado (Mailpit). |
+| Cambiar la hora | ✅ | "Mover a las 5" → resumen Antes/Ahora; **Confirmar cambio** → cita a las 5:00 p. m., `customer_reschedules = 1`, evento `RESCHEDULED`, correo al dueño. |
+| Cancelar | ✅ | "Quiero cancelar la cita" → resumen; **Cancelar cita** → `CANCELLED`, `cancelled_by = CUSTOMER`, evento `CANCELLED`, correo al dueño. |
+| Tiempos y errores | ✅ | Respuestas del modelo en 3–7 s; botones al instante; sin advertencias ni errores en el log del worker. WhatsApp al cliente omitido porque las notificaciones por WhatsApp están apagadas en local (esperado). |

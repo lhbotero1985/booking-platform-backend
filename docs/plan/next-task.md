@@ -6,8 +6,8 @@ el modelo propone y el cliente confirma con un botón que atiende el servidor; n
 el botón. `task check`, `sqlc:check`, integración (concurrencia incluida) ✅ y evaluación 47/47
 con Claude real. PR #168 (BOT0–BOT2) abierto con CI en verde, **sin merge** (el usuario quiere un
 solo PR a `qa` al final).
-**Sigue:** prueba en el celular con el montaje local (reabrir la instancia de prueba, con
-autorización); luego aprobación de BOT4 o BOT2a; al terminar las fases locales, un PR a `qa`,
+Probado en el celular del usuario: agendar, cambiar y cancelar ✅.
+**Sigue:** aprobación de BOT4 o BOT2a; al terminar las fases locales, un PR a `qa`,
 despliegue en QA y limpieza del montaje (todo con autorización).
 
 **2026-12-17 — BOT2 (Claude en solo lectura) en `feature/bot2-assistant-ai`:** responde el texto

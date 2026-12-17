@@ -2592,5 +2592,6 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - **Decisiones:** `decisions.md` (2026-12-17 · BOT3) y nota en ADR-0039 §4.
 - **Pruebas:** `test-results.md` (2026-12-17 · BOT3); evaluación 47/47
   (`docs/testing/assistant-eval-bot3-2026-12-17.md`).
-- **Sigue:** prueba en el celular (reabrir la instancia de prueba en Evolution de QA, con
-  autorización); después, aprobación de BOT4 (bandeja del equipo) o BOT2a (notas de voz).
+- **Prueba en el celular (2026-12-17):** ✅ agendar, cambiar la hora y cancelar con los botones, con
+  Claude real (`test-results.md`).
+- **Sigue:** aprobación de BOT4 (bandeja del equipo) o BOT2a (notas de voz).
