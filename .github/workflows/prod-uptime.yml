@@ -2,7 +2,9 @@
 # readiness probes over HTTPS, and every certificate must be valid for at least 14 more days (Caddy
 # renews at ~30). A failure turns the run red and GitHub notifies the repository owner. Free
 # (GitHub-hosted runner), no third-party service. Scheduled workflows run from the default branch.
-# The web portals are probed by the frontend repository once they are deployed.
+# The web portals' health is probed by the frontend repository; public-pages checks here that what
+# clients see agrees with this API (incident 2026-12-17: /healthz was fine while every public
+# business page answered 404, because the portals reached the wrong API inside the network).
 name: prod-uptime
 
 on:
@@ -60,3 +62,44 @@ jobs:
             ((days >= 14)) || { echo "::error::$host expires in $days days"; fail=1; }
           done
           exit $fail
+
+  public-pages:
+    name: public pages agree with the API
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      API: https://api.booka.com.co/api/v1
+      APP: https://app.booka.com.co
+    steps:
+      - name: business page, sitemap and plans (3 attempts)
+        run: |
+          check() {
+            # A real business from the public API (first city with businesses)...
+            city=$(curl -fsS --max-time 15 "$API/businesses/cities" |
+              jq -r '[.items[] | select(.businessCount > 0)][0].id // empty') || return 1
+            if [[ -n $city ]]; then
+              slug=$(curl -fsS --max-time 15 "$API/businesses?cityId=$city" | jq -r '.items[0].slug // empty') || return 1
+              [[ -n $slug ]] || { echo "city $city lists no business"; return 1; }
+              # ...must have its public page and be in the sitemap.
+              code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$APP/$slug") || code=000
+              echo "$APP/$slug -> $code"
+              [[ $code == 200 ]] || return 1
+              curl -fsS --max-time 20 "$APP/sitemap.xml" | grep -qF "$APP/$slug<" ||
+                { echo "sitemap.xml does not list $slug"; return 1; }
+              echo "sitemap.xml lists $slug"
+            else
+              echo "::notice::no business with a public page yet"
+            fi
+            # The landing renders the plans it gets from the API.
+            plan=$(curl -fsS --max-time 15 "$API/plans" | jq -r '.items[0].name // empty') || return 1
+            [[ -n $plan ]] || { echo "no plans in the API"; return 1; }
+            curl -fsSL --max-time 20 "$APP/" | grep -qF "$plan" || { echo "landing does not show plan '$plan'"; return 1; }
+            echo "landing shows '$plan'"
+          }
+          for attempt in 1 2 3; do
+            echo "attempt $attempt"
+            check && exit 0
+            sleep 15
+          done
+          echo "::error::public pages disagree with the API (see the log above)"
+          exit 1

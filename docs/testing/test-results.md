@@ -2304,3 +2304,20 @@ Rama `feature/phase13-prod-stack` (desde `qa` `ee56712`).
 | `GET /webhook/find/booka` | ✅ enabled, `http://booka-api:8080/webhooks/evolution`, `MESSAGES_UPSERT`, cabecera `X-Booka-Webhook-Token` | |
 | `POST https://api.booka.com.co/webhooks/evolution` | ✅ 404 | |
 | QA: `DELETE /instance/logout/booka-qa` | ✅ 200, estado `close` | |
+
+## 2026-12-17 · Fase 13 · Incidente de páginas públicas en 404 (PROD)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `dns.lookup("api")` desde `business-web` | ❌ antes: `172.30.1.4` (clínica) y `172.30.1.3` (Booka) | ✅ después: solo `172.30.1.3`. |
+| `GET http://172.30.1.4:8080/api/v1/businesses/talu-studio`, `/cities`, `/plans` | 404 los tres | `/healthz` → `afa6d6e` (API clínica). |
+| `GET http://172.30.1.3:8080/...` las mismas | ✅ 200 | `/healthz` → `bae5650`. |
+| `docker network disconnect/connect --alias clinical-api` | ✅ | Alias en `booking-prod_default`: `[clinical-api]`; `api-clinica.booka.com.co/readyz` ready. |
+| `GET $API_INTERNAL_URL/api/v1/businesses/{talu-studio,yessik-arboleda-nails,cities}` desde `business-web` | ✅ 200 | |
+| `app.booka.com.co/talu-studio`, `/yessik-arboleda-nails` | ✅ 200 | Primer pedido aún sirvió el 404 en caché (ISR); el siguiente, 200. |
+| `app.booka.com.co/sitemap.xml` | ✅ 7 URL, incluye los dos negocios | |
+| Paso de CI `grep -P '(?<![\w-])api:8080'` sobre la pila PROD | ✅ pasa en la rama; falla con el compose de webs anterior (`api:8080`) | |
+| `aliases_unique` de `deploy.sh` en `booking-prod` (`/opt/booking/prod`, solo lectura) | ✅ pasa | Probada con duplicados en Docker local (en el backend clínico): falla con `api` repetido, pasa con solo `web`. |
+| `shellcheck -S style deploy/server/deploy.sh` | ✅ | |
+| Script del job `public-pages` ejecutado contra PROD | ✅ `talu-studio` → 200, en el sitemap; landing muestra "Booka Solo" | |
+| `actionlint` de `prod-uptime.yml` y `ci.yml` | ✅ nada nuevo | Aviso SC2046 previo en el paso de shellcheck. |

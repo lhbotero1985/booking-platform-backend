@@ -107,6 +107,13 @@ jobs:
         run: sqlc vet
       - name: sqlc diff (generated code up to date)
         run: sqlc diff
+      - name: PROD network names Booka's API only as booka-api
+        # Booka Clínica's API shares booking-prod_default and Compose gives it the alias "api":
+        # a bare api:8080 there may reach the clinical API (incident 2026-12-17).
+        run: |
+          if grep -rnP '(?<![\w-])api:8080' deploy/compose/docker-compose.prod.yml deploy/compose/prod; then
+            echo "::error::use booka-api:8080, never api:8080, in PROD stack files"; exit 1
+          fi
       - name: shellcheck (deploy scripts)
         run: |
           docker run --rm -v "$PWD:/mnt:ro" -w /mnt             koalaman/shellcheck@sha256:2097951f02e735b613f4a34de20c40f937a6c8f18ecb170612c88c34517221fb             -S style $(git ls-files 'deploy/*.sh' 'scripts/*.sh')

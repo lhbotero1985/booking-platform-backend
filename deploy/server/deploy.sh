@@ -161,6 +161,22 @@ smoke() {
     { log "smoke: worker not running"; return 1; }
 }
 
+# Every network of this project: no alias (service name or extra alias) may resolve to two
+# containers, except "web", shared on purpose by Booka's portals (Caddy uses their own aliases).
+# PROD shares booking-prod_default with Booka Clínica: its service named "api" made the portals
+# reach the clinical API instead of this one (incident 2026-12-17).
+# shellcheck disable=SC2016 # the single-quoted $ are Go templates, not shell expansions
+aliases_unique() {
+  local net dup
+  while IFS= read -r net; do
+    [[ -n $net ]] || continue
+    dup=$(docker network inspect "$net" -f '{{range $id, $c := .Containers}}{{$id}}{{"\n"}}{{end}}' |
+      xargs -r docker inspect -f "{{with index .NetworkSettings.Networks \"$net\"}}{{range .Aliases}}{{.}}{{\"\\n\"}}{{end}}{{end}}" |
+      sort | uniq -d | grep -vxE '(web)?' || true)
+    [[ -z $dup ]] || { log "aliases shared by two containers on $net: ${dup//$'\n'/ }"; return 1; }
+  done < <(docker compose ps -q | xargs -r docker inspect -f '{{range $n, $v := .NetworkSettings.Networks}}{{$n}}{{"\n"}}{{end}}' | sort -u)
+}
+
 record() {
   printf '%s\t%s\t%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$version" "$image" \
     "$actor" >>"$LOG_FILE"
@@ -172,6 +188,7 @@ rollback() {
   API_IMAGE=$previous docker compose up -d --remove-orphans
   restart_caddy_if_changed
   if smoke ""; then
+    aliases_unique || log "WARNING: the previous version shares a network alias; check docs/operations/prod-deployment.md"
     record rolled-back
     log "rolled back; the failed version is not running"
   else
@@ -188,6 +205,7 @@ log "starting $version"
 API_IMAGE=$image docker compose up -d --remove-orphans || rollback
 restart_caddy_if_changed
 smoke "$version" || rollback
+aliases_unique || rollback
 
 # --- 6. success: persist, record, clean up old images --------------------------------------
 sed -i "s#^API_IMAGE=.*#API_IMAGE=$image#" "$ENV_FILE"
