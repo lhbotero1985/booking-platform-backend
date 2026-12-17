@@ -2599,7 +2599,7 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 ## 2026-12-17 · BOT4 · Bandeja del equipo (local)
 
 - **Estado:** ✅ Código y pruebas en `feature/bot4-assistant-inbox` (nace de BOT3). Sin PR (un solo
-  PR a `qa` al final, con autorización). Falta la prueba en el celular.
+  PR a `qa` al final, con autorización).
 - **Cambio:**
   - Migración 00061: quién tomó la conversación (`taken_by`, `taken_by_name`, `taken_at`), cuándo se
     avisó al equipo (`handoff_notified_at`) y autor de los mensajes del equipo
@@ -2612,5 +2612,7 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   - El historial del modelo marca lo que escribió el equipo.
 - **Decisiones:** `decisions.md` (2026-12-17 · BOT4).
 - **Pruebas:** `test-results.md` (2026-12-17 · BOT4).
-- **Sigue:** prueba en el celular (montaje local); prompt para el frontend (bandeja en el portal);
+- **Prueba en el celular (2026-12-17):** ✅ HUMANO → correo al equipo; el dueño tomó, escribió y
+  devolvió la conversación; el asistente retomó (`test-results.md`).
+- **Sigue:** prompt para el frontend (bandeja en el portal);
   aprobación de BOT2a o del PR a `qa`.

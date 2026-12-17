@@ -4,8 +4,8 @@
   el 2026-12-17: **BOT0 cerrado**. BOT1 aprobado, con código en `feature/bot1-assistant-channel` y probado localmente contra
   Evolution de QA. BOT2 hecho y probado (`feature/bot2-assistant-ai`, PR #168).
   BOT3 aprobado y con código en `feature/bot3-assistant-booking` (probado en el celular).
-  BOT4 aprobado y con código en `feature/bot4-assistant-inbox` (bandeja del equipo; falta la prueba en
-  el celular). Ninguna fase siguiente empieza sin aprobación.
+  BOT4 aprobado y con código en `feature/bot4-assistant-inbox` (bandeja del equipo; probado en el
+  celular). Ninguna fase siguiente empieza sin aprobación.
 - **Decisiones de arquitectura:** ADR-0039 (asistente) y ADR-0040 (número por negocio).
 - **Nombres:** las fases se llaman BOT0…BOT7 para no confundirlas con los bloques A–E de la
   fase 12.

@@ -1,3 +1,13 @@
+## 2026-12-17 · BOT4 · Prueba en el celular (montaje local, bandeja por API)
+
+| Paso | Resultado | Observaciones |
+|---|---|---|
+| Cliente escribe HUMANO | ✅ | Conversación `HUMAN`, `waiting: 1`; correo "Un cliente quiere hablar con una persona · Barbería Bot Local" en Mailpit en < 1 s, sin teléfono ni texto del cliente. |
+| El dueño toma y escribe | ✅ | `takenBy` = el dueño; el mensaje llegó al celular desde el número del negocio (`SENT`, autor `STAFF` con nombre). El primer texto llegó con tildes dañadas por la codificación de la terminal de Windows al enviar la prueba (no del servidor: los textos del asistente estaban bien); reenviado desde un archivo UTF-8, llegó bien. |
+| El cliente responde | ✅ | El mensaje queda en la bandeja; el asistente no contesta. |
+| Devolver al asistente | ✅ | Al cliente le llegó "Te vuelve a atender el asistente…"; `status = BOT`, `takenBy = null`. |
+| El asistente retoma | ✅ | "¿Qué horarios tienen mañana?" → horarios reales en 4 s. Detalle del modelo: dijo "cada 10 minutos" y listó horas cada 30 (se suma a los detalles de la evaluación). Sin errores en el log durante la prueba. |
+
 # Resultados de pruebas
 
 Solo resultados **reales** de comandos ejecutados. Formato: fecha · fase/tarea · comando ·
