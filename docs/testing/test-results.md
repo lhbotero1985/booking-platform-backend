@@ -2316,3 +2316,8 @@ Rama `feature/phase13-prod-stack` (desde `qa` `ee56712`).
 | `GET $API_INTERNAL_URL/api/v1/businesses/{talu-studio,yessik-arboleda-nails,cities}` desde `business-web` | ✅ 200 | |
 | `app.booka.com.co/talu-studio`, `/yessik-arboleda-nails` | ✅ 200 | Primer pedido aún sirvió el 404 en caché (ISR); el siguiente, 200. |
 | `app.booka.com.co/sitemap.xml` | ✅ 7 URL, incluye los dos negocios | |
+| Paso de CI `grep -P '(?<![\w-])api:8080'` sobre la pila PROD | ✅ pasa en la rama; falla con el compose de webs anterior (`api:8080`) | |
+| `aliases_unique` de `deploy.sh` en `booking-prod` (`/opt/booking/prod`, solo lectura) | ✅ pasa | Probada con duplicados en Docker local (en el backend clínico): falla con `api` repetido, pasa con solo `web`. |
+| `shellcheck -S style deploy/server/deploy.sh` | ✅ | |
+| Script del job `public-pages` ejecutado contra PROD | ✅ `talu-studio` → 200, en el sitemap; landing muestra "Booka Solo" | |
+| `actionlint` de `prod-uptime.yml` y `ci.yml` | ✅ nada nuevo | Aviso SC2046 previo en el paso de shellcheck. |

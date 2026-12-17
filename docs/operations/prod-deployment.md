@@ -32,7 +32,7 @@ Secretos en el servidor (dueño `deploy`, 0600), nunca en Git ni en el chat:
 | Correo | Mailpit (nada sale) | Resend por SMTP (TLS implícito, puerto 2465: DO bloquea 25/465/587) |
 | Pagos | Wompi sandbox | `none` hasta cargar las llaves de producción de Wompi; luego `wompi` |
 | WhatsApp | Número de prueba + lista blanca | Apagado hasta la verificación de Meta (P17) |
-| Booka Clínica | Otro servidor (`medical-qa`) | Mismo servidor, su propio proyecto Compose unido a la red `booking-prod_default`; este Caddy atiende `api-clinica` (alias `clinical-api`). Compose le da también el alias `api` en esa red, por eso Caddy, el webhook de Evolution y las webs (`API_INTERNAL_URL`) usan `booka-api` para Booka, nunca `api` (incidente del 2026-12-17) |
+| Booka Clínica | Otro servidor (`medical-qa`) | Mismo servidor, su propio proyecto Compose unido a la red `booking-prod_default`; este Caddy atiende `api-clinica` (alias `clinical-api`). Compose le da también el alias `api` en esa red, por eso Caddy, el webhook de Evolution y las webs (`API_INTERNAL_URL`) usan `booka-api` para Booka, nunca `api` (incidente del 2026-12-17). La CI rechaza `api:8080` en la pila PROD, los dos `deploy.sh` hacen rollback si un alias apunta a dos contenedores (salvo `web`) y `prod-uptime` (`public-pages`) avisa si las páginas públicas no coinciden con la API |
 | Despliegue | Automático en cada merge a `qa` | **Manual** (`release-prod`), solo una versión ya validada en QA y presente en `main` |
 | HSTS | Sin subdominios (DuckDNS) | `includeSubDomains` (zona propia) |
 | Respaldos | Locales en el Droplet | PITR del clúster + copia diaria cifrada (age) en Spaces, 30 días |

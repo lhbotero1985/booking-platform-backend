@@ -2466,5 +2466,14 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   redespliegue cada web.
 - **Arreglo:** `deploy/compose/prod/web/docker-compose.yml` → `http://booka-api:8080`. QA no
   cambia (la API clínica de QA está en otro servidor).
-- **Sigue:** PR a `qa` → `main` → `release-prod` de Booka (copia el compose de las webs) →
-  redesplegar business-web, admin-web y clinical-web (agente del frontend).
+- **Prevención (decisión del usuario: las cuatro medidas):**
+  1. backend clínico: su servicio de PROD se llama `clinical-api` (rama
+     `feature/prod-service-clinical-api`);
+  2. CI (`lint`): falla si un archivo de la pila PROD usa `api:8080` sin `booka-`/`clinical-`;
+  3. `deploy.sh` (y `clinical-deploy`): tras las pruebas de humo, rollback si algún alias de las
+     redes del proyecto apunta a dos contenedores (salvo `web`); en un rollback solo avisa;
+  4. `prod-uptime`, job `public-pages`: un negocio real de la API debe tener página 200 y estar
+     en el sitemap, y la landing debe mostrar el primer plan de `/plans`.
+- **Sigue (en este orden):** PR a `qa` → `main` → `release-prod` de Booka (copia el compose de
+  las webs) → el frontend redespliega business-web, admin-web y clinical-web → recién entonces
+  el PR del backend clínico y su `release-prod`.
