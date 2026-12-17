@@ -1,6 +1,11 @@
 # Siguiente tarea
 
 ## Última tarea completada
+**2026-12-17 — BOT0 (diseño del asistente de WhatsApp) en revisión:** ADR-0039 y ADR-0040
+propuestos y `assistant-plan.md`. **Sigue:** aprobación del usuario; prueba de capacidad de
+Evolution en QA; comparación de transcripción con las cuentas que cree el usuario; P64–P68. BOT1
+no empieza sin aprobación.
+
 **2026-12-17 — Incidente de páginas públicas en 404, cerrado** (Booka `05a3def`, clínico
 `332a2c5`): las webs y todo lo de Booka en la red compartida usan `booka-api`; la API clínica se
 llama `clinical-api`; la CI rechaza `api:8080` en la pila PROD; los dos scripts de despliegue

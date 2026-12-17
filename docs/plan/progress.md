@@ -2487,3 +2487,18 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
     `*.bak-20261217`; los anteriores coincidían con el repo).
   - `prod-uptime` manual ✅ los cuatro jobs, incluido `public-pages`.
   - Ramas `feature/web-api-internal-alias` y `feature/prod-service-clinical-api` borradas.
+
+## 2026-12-17 · BOT0 — Diseño del asistente de WhatsApp
+
+- **Estado:** 🚧 en `feature/b0-whatsapp-assistant`; documentos listos para revisión del usuario.
+- **Archivos:** `docs/adr/0039-whatsapp-assistant.md`, `docs/adr/0040-whatsapp-number-per-business.md`
+  (Propuestos), `docs/plan/assistant-plan.md`, índice de ADR, `roadmap.md`, `decisions.md`,
+  `pending-questions.md` (P64–P68), `next-task.md`.
+- **Hallazgos del código que cambiaron el diseño:** reservar exige un usuario real
+  (`created_by` → `users`), por eso el actor `ASSISTANT` con las reglas del cliente; el cliente
+  del negocio es único por teléfono; la disponibilidad es por profesional, servicio y día; no hay
+  horario general del negocio; Evolution usa una sola instancia y el webhook descarta el texto
+  escrito.
+- **Pruebas:** no aplica (documentación).
+- **Pendiente de BOT0:** aprobación de ADR y plan; prueba de capacidad de Evolution en QA (§6);
+  comparación de transcripción (§7, cuentas del usuario); respuestas P64–P68.
