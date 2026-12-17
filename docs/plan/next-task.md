@@ -1,6 +1,13 @@
 # Siguiente tarea
 
 ## Última tarea completada
+**2026-12-17 — Incidente de páginas públicas en 404, cerrado** (Booka `05a3def`, clínico
+`332a2c5`): las webs y todo lo de Booka en la red compartida usan `booka-api`; la API clínica se
+llama `clinical-api`; la CI rechaza `api:8080` en la pila PROD; los dos scripts de despliegue
+(reinstalados en el servidor) hacen rollback ante alias repetidos; `prod-uptime` vigila las
+páginas públicas. **Sigue:** lo pendiente de abajo (prueba de WhatsApp en PROD, DIVIPOLA,
+Dependabot #139–#142).
+
 **2026-12-15 — WhatsApp por Evolution 2.4.0-rc2 en PROD** (`d158456`): licencia activa, número
 dedicado vinculado a la instancia `booka`, botones encendidos, tope diario 200. QA desvinculado y
 con WhatsApp apagado desde su `.env`. **Sigue:** prueba real del usuario en PROD (una cita suya en

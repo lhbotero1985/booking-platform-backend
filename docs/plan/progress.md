@@ -2452,7 +2452,7 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 
 ## 2026-12-17 · Fase 13 · Incidente: páginas públicas de negocios en 404 en PROD
 
-- **Estado:** ✅ mitigado en PROD; arreglo permanente en `feature/web-api-internal-alias`.
+- **Estado:** ✅ cerrado: arreglo y prevención en PROD el 2026-12-17 (detalle al final de la entrada).
 - **Síntoma:** tras el despliegue de `business-web` (00:32 UTC), `app.booka.com.co/<slug>`
   respondía 404 y el sitemap no listaba negocios; la API pública sí los tenía.
 - **Causa:** las webs de PROD llaman a `API_INTERNAL_URL=http://api:8080`. La API de Booka
@@ -2477,3 +2477,13 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - **Sigue (en este orden):** PR a `qa` → `main` → `release-prod` de Booka (copia el compose de
   las webs) → el frontend redespliega business-web, admin-web y clinical-web → recién entonces
   el PR del backend clínico y su `release-prod`.
+- **En PROD (2026-12-17, en ese orden):**
+  - Booka: PR #162 → `qa` (`05a3def`), PR #163 → `main`, `release-prod` ✅ `05a3def`.
+  - Frontend: redesplegó business-web, admin-web y clinical-web; las tres con
+    `API_INTERNAL_URL=http://booka-api:8080` (comprobado en el servidor).
+  - Backend clínico: PR #29 → `qa` (`332a2c5`), PR #30 → `main`, `release-prod` ✅ `332a2c5`;
+    contenedor `clinical-prod-clinical-api-1`, alias en `booking-prod_default`: solo `clinical-api`.
+  - Servidor: `booking-deploy` y `clinical-deploy` reinstalados desde `main` (copias
+    `*.bak-20261217`; los anteriores coincidían con el repo).
+  - `prod-uptime` manual ✅ los cuatro jobs, incluido `public-pages`.
+  - Ramas `feature/web-api-internal-alias` y `feature/prod-service-clinical-api` borradas.

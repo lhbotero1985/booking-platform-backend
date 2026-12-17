@@ -2321,3 +2321,10 @@ Rama `feature/phase13-prod-stack` (desde `qa` `ee56712`).
 | `shellcheck -S style deploy/server/deploy.sh` | ✅ | |
 | Script del job `public-pages` ejecutado contra PROD | ✅ `talu-studio` → 200, en el sitemap; landing muestra "Booka Solo" | |
 | `actionlint` de `prod-uptime.yml` y `ci.yml` | ✅ nada nuevo | Aviso SC2046 previo en el paso de shellcheck. |
+| CI PR #162 y #163 | ✅ todos los checks | Incluye el paso nuevo `api:8080`. |
+| `release-prod` Booka `05a3def` · clínico `332a2c5` | ✅ | `/healthz` en los dos por HTTPS. |
+| `API_INTERNAL_URL` de las tres webs tras su redespliegue | ✅ `http://booka-api:8080` | |
+| `sha256sum` de `booking-deploy` / `clinical-deploy` instalados | ✅ iguales a `main` | Antes de instalar, los anteriores coincidían con `bae5650` / `afa6d6e`. |
+| `aliases_unique` en `/opt/booking/prod` y `/opt/clinical/prod` tras todo | ✅ pasa | |
+| `prod-uptime` (manual) | ✅ 4/4 jobs | `public pages agree with the API` incluido. |
+| `app.booka.com.co/talu-studio`, `/yessik-arboleda-nails`, sitemap | ✅ 200, los dos en el sitemap | |
