@@ -82,7 +82,7 @@ func Answer(i Intent, b Business) (Reply, bool) {
 		}
 		return Reply{Kind: KindText, Text: text + "\n\nSi necesitas ayuda, escribe *HUMANO*."}, true
 	case IntentHuman:
-		return Reply{Kind: KindText, Text: "Listo, le aviso al equipo de *" + n + "*. Una persona te responderá por aquí en cuanto pueda. 🙌"}, true
+		return Reply{Kind: KindText, Text: "Listo, le aviso al equipo de *" + n + "*. Una persona te responderá por aquí en cuanto pueda. 🙌 Si quieres volver al asistente, escribe *INICIAR*."}, true
 	case IntentStop:
 		return Reply{Kind: KindText, Text: "Entendido. El asistente de *" + n + "* no te volverá a escribir. Si cambias de opinión, escribe *INICIAR*."}, true
 	case IntentUnsupported:

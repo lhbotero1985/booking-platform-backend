@@ -541,3 +541,28 @@ func TestChannelReconnectsWhileLinking(t *testing.T) {
 		t.Fatalf("disconnected: %+v %v connects=%d", v, err, e.gw.Connects[name]-before)
 	}
 }
+
+// INICIAR takes the conversation back from the team: the menu it shows answers (found on the
+// phone, 2026-12-17: HUMAN → STOP → INICIAR showed a menu whose buttons got no answer).
+func TestStartResumesTheAssistant(t *testing.T) {
+	for _, stop := range []bool{true, false} {
+		e := newEnv(t, nil)
+		e.connect(t, e.biz)
+		e.receive(t, e.biz, "wa-1", customer, domain.KindText, "hola")
+		e.receive(t, e.biz, "wa-2", customer, domain.KindButton, domain.ButtonHuman)
+		if stop {
+			e.receive(t, e.biz, "wa-3", customer, domain.KindText, "STOP")
+		}
+		e.receive(t, e.biz, "wa-4", customer, domain.KindText, "INICIAR")
+		sent := e.gw.Messages()
+		if len(sent[len(sent)-1].Buttons) != 3 {
+			t.Fatalf("stop=%v: INICIAR must answer with the menu: %+v", stop, sent[len(sent)-1])
+		}
+		n := len(sent)
+		e.receive(t, e.biz, "wa-5", customer, domain.KindButton, domain.ButtonServices)
+		sent = e.gw.Messages()
+		if len(sent) != n+1 || !strings.Contains(sent[n].Text, "servicios") {
+			t.Fatalf("stop=%v: the menu after INICIAR did not answer: %+v", stop, sent[n:])
+		}
+	}
+}

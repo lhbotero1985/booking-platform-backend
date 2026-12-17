@@ -2370,4 +2370,5 @@ Rama `feature/phase13-prod-stack` (desde `qa` `ee56712`).
 | "Hola" desde un número agregado a la lista | ✅ aviso + menú enviados | Luego Servicios ✅, Mis citas ✅, Hablar con una persona ✅ (conversación HUMAN). Constancia del aviso v1 guardada. Sin descartes ni fallos de envío. |
 | Pruebas en `captest-pair` (desechable, borrada) | — | QR primero → sin código; borrar y recrear de inmediato → 403; instancia nueva con número → código; logout → código nuevo. |
 | `TestLinkPairingCodeAfterQR`, `TestLinkPairingCodeNeverLogsOutALinkedPhone`, `TestChannelReconnectsWhileLinking`, `TestParseEventIgnoredReason` | ✅ | Las tres de vinculación fallan con el código anterior (comprobado). |
-| STOP / INICIAR en el celular | ⏳ pendiente | |
+| STOP / INICIAR en el celular (número en modo "persona") | ✅ STOP confirmado y baja guardada; INICIAR levanta la baja y muestra el menú | ⚠️ La conversación seguía en HUMAN: los botones del menú no habrían respondido. Corregido: INICIAR devuelve la conversación al asistente. |
+| `TestStartResumesTheAssistant` | ✅ | Falla con el código anterior (comprobado). Mensaje de "Hablar con una persona" ahora dice cómo volver (*INICIAR*). |

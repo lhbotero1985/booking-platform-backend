@@ -208,12 +208,16 @@ func (s *Service) turn(conv *domain.Conversation, contact *domain.Contact, msgs 
 		contact.OptedOutAt = now
 		r, _ := domain.Answer(domain.IntentStop, biz)
 		return []domain.Reply{r}
-	case contact.OptedOut():
-		if last != domain.IntentStart {
-			return nil
-		}
+	case has(domain.IntentStart):
+		// INICIAR asks for the assistant: it lifts an opt-out and takes the conversation back from
+		// the team (otherwise the menu it shows would not answer).
 		contact.OptedOutAt = time.Time{}
+		if conv.Status == domain.ConversationHuman {
+			conv.Status, conv.HandedOffAt = domain.ConversationBot, time.Time{}
+		}
 		last = domain.IntentMenu
+	case contact.OptedOut():
+		return nil
 	case conv.Status == domain.ConversationHuman:
 		return nil // the team answers from the business's phone (the inbox comes in BOT4)
 	}

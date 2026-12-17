@@ -367,3 +367,6 @@ configurable desde su `.env`. Runbook `docs/operations/whatsapp-evolution.md`.
   Evolution la dejó cerrada (reinicio 515 tras vincular). Solo ahí, cuando el dueño está vinculando:
   el monitor no lo hace, para no reiniciar QR de vinculaciones abandonadas.
 - El webhook y el servicio registran en debug el motivo de cada mensaje descartado (sin números).
+- **INICIAR devuelve la conversación al asistente** aunque el cliente haya pedido una persona
+  (además de levantar la baja): es un pedido explícito del bot, y sin esto el menú que muestra no
+  respondería. El mensaje de "Hablar con una persona" lo dice. Probado en el celular del usuario.
