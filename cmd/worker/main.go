@@ -145,7 +145,12 @@ func run() error {
 		knowledge = app.AssistantKnowledge{Businesses: businessesSvc, Offer: catalogSvc, Scheduling: sched}
 		booking = app.AssistantBooking{Scheduling: sched}
 	}
-	assistantSvc := app.NewAssistantService(cfg, pool, inserter, businessesSvc, identitySvc, knowledge, booking, logger)
+	// A customer who asks for a person: the team is told by email (BOT4).
+	handoffNotifier, err := app.NewAssistantNotifier(cfg, identitySvc)
+	if err != nil {
+		return err
+	}
+	assistantSvc := app.NewAssistantService(cfg, pool, inserter, businessesSvc, identitySvc, knowledge, booking, handoffNotifier, logger)
 	if err := assistantworker.Register(workers, assistantSvc); err != nil {
 		return err
 	}

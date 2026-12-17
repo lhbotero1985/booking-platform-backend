@@ -40,7 +40,7 @@ func newAIEnv(t *testing.T, mut func(*application.Config)) *aiEnv {
 			store: assistanttest.NewStore(), gw: assistanttest.NewGateway(),
 			clock: clock.NewFixed(time.Date(2026, 12, 17, 15, 0, 0, 0, time.UTC)),
 			biz:   uuid.Must(uuid.NewV7()), other: uuid.Must(uuid.NewV7()),
-			owner: identity.Principal{UserID: uuid.Must(uuid.NewV7())},
+			owner: identity.Principal{UserID: uuid.Must(uuid.NewV7())}, notifier: &assistanttest.Notifier{},
 		},
 		model: &assistanttest.Model{Usage: application.ModelUsage{InputTokens: 1000, OutputTokens: 100, CacheReadTokens: 800}},
 		know:  assistanttest.NewKnowledge(), booking: &assistanttest.Booking{},
@@ -69,6 +69,7 @@ func newAIEnv(t *testing.T, mut func(*application.Config)) *aiEnv {
 	}
 	e.svc = application.NewService(application.Deps{
 		Store: e.store, Gateway: e.gw, Clock: e.clock, Config: cfg, Model: e.model, Knowledge: e.know, Booking: e.booking,
+		Notifier: e.notifier, Team: assistanttest.Team{e.biz: {e.owner.UserID: "Ana Dueña"}},
 		Businesses: assistanttest.Businesses{e.biz: {Name: "Barbería Don Pepe", Slug: "don-pepe", Open: true}},
 		Authz:      roles{e.owner.UserID: {e.biz: identity.RoleOwner}},
 	})

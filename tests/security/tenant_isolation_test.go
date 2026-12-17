@@ -10,9 +10,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/pb33f/libopenapi"
 
 	"github.com/lhbotero1985/booking-platform-backend/api"
+	assistantapp "github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/application"
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/domain"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/geography/application/geotest"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/application"
 )
@@ -42,6 +45,7 @@ var tenantBodies = map[string]string{
 	"PATCH /api/v1/business/{businessId}/customers/{customerId}":                              `{"fullName":"Hackeado"}`,
 	"POST /api/v1/business/{businessId}/appointments/{appointmentId}/cancel":                  `{"reason":"Intruso"}`,
 	"POST /api/v1/business/{businessId}/appointments/{appointmentId}/reschedule":              `{"startAt":"2026-11-23T15:00:00Z"}`,
+	"POST /api/v1/business/{businessId}/assistant/conversations/{conversationId}/messages":    `{"text":"Intruso"}`,
 }
 
 func TestEveryBusinessRouteIsTenantIsolated(t *testing.T) {
@@ -113,6 +117,18 @@ func TestEveryBusinessRouteIsTenantIsolated(t *testing.T) {
 	for _, u := range catalogURLs {
 		catalogBefore[u] = h.call(t, http.MethodGet, u, "", bearerH(bob)).body
 	}
+	// A WhatsApp conversation of Bob's business, passed to a person (BOT4).
+	bobConv := domain.Conversation{
+		ID: uuid.Must(uuid.NewV7()), BusinessID: uuid.MustParse(bobBiz), CustomerPhone: "+573002223344", Status: domain.ConversationHuman,
+		OpenedAt: h.clock.Now(), LastMessageAt: h.clock.Now(), HandedOffAt: h.clock.Now(),
+	}
+	if err := h.assist.WithinTx(t.Context(), func(tx assistantapp.Tx) error {
+		_, err := tx.CreateConversation(t.Context(), bobConv)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	conversationID := bobConv.ID.String()
 	before := h.call(t, http.MethodGet, "/api/v1/business/"+bobBiz, "", bearerH(bob)).body
 	membersBefore := h.call(t, http.MethodGet, "/api/v1/business/"+bobBiz+"/members", "", bearerH(bob)).body
 	deniedBefore := countAction(h.store.AuditActions(), application.AuditAuthzDenied+":DENIED")
@@ -140,7 +156,8 @@ func TestEveryBusinessRouteIsTenantIsolated(t *testing.T) {
 				body = "{}"
 			}
 			url := func(biz string) string {
-				return strings.NewReplacer("{businessId}", biz, "{userId}", staffID, "{professionalId}", prof.ID, "{absenceId}", absence.ID, "{categoryId}", categoryID, "{serviceId}", serviceID, "{customerId}", customerID, "{appointmentId}", appt.ID, "{imageId}", missing, "{reviewId}", missing, "{paymentId}", missing, "{discountId}", discountID).Replace(path)
+				return strings.NewReplacer("{businessId}", biz, "{userId}", staffID, "{professionalId}", prof.ID, "{absenceId}", absence.ID, "{categoryId}", categoryID, "{serviceId}", serviceID, "{customerId}", customerID, "{appointmentId}", appt.ID, "{imageId}", missing, "{reviewId}", missing, "{paymentId}", missing, "{discountId}", discountID,
+					"{conversationId}", conversationID).Replace(path)
 			}
 			if strings.Contains(url(bobBiz), "{") {
 				t.Fatalf("%s: unresolved path placeholder in %s", op, url(bobBiz))
@@ -174,7 +191,8 @@ func TestEveryBusinessRouteIsTenantIsolated(t *testing.T) {
 			}
 			url := func(child func(string) string) string {
 				return strings.NewReplacer("{businessId}", anaBiz, "{userId}", child(staffID), "{professionalId}", child(prof.ID),
-					"{absenceId}", child(absence.ID), "{categoryId}", child(categoryID), "{serviceId}", child(serviceID), "{customerId}", child(customerID), "{appointmentId}", child(appt.ID), "{discountId}", child(discountID)).Replace(path)
+					"{absenceId}", child(absence.ID), "{categoryId}", child(categoryID), "{serviceId}", child(serviceID), "{customerId}", child(customerID), "{appointmentId}", child(appt.ID), "{discountId}", child(discountID),
+					"{conversationId}", child(conversationID)).Replace(path)
 			}
 			foreign := h.call(t, method, url(func(id string) string { return id }), body, bearerH(ana))
 			none := h.call(t, method, url(func(string) string { return missing }), body, bearerH(ana))

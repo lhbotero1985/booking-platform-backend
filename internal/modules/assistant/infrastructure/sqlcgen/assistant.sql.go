@@ -202,8 +202,38 @@ func (q *Queries) ContactForUpdate(ctx context.Context, arg ContactForUpdatePara
 	return i, err
 }
 
+const conversation = `-- name: Conversation :one
+SELECT id, business_id, customer_phone, status, opened_at, last_message_at, handed_off_at, closed_at, busy_until, taken_by, taken_by_name, taken_at, handoff_notified_at FROM assistant_conversations WHERE business_id = $1 AND id = $2
+`
+
+type ConversationParams struct {
+	BusinessID uuid.UUID
+	ID         uuid.UUID
+}
+
+func (q *Queries) Conversation(ctx context.Context, arg ConversationParams) (AssistantConversation, error) {
+	row := q.db.QueryRow(ctx, conversation, arg.BusinessID, arg.ID)
+	var i AssistantConversation
+	err := row.Scan(
+		&i.ID,
+		&i.BusinessID,
+		&i.CustomerPhone,
+		&i.Status,
+		&i.OpenedAt,
+		&i.LastMessageAt,
+		&i.HandedOffAt,
+		&i.ClosedAt,
+		&i.BusyUntil,
+		&i.TakenBy,
+		&i.TakenByName,
+		&i.TakenAt,
+		&i.HandoffNotifiedAt,
+	)
+	return i, err
+}
+
 const conversationForUpdate = `-- name: ConversationForUpdate :one
-SELECT id, business_id, customer_phone, status, opened_at, last_message_at, handed_off_at, closed_at, busy_until FROM assistant_conversations WHERE business_id = $1 AND id = $2 FOR UPDATE
+SELECT id, business_id, customer_phone, status, opened_at, last_message_at, handed_off_at, closed_at, busy_until, taken_by, taken_by_name, taken_at, handoff_notified_at FROM assistant_conversations WHERE business_id = $1 AND id = $2 FOR UPDATE
 `
 
 type ConversationForUpdateParams struct {
@@ -224,6 +254,10 @@ func (q *Queries) ConversationForUpdate(ctx context.Context, arg ConversationFor
 		&i.HandedOffAt,
 		&i.ClosedAt,
 		&i.BusyUntil,
+		&i.TakenBy,
+		&i.TakenByName,
+		&i.TakenAt,
+		&i.HandoffNotifiedAt,
 	)
 	return i, err
 }
@@ -259,6 +293,18 @@ func (q *Queries) CountInboundSince(ctx context.Context, arg CountInboundSincePa
 	return count, err
 }
 
+const countWaiting = `-- name: CountWaiting :one
+SELECT count(*) FROM assistant_conversations WHERE business_id = $1 AND status = 'HUMAN' AND taken_by IS NULL
+`
+
+// Conversations passed to a person that no one of the team took yet.
+func (q *Queries) CountWaiting(ctx context.Context, businessID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countWaiting, businessID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createConversation = `-- name: CreateConversation :execrows
 INSERT INTO assistant_conversations (id, business_id, customer_phone, status, opened_at, last_message_at)
 VALUES ($1, $2, $3, $4, $5, $6)
@@ -287,6 +333,99 @@ func (q *Queries) CreateConversation(ctx context.Context, arg CreateConversation
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const inboxConversations = `-- name: InboxConversations :many
+SELECT c.id, c.business_id, c.customer_phone, c.status, c.opened_at, c.last_message_at, c.handed_off_at, c.closed_at, c.busy_until, c.taken_by, c.taken_by_name, c.taken_at, c.handoff_notified_at, COALESCE(lm.direction, '')::text AS last_direction, COALESCE(lm.kind, '')::text AS last_kind,
+       COALESCE(lm.body, '')::text AS last_body,
+       (lm.author_user_id IS NOT NULL)::boolean AS last_by_staff
+FROM assistant_conversations c
+LEFT JOIN LATERAL (
+    SELECT m.direction, m.kind, m.body, m.author_user_id FROM assistant_messages m
+    WHERE m.business_id = c.business_id AND m.conversation_id = c.id
+    ORDER BY m.created_at DESC, m.id DESC
+    LIMIT 1
+) lm ON true
+WHERE c.business_id = $1
+  AND c.status = ANY ($2::text[])
+  AND ($3::timestamptz IS NULL
+       OR (c.last_message_at, c.id) < ($3::timestamptz, $4::uuid))
+ORDER BY c.last_message_at DESC, c.id DESC
+LIMIT $5
+`
+
+type InboxConversationsParams struct {
+	BusinessID uuid.UUID
+	Statuses   []string
+	BeforeAt   *time.Time
+	BeforeID   *uuid.UUID
+	MaxRows    int32
+}
+
+type InboxConversationsRow struct {
+	ID                uuid.UUID
+	BusinessID        uuid.UUID
+	CustomerPhone     string
+	Status            string
+	OpenedAt          time.Time
+	LastMessageAt     time.Time
+	HandedOffAt       *time.Time
+	ClosedAt          *time.Time
+	BusyUntil         *time.Time
+	TakenBy           *uuid.UUID
+	TakenByName       *string
+	TakenAt           *time.Time
+	HandoffNotifiedAt *time.Time
+	LastDirection     string
+	LastKind          string
+	LastBody          string
+	LastByStaff       bool
+}
+
+// The team's inbox (BOT4): conversations of the business in the given states, the most recent
+// first, after a cursor (last_message_at, id), with their last message.
+func (q *Queries) InboxConversations(ctx context.Context, arg InboxConversationsParams) ([]InboxConversationsRow, error) {
+	rows, err := q.db.Query(ctx, inboxConversations,
+		arg.BusinessID,
+		arg.Statuses,
+		arg.BeforeAt,
+		arg.BeforeID,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []InboxConversationsRow{}
+	for rows.Next() {
+		var i InboxConversationsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.BusinessID,
+			&i.CustomerPhone,
+			&i.Status,
+			&i.OpenedAt,
+			&i.LastMessageAt,
+			&i.HandedOffAt,
+			&i.ClosedAt,
+			&i.BusyUntil,
+			&i.TakenBy,
+			&i.TakenByName,
+			&i.TakenAt,
+			&i.HandoffNotifiedAt,
+			&i.LastDirection,
+			&i.LastKind,
+			&i.LastBody,
+			&i.LastByStaff,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const insertInbound = `-- name: InsertInbound :execrows
@@ -322,8 +461,9 @@ func (q *Queries) InsertInbound(ctx context.Context, arg InsertInboundParams) (i
 }
 
 const insertOutbound = `-- name: InsertOutbound :exec
-INSERT INTO assistant_messages (id, business_id, conversation_id, direction, kind, body, buttons, status, created_at)
-VALUES ($1, $2, $3, 'OUT', $4, $5, $6, 'PENDING', $7)
+INSERT INTO assistant_messages (id, business_id, conversation_id, direction, kind, body, buttons, status, created_at,
+                                author_user_id, author_name)
+VALUES ($1, $2, $3, 'OUT', $4, $5, $6, 'PENDING', $7, $8, $9)
 `
 
 type InsertOutboundParams struct {
@@ -334,6 +474,8 @@ type InsertOutboundParams struct {
 	Body           string
 	Buttons        []byte
 	CreatedAt      time.Time
+	AuthorUserID   *uuid.UUID
+	AuthorName     *string
 }
 
 func (q *Queries) InsertOutbound(ctx context.Context, arg InsertOutboundParams) error {
@@ -345,6 +487,8 @@ func (q *Queries) InsertOutbound(ctx context.Context, arg InsertOutboundParams) 
 		arg.Body,
 		arg.Buttons,
 		arg.CreatedAt,
+		arg.AuthorUserID,
+		arg.AuthorName,
 	)
 	return err
 }
@@ -429,7 +573,7 @@ func (q *Queries) MarkProcessed(ctx context.Context, arg MarkProcessedParams) er
 }
 
 const openConversationForUpdate = `-- name: OpenConversationForUpdate :one
-SELECT id, business_id, customer_phone, status, opened_at, last_message_at, handed_off_at, closed_at, busy_until FROM assistant_conversations
+SELECT id, business_id, customer_phone, status, opened_at, last_message_at, handed_off_at, closed_at, busy_until, taken_by, taken_by_name, taken_at, handoff_notified_at FROM assistant_conversations
 WHERE business_id = $1 AND customer_phone = $2 AND status <> 'CLOSED'
 FOR UPDATE
 `
@@ -452,12 +596,16 @@ func (q *Queries) OpenConversationForUpdate(ctx context.Context, arg OpenConvers
 		&i.HandedOffAt,
 		&i.ClosedAt,
 		&i.BusyUntil,
+		&i.TakenBy,
+		&i.TakenByName,
+		&i.TakenAt,
+		&i.HandoffNotifiedAt,
 	)
 	return i, err
 }
 
 const pendingOutbound = `-- name: PendingOutbound :many
-SELECT id, business_id, conversation_id, direction, kind, body, buttons, wa_message_id, status, error_code, created_at, processed_at, sent_at FROM assistant_messages
+SELECT id, business_id, conversation_id, direction, kind, body, buttons, wa_message_id, status, error_code, created_at, processed_at, sent_at, author_user_id, author_name FROM assistant_messages
 WHERE business_id = $1 AND conversation_id = $2 AND direction = 'OUT' AND status = 'PENDING'
 ORDER BY created_at, id
 `
@@ -490,6 +638,8 @@ func (q *Queries) PendingOutbound(ctx context.Context, arg PendingOutboundParams
 			&i.CreatedAt,
 			&i.ProcessedAt,
 			&i.SentAt,
+			&i.AuthorUserID,
+			&i.AuthorName,
 		); err != nil {
 			return nil, err
 		}
@@ -564,7 +714,7 @@ func (q *Queries) PurgeMessages(ctx context.Context, createdAt time.Time) (int64
 }
 
 const receivedMessages = `-- name: ReceivedMessages :many
-SELECT id, business_id, conversation_id, direction, kind, body, buttons, wa_message_id, status, error_code, created_at, processed_at, sent_at FROM assistant_messages
+SELECT id, business_id, conversation_id, direction, kind, body, buttons, wa_message_id, status, error_code, created_at, processed_at, sent_at, author_user_id, author_name FROM assistant_messages
 WHERE business_id = $1 AND conversation_id = $2 AND direction = 'IN' AND status = 'RECEIVED'
 ORDER BY created_at, id
 `
@@ -597,6 +747,8 @@ func (q *Queries) ReceivedMessages(ctx context.Context, arg ReceivedMessagesPara
 			&i.CreatedAt,
 			&i.ProcessedAt,
 			&i.SentAt,
+			&i.AuthorUserID,
+			&i.AuthorName,
 		); err != nil {
 			return nil, err
 		}
@@ -609,7 +761,7 @@ func (q *Queries) ReceivedMessages(ctx context.Context, arg ReceivedMessagesPara
 }
 
 const recentMessages = `-- name: RecentMessages :many
-SELECT id, business_id, conversation_id, direction, kind, body, buttons, wa_message_id, status, error_code, created_at, processed_at, sent_at FROM assistant_messages
+SELECT id, business_id, conversation_id, direction, kind, body, buttons, wa_message_id, status, error_code, created_at, processed_at, sent_at, author_user_id, author_name FROM assistant_messages
 WHERE business_id = $1 AND conversation_id = $2
 ORDER BY created_at DESC, id DESC
 LIMIT $3
@@ -645,6 +797,8 @@ func (q *Queries) RecentMessages(ctx context.Context, arg RecentMessagesParams) 
 			&i.CreatedAt,
 			&i.ProcessedAt,
 			&i.SentAt,
+			&i.AuthorUserID,
+			&i.AuthorName,
 		); err != nil {
 			return nil, err
 		}
@@ -703,18 +857,23 @@ func (q *Queries) SaveOutboundResult(ctx context.Context, arg SaveOutboundResult
 
 const updateConversation = `-- name: UpdateConversation :exec
 UPDATE assistant_conversations
-SET status = $3, last_message_at = $4, handed_off_at = $5, closed_at = $6, busy_until = $7
+SET status = $3, last_message_at = $4, handed_off_at = $5, closed_at = $6, busy_until = $7,
+    taken_by = $8, taken_by_name = $9, taken_at = $10, handoff_notified_at = $11
 WHERE business_id = $1 AND id = $2
 `
 
 type UpdateConversationParams struct {
-	BusinessID    uuid.UUID
-	ID            uuid.UUID
-	Status        string
-	LastMessageAt time.Time
-	HandedOffAt   *time.Time
-	ClosedAt      *time.Time
-	BusyUntil     *time.Time
+	BusinessID        uuid.UUID
+	ID                uuid.UUID
+	Status            string
+	LastMessageAt     time.Time
+	HandedOffAt       *time.Time
+	ClosedAt          *time.Time
+	BusyUntil         *time.Time
+	TakenBy           *uuid.UUID
+	TakenByName       *string
+	TakenAt           *time.Time
+	HandoffNotifiedAt *time.Time
 }
 
 func (q *Queries) UpdateConversation(ctx context.Context, arg UpdateConversationParams) error {
@@ -726,6 +885,10 @@ func (q *Queries) UpdateConversation(ctx context.Context, arg UpdateConversation
 		arg.HandedOffAt,
 		arg.ClosedAt,
 		arg.BusyUntil,
+		arg.TakenBy,
+		arg.TakenByName,
+		arg.TakenAt,
+		arg.HandoffNotifiedAt,
 	)
 	return err
 }

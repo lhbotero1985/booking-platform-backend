@@ -93,3 +93,22 @@ DEV local (api/worker)                         Servidor QA (174.138.92.121)
    **Confirmar cambio / No, dejarla igual**; se aplican los plazos del negocio.
 5. Verificaciones útiles (base DEV):
    `SELECT kind, result, error_code, expires_at FROM assistant_proposals ORDER BY created_at DESC LIMIT 5;`
+
+## BOT4: bandeja del equipo
+
+1. `task migrate -- up` (migración 00061) y reconstruir la API y el worker.
+2. Desde el celular de prueba escribir **HUMANO** (o pedirle al asistente hablar con una persona).
+   El asistente responde que avisó al equipo y deja de responder. En Mailpit llega el correo
+   "Un cliente quiere hablar con una persona" a dueños, recepción y auxiliares (sin teléfono ni
+   texto del cliente).
+3. Sin el portal (lo hará el frontend), la bandeja se usa con la API y el token del dueño:
+   - `GET /api/v1/business/{id}/assistant/conversations?status=WAITING` → la conversación y
+     `waiting: 1`;
+   - `POST …/conversations/{conv}/take` → a nombre del dueño;
+   - `POST …/conversations/{conv}/messages` con `{"text":"…"}` → llega al celular desde el número
+     del negocio; lo que el cliente conteste queda en `GET …/conversations/{conv}`;
+   - `POST …/conversations/{conv}/release` → al cliente le llega "Te vuelve a atender el asistente"
+     y el asistente responde de nuevo (y sabe lo que escribió el equipo).
+4. Verificaciones útiles (base DEV):
+   `SELECT status, taken_by_name, handoff_notified_at FROM assistant_conversations ORDER BY last_message_at DESC LIMIT 3;`
+   `SELECT direction, author_name, left(body, 40) FROM assistant_messages ORDER BY created_at DESC LIMIT 6;`

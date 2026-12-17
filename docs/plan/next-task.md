@@ -1,6 +1,15 @@
 # Siguiente tarea
 
 ## Última tarea completada
+**2026-12-17 — BOT4 (bandeja del equipo) en `feature/bot4-assistant-inbox`:** cuando el cliente
+pide una persona se avisa por correo al equipo (uno por conversación cada 30 min); cualquier miembro
+ve la bandeja, toma la conversación, escribe desde el número del negocio (con su nombre) y la
+devuelve al asistente. API documentada en OpenAPI; aislamiento entre negocios en la suite de
+seguridad. `task check`, `sqlc:check`, integración ✅.
+**Sigue:** prueba en el celular (montaje local, la bandeja por API); prompt para el frontend
+(bandeja en el portal, ruta `/b/{negocio}/whatsapp`); con autorización: BOT2a, o el PR único a
+`qa`, despliegue en QA y limpieza del montaje.
+
 **2026-12-17 — BOT3 (agendar, cambiar y cancelar con botón) en `feature/bot3-assistant-booking`:**
 el modelo propone y el cliente confirma con un botón que atiende el servidor; nada se escribe sin
 el botón. `task check`, `sqlc:check`, integración (concurrencia incluida) ✅ y evaluación 47/47

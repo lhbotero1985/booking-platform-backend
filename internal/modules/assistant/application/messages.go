@@ -182,9 +182,15 @@ func (s *Service) ProcessConversation(ctx context.Context, businessID, conversat
 			}
 			return r, true
 		}
+		before := conv.Status
 		replies, wantsModel := s.turn(&conv, &contact, msgs, info, now, s.model != nil, accept)
 		if propErr != nil {
 			return propErr
+		}
+		if before != domain.ConversationHuman && conv.Status == domain.ConversationHuman {
+			if err := tx.QueueHandoffNotice(ctx, businessID, conv.ID); err != nil {
+				return err
+			}
 		}
 		if wantsModel {
 			n, err := tx.CountInboundSince(ctx, businessID, conv.CustomerPhone, now.Add(-time.Hour))
@@ -258,8 +264,10 @@ func (s *Service) answerWithModel(ctx context.Context, t modelTurn) error {
 			if strings.TrimSpace(reply.Text) != "" || usage.proposal == nil {
 				replies = []domain.Reply{reply}
 			}
-			if usage.handOff && cur.Status != domain.ConversationHuman {
-				cur.Status, cur.HandedOffAt = domain.ConversationHuman, now
+			if usage.handOff && cur.HandOff(now) {
+				if err := tx.QueueHandoffNotice(ctx, businessID, cur.ID); err != nil {
+					return err
+				}
 			}
 			if p := usage.proposal; p != nil && cur.Status == domain.ConversationBot {
 				// One open proposal per conversation: the newest replaces the others.
@@ -400,13 +408,13 @@ func (s *Service) turn(conv *domain.Conversation, contact *domain.Contact, msgs 
 		// the team (otherwise the menu it shows would not answer).
 		contact.OptedOutAt = time.Time{}
 		if conv.Status == domain.ConversationHuman {
-			conv.Status, conv.HandedOffAt = domain.ConversationBot, time.Time{}
+			_ = conv.Release() // HUMAN: never fails
 		}
 		last = domain.IntentMenu
 	case contact.OptedOut():
 		return nil, false
 	case conv.Status == domain.ConversationHuman:
-		return nil, false // the team answers from the business's phone (the inbox comes in BOT4)
+		return nil, false // the team answers from the inbox or the business's phone (BOT4)
 	}
 	var out []domain.Reply
 	if contact.NoticeVersion == "" {
@@ -422,7 +430,7 @@ func (s *Service) turn(conv *domain.Conversation, contact *domain.Contact, msgs 
 		}
 	}
 	if has(domain.IntentHuman) {
-		conv.Status, conv.HandedOffAt = domain.ConversationHuman, now
+		conv.HandOff(now)
 		last = domain.IntentHuman
 	}
 	if chat && last == domain.IntentChat {

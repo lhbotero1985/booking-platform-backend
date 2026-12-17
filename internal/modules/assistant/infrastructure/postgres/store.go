@@ -148,6 +148,8 @@ func (t *txStore) SaveConversation(ctx context.Context, c domain.Conversation) e
 	return t.q.UpdateConversation(ctx, sqlcgen.UpdateConversationParams{
 		BusinessID: c.BusinessID, ID: c.ID, Status: string(c.Status), LastMessageAt: c.LastMessageAt,
 		HandedOffAt: optTime(c.HandedOffAt), ClosedAt: optTime(c.ClosedAt), BusyUntil: optTime(c.BusyUntil),
+		TakenBy: optUUID(c.TakenBy), TakenByName: optString(c.TakenByName), TakenAt: optTime(c.TakenAt),
+		HandoffNotifiedAt: optTime(c.HandoffNotifiedAt),
 	})
 }
 
@@ -212,7 +214,7 @@ func (t *txStore) InsertOutbound(ctx context.Context, m domain.Message) error {
 	}
 	if err := t.q.InsertOutbound(ctx, sqlcgen.InsertOutboundParams{
 		ID: m.ID, BusinessID: m.BusinessID, ConversationID: m.ConversationID, Kind: string(m.Kind), Body: m.Body,
-		Buttons: buttons, CreatedAt: m.CreatedAt,
+		Buttons: buttons, CreatedAt: m.CreatedAt, AuthorUserID: optUUID(m.AuthorUserID), AuthorName: optString(m.AuthorName),
 	}); err != nil {
 		return err
 	}
@@ -276,7 +278,8 @@ func toConversation(r sqlcgen.AssistantConversation) domain.Conversation {
 	return domain.Conversation{
 		ID: r.ID, BusinessID: r.BusinessID, CustomerPhone: r.CustomerPhone, Status: domain.ConversationStatus(r.Status),
 		OpenedAt: r.OpenedAt, LastMessageAt: r.LastMessageAt, HandedOffAt: tm(r.HandedOffAt), ClosedAt: tm(r.ClosedAt),
-		BusyUntil: tm(r.BusyUntil),
+		BusyUntil: tm(r.BusyUntil), TakenBy: uid(r.TakenBy), TakenByName: str(r.TakenByName), TakenAt: tm(r.TakenAt),
+		HandoffNotifiedAt: tm(r.HandoffNotifiedAt),
 	}
 }
 
@@ -287,6 +290,7 @@ func toMessages(rows []sqlcgen.AssistantMessage) ([]domain.Message, error) {
 			ID: r.ID, BusinessID: r.BusinessID, ConversationID: r.ConversationID, Direction: domain.Direction(r.Direction),
 			Kind: domain.MessageKind(r.Kind), Body: r.Body, WAMessageID: str(r.WaMessageID), Status: domain.MessageStatus(r.Status),
 			ErrorCode: str(r.ErrorCode), CreatedAt: r.CreatedAt, ProcessedAt: tm(r.ProcessedAt), SentAt: tm(r.SentAt),
+			AuthorUserID: uid(r.AuthorUserID), AuthorName: str(r.AuthorName),
 		}
 		if len(r.Buttons) > 0 {
 			if err := json.Unmarshal(r.Buttons, &m.Buttons); err != nil {
@@ -397,4 +401,59 @@ func tm(t *time.Time) time.Time {
 		return time.Time{}
 	}
 	return *t
+}
+
+// Conversation implements application.Tx.
+func (t *txStore) Conversation(ctx context.Context, businessID, id uuid.UUID) (domain.Conversation, error) {
+	r, err := t.q.Conversation(ctx, sqlcgen.ConversationParams{BusinessID: businessID, ID: id})
+	if err != nil {
+		return domain.Conversation{}, notFound(err)
+	}
+	return toConversation(r), nil
+}
+
+// InboxConversations implements application.Tx.
+func (t *txStore) InboxConversations(ctx context.Context, businessID uuid.UUID, statuses []domain.ConversationStatus,
+	after *application.InboxCursor, limit int,
+) ([]application.InboxItem, error) {
+	arg := sqlcgen.InboxConversationsParams{BusinessID: businessID, MaxRows: int32(min(max(limit, 1), 500))} //nolint:gosec // bounded
+	for _, st := range statuses {
+		arg.Statuses = append(arg.Statuses, string(st))
+	}
+	if after != nil {
+		arg.BeforeAt, arg.BeforeID = &after.LastMessageAt, &after.ID
+	}
+	rows, err := t.q.InboxConversations(ctx, arg)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]application.InboxItem, 0, len(rows))
+	for _, r := range rows {
+		it := application.InboxItem{Conversation: toConversation(sqlcgen.AssistantConversation{
+			ID: r.ID, BusinessID: r.BusinessID, CustomerPhone: r.CustomerPhone, Status: r.Status, OpenedAt: r.OpenedAt,
+			LastMessageAt: r.LastMessageAt, HandedOffAt: r.HandedOffAt, ClosedAt: r.ClosedAt, BusyUntil: r.BusyUntil,
+			TakenBy: r.TakenBy, TakenByName: r.TakenByName, TakenAt: r.TakenAt, HandoffNotifiedAt: r.HandoffNotifiedAt,
+		})}
+		if r.LastDirection != "" {
+			it.Last = domain.Message{Direction: domain.Direction(r.LastDirection), Kind: domain.MessageKind(r.LastKind), Body: r.LastBody}
+			it.LastAuthor = it.Last.Author()
+			if r.LastByStaff {
+				it.LastAuthor = domain.AuthorStaff
+			}
+		}
+		out = append(out, it)
+	}
+	return out, nil
+}
+
+// CountWaiting implements application.Tx.
+func (t *txStore) CountWaiting(ctx context.Context, businessID uuid.UUID) (int, error) {
+	n, err := t.q.CountWaiting(ctx, businessID)
+	return int(n), err
+}
+
+// QueueHandoffNotice implements application.Tx.
+func (t *txStore) QueueHandoffNotice(ctx context.Context, businessID, conversationID uuid.UUID) error {
+	_, err := t.jobs.InsertTx(ctx, t.tx, worker.NotifyArgs{BusinessID: businessID, ConversationID: conversationID}, nil)
+	return err
 }

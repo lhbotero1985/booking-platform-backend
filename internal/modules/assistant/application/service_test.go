@@ -39,6 +39,8 @@ type env struct {
 	clock       *clock.Fixed
 	biz, other  uuid.UUID
 	owner, prof identity.Principal
+	recep       identity.Principal
+	notifier    *assistanttest.Notifier
 }
 
 const customer = "+573001112233"
@@ -50,13 +52,15 @@ func newEnv(t *testing.T, mut func(*application.Config)) *env {
 		clock: clock.NewFixed(time.Date(2026, 12, 17, 15, 0, 0, 0, time.UTC)),
 		biz:   uuid.Must(uuid.NewV7()), other: uuid.Must(uuid.NewV7()),
 		owner: identity.Principal{UserID: uuid.Must(uuid.NewV7())}, prof: identity.Principal{UserID: uuid.Must(uuid.NewV7())},
+		recep: identity.Principal{UserID: uuid.Must(uuid.NewV7())}, notifier: &assistanttest.Notifier{},
 	}
 	cfg := application.Config{Enabled: true, MaxInstances: 5, PublicAppURL: "https://app.example.test"}
 	if mut != nil {
 		mut(&cfg)
 	}
 	e.svc = application.NewService(application.Deps{
-		Store: e.store, Gateway: e.gw, Clock: e.clock, Config: cfg,
+		Store: e.store, Gateway: e.gw, Clock: e.clock, Config: cfg, Notifier: e.notifier,
+		Team: assistanttest.Team{e.biz: {e.owner.UserID: "Ana Dueña", e.prof.UserID: "Pedro Barbero", e.recep.UserID: "Rita  Recepción"}},
 		Businesses: assistanttest.Businesses{
 			e.biz:   {Name: "Barbería Don Pepe", Slug: "don-pepe", Open: true},
 			e.other: {Name: "Spa Otro", Slug: "spa-otro", Open: true},
@@ -64,6 +68,7 @@ func newEnv(t *testing.T, mut func(*application.Config)) *env {
 		Authz: roles{
 			e.owner.UserID: {e.biz: identity.RoleOwner, e.other: identity.RoleOwner},
 			e.prof.UserID:  {e.biz: identity.RoleProfessional},
+			e.recep.UserID: {e.biz: identity.RoleReception},
 		},
 	})
 	return e
@@ -100,9 +105,12 @@ func (e *env) runJobs(t *testing.T) {
 	for jobs := e.store.TakeJobs(); len(jobs) > 0; jobs = e.store.TakeJobs() {
 		for _, j := range jobs {
 			var err error
-			if j.Kind == "process" {
+			switch j.Kind {
+			case "process":
 				err = e.svc.ProcessConversation(ctx, j.BusinessID, j.ConversationID)
-			} else {
+			case "notify":
+				err = e.svc.NotifyHandoff(ctx, j.BusinessID, j.ConversationID)
+			default:
 				err = e.svc.SendPending(ctx, j.BusinessID, j.ConversationID)
 			}
 			if err != nil {

@@ -34,15 +34,19 @@ type AssistantContact struct {
 }
 
 type AssistantConversation struct {
-	ID            uuid.UUID
-	BusinessID    uuid.UUID
-	CustomerPhone string
-	Status        string
-	OpenedAt      time.Time
-	LastMessageAt time.Time
-	HandedOffAt   *time.Time
-	ClosedAt      *time.Time
-	BusyUntil     *time.Time
+	ID                uuid.UUID
+	BusinessID        uuid.UUID
+	CustomerPhone     string
+	Status            string
+	OpenedAt          time.Time
+	LastMessageAt     time.Time
+	HandedOffAt       *time.Time
+	ClosedAt          *time.Time
+	BusyUntil         *time.Time
+	TakenBy           *uuid.UUID
+	TakenByName       *string
+	TakenAt           *time.Time
+	HandoffNotifiedAt *time.Time
 }
 
 type AssistantMessage struct {
@@ -59,6 +63,8 @@ type AssistantMessage struct {
 	CreatedAt      time.Time
 	ProcessedAt    *time.Time
 	SentAt         *time.Time
+	AuthorUserID   *uuid.UUID
+	AuthorName     *string
 }
 
 type AssistantProposal struct {

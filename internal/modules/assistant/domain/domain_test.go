@@ -1,6 +1,7 @@
 package domain_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -185,5 +186,49 @@ func TestProposalButtonsAndExpiry(t *testing.T) {
 	p.UsedAt = now
 	if p.Open(now) {
 		t.Error("used is open")
+	}
+}
+
+func TestTakeAndRelease(t *testing.T) {
+	now := time.Date(2026, 12, 17, 15, 0, 0, 0, time.UTC)
+	a, b := uuid.New(), uuid.New()
+	c := domain.Conversation{Status: domain.ConversationBot}
+	if c.Waiting() || !errors.Is(c.Release(), domain.ErrNotTaken) {
+		t.Fatal("a conversation of the assistant is neither waiting nor releasable")
+	}
+	if !c.HandOff(now) || c.HandOff(now) || !c.Waiting() || !c.HandedOffAt.Equal(now) {
+		t.Fatalf("hand off: %+v", c)
+	}
+	if err := c.Take(a, "  Ana \n Dueña ", false, now); err != nil || c.TakenByName != "Ana Dueña" || c.Waiting() {
+		t.Fatalf("take: %+v %v", c, err)
+	}
+	if err := c.Take(a, "Ana", false, now); err != nil {
+		t.Fatalf("take again: %v", err)
+	}
+	if err := c.Take(b, "Beto", false, now); !errors.Is(err, domain.ErrTakenByOther) {
+		t.Fatalf("take another's: %v", err)
+	}
+	if err := c.Take(b, "", true, now); err != nil || c.TakenBy != b || c.TakenByName != "Equipo" {
+		t.Fatalf("force: %+v %v", c, err)
+	}
+	if err := c.Release(); err != nil || c.Status != domain.ConversationBot || c.TakenBy != uuid.Nil || !c.HandedOffAt.IsZero() {
+		t.Fatalf("release: %+v %v", c, err)
+	}
+	// Taking one of the assistant passes it to the team.
+	if err := c.Take(a, "Ana", false, now); err != nil || c.Status != domain.ConversationHuman || c.HandedOffAt.IsZero() {
+		t.Fatalf("take from the assistant: %+v %v", c, err)
+	}
+	closed := domain.Conversation{Status: domain.ConversationClosed}
+	if !errors.Is(closed.Take(a, "Ana", true, now), domain.ErrConversationClosed) || !errors.Is(closed.Release(), domain.ErrConversationClosed) {
+		t.Fatal("a closed conversation changed")
+	}
+	if n := domain.MemberName(strings.Repeat("ñ", 300)); len([]rune(n)) != domain.MaxNameLength {
+		t.Fatalf("name not bounded: %d", len([]rune(n)))
+	}
+	if m := (domain.Message{Direction: domain.Out, AuthorUserID: a}); m.Author() != domain.AuthorStaff {
+		t.Fatal("staff author")
+	}
+	if domain.ButtonText(domain.ProposalButtonID(uuid.New(), true)) == "" || domain.ButtonText(domain.ButtonHuman) != "🙋 Una persona" {
+		t.Fatal("button text")
 	}
 }

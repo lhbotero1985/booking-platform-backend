@@ -61,6 +61,7 @@ type geoEnv struct {
 	notif    *notifapp.Service
 	outbox   *notiftest.Store
 	assistGW *assistanttest.Gateway
+	assist   *assistantapp.Service
 	versions *appversionstest.Store
 }
 
@@ -121,9 +122,10 @@ func newGeoServer(t *testing.T) geoEnv {
 	}
 	e.assistGW = assistanttest.NewGateway()
 	assistant := assistantapp.NewService(assistantapp.Deps{
-		Store: assistanttest.NewStore(), Gateway: e.assistGW, Businesses: assistantBusinesses{biz}, Authz: e.identity, Clock: clk,
+		Store: assistanttest.NewStore(), Gateway: e.assistGW, Businesses: assistantBusinesses{biz}, Authz: e.identity, Team: e.identity, Clock: clk,
 		Config: assistantapp.Config{Enabled: true, MaxInstances: 5, PublicAppURL: "https://app.example.test"},
 	})
+	e.assist = assistant
 	e.modules = []RouteRegistrar{
 		idh, clinicalTokens, geographyhttp.New(geo, logger, idh.RequireAuth), versions, businesseshttp.New(biz, logger, idh.RequireAuth, nil).WithRatings(sched).WithDiscounts(cat),
 		subscriptionshttp.New(subs, logger, idh.RequireAuth),

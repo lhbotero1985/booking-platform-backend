@@ -1228,6 +1228,225 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
 
+  /api/v1/business/{businessId}/assistant/conversations:
+    parameters:
+      - name: businessId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Assistant]
+      operationId: listAssistantConversations
+      summary: The team's inbox of the WhatsApp assistant (any member)
+      description: |
+        BOT4. The business's conversations, the most recent first. `waiting` counts the
+        conversations passed to a person that no one took yet (the portal's badge; poll every
+        15–30 seconds while the page is open). The email to the team links to
+        `/b/{businessId}/whatsapp` in the businesses' web.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: "`OPEN` (default: with the assistant or the team), `WAITING`, `HUMAN`, `CLOSED` or `ALL` (`INVALID_STATUS`)."
+          schema:
+            type: string
+            enum: [OPEN, WAITING, HUMAN, CLOSED, ALL]
+        - name: cursor
+          in: query
+          required: false
+          description: The `nextCursor` of the previous page (`INVALID_CURSOR`).
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 30
+      responses:
+        "200":
+          description: A page of the inbox.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AssistantInboxPage" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/business/{businessId}/assistant/conversations/{conversationId}:
+    parameters:
+      - name: businessId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Assistant]
+      operationId: getAssistantConversation
+      summary: A conversation of the inbox with its last 200 messages, oldest first (any member)
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The conversation.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AssistantConversationDetail" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/business/{businessId}/assistant/conversations/{conversationId}/take:
+    parameters:
+      - name: businessId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Assistant]
+      operationId: takeAssistantConversation
+      summary: Take a conversation (any member)
+      description: |
+        The caller answers it from now on and the assistant stays silent; a conversation of the
+        assistant passes to the team. One another member took answers 409 `CONVERSATION_TAKEN`
+        unless `force` is true (ask first). A closed one answers 409 `CONVERSATION_CLOSED`.
+        Audited (`assistant.conversation_taken`). The body is optional.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AssistantTakeRequest" }
+      responses:
+        "200":
+          description: The conversation, taken by the caller.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AssistantConversation" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+
+  /api/v1/business/{businessId}/assistant/conversations/{conversationId}/messages:
+    parameters:
+      - name: businessId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Assistant]
+      operationId: replyAssistantConversation
+      summary: Write to the customer from the business's number (any member)
+      description: |
+        The text goes out from the business's WhatsApp (status `PENDING` until sent) and is
+        recorded with the caller's name. Writing takes the conversation when no one took it. 409:
+        `CONVERSATION_TAKEN` (another member answers it), `CONVERSATION_CLOSED`,
+        `CUSTOMER_OPTED_OUT` (the customer wrote STOP), `ASSISTANT_NOT_LINKED` or
+        `ASSISTANT_DISABLED`. 400: `text` `REQUIRED` or `TOO_LONG` (2000 characters).
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AssistantReplyRequest" }
+      responses:
+        "201":
+          description: The message, queued to be sent.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AssistantMessage" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+
+  /api/v1/business/{businessId}/assistant/conversations/{conversationId}/release:
+    parameters:
+      - name: businessId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Assistant]
+      operationId: releaseAssistantConversation
+      summary: Give a conversation back to the assistant (any member)
+      description: |
+        The customer is told the assistant answers again (unless they wrote STOP). A
+        conversation of the assistant answers 409 `CONVERSATION_NOT_TAKEN`; a closed one,
+        `CONVERSATION_CLOSED`. Audited (`assistant.conversation_released`).
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The conversation, with the assistant.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AssistantConversation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
   /api/v1/admin/businesses/{id}/whatsapp-limit:
     parameters:
       - $ref: "#/components/parameters/ResourceID"
@@ -11117,6 +11336,110 @@ components:
         channel: { $ref: "#/components/schemas/AssistantChannel" }
         qrCode: { type: [string, "null"], description: "PNG as a data URL (data:image/png;base64,…)." }
         pairingCode: { type: [string, "null"], description: Only when phoneNumber was sent. }
+    AssistantConversation:
+      type: object
+      additionalProperties: false
+      required: [id, customerPhone, status, waiting, takenBy, handedOffAt, openedAt, lastMessageAt, closedAt]
+      properties:
+        id: { type: string, format: uuid }
+        customerPhone: { type: string, description: The customer's WhatsApp number (E.164). }
+        status:
+          type: string
+          enum: [BOT, HUMAN, CLOSED]
+          description: BOT, the assistant answers; HUMAN, the team; CLOSED, idle 24 h (read only).
+        waiting: { type: boolean, description: HUMAN and no one took it. }
+        takenBy:
+          oneOf:
+            - type: "null"
+            - $ref: "#/components/schemas/AssistantTakenBy"
+        handedOffAt: { type: [string, "null"], format: date-time }
+        openedAt: { type: string, format: date-time }
+        lastMessageAt: { type: string, format: date-time }
+        closedAt: { type: [string, "null"], format: date-time }
+        lastMessage:
+          type: object
+          additionalProperties: false
+          description: Only in the list.
+          required: [author, kind, text, at]
+          properties:
+            author: { type: string, enum: [CUSTOMER, ASSISTANT, STAFF] }
+            kind: { type: string, description: "TEXT, BUTTON, AUDIO, OTHER, NOTICE, MENU or PROPOSAL." }
+            text: { type: string, description: Up to 140 characters; a button shows its label. }
+            at: { type: string, format: date-time }
+    AssistantTakenBy:
+      type: object
+      additionalProperties: false
+      description: The member who answers the conversation.
+      required: [userId, name, at]
+      properties:
+        userId: { type: string, format: uuid }
+        name: { type: string, description: The member's name when they took it. }
+        at: { type: string, format: date-time }
+    AssistantInboxPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor, waiting]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/AssistantConversation" }
+        nextCursor: { type: [string, "null"], description: null on the last page. }
+        waiting: { type: integer, minimum: 0, description: All the conversations of the business no one took. }
+    AssistantMessage:
+      type: object
+      additionalProperties: false
+      required: [id, direction, author, authorName, kind, text, buttons, status, createdAt, sentAt]
+      properties:
+        id: { type: string, format: uuid }
+        direction: { type: string, enum: [IN, OUT] }
+        author: { type: string, enum: [CUSTOMER, ASSISTANT, STAFF] }
+        authorName: { type: [string, "null"], description: The member who wrote it (STAFF). }
+        kind:
+          type: string
+          description: "TEXT, BUTTON (a button the customer pressed; text is its label), AUDIO and OTHER (no text), NOTICE, MENU or PROPOSAL."
+        text: { type: string }
+        buttons:
+          type: array
+          items: { type: string }
+          description: The labels of the buttons the message carried (outbound).
+        status:
+          type: string
+          enum: [RECEIVED, PROCESSED, PENDING, SENT, FAILED]
+        createdAt: { type: string, format: date-time }
+        sentAt: { type: [string, "null"], format: date-time }
+    AssistantConversationDetail:
+      type: object
+      additionalProperties: false
+      description: AssistantConversation (without lastMessage) with optedOut and the messages.
+      required: [id, customerPhone, status, waiting, takenBy, handedOffAt, openedAt, lastMessageAt, closedAt, optedOut, messages]
+      properties:
+        id: { type: string, format: uuid }
+        customerPhone: { type: string }
+        status: { type: string, enum: [BOT, HUMAN, CLOSED] }
+        waiting: { type: boolean }
+        takenBy:
+          oneOf:
+            - type: "null"
+            - $ref: "#/components/schemas/AssistantTakenBy"
+        handedOffAt: { type: [string, "null"], format: date-time }
+        openedAt: { type: string, format: date-time }
+        lastMessageAt: { type: string, format: date-time }
+        closedAt: { type: [string, "null"], format: date-time }
+        optedOut: { type: boolean, description: The customer wrote STOP; no one can write to them. }
+        messages:
+          type: array
+          items: { $ref: "#/components/schemas/AssistantMessage" }
+    AssistantTakeRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        force: { type: boolean, description: Take it from the member who has it. }
+    AssistantReplyRequest:
+      type: object
+      additionalProperties: false
+      required: [text]
+      properties:
+        text: { type: string, maxLength: 2000 }
     ProfessionalNotificationPreferences:
       type: object
       additionalProperties: false

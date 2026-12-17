@@ -86,6 +86,10 @@ el cliente** (no las del personal):
   *Actualización (BOT3, 2026-12-17):* la historia registra el actor `CUSTOMER` sin usuario (el
   cliente tocó el botón), como los botones de los recordatorios; el origen queda en `created_via`.
   Ver `docs/plan/decisions.md` (BOT3).
+  *Actualización (BOT4, 2026-12-17):* `pasar_a_humano` (y el botón o la palabra HUMANO) deja la
+  conversación en `HUMAN` y avisa por correo a dueños, recepción y auxiliares (uno por conversación
+  cada 30 min). Cualquier miembro la toma, escribe desde el número del negocio (queda con su nombre)
+  y la devuelve al asistente desde la bandeja del portal. Ver `docs/plan/decisions.md` (BOT4).
 
 ### 5. Herramientas del modelo
 

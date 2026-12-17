@@ -39,6 +39,13 @@ type Conversation struct {
 	ClosedAt      time.Time
 	// BusyUntil: the model is answering a turn until then (BOT2); other turns wait.
 	BusyUntil time.Time
+	// TakenBy is the member of the team answering it from the inbox (BOT4); uuid.Nil when no one
+	// took it. TakenByName is their name when they took it.
+	TakenBy     uuid.UUID
+	TakenByName string
+	TakenAt     time.Time
+	// HandoffNotifiedAt: when the team was last told by email that it waits for a person.
+	HandoffNotifiedAt time.Time
 }
 
 // Contact is a number that wrote to a business: the privacy notice it got and its STOP.
@@ -112,6 +119,10 @@ type Message struct {
 	CreatedAt      time.Time
 	ProcessedAt    time.Time
 	SentAt         time.Time
+	// AuthorUserID and AuthorName: the member of the team who wrote it from the inbox (BOT4);
+	// uuid.Nil for the customer's messages and the assistant's.
+	AuthorUserID uuid.UUID
+	AuthorName   string
 }
 
 // Button is a reply button of an outbound message.

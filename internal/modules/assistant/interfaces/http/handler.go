@@ -1,6 +1,6 @@
 // Package httpapi exposes the WhatsApp assistant (BOT1, ADR-0039, ADR-0040): the business's
-// number for its team (the owner links, switches and unlinks it) and the internal webhook where
-// Evolution posts the events of the businesses' instances.
+// number for its team (the owner links, switches and unlinks it), the team's inbox (BOT4) and the
+// internal webhook where Evolution posts the events of the businesses' instances.
 package httpapi
 
 import (
@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/application"
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/domain"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/httpx"
 )
@@ -32,18 +33,20 @@ type Service interface {
 	Link(ctx context.Context, p contract.Principal, businessID uuid.UUID, in application.LinkInput) (application.LinkResult, error)
 	Unlink(ctx context.Context, p contract.Principal, businessID uuid.UUID) error
 	SetEnabled(ctx context.Context, p contract.Principal, businessID uuid.UUID, enabled bool) (application.ChannelView, error)
+	Inbox
 }
 
 // Handler serves the team's endpoints.
 type Handler struct {
 	svc         Service
+	inbox       Inbox
 	logger      *slog.Logger
 	requireAuth httpx.Middleware
 }
 
 // New builds the handler. requireAuth is the identity module's authentication middleware.
 func New(svc Service, logger *slog.Logger, requireAuth httpx.Middleware) *Handler {
-	return &Handler{svc: svc, logger: logger, requireAuth: requireAuth}
+	return &Handler{svc: svc, inbox: svc, logger: logger, requireAuth: requireAuth}
 }
 
 // Routes registers the endpoints.
@@ -54,6 +57,7 @@ func (h *Handler) Routes(rt *httpx.Router) {
 	rt.Handle("PATCH "+base, auth(h.patch))
 	rt.Handle("DELETE "+base, auth(h.unlink))
 	rt.Handle("POST "+base+"/link", auth(h.link))
+	h.inboxRoutes(rt)
 }
 
 type channelDTO struct {
@@ -202,6 +206,16 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 			p.Errors = append(p.Errors, httpx.FieldError{Field: f.Field, Message: f.Code})
 		}
 		httpx.WriteProblem(w, r, p)
+	case errors.Is(err, application.ErrNotFound):
+		notFound(w, r)
+	case errors.Is(err, domain.ErrConversationClosed):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeConversationClosed, "the conversation ended; a new message of the customer opens another"))
+	case errors.Is(err, domain.ErrTakenByOther):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeConversationTaken, "another member of the team answers this conversation"))
+	case errors.Is(err, domain.ErrNotTaken):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeConversationNotTaken, "the assistant answers this conversation"))
+	case errors.Is(err, application.ErrOptedOut):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeCustomerOptedOut, "the customer asked not to be written"))
 	case errors.Is(err, application.ErrDisabled):
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeDisabled, "the WhatsApp assistant is not available"))
 	case errors.Is(err, application.ErrAlreadyLinked):

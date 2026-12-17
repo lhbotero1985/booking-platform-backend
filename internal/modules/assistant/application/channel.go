@@ -50,6 +50,10 @@ type Deps struct {
 	Knowledge Knowledge
 	// Booking carries out the proposals the customer accepts (BOT3); the model needs it.
 	Booking Booking
+	// Team names the members who answer from the inbox (BOT4); nil records them as "Equipo".
+	Team Team
+	// Notifier emails the team when a customer asks for a person (BOT4); nil sends nothing.
+	Notifier TeamNotifier
 }
 
 // Service implements the assistant use cases.
@@ -64,6 +68,8 @@ type Service struct {
 	model     Model
 	knowledge Knowledge
 	booking   Booking
+	team      Team
+	notifier  TeamNotifier
 }
 
 // NewService builds the service.
@@ -81,7 +87,7 @@ func NewService(d Deps) *Service {
 		d.Model = nil // the model needs the business's data and the bookings
 	}
 	return &Service{store: d.Store, gw: d.Gateway, biz: d.Businesses, authz: d.Authz, clock: d.Clock, logger: d.Logger, cfg: d.Config,
-		model: d.Model, knowledge: d.Knowledge, booking: d.Booking}
+		model: d.Model, knowledge: d.Knowledge, booking: d.Booking, team: d.Team, notifier: d.Notifier}
 }
 
 // Field error codes (Problem.errors[].message).

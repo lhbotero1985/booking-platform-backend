@@ -465,6 +465,9 @@ func historyOf(msgs []domain.Message) []Exchange {
 			text = "[Envió un archivo o una imagen]"
 		case m.Kind == domain.KindNotice:
 			continue
+		case m.Author() == domain.AuthorStaff:
+			// A person of the team answered from the inbox (BOT4): not the assistant's words.
+			text = "[" + m.AuthorName + ", del equipo del negocio, le escribió:] " + m.Body
 		default:
 			text = m.Body
 		}

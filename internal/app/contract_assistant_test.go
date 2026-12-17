@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"net/http"
 	"regexp"
 	"strings"
@@ -8,8 +9,10 @@ import (
 
 	"github.com/google/uuid"
 
+	assistantapp "github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/application"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/domain"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/geography/application/geotest"
+	identitycontract "github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/contract"
 )
 
 // TestContractAssistantChannel (BOT1): the owner links the business's WhatsApp number, sees it
@@ -50,4 +53,63 @@ func TestContractAssistantChannel(t *testing.T) {
 		t.Fatal("the instance survived the unlink")
 	}
 	c.callAuth(t, e.srv, http.MethodGet, "/api/v1/business/not-a-uuid/assistant/channel", "", owner, http.StatusNotFound)
+}
+
+// TestContractAssistantInbox (BOT4): a customer asks for a person; reception sees it waiting,
+// takes it, writes to the customer and gives it back; another member needs force to take it;
+// someone outside the business gets 404.
+func TestContractAssistantInbox(t *testing.T) {
+	c := loadContract(t)
+	e := newGeoServer(t)
+	ctx := context.Background()
+	owner := e.signIn(t, "dueno@example.com")
+	desk := e.signIn(t, "recepcion@example.com")
+	stranger := e.signIn(t, "ana@example.com")
+	idOf := func(s string) string { return regexp.MustCompile(`"id":"([^"]+)"`).FindStringSubmatch(s)[1] }
+	biz := idOf(c.callAuth(t, e.srv, http.MethodPost, "/api/v1/businesses", `{"types":["barberia"],"name":"Barbería Bandeja","contactPhone":"3001234567","cityId":"`+geotest.CaliID.String()+`","addressLine":"Calle 1"}`, owner, http.StatusCreated))
+	c.callAuth(t, e.srv, http.MethodPost, "/api/v1/business/"+biz+"/members", `{"email":"recepcion@example.com","role":"RECEPTION"}`, owner, http.StatusCreated)
+	c.callAuth(t, e.srv, http.MethodPost, "/api/v1/business/"+biz+"/assistant/channel/link", `{"acceptTerms":true,"termsVersion":"v1"}`, owner, http.StatusOK)
+	e.assistGW.Open("biz-"+biz, "+573009998877")
+	c.callAuth(t, e.srv, http.MethodGet, "/api/v1/business/"+biz+"/assistant/channel", "", owner, http.StatusOK)
+	bizID := uuid.MustParse(biz)
+	if err := e.assist.ReceiveMessage(ctx, domain.Inbound{Instance: domain.InstanceName(bizID), WAMessageID: "wa-1", From: "+573001112233", Kind: domain.KindText, Text: "HUMANO"}); err != nil {
+		t.Fatal(err)
+	}
+	page, err := e.assist.Inbox(ctx, identitycontract.Principal{UserID: e.users.User("dueno@example.com").ID()}, bizID, assistantapp.InboxQuery{})
+	if err != nil || len(page.Items) != 1 {
+		t.Fatalf("inbox: %+v %v", page, err)
+	}
+	conv := page.Items[0].Conversation.ID.String()
+	if err := e.assist.ProcessConversation(ctx, bizID, page.Items[0].Conversation.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.assist.SendPending(ctx, bizID, page.Items[0].Conversation.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	base := "/api/v1/business/" + biz + "/assistant/conversations"
+	if got := c.callAuth(t, e.srv, http.MethodGet, base+"?status=WAITING", "", desk, http.StatusOK); !strings.Contains(got, `"waiting":1`) ||
+		!strings.Contains(got, `"status":"HUMAN"`) || !strings.Contains(got, `"author":"ASSISTANT"`) {
+		t.Fatalf("waiting: %s", got)
+	}
+	c.callAuth(t, e.srv, http.MethodGet, base+"?status=NOPE", "", desk, http.StatusBadRequest)
+	c.callAuth(t, e.srv, http.MethodGet, base, "", stranger, http.StatusNotFound)
+	c.callAuth(t, e.srv, http.MethodGet, base+"/"+uuid.NewString(), "", desk, http.StatusNotFound)
+	if got := c.callAuth(t, e.srv, http.MethodPost, base+"/"+conv+"/take", "", desk, http.StatusOK); !strings.Contains(got, `"name":"QA"`) {
+		t.Fatalf("take: %s", got)
+	}
+	c.callAuth(t, e.srv, http.MethodPost, base+"/"+conv+"/take", `{}`, owner, http.StatusConflict)
+	c.callAuth(t, e.srv, http.MethodPost, base+"/"+conv+"/messages", `{"text":""}`, desk, http.StatusBadRequest)
+	if got := c.callAuth(t, e.srv, http.MethodPost, base+"/"+conv+"/messages", `{"text":"Hola, te atiende recepción"}`, desk, http.StatusCreated); !strings.Contains(got, `"author":"STAFF"`) {
+		t.Fatalf("reply: %s", got)
+	}
+	if got := c.callAuth(t, e.srv, http.MethodGet, base+"/"+conv, "", owner, http.StatusOK); !strings.Contains(got, `"optedOut":false`) ||
+		!strings.Contains(got, `"authorName":"QA"`) {
+		t.Fatalf("detail: %s", got)
+	}
+	c.callAuth(t, e.srv, http.MethodPost, base+"/"+conv+"/take", `{"force":true}`, owner, http.StatusOK)
+	if got := c.callAuth(t, e.srv, http.MethodPost, base+"/"+conv+"/release", "", desk, http.StatusOK); !strings.Contains(got, `"status":"BOT"`) || !strings.Contains(got, `"takenBy":null`) {
+		t.Fatalf("release: %s", got)
+	}
+	c.callAuth(t, e.srv, http.MethodPost, base+"/"+conv+"/release", "", desk, http.StatusConflict)
 }

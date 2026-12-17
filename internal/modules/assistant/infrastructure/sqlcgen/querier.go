@@ -19,11 +19,17 @@ type Querier interface {
 	CloseIdleConversations(ctx context.Context, arg CloseIdleConversationsParams) (int64, error)
 	CloseProposal(ctx context.Context, arg CloseProposalParams) error
 	ContactForUpdate(ctx context.Context, arg ContactForUpdateParams) (AssistantContact, error)
+	Conversation(ctx context.Context, arg ConversationParams) (AssistantConversation, error)
 	ConversationForUpdate(ctx context.Context, arg ConversationForUpdateParams) (AssistantConversation, error)
 	CountActiveChannels(ctx context.Context) (int64, error)
 	// Messages a number sent to the business since a time, in any conversation (hourly cap).
 	CountInboundSince(ctx context.Context, arg CountInboundSinceParams) (int64, error)
+	// Conversations passed to a person that no one of the team took yet.
+	CountWaiting(ctx context.Context, businessID uuid.UUID) (int64, error)
 	CreateConversation(ctx context.Context, arg CreateConversationParams) (int64, error)
+	// The team's inbox (BOT4): conversations of the business in the given states, the most recent
+	// first, after a cursor (last_message_at, id), with their last message.
+	InboxConversations(ctx context.Context, arg InboxConversationsParams) ([]InboxConversationsRow, error)
 	InsertInbound(ctx context.Context, arg InsertInboundParams) (int64, error)
 	InsertOutbound(ctx context.Context, arg InsertOutboundParams) error
 	// Proposals (BOT3).

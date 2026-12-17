@@ -10,13 +10,22 @@ import (
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/application"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/infrastructure/claude"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/infrastructure/gateway"
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/infrastructure/notice"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/infrastructure/postgres"
 	businesses "github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/contract"
 	identity "github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/clock"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/config"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/evolution"
+	"github.com/lhbotero1985/booking-platform-backend/internal/platform/mail"
 )
+
+// AssistantIdentity is what the assistant uses of identity: the authorization of the team's
+// endpoints and the names of its members (the inbox, BOT4).
+type AssistantIdentity interface {
+	identity.Authorizer
+	identity.Team
+}
 
 // AssistantBusinesses is what the assistant reads of the businesses.
 type AssistantBusinesses interface {
@@ -29,9 +38,10 @@ type AssistantBusinesses interface {
 // assistant's own webhook. With knowledge and booking (the worker: it runs the turns) and
 // ANTHROPIC_API_KEY, Claude answers the free text (BOT2) and proposes bookings, cancellations and
 // reschedules the customer accepts with a button (BOT3). Only the switches are logged, never a key
-// or token.
+// or token. With notifier (the worker) the team is told by email when a customer asks for a person.
 func NewAssistantService(cfg config.Config, pool *pgxpool.Pool, jobs postgres.JobInserter, biz AssistantBusinesses,
-	authz identity.Authorizer, knowledge application.Knowledge, booking application.Booking, logger *slog.Logger,
+	ids AssistantIdentity, knowledge application.Knowledge, booking application.Booking, notifier application.TeamNotifier,
+	logger *slog.Logger,
 ) *application.Service {
 	a := cfg.Assistant
 	var model application.Model
@@ -52,7 +62,9 @@ func NewAssistantService(cfg config.Config, pool *pgxpool.Pool, jobs postgres.Jo
 		Knowledge:  knowledge,
 		Booking:    booking,
 		Businesses: assistantBusinesses{biz},
-		Authz:      authz,
+		Authz:      ids,
+		Team:       ids,
+		Notifier:   notifier,
 		Clock:      clock.System{},
 		Logger:     logger,
 		Config: application.Config{
@@ -60,6 +72,19 @@ func NewAssistantService(cfg config.Config, pool *pgxpool.Pool, jobs postgres.Jo
 			MaxMessagesPerHour: a.MaxMessagesPerHour,
 		},
 	})
+}
+
+// NewAssistantNotifier emails the team of a business when a customer of its assistant asks for a
+// person (BOT4), through the platform's SMTP.
+func NewAssistantNotifier(cfg config.Config, team notice.Team) (*notice.Sender, error) {
+	mailer, err := mail.NewSMTP(mail.Config{
+		Host: cfg.SMTP.Host, Port: cfg.SMTP.Port, From: cfg.SMTP.From,
+		Username: cfg.SMTP.Username, Password: cfg.SMTP.Password, TLSMode: cfg.SMTP.TLSMode,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &notice.Sender{Team: team, Mailer: mailer, PortalURL: cfg.PublicAppURL}, nil
 }
 
 type assistantBusinesses struct{ biz AssistantBusinesses }

@@ -2595,3 +2595,22 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - **Prueba en el celular (2026-12-17):** ✅ agendar, cambiar la hora y cancelar con los botones, con
   Claude real (`test-results.md`).
 - **Sigue:** aprobación de BOT4 (bandeja del equipo) o BOT2a (notas de voz).
+
+## 2026-12-17 · BOT4 · Bandeja del equipo (local)
+
+- **Estado:** ✅ Código y pruebas en `feature/bot4-assistant-inbox` (nace de BOT3). Sin PR (un solo
+  PR a `qa` al final, con autorización). Falta la prueba en el celular.
+- **Cambio:**
+  - Migración 00061: quién tomó la conversación (`taken_by`, `taken_by_name`, `taken_at`), cuándo se
+    avisó al equipo (`handoff_notified_at`) y autor de los mensajes del equipo
+    (`author_user_id`, `author_name`); índice de la bandeja.
+  - API de la bandeja (cualquier miembro): `GET …/assistant/conversations`,
+    `GET …/conversations/{id}`, `POST …/take`, `POST …/messages`, `POST …/release` (OpenAPI).
+  - Aviso por correo al equipo (dueños, recepción y auxiliares) al pasar a una persona, uno por
+    conversación cada 30 min (job `assistant.notify_handoff`, paquete `assistant/infrastructure/notice`).
+  - Contrato `identity.Team` (nombre y correos de los miembros).
+  - El historial del modelo marca lo que escribió el equipo.
+- **Decisiones:** `decisions.md` (2026-12-17 · BOT4).
+- **Pruebas:** `test-results.md` (2026-12-17 · BOT4).
+- **Sigue:** prueba en el celular (montaje local); prompt para el frontend (bandeja en el portal);
+  aprobación de BOT2a o del PR a `qa`.

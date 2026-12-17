@@ -438,3 +438,39 @@ configurable desde su `.env`. Runbook `docs/operations/whatsapp-evolution.md`.
 - **Límite conocido:** si Evolution rechaza los botones, la propuesta llega como texto sin botones
   y no se puede aceptar escribiendo (a propósito: solo el botón confirma); el cliente puede pedir
   una persona. Con Evolution 2.4 los botones funcionan (BOT1).
+
+## 2026-12-17 · BOT4 — Bandeja del equipo (pasar a una persona; dentro del plan aprobado)
+
+- **Cualquier miembro atiende** (decisión 6): la bandeja la usan todos los roles del negocio
+  (`OWNER`, `PROFESSIONAL`, `RECEPTION`, `ASSISTANT`). Ver, tomar, escribir y devolver. Quien no
+  es miembro recibe 404 (como el resto de rutas del negocio).
+- **Tomar:** la conversación queda a nombre del miembro (`taken_by`, `taken_by_name`, `taken_at`)
+  y el asistente no responde. Tomar una del asistente la pasa al equipo. Tomar la de otro miembro
+  pide `force` (409 `CONVERSATION_TAKEN` sin él), para no pisarse sin querer; queda auditado con el
+  miembro anterior.
+- **Escribir:** sale por el número del negocio y se guarda con el nombre del miembro
+  (`assistant_messages.author_user_id`, `author_name`). Escribir sin haber tomado la conversación
+  la toma (si nadie la tenía). No se escribe a quien mandó STOP (409 `CUSTOMER_OPTED_OUT`), a una
+  conversación cerrada ni sin número conectado. Máximo 2 000 caracteres.
+- **El nombre se guarda como estaba** al tomar o escribir (no se busca después): la conversación
+  se borra a los 90 días y el registro "quién escribió qué" no cambia si el miembro se va.
+- **Devolver al asistente:** cualquier miembro; al cliente se le avisa ("Te vuelve a atender el
+  asistente…"), salvo que haya mandado STOP. INICIAR del cliente también devuelve la conversación
+  y borra quién la tenía.
+- **Aviso al equipo por correo** cuando el cliente pide una persona (botón, HUMANO o el modelo con
+  `pasar_a_humano`): a los roles que ven toda la agenda (`OWNER`, `RECEPTION`, `ASSISTANT`). Los
+  profesionales no reciben correo (lo ven en la bandeja): un correo por cada chat del negocio sería
+  ruido para ellos. **Uno por conversación cada 30 minutos** (un cliente que va y viene entre el
+  asistente y una persona no llena el correo); si alguien ya la tomó, no se envía. Job de River
+  `assistant.notify_handoff` en la misma transacción del cambio; el correo no lleva teléfono ni
+  texto del cliente, solo el enlace a la bandeja `/b/{negocio}/whatsapp` (ruta que creará el
+  frontend).
+- **El modelo distingue lo que escribió el equipo:** en su historial esos mensajes van marcados
+  "[Nombre, del equipo del negocio, le escribió:]" para que no los tome como propios al volver.
+  Sin cambio en las instrucciones (no hizo falta correr la evaluación).
+- **Lista de la bandeja:** de la más reciente a la más antigua, con cursor; filtros `OPEN`
+  (defecto), `WAITING`, `HUMAN`, `CLOSED`, `ALL`; `waiting` cuenta las que nadie tomó (la insignia
+  del portal; el portal consulta cada 15–30 s). Sin nombre del cliente en la lista por ahora (sería
+  una consulta más a `scheduling`); se puede agregar después.
+- **Nuevo contrato de identity `Team`** (`MemberName`, `MemberEmails` por roles), sin
+  autorización: lo usan casos de uso que ya autorizaron.

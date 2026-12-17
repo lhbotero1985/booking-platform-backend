@@ -166,6 +166,42 @@ type Tx interface {
 	// other modules' contracts join it (db.ContextWithTx), and an error of fn undoes only what fn
 	// did, leaving the transaction usable.
 	Savepoint(ctx context.Context, fn func(ctx context.Context) error) error
+
+	// Conversation reads a conversation without locking it; ErrNotFound (BOT4).
+	Conversation(ctx context.Context, businessID, id uuid.UUID) (domain.Conversation, error)
+	// InboxConversations lists the conversations of a business in the given states, the most
+	// recent first, after the cursor (nil: from the start), with their last message.
+	InboxConversations(ctx context.Context, businessID uuid.UUID, statuses []domain.ConversationStatus, after *InboxCursor, limit int) ([]InboxItem, error)
+	// CountWaiting counts the conversations passed to a person that no one took yet.
+	CountWaiting(ctx context.Context, businessID uuid.UUID) (int, error)
+	// QueueHandoffNotice queues the email to the team about a conversation passed to a person.
+	QueueHandoffNotice(ctx context.Context, businessID, conversationID uuid.UUID) error
+}
+
+// InboxCursor is where a page of the inbox ends (the last conversation's last_message_at and id).
+type InboxCursor struct {
+	LastMessageAt time.Time
+	ID            uuid.UUID
+}
+
+// InboxItem is a conversation of the inbox with its last message.
+type InboxItem struct {
+	Conversation domain.Conversation
+	// Last is the last message (only Direction, Kind and Body) and LastAuthor who wrote it; zero
+	// when the conversation has none left.
+	Last       domain.Message
+	LastAuthor domain.Author
+}
+
+// Team reads the members of a business (BOT4).
+type Team interface {
+	// MemberName is the full name of an active member; identity's ErrMemberNotFound otherwise.
+	MemberName(ctx context.Context, businessID, userID uuid.UUID) (string, error)
+}
+
+// TeamNotifier tells the team of a business that a customer waits for a person (BOT4).
+type TeamNotifier interface {
+	HandoffWaiting(ctx context.Context, businessID uuid.UUID, businessName string) error
 }
 
 // Usage is what the model did for a business (assistant_usage).

@@ -47,6 +47,20 @@ func (SendArgs) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{Queue: jobs.QueueAssistant, MaxAttempts: 5}
 }
 
+// NotifyArgs emails the team that a customer of a conversation waits for a person (BOT4).
+type NotifyArgs struct {
+	BusinessID     uuid.UUID `json:"business_id"`
+	ConversationID uuid.UUID `json:"conversation_id"`
+}
+
+// Kind implements river.JobArgs.
+func (NotifyArgs) Kind() string { return "assistant.notify_handoff" }
+
+// InsertOpts implements river.JobArgsWithInsertOpts.
+func (NotifyArgs) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{Queue: jobs.QueueAssistant, MaxAttempts: 5}
+}
+
 // MonitorArgs checks the linked numbers.
 type MonitorArgs struct{}
 
@@ -73,6 +87,7 @@ func (RetentionArgs) InsertOpts() river.InsertOpts {
 type Service interface {
 	ProcessConversation(ctx context.Context, businessID, conversationID uuid.UUID) error
 	SendPending(ctx context.Context, businessID, conversationID uuid.UUID) error
+	NotifyHandoff(ctx context.Context, businessID, conversationID uuid.UUID) error
 	MonitorChannels(ctx context.Context) error
 	Retention(ctx context.Context) error
 }
@@ -107,6 +122,17 @@ func (w *sendWorker) Work(ctx context.Context, job *river.Job[SendArgs]) error {
 
 func (w *sendWorker) Timeout(*river.Job[SendArgs]) time.Duration { return time.Minute }
 
+type notifyWorker struct {
+	river.WorkerDefaults[NotifyArgs]
+	svc Service
+}
+
+func (w *notifyWorker) Work(ctx context.Context, job *river.Job[NotifyArgs]) error {
+	return w.svc.NotifyHandoff(ctx, job.Args.BusinessID, job.Args.ConversationID)
+}
+
+func (w *notifyWorker) Timeout(*river.Job[NotifyArgs]) time.Duration { return time.Minute }
+
 type monitorWorker struct {
 	river.WorkerDefaults[MonitorArgs]
 	svc Service
@@ -132,6 +158,7 @@ func Register(workers *river.Workers, svc Service) error {
 	for _, add := range []func() error{
 		func() error { return river.AddWorkerSafely(workers, &processWorker{svc: svc}) },
 		func() error { return river.AddWorkerSafely(workers, &sendWorker{svc: svc}) },
+		func() error { return river.AddWorkerSafely(workers, &notifyWorker{svc: svc}) },
 		func() error { return river.AddWorkerSafely(workers, &monitorWorker{svc: svc}) },
 		func() error { return river.AddWorkerSafely(workers, &retentionWorker{svc: svc}) },
 	} {

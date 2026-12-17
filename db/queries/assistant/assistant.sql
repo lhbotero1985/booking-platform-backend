@@ -50,8 +50,36 @@ ON CONFLICT (business_id, customer_phone) WHERE status <> 'CLOSED' DO NOTHING;
 
 -- name: UpdateConversation :exec
 UPDATE assistant_conversations
-SET status = $3, last_message_at = $4, handed_off_at = $5, closed_at = $6, busy_until = $7
+SET status = $3, last_message_at = $4, handed_off_at = $5, closed_at = $6, busy_until = $7,
+    taken_by = $8, taken_by_name = $9, taken_at = $10, handoff_notified_at = $11
 WHERE business_id = $1 AND id = $2;
+
+-- name: Conversation :one
+SELECT * FROM assistant_conversations WHERE business_id = $1 AND id = $2;
+
+-- name: InboxConversations :many
+-- The team's inbox (BOT4): conversations of the business in the given states, the most recent
+-- first, after a cursor (last_message_at, id), with their last message.
+SELECT c.*, COALESCE(lm.direction, '')::text AS last_direction, COALESCE(lm.kind, '')::text AS last_kind,
+       COALESCE(lm.body, '')::text AS last_body,
+       (lm.author_user_id IS NOT NULL)::boolean AS last_by_staff
+FROM assistant_conversations c
+LEFT JOIN LATERAL (
+    SELECT m.direction, m.kind, m.body, m.author_user_id FROM assistant_messages m
+    WHERE m.business_id = c.business_id AND m.conversation_id = c.id
+    ORDER BY m.created_at DESC, m.id DESC
+    LIMIT 1
+) lm ON true
+WHERE c.business_id = @business_id
+  AND c.status = ANY (@statuses::text[])
+  AND (sqlc.narg(before_at)::timestamptz IS NULL
+       OR (c.last_message_at, c.id) < (sqlc.narg(before_at)::timestamptz, sqlc.narg(before_id)::uuid))
+ORDER BY c.last_message_at DESC, c.id DESC
+LIMIT @max_rows;
+
+-- name: CountWaiting :one
+-- Conversations passed to a person that no one of the team took yet.
+SELECT count(*) FROM assistant_conversations WHERE business_id = $1 AND status = 'HUMAN' AND taken_by IS NULL;
 
 -- name: InsertInbound :execrows
 INSERT INTO assistant_messages (id, business_id, conversation_id, direction, kind, body, wa_message_id, status, created_at)
@@ -68,8 +96,9 @@ UPDATE assistant_messages SET status = 'PROCESSED', processed_at = @processed_at
 WHERE business_id = @business_id AND id = ANY(@ids::uuid[]) AND direction = 'IN';
 
 -- name: InsertOutbound :exec
-INSERT INTO assistant_messages (id, business_id, conversation_id, direction, kind, body, buttons, status, created_at)
-VALUES ($1, $2, $3, 'OUT', $4, $5, $6, 'PENDING', $7);
+INSERT INTO assistant_messages (id, business_id, conversation_id, direction, kind, body, buttons, status, created_at,
+                                author_user_id, author_name)
+VALUES ($1, $2, $3, 'OUT', $4, $5, $6, 'PENDING', $7, $8, $9);
 
 -- name: LockConversationSending :exec
 SELECT pg_advisory_xact_lock(hashtextextended('assistant.send:' || sqlc.arg(conversation_id)::uuid::text, 0));
