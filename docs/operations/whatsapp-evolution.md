@@ -123,6 +123,10 @@ Solo con autorización del usuario y después de validar en QA. Diferencias:
       'umask 077; read -r p; echo "EVOLUTION_DB_PASSWORD=$p" >> /opt/booking/prod/.env'
   ```
 
+  El usuario `evolution` debe ser dueño de su base (Prisma crea el esquema `evolution_api`). Con la
+  URI del administrador (`/opt/booking/secrets/doadmin.url`, sin imprimirla):
+  `ALTER DATABASE evolution OWNER TO evolution`.
+
   Evolution usa TLS contra la CA del clúster y como máximo 3 conexiones.
 - **`.env`:** `COMPOSE_PROFILES=whatsapp-evolution`, `WHATSAPP_ENABLED=true`,
   `WHATSAPP_PROVIDER=evolution` y `EVOLUTION_API_KEY` generada en el servidor. Sin lista blanca:
@@ -130,13 +134,31 @@ Solo con autorización del usuario y después de validar en QA. Diferencias:
 - **Instancia:** `booka` (el valor por defecto de `EVOLUTION_INSTANCE` en PROD). Los pasos 3–5 son
   los de QA, con `INSTANCE=booka`.
 - **Tope diario de arranque:** `WHATSAPP_DAILY_LIMIT=200` mientras el número es nuevo.
-- **Licencia:** automática con `EVOLUTION_OPERATOR_EMAIL` (el correo con el que se activó QA).
+- **Licencia:** automática con `EVOLUTION_OPERATOR_EMAIL` si el correo ya se registró; si no (así
+  fue el 2026-12-15: QA se activó a mano y no guardó el correo), manual con el túnel de la sección
+  "Licencia", con `<proyecto>` = `booking-prod`.
 - **Botones:** paso 7 de QA, con un `EVOLUTION_WEBHOOK_TOKEN` propio de PROD (nunca el de QA).
+- **Un número, una instancia:** el número dedicado se vincula solo a PROD. Si también estuviera
+  vinculado a QA, la instancia de QA recibiría los toques de los clientes reales (números y nombres
+  en sus logs). Desvincular QA (`DELETE /instance/logout/booka-qa`) y apagar su WhatsApp con
+  `WHATSAPP_ENABLED=false` en su `.env` (`docker compose up -d api worker`).
+- **Orden:** primero desplegar el código (`qa → main`, `release-prod`), luego el `.env`, levantar
+  `evolution`, licencia, instancia, vincular y, al final, `WHATSAPP_ENABLED=true`
+  (`docker compose up -d api worker`). Log del worker esperado: `"buttons":true`,
+  "whatsapp phone linked" y nada de "webhook not configured".
+- **Estado (2026-12-15):** en PROD con 2.4.0-rc2 (P63), licencia activa, instancia `booka`
+  vinculada, botones encendidos, tope diario 200.
 
 ## Operación
 
 - **Teléfono desvinculado** (log del worker: `whatsapp phone not linked: scan the QR again`): los
   mensajes esperan y se reintentan (8 intentos con backoff). Repetir el paso 4.
+- **El celular se queda en "Iniciando sesión" o dice "código incorrecto":** no pedir otro código con
+  `logout` en medio. Tras emparejar, WhatsApp cierra la conexión (`stream errored out`, 515) y
+  Evolution debe reconectarse; si la instancia se marcó como cerrada, lo omite ("Instance is being
+  deleted/ended") y la sesión queda inválida (401). Arreglo: borrar la instancia
+  (`DELETE /instance/delete/<instancia>`), crearla de nuevo (paso 3), limpiar los dispositivos
+  vinculados en el celular y pedir un solo código (paso 4) con el celular listo para escribirlo.
 - **El celular del número dedicado** debe conectarse a internet al menos cada 14 días; si no,
   WhatsApp desvincula los dispositivos.
 - **Número bloqueado por WhatsApp:** los envíos fallan. Apagar WhatsApp (`WHATSAPP_ENABLED=false`

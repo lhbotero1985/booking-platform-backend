@@ -2426,3 +2426,26 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - **Sigue:** W1/W2 a PROD con autorización y respuesta a P63 (2.4.0-rc2 con licencia o 2.3.8 sin
   botones en PROD).
 
+## 2026-12-15 · Fase 13 · WhatsApp por Evolution en PROD (W1 + W2)
+
+- **Estado:** ✅ en PROD, autorizado por el usuario (P63: 2.4.0-rc2; desvincular QA; pasos 1–5).
+- **Código:** PR #158 `qa → main` (merge commit, 19/19 verificaciones) y `release-prod` de
+  `d158456` ✅; `/healthz` `d158456` local y por `api.booka.com.co`.
+- **Base:** `evolution` + usuario `evolution` en `booking-prod-db` (dueño de su base); contraseña
+  directo al `.env`. Evolution migró su esquema en el clúster.
+- **`.env` de PROD** (copias `.env.bak-before-evolution`, `.env.bak-before-whatsapp-on`): perfil
+  `whatsapp-evolution`, proveedor `evolution`, clave de API y secreto del webhook propios
+  (generados en el servidor), botones encendidos, `WHATSAPP_DAILY_LIMIT=200`, `WHATSAPP_ENABLED=true`.
+- **Licencia:** manual con el túnel (el correo del operador no estaba guardado); `active`.
+- **Vínculo:** instancia `booka`. El primer código vino antes de un `logout` y la sesión quedó
+  inválida (515 → "Instance is being deleted/ended" → 401); se borró y recreó la instancia y el
+  tercer código vinculó (`open`). Anotado en el runbook.
+- **Comprobado:** log del worker `provider=evolution`, `"buttons":true`, "whatsapp phone linked",
+  sin "webhook not configured"; `/webhook/find/booka` habilitado hacia la API interna con su
+  cabecera; `POST /webhooks/evolution` desde internet → 404.
+- **QA:** instancia `booka-qa` desvinculada (`close`); `WHATSAPP_ENABLED` de QA ahora se puede
+  apagar desde su `.env` (este PR) y se apaga al desplegarlo.
+- **Meta:** el negocio "Booka" quedó verificado en Meta (P17); falta número real y lo demás. El
+  usuario sigue con Evolution por ahora.
+- **Sigue:** prueba real en PROD con el número del usuario (cita en un negocio real, botones y
+  cancelación); más adelante, migrar a la API oficial de Meta.
