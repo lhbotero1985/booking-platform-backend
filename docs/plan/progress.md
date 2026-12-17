@@ -2449,3 +2449,31 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   usuario sigue con Evolution por ahora.
 - **Sigue:** prueba real en PROD con el número del usuario (cita en un negocio real, botones y
   cancelación); más adelante, migrar a la API oficial de Meta.
+
+## 2026-12-17 · Fase 13 · Incidente: páginas públicas de negocios en 404 en PROD
+
+- **Estado:** ✅ mitigado en PROD; arreglo permanente en `feature/web-api-internal-alias`.
+- **Síntoma:** tras el despliegue de `business-web` (00:32 UTC), `app.booka.com.co/<slug>`
+  respondía 404 y el sitemap no listaba negocios; la API pública sí los tenía.
+- **Causa:** las webs de PROD llaman a `API_INTERNAL_URL=http://api:8080`. La API de Booka
+  Clínica se une a `booking-prod_default` y Compose le da el alias `api` (su nombre de servicio),
+  así que `api` resolvía a las dos APIs (172.30.1.4 clínica primero). La clínica responde 404 a
+  `/businesses/*` y a `/plans`. Se manifestó tras el `release-prod` clínico de `afa6d6e`, que
+  recreó el contenedor. Caddy y el webhook de Evolution ya usaban `booka-api` (#148); las webs no.
+- **Mitigación (en el servidor):** `docker network disconnect` + `connect --alias clinical-api`
+  de `clinical-prod-api-1` en `booking-prod_default`: queda solo `clinical-api`. Sin reinicios.
+  **Se pierde en el próximo despliegue clínico** hasta que este arreglo llegue a PROD y se
+  redespliegue cada web.
+- **Arreglo:** `deploy/compose/prod/web/docker-compose.yml` → `http://booka-api:8080`. QA no
+  cambia (la API clínica de QA está en otro servidor).
+- **Prevención (decisión del usuario: las cuatro medidas):**
+  1. backend clínico: su servicio de PROD se llama `clinical-api` (rama
+     `feature/prod-service-clinical-api`);
+  2. CI (`lint`): falla si un archivo de la pila PROD usa `api:8080` sin `booka-`/`clinical-`;
+  3. `deploy.sh` (y `clinical-deploy`): tras las pruebas de humo, rollback si algún alias de las
+     redes del proyecto apunta a dos contenedores (salvo `web`); en un rollback solo avisa;
+  4. `prod-uptime`, job `public-pages`: un negocio real de la API debe tener página 200 y estar
+     en el sitemap, y la landing debe mostrar el primer plan de `/plans`.
+- **Sigue (en este orden):** PR a `qa` → `main` → `release-prod` de Booka (copia el compose de
+  las webs) → el frontend redespliega business-web, admin-web y clinical-web → recién entonces
+  el PR del backend clínico y su `release-prod`.

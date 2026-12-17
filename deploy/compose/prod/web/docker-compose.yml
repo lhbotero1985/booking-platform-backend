@@ -8,8 +8,10 @@ services:
     image: ${WEB_IMAGE:?missing}
     environment:
       # Server-side rendering of public pages (frontend ADR-F006) talks to the API inside the
-      # network, never through the Internet.
-      API_INTERNAL_URL: http://api:8080
+      # network, never through the Internet. Alias booka-api, never "api": Booka Clínica's API
+      # joins this network and Compose gives it the alias "api" too (its service name), so "api"
+      # resolves to both APIs (incident 2026-12-17: public business pages answered 404).
+      API_INTERNAL_URL: http://booka-api:8080
     networks:
       backend:
         aliases: ["${WEB_APP:?missing}"]
