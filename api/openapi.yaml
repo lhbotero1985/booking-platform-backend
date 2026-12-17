@@ -1188,8 +1188,13 @@ paths:
       description: |
         The owner accepts the terms (`currentTermsVersion`, text in assistant-plan.md §8) and gets a
         QR to scan in WhatsApp → Linked devices (it expires in about 40 seconds: call again for a
-        new one). With `phoneNumber` it also gets an 8-character code to type in WhatsApp instead.
-        Calling again while `LINKING` or `DISCONNECTED` restarts the link.
+        new one). With `phoneNumber` it gets instead an 8-character code to type in WhatsApp →
+        Linked devices → Link with phone number; WhatsApp replaces it about every 45 seconds, so
+        the panel shows it right away and asks for a new one when it expires (the same applies
+        after a QR: asking for a code then starts the session again for the number). Calling
+        again while `LINKING` or `DISCONNECTED` restarts the link. While linking, the panel polls
+        `GET …/assistant/channel` every few seconds until `CONNECTED`: that call also reopens
+        the session if WhatsApp's restart right after the pairing left it closed.
       security:
         - bearerAuth: []
         - sessionCookie: []

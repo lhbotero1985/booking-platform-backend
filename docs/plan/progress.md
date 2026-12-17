@@ -2541,3 +2541,9 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - **Pendiente de BOT1 (con autorización):** PR a `qa`; en QA, `.env` con `ASSISTANT_ENABLED=true`,
   allowlist y token generado en el servidor; vincular un número de prueba y probar el menú; prompt
   para el frontend (panel del dueño).
+- **Prueba local contra Evolution de QA (2026-12-17):** montaje con túnel SSH y relay temporal
+  (`docs/operations/assistant-local.md`); negocio sintético vinculado al celular de prueba del
+  usuario; aviso, menú, Servicios, Mis citas y Hablar con una persona ✅ en el celular. Se
+  encontraron y corrigieron dos errores de la vinculación por código (código tras un QR y
+  reconexión tras el reinicio 515) y se agregaron logs del motivo de descarte. Falta STOP/INICIAR
+  en el celular. El montaje sigue encendido hasta que el usuario pida limpiarlo.

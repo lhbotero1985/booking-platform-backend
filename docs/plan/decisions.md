@@ -356,3 +356,14 @@ configurable desde su `.env`. Runbook `docs/operations/whatsapp-evolution.md`.
   River no permite «único mientras corre» por conversación sin perder mensajes.
 - **Webhook interno con secreto propio** (`EVOLUTION_ASSISTANT_WEBHOOK_TOKEN`, distinto del de los
   recordatorios); Caddy ya responde 404 a `/webhooks/evolution*` desde internet.
+
+## 2026-12-17 · BOT1 — Vinculación por código y reconexión (Claude, tras la prueba local)
+
+- Si al pedir el código Evolution no lo da (la instancia quedó atada a un QR), la API cierra esa
+  sesión y la inicia otra vez para el número; antes consulta el estado y **nunca** cierra la sesión
+  de un número ya vinculado (lo registra como conectado). Recrear la instancia se descartó: el
+  borrado de Evolution es asíncrono.
+- Mientras el canal está en LINKING, `GET …/assistant/channel` reabre la sesión guardada si
+  Evolution la dejó cerrada (reinicio 515 tras vincular). Solo ahí, cuando el dueño está vinculando:
+  el monitor no lo hace, para no reiniciar QR de vinculaciones abandonadas.
+- El webhook y el servicio registran en debug el motivo de cada mensaje descartado (sin números).

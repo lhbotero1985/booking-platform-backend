@@ -78,6 +78,10 @@ func (h *Webhook) receive(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusBadRequest, httpx.CodeInvalidRequest, "invalid payload"))
 		return
 	}
+	if ev.Ignored != "" {
+		h.logger.DebugContext(r.Context(), "assistant event ignored", slog.String("request_id", httpx.RequestIDFrom(r.Context())),
+			slog.String("reason", ev.Ignored))
+	}
 	switch {
 	case ev.Message != nil:
 		err = h.svc.ReceiveMessage(r.Context(), *ev.Message)
@@ -98,6 +102,8 @@ func (h *Webhook) receive(w http.ResponseWriter, r *http.Request) {
 type Event struct {
 	Message    *domain.Inbound
 	Connection *application.ConnectionEvent
+	// Ignored says why a customer's message event gives nothing (for the logs; never a phone).
+	Ignored string
 }
 
 type rawEvent struct {
@@ -158,27 +164,33 @@ func ParseEvent(body []byte) (Event, error) {
 		}
 		return Event{Connection: &application.ConnectionEvent{Instance: e.Instance, State: d.State}}, nil
 	case "messages.upsert":
-		m, ok := parseMessage(e)
-		if !ok {
-			return Event{}, nil
+		m, why := parseMessage(e)
+		if why != "" {
+			return Event{Ignored: why}, nil
 		}
 		return Event{Message: &m}, nil
 	}
 	return Event{}, nil
 }
 
-func parseMessage(e rawEvent) (domain.Inbound, bool) {
+// parseMessage reads a customer's message; otherwise it says why the event is ignored.
+func parseMessage(e rawEvent) (domain.Inbound, string) {
 	var d rawMessage
 	if json.Unmarshal(e.Data, &d) != nil {
-		return domain.Inbound{}, false
+		return domain.Inbound{}, "unreadable"
 	}
 	k := d.Key
-	if k.FromMe || k.ID == "" || len(k.ID) > 200 || d.Message.ProtocolMessage != nil || d.Message.ReactionMessage != nil {
-		return domain.Inbound{}, false
+	switch {
+	case k.FromMe:
+		return domain.Inbound{}, "from_me"
+	case k.ID == "" || len(k.ID) > 200:
+		return domain.Inbound{}, "bad_id"
+	case d.Message.ProtocolMessage != nil || d.Message.ReactionMessage != nil:
+		return domain.Inbound{}, "protocol_or_reaction"
 	}
 	from := evolution.PhoneOf(k.RemoteJid, k.RemoteJidAlt, k.SenderPn)
 	if from == "" { // groups (@g.us), broadcasts and unknown addresses
-		return domain.Inbound{}, false
+		return domain.Inbound{}, "no_phone:" + jidKind(k.RemoteJid) + "/" + jidKind(k.RemoteJidAlt) + "/" + jidKind(k.SenderPn)
 	}
 	in := domain.Inbound{Instance: e.Instance, WAMessageID: k.ID, From: "+" + from}
 	if ts, err := d.MessageTimestamp.Int64(); err == nil && ts > 0 {
@@ -208,5 +220,17 @@ func parseMessage(e rawEvent) (domain.Inbound, bool) {
 	if in.Kind == domain.KindButton && (in.Text == "" || len(in.Text) > 100) {
 		in.Kind, in.Text = domain.KindOther, ""
 	}
-	return in, true
+	return in, ""
+}
+
+// jidKind names the kind of a WhatsApp address without its number (for the logs).
+func jidKind(jid string) string {
+	if jid == "" {
+		return "none"
+	}
+	_, domain, ok := strings.Cut(jid, "@")
+	if !ok {
+		return "bare"
+	}
+	return domain
 }

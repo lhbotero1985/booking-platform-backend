@@ -316,11 +316,17 @@ type Gateway struct {
 	// Fail, when set, is returned by the calls named by its key ("create", "connect", "text",
 	// "buttons", "fetch", "list").
 	Fail map[string]error
+	// Connects counts the calls to Connect and Logouts the calls to Logout, by instance.
+	Connects, Logouts map[string]int
+	// sessions holds the number a connecting instance started with ("" for a QR): like
+	// Evolution, a session started for a QR gives no pairing code until it is logged out.
+	sessions map[string]string
 }
 
 // NewGateway returns an empty gateway.
 func NewGateway() *Gateway {
-	return &Gateway{Instances: map[string]application.GatewayInstance{}, Webhooks: map[string]int{}, Fail: map[string]error{}}
+	return &Gateway{Instances: map[string]application.GatewayInstance{}, Webhooks: map[string]int{}, Fail: map[string]error{},
+		Connects: map[string]int{}, Logouts: map[string]int{}, sessions: map[string]string{}}
 }
 
 // Open marks an instance as linked to phone.
@@ -328,6 +334,16 @@ func (g *Gateway) Open(name, phone string) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.Instances[name] = application.GatewayInstance{Name: name, State: domain.GatewayOpen, Phone: phone}
+}
+
+// Close marks an instance as closed with its session kept, as Evolution leaves it when it does
+// not reconnect after WhatsApp asks for a restart (code 515) right after the pairing.
+func (g *Gateway) Close(name string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	in := g.Instances[name]
+	in.State = domain.GatewayClose
+	g.Instances[name] = in
 }
 
 // Messages returns what was sent.
@@ -357,11 +373,18 @@ func (g *Gateway) Connect(_ context.Context, name, number string) (application.G
 	if err := g.Fail["connect"]; err != nil {
 		return application.GatewayLink{}, err
 	}
+	g.Connects[name]++
 	in := g.Instances[name]
+	if in.State == domain.GatewayOpen {
+		return application.GatewayLink{}, nil // linked: neither QR nor code
+	}
+	if in.State != domain.GatewayConnecting {
+		g.sessions[name] = number
+	}
 	in.State = domain.GatewayConnecting
 	g.Instances[name] = in
 	l := application.GatewayLink{QR: "data:image/png;base64,QR"}
-	if number != "" {
+	if g.sessions[name] != "" {
 		l.PairingCode = "ABCD1234"
 	}
 	return l, nil
@@ -407,6 +430,8 @@ func (g *Gateway) SetWebhook(_ context.Context, name string) error {
 func (g *Gateway) Logout(_ context.Context, name string) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	g.Logouts[name]++
+	delete(g.sessions, name)
 	if in, ok := g.Instances[name]; ok {
 		in.State, in.Phone = domain.GatewayClose, ""
 		g.Instances[name] = in

@@ -127,3 +127,22 @@ func TestWebhookSecret(t *testing.T) {
 		t.Fatalf("without a token the webhook must not exist: %d", w.Code)
 	}
 }
+
+// The logs say why a message event was ignored, never with the number.
+func TestParseEventIgnoredReason(t *testing.T) {
+	cases := map[string]string{
+		msg(instance, `{"id":"WA1","fromMe":true,"remoteJid":"573001112233@s.whatsapp.net"}`, `{"conversation":"hola"}`): "from_me",
+		msg(instance, `{"id":"WA1","remoteJid":"12345@lid"}`, `{"conversation":"hola"}`):                                 "no_phone:lid/none/none",
+		msg(instance, `{"id":"WA1","remoteJid":"1203630@g.us"}`, `{"conversation":"hola"}`):                              "no_phone:g.us/none/none",
+		msg(instance, fromCustomer, `{"reactionMessage":{"text":"👍"}}`):                                                  "protocol_or_reaction",
+	}
+	for body, want := range cases {
+		ev, err := httpapi.ParseEvent([]byte(body))
+		if err != nil || ev.Message != nil || ev.Ignored != want {
+			t.Errorf("%s: got %q %v, want %q", body, ev.Ignored, err, want)
+		}
+		if strings.Contains(ev.Ignored, "12345") || strings.Contains(ev.Ignored, "1203630") {
+			t.Errorf("reason quotes the number: %q", ev.Ignored)
+		}
+	}
+}

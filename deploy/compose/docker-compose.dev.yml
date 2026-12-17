@@ -44,6 +44,15 @@ services:
       SMTP_TLS: none
       # Memory budget: ARGON2_MAX_CONCURRENT x 64 MiB must fit in mem_limit with headroom.
       ARGON2_MAX_CONCURRENT: "2"
+      # WhatsApp assistant (BOT1): off unless ASSISTANT_ENABLED=true in .env. To try it against
+      # QA's Evolution: docs/operations/assistant-local.md (SSH tunnels, never a QA secret in Git).
+      EVOLUTION_API_URL: ${EVOLUTION_API_URL:-}
+      EVOLUTION_API_KEY: ${EVOLUTION_API_KEY:-}
+      ASSISTANT_ENABLED: ${ASSISTANT_ENABLED:-false}
+      ASSISTANT_ALLOWLIST: ${ASSISTANT_ALLOWLIST:-}
+      ASSISTANT_MAX_INSTANCES: ${ASSISTANT_MAX_INSTANCES:-5}
+      EVOLUTION_ASSISTANT_WEBHOOK_TOKEN: ${EVOLUTION_ASSISTANT_WEBHOOK_TOKEN:-}
+      EVOLUTION_ASSISTANT_WEBHOOK_URL: ${EVOLUTION_ASSISTANT_WEBHOOK_URL:-http://api:8080/webhooks/evolution/assistant}
       # Images of businesses and professionals: a volume (the container is read-only).
       MEDIA_DIR: /data/media
     volumes:
@@ -78,6 +87,15 @@ services:
       SMTP_PORT: "1025"
       SMTP_TLS: none
       ARGON2_MAX_CONCURRENT: "1"
+      # WhatsApp assistant (BOT1): off unless ASSISTANT_ENABLED=true in .env. To try it against
+      # QA's Evolution: docs/operations/assistant-local.md (SSH tunnels, never a QA secret in Git).
+      EVOLUTION_API_URL: ${EVOLUTION_API_URL:-}
+      EVOLUTION_API_KEY: ${EVOLUTION_API_KEY:-}
+      ASSISTANT_ENABLED: ${ASSISTANT_ENABLED:-false}
+      ASSISTANT_ALLOWLIST: ${ASSISTANT_ALLOWLIST:-}
+      ASSISTANT_MAX_INSTANCES: ${ASSISTANT_MAX_INSTANCES:-5}
+      EVOLUTION_ASSISTANT_WEBHOOK_TOKEN: ${EVOLUTION_ASSISTANT_WEBHOOK_TOKEN:-}
+      EVOLUTION_ASSISTANT_WEBHOOK_URL: ${EVOLUTION_ASSISTANT_WEBHOOK_URL:-http://api:8080/webhooks/evolution/assistant}
       # The deletion of a business whose retention ended removes its images (ADR-0025).
       MEDIA_DIR: /data/media
     volumes:

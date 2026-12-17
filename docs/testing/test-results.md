@@ -2353,3 +2353,21 @@ Rama `feature/phase13-prod-stack` (desde `qa` `ee56712`).
 | `task test:integration` (suite completa) | ✅ exit 0 | |
 | Compose QA/PROD (`yaml.safe_load`) | ✅ | api y worker reciben `ASSISTANT_*` y `EVOLUTION_ASSISTANT_WEBHOOK_*`; Caddy ya responde 404 a `/webhooks/evolution*`. |
 | Prueba con un número real en QA | ⏳ pendiente | Requiere PR y despliegue autorizados. |
+
+## 2026-12-17 · BOT1 · Prueba local contra Evolution de QA (`docs/operations/assistant-local.md`)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| Túnel `-L` a Evolution de QA desde Docker local | ✅ 200 | `host.docker.internal:18080`. |
+| Evolution → `booka-local-relay` → socket → API local (`/healthz`) | ✅ | Primer intento "Permission denied": sin capacidades, root no abre el socket de `deploy`; corregido con `--user` de `deploy`. |
+| `task migrate -- up` en la base local `booking_dev` | ❌ migración 6 (FK de `memberships` con datos viejos) | No se borró; se creó `booking_bot` y migró 1–57 ✅. |
+| Dueño y negocio sintéticos (registro, Mailpit, login, alta) | ✅ 202/200/200/201 | "Barbería Bot Local", ACTIVE. |
+| `POST …/assistant/channel/link` (QR) | ✅ 200 LINKING + QR | |
+| Mismo endpoint con `phoneNumber` después del QR | ❌ 200 sin `pairingCode` | Error de BOT1, corregido abajo. Código obtenido a mano (logout + connect). |
+| Primer código escrito en el celular | ❌ "código incorrecto" | Evolution lo renueva cada ~45 s; el segundo, pedido con la pantalla abierta, funcionó. |
+| Tras vincular | ❌ instancia `close`, LINKING | Reinicio 515 ignorado (`isDeleting` por el logout). `GET /instance/connect` sin número → `open`; canal CONNECTED ✅. |
+| Primeros ~10 mensajes al número del negocio | ⚠️ webhooks 200, nada guardado | Descartados sin registro del motivo; se agregaron logs de motivo (sin números). |
+| "Hola" desde un número agregado a la lista | ✅ aviso + menú enviados | Luego Servicios ✅, Mis citas ✅, Hablar con una persona ✅ (conversación HUMAN). Constancia del aviso v1 guardada. Sin descartes ni fallos de envío. |
+| Pruebas en `captest-pair` (desechable, borrada) | — | QR primero → sin código; borrar y recrear de inmediato → 403; instancia nueva con número → código; logout → código nuevo. |
+| `TestLinkPairingCodeAfterQR`, `TestLinkPairingCodeNeverLogsOutALinkedPhone`, `TestChannelReconnectsWhileLinking`, `TestParseEventIgnoredReason` | ✅ | Las tres de vinculación fallan con el código anterior (comprobado). |
+| STOP / INICIAR en el celular | ⏳ pendiente | |

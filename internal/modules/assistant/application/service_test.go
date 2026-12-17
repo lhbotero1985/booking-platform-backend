@@ -459,3 +459,85 @@ func TestMonitorAndRetention(t *testing.T) {
 		t.Fatalf("%d messages older than 90 days kept", len(e.store.Messages))
 	}
 }
+
+// The owner first asks for a QR and then for a pairing code (found in the local test against
+// QA's Evolution, 2026-12-17): Evolution gives no code while the QR session is open, so the
+// session is logged out and started again for the number.
+func TestLinkPairingCodeAfterQR(t *testing.T) {
+	e := newEnv(t, nil)
+	ctx := context.Background()
+	name := domain.InstanceName(e.biz)
+	res, err := e.svc.Link(ctx, e.owner, e.biz, terms)
+	if err != nil || res.QR == "" || res.PairingCode != "" {
+		t.Fatalf("QR link %+v %v", res, err)
+	}
+	in := terms
+	in.PhoneNumber = "+573009998877"
+	res, err = e.svc.Link(ctx, e.owner, e.biz, in)
+	if err != nil || res.PairingCode == "" {
+		t.Fatalf("code after QR %+v %v", res, err)
+	}
+	if e.gw.Logouts[name] != 1 {
+		t.Fatalf("logouts = %d, want 1", e.gw.Logouts[name])
+	}
+	// Asked again while that code is valid: the same session, no second logout.
+	if res, err = e.svc.Link(ctx, e.owner, e.biz, in); err != nil || res.PairingCode == "" || e.gw.Logouts[name] != 1 {
+		t.Fatalf("code again %+v %v logouts=%d", res, err, e.gw.Logouts[name])
+	}
+}
+
+// A phone that is already linked (the webhook has not arrived yet) is never logged out to give a
+// code: the channel is recorded as connected.
+func TestLinkPairingCodeNeverLogsOutALinkedPhone(t *testing.T) {
+	e := newEnv(t, nil)
+	ctx := context.Background()
+	name := domain.InstanceName(e.biz)
+	if _, err := e.svc.Link(ctx, e.owner, e.biz, terms); err != nil {
+		t.Fatal(err)
+	}
+	e.gw.Open(name, "+573009998877")
+	in := terms
+	in.PhoneNumber = "+573009998877"
+	if _, err := e.svc.Link(ctx, e.owner, e.biz, in); !errors.Is(err, application.ErrAlreadyLinked) {
+		t.Fatalf("link of a linked phone: %v", err)
+	}
+	if e.gw.Logouts[name] != 0 || e.store.Channels[e.biz].Status != domain.ChannelConnected {
+		t.Fatalf("logouts=%d status=%s", e.gw.Logouts[name], e.store.Channels[e.biz].Status)
+	}
+}
+
+// After the phone accepts the code, Evolution may leave the instance closed (restart 515 skipped):
+// while the owner is linking, asking for the state reopens the saved session; a linked or
+// unlinked channel is never reconnected this way.
+func TestChannelReconnectsWhileLinking(t *testing.T) {
+	e := newEnv(t, nil)
+	ctx := context.Background()
+	name := domain.InstanceName(e.biz)
+	in := terms
+	in.PhoneNumber = "+573009998877"
+	if _, err := e.svc.Link(ctx, e.owner, e.biz, in); err != nil {
+		t.Fatal(err)
+	}
+	before := e.gw.Connects[name]
+	e.gw.Close(name)
+	v, err := e.svc.Channel(ctx, e.owner, e.biz)
+	if err != nil || v.Status != string(domain.ChannelLinking) || e.gw.Connects[name] != before+1 {
+		t.Fatalf("reconnect: %+v %v connects=%d", v, err, e.gw.Connects[name]-before)
+	}
+	if e.gw.Instances[name].State != domain.GatewayConnecting {
+		t.Fatalf("state after reconnect %s", e.gw.Instances[name].State)
+	}
+	e.gw.Open(name, "+573009998877")
+	if v, err = e.svc.Channel(ctx, e.owner, e.biz); err != nil || v.Status != string(domain.ChannelConnected) {
+		t.Fatalf("linked: %+v %v", v, err)
+	}
+	// Linked, then the phone drops: DISCONNECTED, and GET does not reconnect it.
+	e.gw.Close(name)
+	before = e.gw.Connects[name]
+	if err := e.svc.ReceiveConnection(ctx, application.ConnectionEvent{Instance: name, State: domain.GatewayClose}); err != nil {
+		t.Fatal(err)
+	}
+	if v, err = e.svc.Channel(ctx, e.owner, e.biz); err != nil || v.Status != string(domain.ChannelDisconnected) || e.gw.Connects[name] != before {
+		t.Fatalf("disconnected: %+v %v connects=%d", v, err, e.gw.Connects[name]-before)
+	}
+}

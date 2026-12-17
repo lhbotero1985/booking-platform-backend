@@ -1,0 +1,69 @@
+# Asistente de WhatsApp: prueba local contra Evolution de QA
+
+Cómo probar el asistente (BOT1+) desde el entorno DEV local usando el servidor Evolution de QA,
+sin desplegar y sin tocar la API ni el worker de QA. Usado por primera vez el 2026-12-17.
+
+> Reglas: nada de esto va a Git (`.env` está ignorado); nunca imprimir la llave de Evolution,
+> el token del webhook ni números completos; **no tocar la instancia `booka-qa`** (es la de los
+> recordatorios de QA). Antes de cualquier acción sobre Evolution de QA, decir qué instancia se
+> toca y por qué.
+
+## 1. Cómo se conecta
+
+```
+DEV local (api/worker)                         Servidor QA (174.138.92.121)
+  api ──► host.docker.internal:18080 ──ssh -L──► Evolution (red booking-qa_whatsapp, :8080)
+  api ◄── 127.0.0.1:8080 ◄──ssh -R (socket)──── booka-local-relay (socat) ◄── webhook de Evolution
+```
+
+- **Ida:** túnel `-L` desde `127.0.0.1:18080` a la IP del contenedor Evolution en la red
+  `booking-qa_whatsapp` (`docker inspect booking-qa-evolution-1`).
+- **Vuelta:** el sshd de QA tiene `GatewayPorts no` y el firewall bloquea contenedor → host, así
+  que el túnel `-R` publica un **socket Unix** (`/home/deploy/booka-relay.sock`, solo `deploy`) y
+  un contenedor temporal `booka-local-relay` (socat, sin capacidades, 32 MiB, uid de `deploy`) en
+  la red de WhatsApp lo expone como `http://booka-local-relay:8099`. No se cambia la configuración
+  del servidor.
+
+## 2. Pasos
+
+1. **`.env` local** (copia de respaldo antes). Variables, con la llave y la lista copiadas del
+   `.env` de QA **sin imprimirlas** (`ssh … 'grep ^EVOLUTION_API_KEY= …' | cut -d= -f2-`) y un
+   token nuevo (`openssl rand -hex 24`):
+   `ASSISTANT_ENABLED=true`, `EVOLUTION_API_URL=http://host.docker.internal:18080`,
+   `EVOLUTION_API_KEY=…`, `ASSISTANT_ALLOWLIST=…` (E.164, coma),
+   `EVOLUTION_ASSISTANT_WEBHOOK_TOKEN=…`,
+   `EVOLUTION_ASSISTANT_WEBHOOK_URL=http://booka-local-relay:8099/webhooks/evolution/assistant`.
+   Si la base local está atrasada, usar una base nueva (`CREATE DATABASE booking_bot` +
+   `postgis`, y `POSTGRES_DB=booking_bot`) en lugar de borrar la existente.
+2. **Túnel** (en segundo plano):
+   `ssh deploy@QA 'rm -f /home/deploy/booka-relay.sock'` y luego
+   `ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -L 127.0.0.1:18080:<IP evolution>:8080 -R /home/deploy/booka-relay.sock:127.0.0.1:8080 deploy@QA`.
+3. **Relay en QA** (después del túnel, para que el socket exista):
+   `docker run -d --rm --name booka-local-relay --network booking-qa_whatsapp --memory 32m --cap-drop ALL --read-only --user "$(id -u):$(id -g)" -v /home/deploy/booka-relay.sock:/relay.sock alpine/socat TCP-LISTEN:8099,fork,reuseaddr UNIX-CONNECT:/relay.sock`.
+   Comprobar desde Evolution: `docker exec booking-qa-evolution-1 node -e 'fetch("http://booka-local-relay:8099/healthz")…'` → la versión local.
+4. **DEV:** `task up`, `task migrate -- up`, reiniciar el worker; el log del worker muestra
+   `"whatsapp assistant","enabled":true`.
+5. **Dueño y negocio sintéticos:** registro, verificación por Mailpit, login y
+   `POST /api/v1/businesses` (como `scripts/e2e-qa.sh`).
+6. **Vincular:** `POST /api/v1/business/{id}/assistant/channel/link` con
+   `{"acceptTerms":true,"termsVersion":"v1"}` (QR) o con `phoneNumber` (código de 8 caracteres).
+   El QR vence en ~40 s y el código se renueva cada ~45 s: pedirlo cuando la persona ya tenga
+   abierta la pantalla de WhatsApp. Luego `GET …/assistant/channel` hasta `CONNECTED`.
+7. **Probar:** desde un número de la lista, escribir al número vinculado. Si no responde, el log
+   de la API dice por qué (`assistant event ignored` / `assistant message dropped`, con `reason`).
+
+## 3. Limpieza
+
+1. En QA: `docker rm -f booka-local-relay`, `rm -f /home/deploy/booka-relay.sock`, y borrar la
+   instancia `biz-<id>` de la prueba (`DELETE /instance/logout/…` y `/instance/delete/…`); confirmar
+   con `fetchInstances` que `booka-qa` sigue igual.
+2. Local: cerrar el túnel y restaurar el `.env` desde la copia.
+
+## 4. Lo que encontró la primera prueba (2026-12-17)
+
+- Evolution ata una instancia que espera vinculación a su primera sesión: tras un QR no da código
+  hasta cerrar la sesión. Recrear la instancia no sirve (el borrado es asíncrono: 403 "ya existe").
+- Tras cerrar la sesión, Evolution 2.4.0-rc2 queda con `isDeleting` y no reconecta al reinicio que
+  pide WhatsApp justo después de vincular (código 515). Corregido en BOT1: la API cierra la sesión
+  solo si hace falta para el código (nunca con el número ya vinculado) y, mientras el dueño vincula,
+  `GET …/assistant/channel` reabre la sesión guardada si quedó cerrada.

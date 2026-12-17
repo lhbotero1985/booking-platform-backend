@@ -42,7 +42,11 @@ func (s *Service) ReceiveConnection(ctx context.Context, e ConnectionEvent) erro
 // and queues its answer (webhook). It is dropped when the assistant is off (platform or business),
 // the number is not linked, the instance is unknown or the sender is not on the allowlist.
 func (s *Service) ReceiveMessage(ctx context.Context, in domain.Inbound) error {
-	if !s.cfg.Enabled || !s.allowed(in.From) {
+	if !s.cfg.Enabled {
+		return nil
+	}
+	if !s.allowed(in.From) {
+		s.logger.DebugContext(ctx, "assistant message dropped", slog.String("reason", "not_in_allowlist"), slog.String("instance", in.Instance))
 		return nil
 	}
 	businessID, ok := domain.BusinessOfInstance(in.Instance)
@@ -59,6 +63,7 @@ func (s *Service) ReceiveMessage(ctx context.Context, in domain.Inbound) error {
 			return err
 		}
 		if c.Instance != in.Instance || !c.Serves() {
+			s.logger.DebugContext(ctx, "assistant message dropped", slog.String("reason", "channel_not_serving"), slog.String("instance", in.Instance))
 			return nil
 		}
 		conv, err := s.openConversation(ctx, tx, businessID, in.From, now)
