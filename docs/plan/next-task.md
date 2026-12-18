@@ -1,6 +1,14 @@
 # Siguiente tarea
 
 ## Última tarea completada
+**2026-12-18 — BOT7 M7 en `feature/bot7-assistant-meta`:** guía `docs/operations/whatsapp-meta.md`
+(variables, clave de los tokens, configuración en Meta, encendido por ambiente, App Secret,
+diagnóstico). Meta configurado: dominios del portal y Embedded Signup `1995714888066649`.
+`task check` ✅. **BOT7 completo en backend.**
+**Sigue:** (1) el usuario restablece el App Secret y se actualiza QA y local (guía §7); (2) el
+frontend implementa el Embedded Signup; (3) decidir P74 (webhook QA/PROD) y P75 (rotación de la
+clave); (4) PR único del bot a `qa` (requiere autorización) y prueba real de M4 en QA.
+
 **2026-12-18 — BOT7 M4 (backend) en `feature/bot7-assistant-meta`:** el dueño conecta su propio
 número con Embedded Signup (`POST …/assistant/channel/meta`): números de la app WhatsApp Business
 y números nuevos; token y PIN cifrados (00065); envío con el token del negocio; desvincular y

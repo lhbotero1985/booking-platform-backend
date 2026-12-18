@@ -96,8 +96,10 @@ la Fase 0, se adopta la propuesta.
 | P66 | Asistente (BOT0): ¿la demo de 7 días incluye el asistente? | ✅ **Respondida (2026-12-17): sí**, tope de 30 conversaciones. |
 | P67 | Asistente (BOT0): prueba de capacidad (§6) necesita un segundo número de prueba vinculado en QA, además del de QA. ¿Cuál? | ✅ **Respondida (2026-12-17):** el usuario vincula otro celular. |
 | P68 | Asistente (BOT0): los textos legales (§8) y el ajuste de la política de privacidad necesitan revisión legal antes de PROD (BOT6). | ✅ **Respondida (2026-12-17): revisar y ajustar.** Ajustados en §8 (roles responsable/encargado, transmisión internacional, autorización por conducta inequívoca, versiones). Se recomienda una revisión final de un abogado antes de BOT6. |
-| P69 | BOT7: aprobar ADR-0041 y el plan §13 (Meta y Evolution por `ASSISTANT_PROVIDER`). | ⏳ Pendiente del usuario. |
-| P70 | BOT7: la revisión de Meta (Tech Provider) está en curso; al aprobarse, publicar la app y construir el Embedded Signup (M4). | ⏳ Externo (Meta, hasta ~20 días). |
+| P69 | BOT7: aprobar ADR-0041 y el plan §13 (Meta y Evolution por `ASSISTANT_PROVIDER`). | ✅ **Respondida (2026-12-17): aprobado** («Sí, apruebo, arranca con M1»). |
+| P70 | BOT7: la revisión de Meta (Tech Provider) está en curso; al aprobarse, publicar la app y construir el Embedded Signup (M4). | ✅ **Respondida (2026-12-18):** revisión aprobada, app publicada, M4 (backend) hecho. |
 | P71 | Las 5 plantillas que faltan en la cuenta real de Booka (`cita_agendada_negocio`, `cita_cancelada`, `cita_reprogramada`, `cita_cambio_barbero`, `recordatorio_cita`) antes de usar Meta en PROD. | ⏳ Usuario (Claude pasa los textos). |
 | P72 | ¿Redactar la política interna para solicitudes de autoridades (declarada en la revisión de Meta)? | ⏳ Pendiente del usuario. |
 | P73 | Evolution: el código de vinculación cambia cada ~45 s; el portal debería mostrar siempre el vigente. | ⏳ Por decidir (backend + frontend). |
+| P74 | BOT7: la app de Meta tiene una sola URL de webhook y hoy apunta a QA. Para PROD: (a) una segunda app de Meta solo para QA (su propia revisión) y la actual apuntando a PROD, o (b) la actual apunta a PROD y QA reenvía o pierde los eventos de Meta. ADR/`environments.md` piden credenciales separadas por ambiente. | ⏳ Decidir antes de usar Meta en PROD (usuario). |
+| P75 | BOT7: rotar `ASSISTANT_META_TOKEN_KEY` sin que los dueños reconecten requiere un comando que vuelva a cifrar con la clave nueva (`key_version`). ¿Se construye antes de PROD o se acepta reconectar si la clave se compromete? | ⏳ Por decidir. |

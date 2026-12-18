@@ -2780,3 +2780,17 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - **Sigue:** M7 (guía de variables y secretos); el usuario crea la configuración de Embedded
   Signup en Meta y agrega los dominios del portal; el frontend implementa
   `docs/plan/assistant-embedded-signup-frontend.md`; prueba real de M4.
+
+## 2026-12-18 · BOT7 · M7 — Variables, secretos y guía de operación
+
+- **Estado:** ✅ en `feature/bot7-assistant-meta` (aprobado: «Sí, arranca con M7»).
+- **Hecho:** `docs/operations/whatsapp-meta.md`; referencias en `environments.md` y
+  `qa-deployment.md`; P69/P70 cerradas, P74 (webhook único QA/PROD) y P75 (rotación de la clave)
+  abiertas. Con autorización del usuario, en Meta (vía Claude in Chrome): dominios del portal,
+  ajustes de OAuth y configuración de Embedded Signup `1995714888066649`; verificado con la API
+  de Meta. `.env` local con `META_APP_ID`, el config id y una clave nueva; API y worker
+  reiniciados (`meta_signup: true` en la api).
+- **Hallazgo:** QA usa `WHATSAPP_APP_SECRET` para el webhook: al restablecer el App Secret hay que
+  actualizar QA de inmediato (guía §7).
+- **Sigue:** el usuario restablece el App Secret; frontend del Embedded Signup; decidir P74 y P75;
+  PR único a `qa` con autorización.

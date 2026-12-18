@@ -309,6 +309,9 @@ emisión de tokens clínicos responde 404 y las anclas se rechazan.
 
 ### WhatsApp (Meta Cloud API, T7.2)
 
+> El asistente por Meta (BOT7: Embedded Signup, clave de los tokens de los negocios, restablecer el
+> App Secret) está en `docs/operations/whatsapp-meta.md`.
+
 Las credenciales viven solo en `/opt/booking/qa/.env` (permisos `600`, dueño `deploy`), nunca en
 Git ni en GitHub. Se agregan o rotan editando el archivo en el servidor (con `nano`, para que el
 token no quede en el historial de la consola):

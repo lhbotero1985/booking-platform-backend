@@ -391,7 +391,7 @@ recordatorios están aprobadas solo en la cuenta de **prueba** de Meta (la cuent
 | **M5** ✅ | Ventana de 24 h en la bandeja (409 `WINDOW_CLOSED`); vinculación por administrador a un número de la cuenta de Booka | No | Pruebas de la ventana; solo el administrador de la plataforma vincula así |
 | **M6** ✅ | Contrato OpenAPI, integración, seguridad; QA con el número de prueba de Meta y datos sintéticos | No (sí la app publicada o el número de prueba) | Recibir, responder, agendar con botón y transcribir por Meta en QA |
 | **M4** ✅ backend | Embedded Signup (backend: canje del código, token cifrado, registro, suscripción, desvincular, monitor del número); especificación y prompt para el frontend (`assistant-embedded-signup-frontend.md`) | **Sí** (Tech Provider aprobado) | Un negocio de prueba conecta su número desde el portal (pendiente: frontend y prueba real) |
-| **M7** | Variables y secretos en `.env.example` y compose; documentación de operación | No | `task check`; guía de configuración |
+| **M7** ✅ | Variables y secretos en `.env.example` y compose; documentación de operación (`docs/operations/whatsapp-meta.md`) | No | `task check`; guía de configuración |
 
 **Tareas del usuario en Meta:** esperar la revisión y responder lo que pidan; crear en la cuenta
 real las otras 5 plantillas (textos con frase de cierre: Meta no acepta variables al final);

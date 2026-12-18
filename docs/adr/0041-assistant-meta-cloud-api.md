@@ -233,6 +233,18 @@ Con `ASSISTANT_PROVIDER=meta` y faltando credenciales, el proceso no arranca (er
 - Falta el frontend (botón y SDK de Facebook): especificación en
   `docs/plan/assistant-embedded-signup-frontend.md`.
 
+### Implementación de M7 (2026-12-18)
+
+- Guía de operación `docs/operations/whatsapp-meta.md`: variables por proceso, la clave de los
+  tokens (generada en el servidor, una por ambiente, copia en el gestor de contraseñas), la
+  configuración en Meta (hecha y verificada el 2026-12-18), el token de sistema, el encendido por
+  ambiente, la suscripción manual de la cuenta de Booka, el restablecimiento del App Secret y el
+  diagnóstico.
+- Configuración en Meta: dominios del portal de QA y PROD y configuración de Embedded Signup
+  `1995714888066649` (token sin vencimiento, solo WhatsApp Cloud API).
+- Quedan dos decisiones para antes de PROD: la URL única del webhook (P74) y la rotación de la
+  clave sin reconexión (P75).
+
 ## Consecuencias
 
 - (+) Evolution y Meta conviven; el paso a Meta es por negocio y reversible por parámetro.

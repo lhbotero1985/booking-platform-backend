@@ -2576,3 +2576,11 @@ Montaje: API y worker locales (`c71e35a` + compose `884f15b`), base DEV con dato
 | `task sqlc:check` | sqlc vet + diff | ✅ |
 | `task check` | build, vet, lint, test, vuln | ✅ 0 issues tras corregir 5 avisos de lint; `govulncheck` falló por DNS, reintento: sin vulnerabilidades |
 | `task secrets` (gitleaks, historial) | gitleaks | ⚠️ 1 hallazgo previo: clave falsa `sk-test…` de BOT2a (`fecb48e`); revisado y añadido a `.gitleaksignore`. Archivos de M4 escaneados aparte: sin hallazgos |
+
+## 2026-12-18 · BOT7 · M7 — Guía de operación
+
+| Prueba | Resultado |
+|---|---|
+| Configuración en Meta leída con la API (`advanced_settings`): URI de retorno y dominios del SDK de QA y PROD | ✅ |
+| API y worker locales con `META_APP_ID`, config id y clave: arrancan; log `meta_signup: true` (api) y `false` (worker, sin config id: esperado) | ✅ |
+| `task check` | ✅ 0 issues, sin vulnerabilidades |
