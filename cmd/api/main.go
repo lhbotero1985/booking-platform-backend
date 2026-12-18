@@ -68,6 +68,9 @@ func run(args []string) error {
 	}
 	switch cmd {
 	case "serve":
+		if err := cfg.CheckAPI(); err != nil {
+			return err
+		}
 		return serve(ctx, cfg, logger)
 	case "migrate":
 		return runMigrate(ctx, cfg, logger, args[1:])

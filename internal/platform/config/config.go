@@ -162,6 +162,17 @@ const (
 	AssistantProviderMeta      = "meta"
 )
 
+// CheckAPI adds the checks of the settings only the API receives (the worker runs without them):
+// with the assistant on Meta, the customers' messages come back through Meta's webhook, signed
+// with WHATSAPP_APP_SECRET. Values are never echoed.
+func (c Config) CheckAPI() error {
+	a := c.Assistant
+	if a.Enabled && a.Provider == AssistantProviderMeta && c.Notifications.WhatsAppAppSecret == "" {
+		return errors.New("invalid configuration: WHATSAPP_APP_SECRET: is required when ASSISTANT_PROVIDER is meta (the customers' messages come back through Meta's webhook)")
+	}
+	return nil
+}
+
 // WhatsAppConfigured reports whether the Meta credentials are present.
 func (n Notifications) WhatsAppConfigured() bool { return n.WhatsAppAccessToken != "" }
 
@@ -906,16 +917,12 @@ func (p *parser) validateAssistant(env Env, a Assistant, n Notifications) {
 	if !a.Enabled {
 		return
 	}
-	if a.Provider == AssistantProviderMeta {
+	if a.Provider == AssistantProviderMeta && !n.WhatsAppConfigured() {
 		// Meta's numbers are sent with the access token and report back through the signed
-		// webhook of Meta (ADR-0041 §3). The Evolution settings below are still required: the
-		// numbers linked before keep their instances.
-		if !n.WhatsAppConfigured() {
-			p.fail("WHATSAPP_ACCESS_TOKEN", "is required when ASSISTANT_PROVIDER is meta")
-		}
-		if n.WhatsAppAppSecret == "" {
-			p.fail("WHATSAPP_APP_SECRET", "is required when ASSISTANT_PROVIDER is meta (the customers' messages come back through Meta's webhook)")
-		}
+		// webhook of Meta (ADR-0041 §3), checked by CheckAPI: only the API receives the app
+		// secret. The Evolution settings below are still required: the numbers linked before
+		// keep their instances.
+		p.fail("WHATSAPP_ACCESS_TOKEN", "is required when ASSISTANT_PROVIDER is meta")
 	}
 	if u, err := url.Parse(n.EvolutionAPIURL); err != nil || u.Host == "" || u.Path != "" || u.RawQuery != "" || u.User != nil ||
 		(u.Scheme != "http" && u.Scheme != "https") {

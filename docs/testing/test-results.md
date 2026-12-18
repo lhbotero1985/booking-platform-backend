@@ -2595,3 +2595,14 @@ Montaje: API y worker locales (`c71e35a` + compose `884f15b`), base DEV con dato
 | `task check` | build, vet, test ok; `vuln` falló por DNS (`vuln.go.dev: no such host`) |
 | `govulncheck ./...` (reintento) | No vulnerabilities found |
 | `task lint` | 0 issues |
+
+## 2026-12-18 · Corrección: el `worker` de QA no arrancaba con `ASSISTANT_PROVIDER=meta`
+
+Tras desplegar #169 en QA, el `worker` se reiniciaba en bucle: `WHATSAPP_APP_SECRET: is required
+when ASSISTANT_PROVIDER is meta` (el compose no le pasa el App Secret, por diseño). El chequeo de
+salud del despliegue solo mira el `api`, así que no hubo rollback. Corrección: la exigencia pasa a
+`Config.CheckAPI()`, que solo llama `api serve`.
+
+| Comando | Resultado |
+|---|---|
+| `task check` (build, vet, lint 0 issues, test; vuln ok tras reintento por DNS) y `go test ./internal/platform/config/` (nuevo caso: configuración del `worker` con Meta carga; `CheckAPI` la rechaza sin App Secret; sin asistente no) | ok |

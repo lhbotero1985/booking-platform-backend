@@ -40,8 +40,9 @@ valores):
 - `META_APP_ID` y `META_EMBEDDED_SIGNUP_CONFIG_ID` van juntos, son numéricos y exigen
   `ASSISTANT_META_TOKEN_KEY` y `WHATSAPP_APP_SECRET`.
 - `ASSISTANT_META_TOKEN_KEY` debe decodificar a 32 bytes exactos.
-- `ASSISTANT_PROVIDER=meta` exige `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` y
-  `WHATSAPP_APP_SECRET`.
+- `ASSISTANT_PROVIDER=meta` exige `WHATSAPP_ACCESS_TOKEN` y `WHATSAPP_PHONE_NUMBER_ID`; con el
+  asistente encendido, el `api` (solo él) exige además `WHATSAPP_APP_SECRET`. El `worker` arranca
+  sin el App Secret (2026-12-18: antes se le exigía y quedaba reiniciándose).
 
 Los compose de dev, QA y PROD ya pasan estas variables (vacías por defecto). El `worker` no
 recibe `META_APP_ID` ni el App Secret: solo vigila y envía con tokens ya guardados.
