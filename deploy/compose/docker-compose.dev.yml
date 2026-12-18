@@ -52,6 +52,11 @@ services:
       ASSISTANT_ALLOWLIST: ${ASSISTANT_ALLOWLIST:-}
       ASSISTANT_MAX_INSTANCES: ${ASSISTANT_MAX_INSTANCES:-5}
       ASSISTANT_PROVIDER: ${ASSISTANT_PROVIDER:-evolution}
+      # BOT7 M4 (ADR-0041): the owners connect their own number with Meta's Embedded Signup.
+      # Empty: off. The key (secret, never in Git) seals the businesses' tokens.
+      META_APP_ID: ${META_APP_ID:-}
+      META_EMBEDDED_SIGNUP_CONFIG_ID: ${META_EMBEDDED_SIGNUP_CONFIG_ID:-}
+      ASSISTANT_META_TOKEN_KEY: ${ASSISTANT_META_TOKEN_KEY:-}
       # BOT7: Meta Cloud API (empty: off). With a token, WHATSAPP_PHONE_NUMBER_ID and
       # WHATSAPP_ALLOWLIST are required. Never a real token in Git.
       WHATSAPP_ACCESS_TOKEN: ${WHATSAPP_ACCESS_TOKEN:-}
@@ -113,6 +118,9 @@ services:
       ASSISTANT_TRANSCRIBE_MODEL: ${ASSISTANT_TRANSCRIBE_MODEL:-gpt-transcribe}
       # BOT7 (ADR-0041): provider of the new numbers (evolution or meta).
       ASSISTANT_PROVIDER: ${ASSISTANT_PROVIDER:-evolution}
+      # BOT7 M4: the numbers the businesses connected send and are checked with their own
+      # token, sealed with this key (the same as the API's).
+      ASSISTANT_META_TOKEN_KEY: ${ASSISTANT_META_TOKEN_KEY:-}
       # BOT7: Meta Cloud API (empty: off). With a token, WHATSAPP_PHONE_NUMBER_ID and
       # WHATSAPP_ALLOWLIST are required. Never a real token in Git.
       WHATSAPP_ACCESS_TOKEN: ${WHATSAPP_ACCESS_TOKEN:-}

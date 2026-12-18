@@ -1233,6 +1233,65 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
 
+  /api/v1/business/{businessId}/assistant/channel/meta:
+    parameters:
+      - name: businessId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Assistant]
+      operationId: connectAssistantMetaNumber
+      summary: Connect the business's own number with Meta's Embedded Signup (OWNER)
+      description: |
+        BOT7 M4 (ADR-0041 §4): when `GET …/assistant/channel` returns `metaSignup`, the panel
+        opens Meta's Embedded Signup (`FB.login` with `metaSignup.configId`) and sends here the
+        `code` Meta gave it and the `wabaId`/`phoneNumberId` of the `WA_EMBEDDED_SIGNUP` message.
+        Booka exchanges the code for the business's token (stored encrypted), subscribes to the
+        account's webhooks and, for a new number, registers it on the Cloud API with a random
+        PIN (stored encrypted); a number of the WhatsApp Business app (coexistence) is not
+        registered again. It serves at once (`CONNECTED`); audited (`assistant.meta_connected`).
+        Connecting the same number again renews its token. 400: `code` `INVALID_CODE` (missing,
+        expired or used: open Embedded Signup again), `wabaId`/`phoneNumberId` `INVALID_ID`,
+        `phoneNumberId` `UNKNOWN_NUMBER` (not in that account), `acceptTerms`
+        `TERMS_NOT_ACCEPTED`, `termsVersion` `TERMS_VERSION_OUTDATED`. 409:
+        `ASSISTANT_ALREADY_LINKED` (another number, or one linked with a QR: unlink it first),
+        `ASSISTANT_NUMBER_IN_USE`, `ASSISTANT_DISABLED`, or `ASSISTANT_LINK_UNAVAILABLE`
+        (Embedded Signup is not configured).
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AssistantMetaConnectRequest" }
+      responses:
+        "200":
+          description: The business's channel, connected.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AssistantChannel" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "502":
+          description: Meta did not answer (`WHATSAPP_GATEWAY_UNAVAILABLE`); try again.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+
   /api/v1/admin/businesses/{businessId}/assistant/meta-number:
     parameters:
       - name: businessId
@@ -11360,7 +11419,7 @@ components:
     AssistantChannel:
       type: object
       additionalProperties: false
-      required: [status, phone, enabled, linkedAt, termsVersion, termsAcceptedAt, currentTermsVersion, available]
+      required: [status, phone, enabled, linkedAt, termsVersion, termsAcceptedAt, currentTermsVersion, available, provider, metaSignup]
       properties:
         status:
           type: string
@@ -11373,6 +11432,42 @@ components:
         termsAcceptedAt: { type: [string, "null"], format: date-time }
         currentTermsVersion: { type: string, description: The version to accept when linking. }
         available: { type: boolean, description: The platform's assistant is on. }
+        provider:
+          type: [string, "null"]
+          enum: [evolution, meta, null]
+          description: Who serves the linked number (a QR session or Meta's Cloud API); null when unlinked.
+        metaSignup:
+          oneOf:
+            - type: "null"
+            - $ref: "#/components/schemas/AssistantMetaSignup"
+          description: Set when the owner connects the number with Meta's Embedded Signup instead of a QR.
+    AssistantMetaSignup:
+      type: object
+      additionalProperties: false
+      required: [appId, configId]
+      properties:
+        appId: { type: string, description: Booka's Meta app (FB.init appId). }
+        configId: { type: string, description: The Embedded Signup configuration (FB.login config_id). }
+    AssistantMetaConnectRequest:
+      type: object
+      additionalProperties: false
+      required: [code, wabaId, phoneNumberId, acceptTerms, termsVersion]
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 2048
+          description: The code FB.login returned (response_type code); valid once, for 5 minutes (send it right away).
+        wabaId:
+          type: string
+          pattern: "^[0-9]{1,30}$"
+          description: waba_id of the WA_EMBEDDED_SIGNUP message.
+        phoneNumberId:
+          type: string
+          pattern: "^[0-9]{1,30}$"
+          description: phone_number_id of the WA_EMBEDDED_SIGNUP message.
+        acceptTerms: { type: boolean, description: "Must be true (`TERMS_NOT_ACCEPTED`)." }
+        termsVersion: { type: string, description: "currentTermsVersion (`TERMS_VERSION_OUTDATED`)." }
     AssistantChannelPatch:
       type: object
       additionalProperties: false

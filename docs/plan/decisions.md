@@ -600,3 +600,15 @@ aparecieron más o menos cada hora), Evolution **no reconecta** y además **no a
 - Meta aprobó la revisión de la app (2026-12-18): `whatsapp_business_messaging`,
   `whatsapp_business_management` y `public_profile`. M4 queda desbloqueado (pendiente: publicar la
   app y aprobar el inicio de M4).
+
+## 2026-12-18 · BOT7 M4 — Embedded Signup (aprobado: «Sí, apruebo con las dos opciones, arranca M4»)
+
+- Se aceptan las dos opciones: números de la app WhatsApp Business (*coexistence*, no se
+  registran) y números nuevos (registro con PIN aleatorio de 6 dígitos guardado cifrado).
+- **Cambio frente a ADR-0041 §4:** la calidad roja del número solo se registra; no desconecta el
+  canal (el número sigue entregando y cortarlo dejaría sin respuesta a los clientes).
+- No se sincronizan historial ni contactos de la app (`smb_app_data`): el asistente no los usa.
+- `account_update` (PARTNER_REMOVED) no se procesa; el monitor detecta el token revocado.
+- El `worker` solo recibe `ASSISTANT_META_TOKEN_KEY`; el App Secret queda solo en la `api`.
+- Las comprobaciones de "ya vinculado" y "número en uso" se hacen antes de canjear el código
+  (un código sirve una vez) y de nuevo, con bloqueo, al guardar.

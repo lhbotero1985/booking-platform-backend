@@ -101,7 +101,7 @@ de la Graph API que hoy está en `notifications/infrastructure/whatsapp` (se mue
 | `WHATSAPP_APP_SECRET`, `WHATSAPP_WEBHOOK_VERIFY_TOKEN` | api | ya existen; ahora también para el asistente |
 | `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_API_BASE_URL`, `WHATSAPP_GRAPH_VERSION` | api, worker | ya existen; token de sistema de Booka (parte A) |
 | `META_APP_ID`, `META_EMBEDDED_SIGNUP_CONFIG_ID` | api | M4 |
-| `ASSISTANT_META_TOKEN_KEY` | api, worker | M4: cifra los tokens de los negocios (secreto) |
+| `ASSISTANT_META_TOKEN_KEY` | api, worker | M4: cifra los tokens de los negocios (secreto; la misma en los dos) |
 
 Con `ASSISTANT_PROVIDER=meta` y faltando credenciales, el proceso no arranca (error claro).
 
@@ -194,6 +194,44 @@ Con `ASSISTANT_PROVIDER=meta` y faltando credenciales, el proceso no arranca (er
   debe hacer esta suscripción al conectar cada número.
 - Prueba real con el número de prueba de Meta y la API local (webhook de QA reenviado de forma
   temporal): recibir, botones, paso a persona, IA, nota de voz, bandeja y cita agendada con botón.
+
+### Implementación de M4 (2026-12-18, backend)
+
+- `GET …/assistant/channel` informa `provider` (`evolution`/`meta`, null sin número) y
+  `metaSignup {appId, configId}` cuando el dueño puede conectar con Embedded Signup
+  (`ASSISTANT_PROVIDER=meta`, `META_APP_ID`, `META_EMBEDDED_SIGNUP_CONFIG_ID`, la clave y el
+  secreto de la app). Si no, `metaSignup` es null.
+- `POST /api/v1/business/{businessId}/assistant/channel/meta` (OWNER) recibe `code`, `wabaId`,
+  `phoneNumberId` y los términos. Antes de gastar el código comprueba que el negocio no tenga otro
+  número (409 `ASSISTANT_ALREADY_LINKED`) y que el número no sirva a otro negocio (409
+  `ASSISTANT_NUMBER_IN_USE`). Luego: canjea el código (`/oauth/access_token`, sin token; código
+  rechazado → 400 `INVALID_CODE`), comprueba con el token del negocio que el número es de esa
+  cuenta (si no, 400 `UNKNOWN_NUMBER`), suscribe la app a la cuenta y, solo si el número no está
+  aún en la Cloud API, lo registra con un PIN aleatorio de 6 dígitos. Un número de la app WhatsApp
+  Business (*coexistence*) ya está en la Cloud API y no se registra. Por último guarda el canal
+  `CONNECTED` y las credenciales, y audita `assistant.meta_connected`. Si Meta falla a mitad, no
+  se guarda nada (502). Conectar de nuevo el mismo número renueva el token.
+- Migración 00065: `assistant_meta_credentials` (una fila por negocio): token y PIN cifrados con
+  AES-256-GCM (`internal/platform/secretbox`), el id del negocio como dato asociado (un valor no
+  se abre con otro negocio) y `key_version` para rotar la clave. Hay `CHECK` de tamaño, que impide
+  guardar un valor sin cifrar.
+- El mensajero de Meta envía y descarga audios con el token del negocio cuando el número tiene
+  credenciales; los números de Booka (parte A) siguen con el token de sistema.
+- Desvincular borra las credenciales en la misma transacción y después quita la suscripción
+  (mejor esfuerzo: el token puede estar revocado).
+- Monitor (worker, solo números con credenciales): número no `CONNECTED` en Meta o token revocado
+  → `DISCONNECTED`; de vuelta `CONNECTED` → `CONNECTED`. **Cambio frente al §4:** la calidad roja
+  solo se registra en el log y no desconecta. Un número rojo sigue entregando, y cortarlo dejaría
+  sin respuesta a los clientes del negocio.
+- Cuando el dueño quita a Booka desde Meta o desde la app WhatsApp Business, el webhook
+  `account_update` (PARTNER_REMOVED) no se procesa. El monitor lo detecta porque el token queda
+  revocado.
+- No se sincroniza el historial ni los contactos de la app (`smb_app_data`, solo posible en las
+  primeras 24 h): el asistente no los necesita.
+- El `worker` solo necesita `ASSISTANT_META_TOKEN_KEY` (la misma de la `api`); `META_APP_ID`, el
+  id de configuración y `WHATSAPP_APP_SECRET` son solo de la `api`.
+- Falta el frontend (botón y SDK de Facebook): especificación en
+  `docs/plan/assistant-embedded-signup-frontend.md`.
 
 ## Consecuencias
 

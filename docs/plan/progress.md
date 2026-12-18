@@ -2757,3 +2757,26 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - **Sigue:** M7 (variables y secretos, guía de operación con la suscripción `subscribed_apps`);
   M4 (Embedded Signup) cuando el usuario lo apruebe; el usuario restablece el App Secret (quedó en
   el chat) y deja vencer el token temporal.
+
+## 2026-12-18 · BOT7 · M4 — Embedded Signup (backend)
+
+- **Estado:** ✅ backend en `feature/bot7-assistant-meta` (aprobado: «Sí, apruebo con las dos
+  opciones, arranca M4»; app publicada). Falta el botón en el frontend y la prueba real.
+- **Hecho:** `POST /api/v1/business/{businessId}/assistant/channel/meta` (OWNER): canje del código,
+  verificación del número en la cuenta, suscripción de la app y registro con PIN solo para números
+  nuevos (los de la app WhatsApp Business no se registran). Token y PIN cifrados (AES-256-GCM,
+  `internal/platform/secretbox`, migración 00065). Envío con el token del negocio. Desvincular
+  borra credenciales y quita la suscripción. Monitor del número en el worker. `provider` y
+  `metaSignup` en el canal.
+- **Archivos:** `internal/platform/secretbox/*`, `db/migrations/00065_assistant_meta_credentials.sql`,
+  `db/queries/assistant/assistant.sql` + sqlc, `internal/platform/meta/meta.go`,
+  `internal/platform/config/config.go`, `application/{signup,channel,maintenance,ports}.go`,
+  `assistanttest/{assistanttest,signup}.go`, `infrastructure/cloudapi/{cloudapi,signup}.go`,
+  `infrastructure/postgres/store.go`, `interfaces/http/handler.go`, `internal/app/assistant.go`,
+  `api/openapi.yaml`, compose dev/qa/prod, `.env.example`, `.gitleaksignore`; pruebas nuevas en
+  `signup_test.go` (aplicación, cloudapi, HTTP), `meta_test.go`, `config_test.go`, contrato,
+  aislamiento e integración.
+- **DEV:** 00065 aplicada, revertida y reaplicada.
+- **Sigue:** M7 (guía de variables y secretos); el usuario crea la configuración de Embedded
+  Signup en Meta y agrega los dominios del portal; el frontend implementa
+  `docs/plan/assistant-embedded-signup-frontend.md`; prueba real de M4.

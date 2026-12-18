@@ -228,3 +228,81 @@ func TestPhoneNumberAndE164(t *testing.T) {
 		}
 	}
 }
+
+// BOT7 M4: the Embedded Signup calls. The code exchange sends no Authorization header and never
+// puts the secret, the code or the token in an error; the business token replaces Booka's.
+func TestEmbeddedSignupCalls(t *testing.T) {
+	type call struct{ method, path, query, auth, body string }
+	var calls []call
+	fail := false
+	c, _ := newClient(t, func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		calls = append(calls, call{r.Method, r.URL.Path, r.URL.RawQuery, r.Header.Get("Authorization"), string(raw)})
+		if fail {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, `{"error":{"code":100,"message":"code secret-app-secret was used","fbtrace_id":"T1"}}`)
+			return
+		}
+		switch r.URL.Path {
+		case "/v23.0/oauth/access_token":
+			_, _ = io.WriteString(w, `{"access_token":"EAAbusiness","token_type":"bearer"}`)
+		case "/v23.0/200000000000002/subscribed_apps", "/v23.0/100000000000001/register":
+			_, _ = io.WriteString(w, `{"success":true}`)
+		case "/v23.0/100000000000001":
+			_, _ = io.WriteString(w, `{"id":"100000000000001","display_phone_number":"+57 300 123 4567","status":"CONNECTED","quality_rating":"GREEN","platform_type":"CLOUD_API","is_on_biz_app":true}`)
+		case "/v23.0/200000000000002/phone_numbers":
+			_, _ = io.WriteString(w, `{"data":[{"id":"100000000000009"},{"id":"100000000000001"}]}`)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	})
+	ctx := context.Background()
+	tok, err := c.ExchangeCode(ctx, "1198", "secret-app-secret", "the-code")
+	if err != nil || tok != "EAAbusiness" {
+		t.Fatalf("exchange: %q %v", tok, err)
+	}
+	if calls[0].auth != "" || !strings.Contains(calls[0].query, "client_secret=secret-app-secret") || !strings.Contains(calls[0].query, "code=the-code") {
+		t.Fatalf("exchange call %+v", calls[0])
+	}
+	biz := c.WithToken(tok)
+	if err := biz.SubscribeApp(ctx, "200000000000002"); err != nil {
+		t.Fatal(err)
+	}
+	if err := biz.UnsubscribeApp(ctx, "200000000000002"); err != nil {
+		t.Fatal(err)
+	}
+	if err := biz.Register(ctx, "100000000000001", "123456"); err != nil {
+		t.Fatal(err)
+	}
+	st, err := biz.NumberState(ctx, "100000000000001")
+	if err != nil || st.Status != "CONNECTED" || st.PlatformType != "CLOUD_API" || !st.OnBizApp || st.QualityRating != "GREEN" {
+		t.Fatalf("state %+v %v", st, err)
+	}
+	if ok, err := biz.AccountHasNumber(ctx, "200000000000002", "100000000000001"); !ok || err != nil {
+		t.Fatalf("has: %v %v", ok, err)
+	}
+	if ok, err := biz.AccountHasNumber(ctx, "200000000000002", "100000000000003"); ok || err != nil {
+		t.Fatalf("has other: %v %v", ok, err)
+	}
+	for _, cl := range calls[1:] {
+		if cl.auth != "Bearer EAAbusiness" {
+			t.Errorf("%s %s with %q", cl.method, cl.path, cl.auth)
+		}
+	}
+	if calls[1].method != http.MethodPost || calls[2].method != http.MethodDelete || calls[3].body != `{"messaging_product":"whatsapp","pin":"123456"}` {
+		t.Fatalf("calls %+v", calls[1:4])
+	}
+	if c.cfg.AccessToken == tok {
+		t.Fatal("WithToken changed the original client")
+	}
+
+	fail = true
+	_, err = c.ExchangeCode(ctx, "1198", "secret-app-secret", "the-code")
+	var e *Error
+	if !errors.As(err, &e) || !e.Rejected() || strings.Contains(err.Error(), "secret") || strings.Contains(err.Error(), "the-code") {
+		t.Fatalf("rejected exchange: %v", err)
+	}
+	if err := biz.SubscribeApp(ctx, "200000000000002"); !errors.As(err, &e) || !e.Rejected() || strings.Contains(err.Error(), "EAAbusiness") {
+		t.Fatalf("rejected subscribe: %v", err)
+	}
+}

@@ -38,6 +38,7 @@ type Service interface {
 	Unlink(ctx context.Context, p contract.Principal, businessID uuid.UUID) error
 	SetEnabled(ctx context.Context, p contract.Principal, businessID uuid.UUID, enabled bool) (application.ChannelView, error)
 	LinkMetaNumber(ctx context.Context, p contract.Principal, businessID uuid.UUID, in application.MetaLinkInput) (application.ChannelView, error)
+	ConnectMeta(ctx context.Context, p contract.Principal, businessID uuid.UUID, in application.MetaConnectInput) (application.ChannelView, error)
 	Inbox
 }
 
@@ -62,6 +63,7 @@ func (h *Handler) Routes(rt *httpx.Router) {
 	rt.Handle("PATCH "+base, auth(h.patch))
 	rt.Handle("DELETE "+base, auth(h.unlink))
 	rt.Handle("POST "+base+"/link", auth(h.link))
+	rt.Handle("POST "+base+"/meta", auth(h.connectMeta))
 	// BOT7 M5: Booka's team links a number of its Meta account to a business.
 	rt.Handle("PUT /api/v1/admin/businesses/{businessId}/assistant/meta-number", auth(h.linkMeta))
 	h.inboxRoutes(rt)
@@ -76,6 +78,14 @@ type channelDTO struct {
 	TermsAcceptedAt     *time.Time `json:"termsAcceptedAt"`
 	CurrentTermsVersion string     `json:"currentTermsVersion"`
 	Available           bool       `json:"available"`
+	Provider            *string    `json:"provider"`
+	MetaSignup          *signupDTO `json:"metaSignup"`
+}
+
+// signupDTO is what the web needs to open Meta's Embedded Signup (FB.login with config_id).
+type signupDTO struct {
+	AppID    string `json:"appId"`
+	ConfigID string `json:"configId"`
 }
 
 func toDTO(v application.ChannelView) channelDTO {
@@ -88,6 +98,12 @@ func toDTO(v application.ChannelView) channelDTO {
 	}
 	if v.TermsVersion != "" {
 		d.TermsVersion, d.TermsAcceptedAt = &v.TermsVersion, &v.TermsAcceptedAt
+	}
+	if v.Provider != "" {
+		d.Provider = &v.Provider
+	}
+	if v.MetaSignup != nil {
+		d.MetaSignup = &signupDTO{AppID: v.MetaSignup.AppID, ConfigID: v.MetaSignup.ConfigID}
 	}
 	return d
 }
@@ -179,6 +195,38 @@ func (h *Handler) linkMeta(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
+	httpx.WriteJSON(w, http.StatusOK, toDTO(v))
+}
+
+type metaConnectRequest struct {
+	Code          string `json:"code"`
+	WABAID        string `json:"wabaId"`
+	PhoneNumberID string `json:"phoneNumberId"`
+	AcceptTerms   bool   `json:"acceptTerms"`
+	TermsVersion  string `json:"termsVersion"`
+}
+
+// connectMeta finishes Meta's Embedded Signup: the web sends the code and the ids Meta gave it.
+func (h *Handler) connectMeta(w http.ResponseWriter, r *http.Request) {
+	id, ok := businessIDParam(r)
+	if !ok {
+		notFound(w, r)
+		return
+	}
+	var in metaConnectRequest
+	if !httpx.DecodeJSON(w, r, &in) {
+		return
+	}
+	p, _ := contract.PrincipalFrom(r.Context())
+	v, err := h.svc.ConnectMeta(r.Context(), p, id, application.MetaConnectInput{
+		Code: in.Code, WABAID: in.WABAID, PhoneNumberID: in.PhoneNumberID,
+		AcceptTerms: in.AcceptTerms, TermsVersion: in.TermsVersion,
+	})
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
 	httpx.WriteJSON(w, http.StatusOK, toDTO(v))
 }
 

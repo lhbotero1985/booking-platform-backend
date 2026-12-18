@@ -13,3 +13,7 @@ f8691742b4daa471fa94283010ba73d1e90c7482:internal/platform/config/config_test.go
 # 2026-12-17 (BOT1): synthetic Evolution API key of a unit test ("test-api-key-0123…"), sent only
 # to an httptest server.
 15565a12a076b32299f8ad8642f5e69bbb9a1203:internal/platform/evolution/evolution_test.go:generic-api-key:15
+
+# 2026-12-18 (BOT2a): synthetic OpenAI key of a unit test ("sk-test…"), sent only to an httptest
+# server; found while closing BOT7 M4.
+fecb48e56d101d246704f224cef227e85559e8d2:internal/modules/assistant/infrastructure/openai/openai_test.go:generic-api-key:16

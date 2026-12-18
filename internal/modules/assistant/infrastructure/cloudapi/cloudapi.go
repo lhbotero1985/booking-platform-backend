@@ -33,19 +33,56 @@ const (
 // CodeNoMedia is the error of a voice note without a usable reference.
 const CodeNoMedia = "NO_MEDIA"
 
-// Messenger implements application.Messenger.
-type Messenger struct{ c *meta.Client }
+// CodeTokenUnavailable is the error code when the business token of a number could not be read (retried).
+const CodeTokenUnavailable = "TOKEN_UNAVAILABLE" //nolint:gosec // an error code, not a credential
 
-// New builds the adapter.
+// TokenSource gives the business token of a number a business connected itself (BOT7 M4); ""
+// for Booka's own numbers, sent with the client's token.
+type TokenSource interface {
+	Token(ctx context.Context, phoneNumberID string) (string, error)
+}
+
+// Messenger implements application.Messenger.
+type Messenger struct {
+	c      *meta.Client
+	tokens TokenSource
+}
+
+// New builds the adapter; every number is sent with c's token until WithTokens.
 func New(c *meta.Client) *Messenger { return &Messenger{c: c} }
+
+// WithTokens makes the numbers businesses connected themselves send with their own token.
+func (m *Messenger) WithTokens(t TokenSource) *Messenger {
+	m.tokens = t
+	return m
+}
+
+// client is the Graph client of a number: its business token, or Booka's.
+func (m *Messenger) client(ctx context.Context, line string) (*meta.Client, error) {
+	if m.tokens == nil {
+		return m.c, nil
+	}
+	tok, err := m.tokens.Token(ctx, line)
+	if err != nil {
+		return nil, &meta.Error{Code: CodeTokenUnavailable}
+	}
+	if tok == "" {
+		return m.c, nil
+	}
+	return m.c.WithToken(tok), nil
+}
 
 var _ application.Messenger = (*Messenger)(nil)
 
 // SendText implements application.Messenger.
 func (m *Messenger) SendText(ctx context.Context, line, to, text string) (string, error) {
+	c, err := m.client(ctx, line)
+	if err != nil {
+		return "", err
+	}
 	msg := meta.NewMessage(to, "text")
 	msg.Text = &meta.Text{Body: cut(text, maxText)}
-	return m.c.Send(ctx, line, msg)
+	return c.Send(ctx, line, msg)
 }
 
 // SendButtons implements application.Messenger: reply buttons (at most 3); a menu with more is
@@ -67,9 +104,13 @@ func (m *Messenger) SendButtons(ctx context.Context, line, to, title, text, foot
 		}
 		in.Action.Buttons = append(in.Action.Buttons, meta.ReplyButton{Type: "reply", Reply: meta.Reply{ID: b.ID, Title: cut(b.Label, maxButtonTitle)}})
 	}
+	c, err := m.client(ctx, line)
+	if err != nil {
+		return "", err
+	}
 	msg := meta.NewMessage(to, "interactive")
 	msg.Interactive = in
-	return m.c.Send(ctx, line, msg)
+	return c.Send(ctx, line, msg)
 }
 
 // mediaRef is the reference of a voice note received through Meta's webhook: its media id.
@@ -84,14 +125,18 @@ func (m *Messenger) DownloadAudio(ctx context.Context, line string, media json.R
 	if json.Unmarshal(media, &ref) != nil || ref.ID == "" || strings.ContainsAny(ref.ID, "/?#") {
 		return application.Audio{}, &meta.Error{Code: CodeNoMedia, Permanent: true}
 	}
-	info, err := m.c.Media(ctx, line, ref.ID)
+	c, err := m.client(ctx, line)
+	if err != nil {
+		return application.Audio{}, err
+	}
+	info, err := c.Media(ctx, line, ref.ID)
 	if err != nil {
 		return application.Audio{}, err
 	}
 	if info.FileSize > maxAudio {
 		return application.Audio{}, &meta.Error{Code: meta.CodeTooLarge, Permanent: true}
 	}
-	data, err := m.c.Download(ctx, info.URL, maxAudio)
+	data, err := c.Download(ctx, info.URL, maxAudio)
 	if err != nil {
 		return application.Audio{}, err
 	}

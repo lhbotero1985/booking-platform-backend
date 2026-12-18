@@ -36,6 +36,9 @@ type Config struct {
 	// Provider links the new numbers (ASSISTANT_PROVIDER, ADR-0041); "" is Evolution. Each
 	// channel keeps the provider it was linked with.
 	Provider domain.Provider
+	// MetaSignup lets the owners connect their own number with Meta's Embedded Signup (BOT7 M4)
+	// when Provider is meta; empty: they cannot.
+	MetaSignup MetaSignupConfig
 }
 
 // Deps of the service.
@@ -48,11 +51,15 @@ type Deps struct {
 	Meta Messenger
 	// MetaNumbers checks the numbers the administrator links (BOT7 M5); nil: no Meta linking.
 	MetaNumbers MetaNumbers
-	Businesses  Businesses
-	Authz       Authorizer
-	Clock       clock.Clock
-	Logger      *slog.Logger
-	Config      Config
+	// Signup onboards the owners' own Meta numbers and Sealer keeps their tokens (BOT7 M4); nil:
+	// no Embedded Signup.
+	Signup     MetaSignup
+	Sealer     Sealer
+	Businesses Businesses
+	Authz      Authorizer
+	Clock      clock.Clock
+	Logger     *slog.Logger
+	Config     Config
 	// Model answers free text (BOT2); nil keeps the menu assistant of BOT1.
 	Model Model
 	// Knowledge reads the business, its catalog and agenda, and the customer for the model.
@@ -73,6 +80,8 @@ type Service struct {
 	gw        Gateway
 	meta      Messenger
 	metaNums  MetaNumbers
+	signup    MetaSignup
+	sealer    Sealer
 	biz       Businesses
 	authz     Authorizer
 	clock     clock.Clock
@@ -104,7 +113,7 @@ func NewService(d Deps) *Service {
 	if d.Config.Provider == "" {
 		d.Config.Provider = domain.ProviderEvolution
 	}
-	return &Service{store: d.Store, gw: d.Gateway, meta: d.Meta, metaNums: d.MetaNumbers, biz: d.Businesses, authz: d.Authz, clock: d.Clock, logger: d.Logger, cfg: d.Config,
+	return &Service{store: d.Store, gw: d.Gateway, meta: d.Meta, metaNums: d.MetaNumbers, signup: d.Signup, sealer: d.Sealer, biz: d.Businesses, authz: d.Authz, clock: d.Clock, logger: d.Logger, cfg: d.Config,
 		model: d.Model, knowledge: d.Knowledge, booking: d.Booking, team: d.Team, notifier: d.Notifier,
 		transcriber: d.Transcriber}
 }
@@ -151,12 +160,24 @@ type ChannelView struct {
 	CurrentTermsVersion string
 	// Available: the platform's assistant is on.
 	Available bool
+	// Provider of the linked number (evolution or meta); "" when unlinked.
+	Provider string
+	// MetaSignup is set when the owner connects the number with Meta's Embedded Signup (BOT7
+	// M4) instead of a QR.
+	MetaSignup *MetaSignupView
 }
 
 func (s *Service) view(c domain.Channel, found bool) ChannelView {
 	v := ChannelView{Status: StatusUnlinked, CurrentTermsVersion: domain.TermsVersion, Available: s.cfg.Enabled}
+	if s.signupAvailable() {
+		v.MetaSignup = &MetaSignupView{AppID: s.cfg.MetaSignup.AppID, ConfigID: s.cfg.MetaSignup.ConfigID}
+	}
 	if !found || c.Status == domain.ChannelRemoved {
 		return v
+	}
+	v.Provider = string(c.Provider)
+	if v.Provider == "" {
+		v.Provider = string(domain.ProviderEvolution)
 	}
 	v.Status, v.Phone, v.Enabled, v.LinkedAt = string(c.Status), c.Phone, c.Enabled, c.LinkedAt
 	v.TermsVersion, v.TermsAcceptedAt = c.TermsVersion, c.TermsAcceptedAt
@@ -388,6 +409,7 @@ func (s *Service) Unlink(ctx context.Context, p identity.Principal, businessID u
 	}
 	now := s.clock.Now()
 	var prev domain.Channel
+	var metaToken string
 	err := s.store.WithinTx(ctx, func(tx Tx) error {
 		c, err := tx.ChannelForUpdate(ctx, businessID)
 		if errors.Is(err, ErrNotFound) || (err == nil && !c.Active()) {
@@ -397,6 +419,17 @@ func (s *Service) Unlink(ctx context.Context, p identity.Principal, businessID u
 			return err
 		}
 		prev = c
+		if !c.Evolution() {
+			// A number the business connected itself: its token is kept only to stop the
+			// account's webhooks right after (BOT7 M4).
+			if metaToken, err = s.openToken(ctx, tx, businessID); err != nil {
+				s.logger.WarnContext(ctx, "assistant meta token not opened", slog.String("business_id", businessID.String()))
+				metaToken = ""
+			}
+			if err := tx.DeleteMetaCredentials(ctx, businessID); err != nil {
+				return err
+			}
+		}
 		c.Status, c.Phone, c.LinkedAt, c.UpdatedAt = domain.ChannelRemoved, "", time.Time{}, now
 		if err := tx.SaveChannel(ctx, c); err != nil {
 			return err
@@ -409,6 +442,8 @@ func (s *Service) Unlink(ctx context.Context, p identity.Principal, businessID u
 	}
 	if prev.Evolution() {
 		s.deleteInstance(ctx, businessID, prev.Instance)
+	} else {
+		s.disconnectMeta(ctx, businessID, metaToken, prev.WABAID)
 	}
 	return nil
 }

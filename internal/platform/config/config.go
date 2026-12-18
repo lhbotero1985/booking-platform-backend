@@ -15,6 +15,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/lhbotero1985/booking-platform-backend/internal/platform/secretbox"
 )
 
 // Env identifies the deployment environment.
@@ -241,6 +243,13 @@ type Assistant struct {
 	// default, or meta: the WhatsApp Cloud API with the WHATSAPP_* settings of Notifications).
 	// Each number keeps the provider it was linked with.
 	Provider string
+	// BOT7 M4: with MetaAppID (META_APP_ID) and MetaSignupConfigID
+	// (META_EMBEDDED_SIGNUP_CONFIG_ID), public values, the owners connect their own number with
+	// Meta's Embedded Signup; MetaTokenKey (ASSISTANT_META_TOKEN_KEY, 32 bytes in base64; secret,
+	// never logged) seals their business tokens. The API and the worker need the same key.
+	MetaAppID          string
+	MetaSignupConfigID string
+	MetaTokenKey       []byte
 }
 
 // ClinicalToken configures the Ed25519 key that signs the tokens of Booka Clínica (ADR-0034).
@@ -399,6 +408,16 @@ func Load(getenv func(string) string) (Config, error) {
 		OpenAIAPIKey:    strings.TrimSpace(p.getenv("OPENAI_API_KEY")),
 		TranscribeModel: p.str("ASSISTANT_TRANSCRIBE_MODEL", "gpt-transcribe"),
 		Provider:        strings.ToLower(p.str("ASSISTANT_PROVIDER", AssistantProviderEvolution)),
+
+		MetaAppID:          strings.TrimSpace(p.getenv("META_APP_ID")),
+		MetaSignupConfigID: strings.TrimSpace(p.getenv("META_EMBEDDED_SIGNUP_CONFIG_ID")),
+	}
+	if k := strings.TrimSpace(p.getenv("ASSISTANT_META_TOKEN_KEY")); k != "" {
+		key, err := secretbox.ParseKey(k)
+		if err != nil {
+			p.fail("ASSISTANT_META_TOKEN_KEY", "must be 32 bytes in base64 (openssl rand -base64 32)")
+		}
+		cfg.Assistant.MetaTokenKey = key
 	}
 	if cfg.Database.MigratorURL == "" {
 		cfg.Database.MigratorURL = cfg.Database.URL
@@ -835,10 +854,11 @@ func (p *parser) validateEvolution(env Env, n Notifications) {
 
 // validateAssistant checks the WhatsApp assistant's settings (BOT1); values are never echoed.
 var (
-	anthropicKey = regexp.MustCompile(`^[A-Za-z0-9_-]{20,300}$`)
-	modelName    = regexp.MustCompile(`^claude-[a-z0-9-]{1,60}$`)
-	openAIKey    = regexp.MustCompile(`^sk-[A-Za-z0-9_-]{20,300}$`)
-	transcriber  = regexp.MustCompile(`^(gpt|whisper)-[a-z0-9.-]{1,60}$`)
+	anthropicKey  = regexp.MustCompile(`^[A-Za-z0-9_-]{20,300}$`)
+	modelName     = regexp.MustCompile(`^claude-[a-z0-9-]{1,60}$`)
+	openAIKey     = regexp.MustCompile(`^sk-[A-Za-z0-9_-]{20,300}$`)
+	transcriber   = regexp.MustCompile(`^(gpt|whisper)-[a-z0-9.-]{1,60}$`)
+	metaNumericID = regexp.MustCompile(`^[0-9]{1,30}$`)
 )
 
 func (p *parser) validateAssistant(env Env, a Assistant, n Notifications) {
@@ -866,6 +886,22 @@ func (p *parser) validateAssistant(env Env, a Assistant, n Notifications) {
 	case AssistantProviderEvolution, AssistantProviderMeta:
 	default:
 		p.fail("ASSISTANT_PROVIDER", "must be evolution or meta")
+	}
+	if a.MetaAppID != "" || a.MetaSignupConfigID != "" {
+		// Embedded Signup (BOT7 M4): the code is exchanged with the app secret and the business
+		// tokens are sealed with the key.
+		if !metaNumericID.MatchString(a.MetaAppID) {
+			p.fail("META_APP_ID", "must be the numeric app id (required with META_EMBEDDED_SIGNUP_CONFIG_ID)")
+		}
+		if !metaNumericID.MatchString(a.MetaSignupConfigID) {
+			p.fail("META_EMBEDDED_SIGNUP_CONFIG_ID", "must be the numeric configuration id (required with META_APP_ID)")
+		}
+		if len(a.MetaTokenKey) == 0 {
+			p.fail("ASSISTANT_META_TOKEN_KEY", "is required with META_APP_ID")
+		}
+		if n.WhatsAppAppSecret == "" {
+			p.fail("WHATSAPP_APP_SECRET", "is required with META_APP_ID (the signup code is exchanged with it)")
+		}
 	}
 	if !a.Enabled {
 		return

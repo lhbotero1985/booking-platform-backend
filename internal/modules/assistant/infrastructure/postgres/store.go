@@ -94,6 +94,30 @@ func (t *txStore) ChannelByPhoneNumberID(ctx context.Context, phoneNumberID stri
 	return toChannel(r), nil
 }
 
+// MetaCredentials implements application.Tx (BOT7 M4).
+func (t *txStore) MetaCredentials(ctx context.Context, businessID uuid.UUID) (application.MetaCredentials, error) {
+	r, err := t.q.MetaCredentials(ctx, businessID)
+	if err != nil {
+		return application.MetaCredentials{}, notFound(err)
+	}
+	return application.MetaCredentials{
+		BusinessID: r.BusinessID, Token: r.Token, PIN: r.Pin, KeyVersion: int(r.KeyVersion), CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+	}, nil
+}
+
+// SaveMetaCredentials implements application.Tx.
+func (t *txStore) SaveMetaCredentials(ctx context.Context, c application.MetaCredentials) error {
+	return t.q.UpsertMetaCredentials(ctx, sqlcgen.UpsertMetaCredentialsParams{
+		BusinessID: c.BusinessID, Token: c.Token, Pin: c.PIN, KeyVersion: int16(c.KeyVersion), //nolint:gosec // G115: a small version number
+		CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt,
+	})
+}
+
+// DeleteMetaCredentials implements application.Tx.
+func (t *txStore) DeleteMetaCredentials(ctx context.Context, businessID uuid.UUID) error {
+	return t.q.DeleteMetaCredentials(ctx, businessID)
+}
+
 func (t *txStore) ChannelForUpdate(ctx context.Context, businessID uuid.UUID) (domain.Channel, error) {
 	r, err := t.q.ChannelForUpdate(ctx, businessID)
 	if err != nil {

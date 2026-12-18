@@ -400,6 +400,15 @@ func (q *Queries) CreateConversation(ctx context.Context, arg CreateConversation
 	return result.RowsAffected(), nil
 }
 
+const deleteMetaCredentials = `-- name: DeleteMetaCredentials :exec
+DELETE FROM assistant_meta_credentials WHERE business_id = $1
+`
+
+func (q *Queries) DeleteMetaCredentials(ctx context.Context, businessID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteMetaCredentials, businessID)
+	return err
+}
+
 const inboxConversations = `-- name: InboxConversations :many
 SELECT c.id, c.business_id, c.customer_phone, c.status, c.opened_at, c.last_message_at, c.handed_off_at, c.closed_at, c.busy_until, c.taken_by, c.taken_by_name, c.taken_at, c.handoff_notified_at, COALESCE(lm.direction, '')::text AS last_direction, COALESCE(lm.kind, '')::text AS last_kind,
        COALESCE(lm.body, '')::text AS last_body,
@@ -645,6 +654,25 @@ type MarkProcessedParams struct {
 func (q *Queries) MarkProcessed(ctx context.Context, arg MarkProcessedParams) error {
 	_, err := q.db.Exec(ctx, markProcessed, arg.ProcessedAt, arg.BusinessID, arg.Ids)
 	return err
+}
+
+const metaCredentials = `-- name: MetaCredentials :one
+SELECT business_id, token, pin, key_version, created_at, updated_at FROM assistant_meta_credentials WHERE business_id = $1
+`
+
+// The sealed Meta credentials of a business that connected its own number (BOT7 M4).
+func (q *Queries) MetaCredentials(ctx context.Context, businessID uuid.UUID) (AssistantMetaCredential, error) {
+	row := q.db.QueryRow(ctx, metaCredentials, businessID)
+	var i AssistantMetaCredential
+	err := row.Scan(
+		&i.BusinessID,
+		&i.Token,
+		&i.Pin,
+		&i.KeyVersion,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
 const openConversationForUpdate = `-- name: OpenConversationForUpdate :one
@@ -1082,6 +1110,34 @@ func (q *Queries) UpsertContact(ctx context.Context, arg UpsertContactParams) er
 		arg.NoticeSentAt,
 		arg.OptedOutAt,
 		arg.CreatedAt,
+	)
+	return err
+}
+
+const upsertMetaCredentials = `-- name: UpsertMetaCredentials :exec
+INSERT INTO assistant_meta_credentials (business_id, token, pin, key_version, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (business_id) DO UPDATE SET token = EXCLUDED.token, pin = EXCLUDED.pin,
+    key_version = EXCLUDED.key_version, updated_at = EXCLUDED.updated_at
+`
+
+type UpsertMetaCredentialsParams struct {
+	BusinessID uuid.UUID
+	Token      []byte
+	Pin        []byte
+	KeyVersion int16
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+}
+
+func (q *Queries) UpsertMetaCredentials(ctx context.Context, arg UpsertMetaCredentialsParams) error {
+	_, err := q.db.Exec(ctx, upsertMetaCredentials,
+		arg.BusinessID,
+		arg.Token,
+		arg.Pin,
+		arg.KeyVersion,
+		arg.CreatedAt,
+		arg.UpdatedAt,
 	)
 	return err
 }

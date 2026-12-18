@@ -22,6 +22,7 @@ import (
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/evolution"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/mail"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/meta"
+	"github.com/lhbotero1985/booking-platform-backend/internal/platform/secretbox"
 )
 
 // AssistantIdentity is what the assistant uses of identity: the authorization of the team's
@@ -57,25 +58,44 @@ func NewAssistantService(cfg config.Config, pool *pgxpool.Pool, jobs postgres.Jo
 	if knowledge != nil && a.OpenAIAPIKey != "" {
 		transcriber = openai.New(openai.Config{APIKey: a.OpenAIAPIKey, Model: a.TranscribeModel})
 	}
-	// BOT7 (ADR-0041): the numbers served by Meta send with Booka's token (WHATSAPP_ACCESS_TOKEN);
-	// without it their messages are not sent (PROVIDER_OFF).
+	// BOT7 (ADR-0041): the numbers served by Meta send with Booka's token (WHATSAPP_ACCESS_TOKEN),
+	// and those a business connected itself (Embedded Signup, M4) with their own token, sealed
+	// with ASSISTANT_META_TOKEN_KEY; without either their messages are not sent (PROVIDER_OFF).
+	store := postgres.NewStore(pool, jobs)
+	var sealer application.Sealer
+	if len(a.MetaTokenKey) > 0 {
+		box, err := secretbox.New(a.MetaTokenKey)
+		if err != nil {
+			panic("assistant: ASSISTANT_META_TOKEN_KEY passed validation but is unusable") // config.Load checks its size
+		}
+		sealer = box
+	}
 	var metaMessenger *cloudapi.Messenger
-	if n := cfg.Notifications; n.WhatsAppConfigured() {
-		metaMessenger = cloudapi.New(meta.New(meta.Config{BaseURL: n.WhatsAppAPIBaseURL, GraphVersion: n.WhatsAppGraphVersion, AccessToken: n.WhatsAppAccessToken}))
+	var signup application.MetaSignup
+	if n := cfg.Notifications; n.WhatsAppConfigured() || sealer != nil {
+		client := meta.New(meta.Config{BaseURL: n.WhatsAppAPIBaseURL, GraphVersion: n.WhatsAppGraphVersion, AccessToken: n.WhatsAppAccessToken})
+		metaMessenger = cloudapi.New(client).WithTokens(application.NewMetaTokens(store, sealer))
+		if sealer != nil {
+			// The worker only checks the numbers (the business token): the API also exchanges
+			// codes, with META_APP_ID and WHATSAPP_APP_SECRET (config.Load requires both there).
+			signup = cloudapi.NewSignup(client, a.MetaAppID, n.WhatsAppAppSecret)
+		}
 	}
 	logger.Info("whatsapp assistant", slog.Bool("enabled", a.Enabled), slog.Int("max_instances", a.MaxInstances),
 		slog.Int("allowlist", len(a.Allowlist)), slog.Bool("ai", model != nil), slog.String("model", a.Model),
 		slog.String("effort", a.Effort), slog.Bool("voice", transcriber != nil), slog.String("transcribe_model", a.TranscribeModel),
-		slog.String("provider", a.Provider), slog.Bool("meta", metaMessenger != nil))
+		slog.String("provider", a.Provider), slog.Bool("meta", metaMessenger != nil), slog.Bool("meta_signup", signup != nil && a.MetaSignupConfigID != ""))
 	gw := gateway.New(
 		evolution.New(evolution.Config{BaseURL: cfg.Notifications.EvolutionAPIURL, APIKey: cfg.Notifications.EvolutionAPIKey}),
 		gateway.Config{WebhookURL: a.WebhookURL, WebhookToken: a.WebhookToken},
 	)
 	return application.NewService(application.Deps{
-		Store:       postgres.NewStore(pool, jobs),
+		Store:       store,
 		Gateway:     gw,
 		Meta:        messenger(metaMessenger),
 		MetaNumbers: metaNumbers(metaMessenger),
+		Signup:      signup,
+		Sealer:      sealer,
 		Model:       model,
 		Knowledge:   knowledge,
 		Booking:     booking,
@@ -89,6 +109,7 @@ func NewAssistantService(cfg config.Config, pool *pgxpool.Pool, jobs postgres.Jo
 		Config: application.Config{
 			Enabled: a.Enabled, Allowlist: a.Allowlist, MaxInstances: a.MaxInstances, PublicAppURL: cfg.PublicAppURL,
 			MaxMessagesPerHour: a.MaxMessagesPerHour, Provider: domain.Provider(a.Provider),
+			MetaSignup: application.MetaSignupConfig{AppID: a.MetaAppID, ConfigID: a.MetaSignupConfigID},
 		},
 	})
 }

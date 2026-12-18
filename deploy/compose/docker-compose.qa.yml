@@ -212,6 +212,11 @@ services:
       ASSISTANT_ALLOWLIST: ${ASSISTANT_ALLOWLIST:-}
       ASSISTANT_MAX_INSTANCES: ${ASSISTANT_MAX_INSTANCES:-5}
       ASSISTANT_PROVIDER: ${ASSISTANT_PROVIDER:-evolution}
+      # BOT7 M4 (ADR-0041): the owners connect their own number with Meta's Embedded Signup.
+      # Empty: off. The key (secret, never in Git) seals the businesses' tokens.
+      META_APP_ID: ${META_APP_ID:-}
+      META_EMBEDDED_SIGNUP_CONFIG_ID: ${META_EMBEDDED_SIGNUP_CONFIG_ID:-}
+      ASSISTANT_META_TOKEN_KEY: ${ASSISTANT_META_TOKEN_KEY:-}
       EVOLUTION_ASSISTANT_WEBHOOK_TOKEN: ${EVOLUTION_ASSISTANT_WEBHOOK_TOKEN:-}
       EVOLUTION_ASSISTANT_WEBHOOK_URL: http://booka-api:8080/webhooks/evolution/assistant
       # Booka Clinical QA (medical-qa, ADR-0034): the key that signs its tokens (published in
@@ -277,6 +282,9 @@ services:
       ASSISTANT_TRANSCRIBE_MODEL: ${ASSISTANT_TRANSCRIBE_MODEL:-gpt-transcribe}
       # BOT7 (ADR-0041): provider of the new numbers (evolution or meta).
       ASSISTANT_PROVIDER: ${ASSISTANT_PROVIDER:-evolution}
+      # BOT7 M4: the numbers the businesses connected send and are checked with their own
+      # token, sealed with this key (the same as the API's).
+      ASSISTANT_META_TOKEN_KEY: ${ASSISTANT_META_TOKEN_KEY:-}
       ASSISTANT_MAX_MESSAGES_PER_HOUR: ${ASSISTANT_MAX_MESSAGES_PER_HOUR:-30}
       ARGON2_MAX_CONCURRENT: "1"
       GOMEMLIMIT: 110MiB

@@ -73,6 +73,15 @@ type AssistantMessage struct {
 	TranscriptState *string
 }
 
+type AssistantMetaCredential struct {
+	BusinessID uuid.UUID
+	Token      []byte
+	Pin        []byte
+	KeyVersion int16
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+}
+
 type AssistantProposal struct {
 	ID             uuid.UUID
 	BusinessID     uuid.UUID

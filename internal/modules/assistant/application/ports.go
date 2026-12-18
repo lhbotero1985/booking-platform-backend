@@ -118,6 +118,61 @@ type MetaNumbers interface {
 	MetaNumber(ctx context.Context, phoneNumberID string) (MetaNumber, error)
 }
 
+// MetaSignup is Meta's Embedded Signup (BOT7 M4): what Booka does, server to server, with the
+// business token of an owner who connected their own number. Errors are opaque: Code is loggable,
+// Rejected tells the ones Meta refused (an expired code, a number the token cannot use) and
+// Revoked the ones where the token no longer works (the owner disconnected Booka in Meta).
+type MetaSignup interface {
+	// Exchange trades the code returned to the browser for the business token.
+	Exchange(ctx context.Context, code string) (string, error)
+	// Number reads a number of the account wabaID with the business token; ErrNotFound when it
+	// is not in that account or the token cannot see it.
+	Number(ctx context.Context, token, wabaID, phoneNumberID string) (SignupNumber, error)
+	// Subscribe and Unsubscribe point the account's webhooks at Booka's app (and stop them).
+	Subscribe(ctx context.Context, token, wabaID string) error
+	Unsubscribe(ctx context.Context, token, wabaID string) error
+	// Register registers a new number for the Cloud API with its two-step PIN.
+	Register(ctx context.Context, token, phoneNumberID, pin string) error
+	// Health is the number's state now.
+	Health(ctx context.Context, token, phoneNumberID string) (MetaHealth, error)
+	Code(err error) string
+	Rejected(err error) bool
+	Revoked(err error) bool
+}
+
+// SignupNumber is a number a business connects.
+type SignupNumber struct {
+	Phone string // E.164; "" when Meta's display is not a number
+	// Registered: already on the Cloud API (a WhatsApp Business app number, coexistence, or one
+	// connected before); a new number must be registered.
+	Registered bool
+}
+
+// MetaHealth is the state of a connected number.
+type MetaHealth struct {
+	// Serving: Meta lets it send and receive (status CONNECTED).
+	Serving bool
+	Status  string // Meta's status, for the logs
+	Quality string // GREEN, YELLOW, RED or UNKNOWN
+}
+
+// Sealer encrypts the secrets kept in the database, bound to their owner (the business id).
+type Sealer interface {
+	Seal(plaintext, owner []byte) ([]byte, error)
+	Open(sealed, owner []byte) ([]byte, error)
+}
+
+// MetaCredentials are the sealed business token (and the PIN Booka set when it registered a new
+// number) of a business that connected its own Meta number.
+type MetaCredentials struct {
+	BusinessID uuid.UUID
+	Token      []byte // sealed
+	PIN        []byte // sealed; nil for a number that was already registered
+	KeyVersion int
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+}
+
 // CodeGatewayRejected is Gateway.Code of a request the gateway refused (a 4xx other than a
 // number without WhatsApp).
 const CodeGatewayRejected = "REJECTED"
@@ -153,6 +208,11 @@ type Tx interface {
 	// ChannelByPhoneNumberID reads the active channel of a Meta number (BOT7); ErrNotFound.
 	ChannelByPhoneNumberID(ctx context.Context, phoneNumberID string) (domain.Channel, error)
 	SaveChannel(ctx context.Context, c domain.Channel) error
+	// MetaCredentials reads the sealed credentials of a business that connected its own Meta
+	// number (BOT7 M4); ErrNotFound for the other channels.
+	MetaCredentials(ctx context.Context, businessID uuid.UUID) (MetaCredentials, error)
+	SaveMetaCredentials(ctx context.Context, c MetaCredentials) error
+	DeleteMetaCredentials(ctx context.Context, businessID uuid.UUID) error
 
 	// Contact reads (and locks) a number of a business; ErrNotFound.
 	ContactForUpdate(ctx context.Context, businessID uuid.UUID, phone string) (domain.Contact, error)

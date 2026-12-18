@@ -84,6 +84,14 @@ func New(cfg Config) *Client {
 	return &Client{cfg: cfg, http: h}
 }
 
+// WithToken is the same client calling with another token: the business token of a number a
+// business connected itself (Embedded Signup, BOT7 M4).
+func (c *Client) WithToken(token string) *Client {
+	cfg := c.cfg
+	cfg.AccessToken = token
+	return &Client{cfg: cfg, http: c.http}
+}
+
 // Message is a message of the Cloud API (POST /{phone-number-id}/messages).
 type Message struct {
 	MessagingProduct string       `json:"messaging_product"`
@@ -267,7 +275,9 @@ func (c *Client) do(ctx context.Context, method, u string, body []byte, limit in
 	if err != nil {
 		return 0, nil, &Error{Code: CodeConfig, Permanent: true, err: errors.New("invalid endpoint")}
 	}
-	req.Header.Set("Authorization", "Bearer "+c.cfg.AccessToken)
+	if c.cfg.AccessToken != "" {
+		req.Header.Set("Authorization", "Bearer "+c.cfg.AccessToken)
+	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -441,4 +451,123 @@ func E164(display string) string {
 		return ""
 	}
 	return "+" + d
+}
+
+// --- Embedded Signup (BOT7 M4): onboarding a business's own number -------------------------
+
+// ExchangeCode trades the code Embedded Signup returned to the browser for the business token
+// (server to server). The app secret travels in the query string, as Meta requires; neither it,
+// the code nor the token is ever part of an error.
+func (c *Client) ExchangeCode(ctx context.Context, appID, appSecret, code string) (string, error) {
+	q := url.Values{"client_id": {appID}, "client_secret": {appSecret}, "code": {code}}
+	status, raw, err := c.WithToken("").do(ctx, http.MethodGet, c.graph("oauth/access_token")+"?"+q.Encode(), nil, 16<<10)
+	if err != nil {
+		return "", err
+	}
+	if status < 200 || status >= 300 {
+		return "", classify(status, raw)
+	}
+	var out struct {
+		AccessToken string `json:"access_token"`
+	}
+	if json.Unmarshal(raw, &out) != nil || out.AccessToken == "" {
+		return "", &Error{Code: CodeUnexpected, Status: status}
+	}
+	return out.AccessToken, nil
+}
+
+// SubscribeApp subscribes the app to the webhooks of a WhatsApp Business Account.
+func (c *Client) SubscribeApp(ctx context.Context, wabaID string) error {
+	return c.success(ctx, http.MethodPost, c.graph(url.PathEscape(wabaID)+"/subscribed_apps"), nil)
+}
+
+// UnsubscribeApp stops the app's webhooks of a WhatsApp Business Account.
+func (c *Client) UnsubscribeApp(ctx context.Context, wabaID string) error {
+	return c.success(ctx, http.MethodDelete, c.graph(url.PathEscape(wabaID)+"/subscribed_apps"), nil)
+}
+
+// Register registers a number for the Cloud API with its two-step verification PIN (6 digits).
+// A number also used by the WhatsApp Business app (coexistence) is already registered.
+func (c *Client) Register(ctx context.Context, phoneNumberID, pin string) error {
+	body, err := json.Marshal(map[string]string{"messaging_product": "whatsapp", "pin": pin})
+	if err != nil {
+		return err
+	}
+	return c.success(ctx, http.MethodPost, c.graph(url.PathEscape(phoneNumberID)+"/register"), body)
+}
+
+// success makes a call whose answer is {"success": true}.
+func (c *Client) success(ctx context.Context, method, u string, body []byte) error {
+	status, raw, err := c.do(ctx, method, u, body, 16<<10)
+	if err != nil {
+		return err
+	}
+	if status < 200 || status >= 300 {
+		return classify(status, raw)
+	}
+	var out struct {
+		Success bool `json:"success"`
+	}
+	if json.Unmarshal(raw, &out) != nil || !out.Success {
+		return &Error{Code: CodeUnexpected, Status: status}
+	}
+	return nil
+}
+
+// NumberState is the state of a business number as Meta reports it.
+type NumberState struct {
+	ID                 string `json:"id"`
+	DisplayPhoneNumber string `json:"display_phone_number"`
+	// Status: CONNECTED, PENDING, DISCONNECTED, FLAGGED, RESTRICTED, BANNED, DELETED…
+	Status string `json:"status"`
+	// QualityRating: GREEN, YELLOW, RED or UNKNOWN.
+	QualityRating string `json:"quality_rating"`
+	// PlatformType is CLOUD_API once the number is registered for the Cloud API.
+	PlatformType string `json:"platform_type"`
+	// OnBizApp: the number is also used by the WhatsApp Business app (coexistence).
+	OnBizApp bool `json:"is_on_biz_app"`
+}
+
+// NumberState reads the state of a number the token can use.
+func (c *Client) NumberState(ctx context.Context, phoneNumberID string) (NumberState, error) {
+	u := c.graph(url.PathEscape(phoneNumberID)) + "?fields=id,display_phone_number,status,quality_rating,platform_type,is_on_biz_app"
+	status, raw, err := c.do(ctx, http.MethodGet, u, nil, 64<<10)
+	if err != nil {
+		return NumberState{}, err
+	}
+	if status < 200 || status >= 300 {
+		return NumberState{}, classify(status, raw)
+	}
+	var n NumberState
+	if json.Unmarshal(raw, &n) != nil || n.ID != phoneNumberID {
+		return NumberState{}, &Error{Code: CodeUnexpected, Status: status}
+	}
+	return n, nil
+}
+
+// AccountHasNumber reports whether a number belongs to a WhatsApp Business Account (first 100
+// numbers of the account; a business has one or a few).
+func (c *Client) AccountHasNumber(ctx context.Context, wabaID, phoneNumberID string) (bool, error) {
+	u := c.graph(url.PathEscape(wabaID)+"/phone_numbers") + "?fields=id&limit=100"
+	status, raw, err := c.do(ctx, http.MethodGet, u, nil, 256<<10)
+	if err != nil {
+		return false, err
+	}
+	if status < 200 || status >= 300 {
+		return false, classify(status, raw)
+	}
+	var out struct {
+		Data []struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(raw, &out) != nil {
+		return false, &Error{Code: CodeUnexpected, Status: status}
+	}
+	for _, n := range out.Data {
+		if n.ID == phoneNumberID {
+			return true, nil
+		}
+	}
+	return false, nil
 }

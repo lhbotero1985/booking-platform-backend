@@ -710,6 +710,18 @@ func TestAssistantConfig(t *testing.T) {
 	if err != nil || cfg.Assistant.Provider != AssistantProviderMeta {
 		t.Errorf("meta: %q %v", cfg.Assistant.Provider, err)
 	}
+	// BOT7 M4: Embedded Signup with the app, its configuration, the app secret and the key.
+	tokenKey := "q83vEjRWeJq83vEjRWeJq83vEjRWeJq83vEjRWeJq8w="
+	cfg, err = Load(envFrom(qa(map[string]string{"META_APP_ID": "1198691366441065", "META_EMBEDDED_SIGNUP_CONFIG_ID": "900000000000001",
+		"ASSISTANT_META_TOKEN_KEY": tokenKey, "WHATSAPP_APP_SECRET": strings.Repeat("a", 32), "WHATSAPP_WEBHOOK_VERIFY_TOKEN": strings.Repeat("v", 20)})))
+	if err != nil || cfg.Assistant.MetaAppID != "1198691366441065" || cfg.Assistant.MetaSignupConfigID != "900000000000001" ||
+		len(cfg.Assistant.MetaTokenKey) != 32 {
+		t.Errorf("signup: %+v %v", cfg.Assistant, err)
+	}
+	// The worker only needs the key.
+	if cfg, err := Load(envFrom(qa(map[string]string{"ASSISTANT_META_TOKEN_KEY": tokenKey}))); err != nil || len(cfg.Assistant.MetaTokenKey) != 32 {
+		t.Errorf("key only: %v", err)
+	}
 	// In production the allowlist is optional.
 	if _, err := Load(envFrom(qa(map[string]string{"APP_ENV": "production", "ASSISTANT_ALLOWLIST": ""}))); err != nil &&
 		strings.Contains(err.Error(), "ASSISTANT_ALLOWLIST") {
@@ -739,6 +751,15 @@ func TestAssistantConfig(t *testing.T) {
 		{map[string]string{"ASSISTANT_PROVIDER": "meta"}, "WHATSAPP_ACCESS_TOKEN: is required when ASSISTANT_PROVIDER is meta"},
 		{map[string]string{"ASSISTANT_PROVIDER": "meta", "WHATSAPP_ACCESS_TOKEN": "EAAsecretTOKEN1234567890abc",
 			"WHATSAPP_PHONE_NUMBER_ID": "1065403522"}, "WHATSAPP_APP_SECRET: is required when ASSISTANT_PROVIDER is meta"},
+		{map[string]string{"ASSISTANT_META_TOKEN_KEY": "short secret!"}, "ASSISTANT_META_TOKEN_KEY: must be 32 bytes"},
+		{map[string]string{"ASSISTANT_META_TOKEN_KEY": "QUFBQUFBQUE="}, "ASSISTANT_META_TOKEN_KEY: must be 32 bytes"},
+		{map[string]string{"META_APP_ID": "1198691366441065"}, "META_EMBEDDED_SIGNUP_CONFIG_ID: must be"},
+		{map[string]string{"META_EMBEDDED_SIGNUP_CONFIG_ID": "900000000000001"}, "META_APP_ID: must be"},
+		{map[string]string{"META_APP_ID": "booka", "META_EMBEDDED_SIGNUP_CONFIG_ID": "900000000000001"}, "META_APP_ID: must be"},
+		{map[string]string{"META_APP_ID": "1198691366441065", "META_EMBEDDED_SIGNUP_CONFIG_ID": "900000000000001"},
+			"ASSISTANT_META_TOKEN_KEY: is required with META_APP_ID"},
+		{map[string]string{"META_APP_ID": "1198691366441065", "META_EMBEDDED_SIGNUP_CONFIG_ID": "900000000000001"},
+			"WHATSAPP_APP_SECRET: is required with META_APP_ID"},
 	}
 	for _, c := range cases {
 		_, err := Load(envFrom(qa(c.extra)))

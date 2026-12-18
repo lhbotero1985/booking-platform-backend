@@ -1,6 +1,16 @@
 # Siguiente tarea
 
 ## Última tarea completada
+**2026-12-18 — BOT7 M4 (backend) en `feature/bot7-assistant-meta`:** el dueño conecta su propio
+número con Embedded Signup (`POST …/assistant/channel/meta`): números de la app WhatsApp Business
+y números nuevos; token y PIN cifrados (00065); envío con el token del negocio; desvincular y
+monitor. `task check`, `sqlc:check`, integración, contrato y seguridad ✅. Especificación y prompt
+del frontend: `docs/plan/assistant-embedded-signup-frontend.md`.
+**Sigue:** M7 — guía de variables y secretos (`META_APP_ID`, `META_EMBEDDED_SIGNUP_CONFIG_ID`,
+`ASSISTANT_META_TOKEN_KEY`, suscripción de la app). Tareas del usuario: crear la configuración de
+Embedded Signup en Meta, agregar los dominios del portal, restablecer el App Secret. Luego, con el
+botón del frontend, la prueba real de M4 y un solo PR a `qa` (requiere autorización).
+
 **2026-12-18 — BOT7 M6 en `feature/bot7-assistant-meta`:** prueba real con el número de prueba de
 Meta y la API local: recibir, botones, paso a persona, IA, nota de voz, bandeja y cita agendada
 con botón ✅. Arreglo de compose: la `api` recibe `WHATSAPP_ACCESS_TOKEN` y

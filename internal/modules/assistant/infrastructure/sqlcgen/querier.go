@@ -32,6 +32,7 @@ type Querier interface {
 	// Conversations passed to a person that no one of the team took yet.
 	CountWaiting(ctx context.Context, businessID uuid.UUID) (int64, error)
 	CreateConversation(ctx context.Context, arg CreateConversationParams) (int64, error)
+	DeleteMetaCredentials(ctx context.Context, businessID uuid.UUID) error
 	// The team's inbox (BOT4): conversations of the business in the given states, the most recent
 	// first, after a cursor (last_message_at, id), with their last message.
 	InboxConversations(ctx context.Context, arg InboxConversationsParams) ([]InboxConversationsRow, error)
@@ -45,6 +46,8 @@ type Querier interface {
 	// The reference to download a voice note goes with the processing; one not transcribed by then is
 	// SKIPPED (BOT2a).
 	MarkProcessed(ctx context.Context, arg MarkProcessedParams) error
+	// The sealed Meta credentials of a business that connected its own number (BOT7 M4).
+	MetaCredentials(ctx context.Context, businessID uuid.UUID) (AssistantMetaCredential, error)
 	OpenConversationForUpdate(ctx context.Context, arg OpenConversationForUpdateParams) (AssistantConversation, error)
 	PendingOutbound(ctx context.Context, arg PendingOutboundParams) ([]AssistantMessage, error)
 	ProposalForUpdate(ctx context.Context, arg ProposalForUpdateParams) (AssistantProposal, error)
@@ -61,6 +64,7 @@ type Querier interface {
 	UpdateConversation(ctx context.Context, arg UpdateConversationParams) error
 	UpsertChannel(ctx context.Context, arg UpsertChannelParams) error
 	UpsertContact(ctx context.Context, arg UpsertContactParams) error
+	UpsertMetaCredentials(ctx context.Context, arg UpsertMetaCredentialsParams) error
 }
 
 var _ Querier = (*Queries)(nil)

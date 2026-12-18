@@ -2559,3 +2559,20 @@ Montaje: API y worker locales (`c71e35a` + compose `884f15b`), base DEV con dato
 | Respuesta desde la bandeja dentro de 24 h | ✅ `SENT`, recibida en el celular; la conversación pasa a persona (esperado) |
 | Agendar con botón | ✅ propuesta → botón «Agendar» → cita `PENDING_CONFIRMATION` sábado 19, 10:00 |
 | Reversión en QA | ✅ Caddyfile original, puente desconectado, `/healthz` 200, webhook de vuelta en la API de QA |
+
+## 2026-12-18 · BOT7 · M4 — Embedded Signup (backend)
+
+| Prueba | Comando | Resultado |
+|---|---|---|
+| Aplicación: conexión con número de la app WhatsApp Business (sin registro), número nuevo (PIN de 6 dígitos cifrado), rechazos (rol, datos, código vencido, número ajeno, en uso, ya vinculado, sobre Evolution, Meta caído, sin teléfono, apagado, sin configurar), reconexión, desvincular, monitor (desconecta, reconecta, rojo solo log, token revocado, números de Booka sin tocar) | `go test ./internal/modules/assistant/application -run 'ConnectMeta\|MonitorMeta'` | ✅ |
+| Mutaciones (7): número en uso, registro, token revocado, dato asociado del cifrado, números de Booka, borrado de credenciales, código rechazado | `go test … -run 'ConnectMeta\|MonitorMeta'` con cada cambio | ❌ las 7 detectadas ✅ |
+| Adaptador Graph (servidor falso): canje sin token, número de la cuenta, suscribir/registrar/desuscribir con el token del negocio, token revocado; mensajero con el token del negocio | `go test ./internal/modules/assistant/infrastructure/cloudapi` | ✅ |
+| HTTP: `metaSignup` en el canal, 403 profesional, sin asignación masiva, `INVALID_CODE`, 200 `CONNECTED` sin token en la respuesta | `go test ./internal/modules/assistant/interfaces/http` | ✅ |
+| Configuración: variables juntas, clave de 32 bytes, secreto de la app | `go test ./internal/platform/config` | ✅ |
+| Contrato OpenAPI (canal con `provider`/`metaSignup`, 404/400/409 de la ruta nueva) | `go test ./internal/app -run Contract` | ✅ |
+| Seguridad (matriz de rutas desde OpenAPI, aislamiento entre negocios con la ruta nueva) | `go test ./tests/...` | ✅ |
+| Integración PostgreSQL: credenciales cifradas, renovación conserva `created_at`, `CHECK` rechaza valor sin cifrar, desvincular borra | `go test -tags integration ./internal/app -run 'TestAssistantMetaSignupOnPostgres\|TestAssistantProviderOnPostgres'` | ✅ |
+| Migración 00065 en DEV | `task migrate -- up/down/up` | ✅ |
+| `task sqlc:check` | sqlc vet + diff | ✅ |
+| `task check` | build, vet, lint, test, vuln | ✅ 0 issues tras corregir 5 avisos de lint; `govulncheck` falló por DNS, reintento: sin vulnerabilidades |
+| `task secrets` (gitleaks, historial) | gitleaks | ⚠️ 1 hallazgo previo: clave falsa `sk-test…` de BOT2a (`fecb48e`); revisado y añadido a `.gitleaksignore`. Archivos de M4 escaneados aparte: sin hallazgos |

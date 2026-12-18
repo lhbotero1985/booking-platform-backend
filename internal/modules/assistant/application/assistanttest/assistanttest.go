@@ -35,6 +35,8 @@ type Store struct {
 	Jobs          []Job
 	Usage         map[string]application.Usage // key: business|2006-01
 	Proposals     map[uuid.UUID]domain.Proposal
+	// Credentials are the sealed Meta credentials of the businesses (BOT7 M4).
+	Credentials map[uuid.UUID]application.MetaCredentials
 }
 
 // NewStore returns an empty store.
@@ -42,7 +44,7 @@ func NewStore() *Store {
 	return &Store{
 		Channels: map[uuid.UUID]domain.Channel{}, Contacts: map[string]domain.Contact{},
 		Conversations: map[uuid.UUID]domain.Conversation{}, Usage: map[string]application.Usage{},
-		Proposals: map[uuid.UUID]domain.Proposal{},
+		Proposals: map[uuid.UUID]domain.Proposal{}, Credentials: map[uuid.UUID]application.MetaCredentials{},
 	}
 }
 
@@ -67,6 +69,7 @@ type snapshot struct {
 	jobs          int
 	usage         map[string]application.Usage
 	proposals     map[uuid.UUID]domain.Proposal
+	credentials   map[uuid.UUID]application.MetaCredentials
 }
 
 func (s *Store) copy() snapshot {
@@ -74,6 +77,7 @@ func (s *Store) copy() snapshot {
 		channels: map[uuid.UUID]domain.Channel{}, contacts: map[string]domain.Contact{},
 		conversations: map[uuid.UUID]domain.Conversation{}, messages: slices.Clone(s.Messages),
 		audits: len(s.Audits), jobs: len(s.Jobs), usage: maps.Clone(s.Usage), proposals: maps.Clone(s.Proposals),
+		credentials: maps.Clone(s.Credentials),
 	}
 	for k, v := range s.Channels {
 		sn.channels[k] = v
@@ -90,7 +94,7 @@ func (s *Store) copy() snapshot {
 func (s *Store) restore(sn snapshot) {
 	s.Channels, s.Contacts, s.Conversations, s.Messages = sn.channels, sn.contacts, sn.conversations, sn.messages
 	s.Audits, s.Jobs, s.Usage = s.Audits[:sn.audits], s.Jobs[:sn.jobs], sn.usage
-	s.Proposals = sn.proposals
+	s.Proposals, s.Credentials = sn.proposals, sn.credentials
 }
 
 // Outbound returns the outbound messages of a business, oldest first.
@@ -138,6 +142,30 @@ func (t *tx) ChannelByPhoneNumberID(_ context.Context, phoneNumberID string) (do
 		}
 	}
 	return domain.Channel{}, application.ErrNotFound
+}
+
+// MetaCredentials implements application.Tx.
+func (t *tx) MetaCredentials(_ context.Context, businessID uuid.UUID) (application.MetaCredentials, error) {
+	c, ok := t.s.Credentials[businessID]
+	if !ok {
+		return application.MetaCredentials{}, application.ErrNotFound
+	}
+	return c, nil
+}
+
+// SaveMetaCredentials implements application.Tx.
+func (t *tx) SaveMetaCredentials(_ context.Context, c application.MetaCredentials) error {
+	if _, ok := t.s.Channels[c.BusinessID]; !ok {
+		return errors.New("assistanttest: credentials of a business without a channel")
+	}
+	t.s.Credentials[c.BusinessID] = c
+	return nil
+}
+
+// DeleteMetaCredentials implements application.Tx.
+func (t *tx) DeleteMetaCredentials(_ context.Context, businessID uuid.UUID) error {
+	delete(t.s.Credentials, businessID)
+	return nil
 }
 
 func (t *tx) ActiveChannels(context.Context) ([]domain.Channel, error) {

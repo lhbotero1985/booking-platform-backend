@@ -66,6 +66,18 @@ func TestContractAssistantChannel(t *testing.T) {
 	if got := c.callAuth(t, e.srv, http.MethodPut, metaPath, `{"phoneNumberId":"100000000000001"}`, admin, http.StatusConflict); !strings.Contains(got, "ASSISTANT_LINK_UNAVAILABLE") {
 		t.Fatalf("meta not configured: %s", got)
 	}
+
+	// BOT7 M4: the owner connects their own number with Embedded Signup; this API has none
+	// configured, so the channel does not offer it and the connection is refused.
+	if got := c.callAuth(t, e.srv, http.MethodGet, path, "", owner, http.StatusOK); !strings.Contains(got, `"metaSignup":null`) || !strings.Contains(got, `"provider":null`) {
+		t.Fatalf("no signup: %s", got)
+	}
+	connect := `{"code":"abc","wabaId":"300000000000001","phoneNumberId":"300000000000002","acceptTerms":true,"termsVersion":"v1"}`
+	c.callAuth(t, e.srv, http.MethodPost, path+"/meta", connect, stranger, http.StatusNotFound)
+	c.callAuth(t, e.srv, http.MethodPost, path+"/meta", `{"code":"","wabaId":"x","phoneNumberId":"2","acceptTerms":true,"termsVersion":"v1"}`, owner, http.StatusBadRequest)
+	if got := c.callAuth(t, e.srv, http.MethodPost, path+"/meta", connect, owner, http.StatusConflict); !strings.Contains(got, "ASSISTANT_LINK_UNAVAILABLE") {
+		t.Fatalf("signup not configured: %s", got)
+	}
 }
 
 // TestContractAssistantInbox (BOT4): a customer asks for a person; reception sees it waiting,

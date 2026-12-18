@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -25,6 +26,7 @@ import (
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/clock"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/jobs"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/pgtest"
+	"github.com/lhbotero1985/booking-platform-backend/internal/platform/secretbox"
 )
 
 // TestAssistantProviderOnPostgres (BOT7 M1, ADR-0041): a channel keeps its provider; an Evolution
@@ -214,4 +216,89 @@ func (f fixedMetaNumber) MetaNumber(_ context.Context, id string) (assistantapp.
 		return assistantapp.MetaNumber{}, assistantapp.ErrNotFound
 	}
 	return assistantapp.MetaNumber{Phone: p}, nil
+}
+
+// TestAssistantMetaSignupOnPostgres (BOT7 M4): the owner connects their own number; the business
+// token is stored sealed (migration 00065), renewed when connected again and deleted on unlink.
+func TestAssistantMetaSignupOnPostgres(t *testing.T) {
+	ctx := t.Context()
+	pool := migratedPool(t)
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	identity := idapp.NewService(idapp.Deps{
+		Store: idpg.NewStore(pool, nil), Hasher: &apptest.Hasher{}, Mailer: &apptest.Mailer{}, Clock: clock.System{}, Logger: logger,
+	})
+	biz := NewBusinessesService(pool, identity, NewGeographyService(pool, identity), NewSubscriptionsService(pool, identity))
+	admin := identitycontract.Principal{UserID: uuid.Must(uuid.NewV7()), IsPlatformAdmin: true}
+	ownerID, ownerEmail := activeUser(t, pool, "ACTIVE")
+	b, err := biz.CreateBusiness(ctx, admin, bizapp.CreateInput{
+		Types: []string{"barberia"}, Name: "Barbería Propia", ContactPhone: "3001234567", CityID: pgtest.SeedCaliID,
+		AddressLine: "Calle 5 # 38-25", OwnerEmail: ownerEmail,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	inserter, err := jobs.NewInsertClient(pool, logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := assistantpg.NewStore(pool, inserter)
+	box, err := secretbox.New([]byte("0123456789abcdef0123456789abcdef"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	signup := assistanttest.NewSignup()
+	signup.Codes["code-1"], signup.Codes["code-2"] = "business-token-1", "business-token-2"
+	signup.Numbers["300000000000001/300000000000002"] = assistantapp.SignupNumber{Phone: "+573004445566"}
+	clk := clock.NewFixed(time.Now().UTC().Truncate(time.Microsecond))
+	svc := assistantapp.NewService(assistantapp.Deps{
+		Store: store, Gateway: assistanttest.NewGateway(), Meta: assistanttest.NewGateway(), Signup: signup, Sealer: box,
+		Businesses: assistantBusinesses{biz}, Authz: identity, Team: identity, Clock: clk, Logger: logger,
+		Config: assistantapp.Config{Enabled: true, MaxInstances: 5, PublicAppURL: "https://app.example.test", Provider: domain.ProviderMeta,
+			MetaSignup: assistantapp.MetaSignupConfig{AppID: "1198691366441065", ConfigID: "900000000000001"}},
+	})
+	owner := identitycontract.Principal{UserID: ownerID}
+	in := assistantapp.MetaConnectInput{Code: "code-1", WABAID: "300000000000001", PhoneNumberID: "300000000000002", AcceptTerms: true, TermsVersion: domain.TermsVersion}
+	if _, err := svc.ConnectMeta(ctx, owner, b.ID(), in); err != nil {
+		t.Fatal(err)
+	}
+	var token, pin []byte
+	var created time.Time
+	if err := pool.QueryRow(ctx, `SELECT token, pin, created_at FROM assistant_meta_credentials WHERE business_id = $1`, b.ID()).Scan(&token, &pin, &created); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(token), "business-token") || pin == nil || strings.Contains(string(pin), signup.Registered["300000000000002"]) {
+		t.Fatal("credentials stored in clear")
+	}
+	if tok, err := assistantapp.NewMetaTokens(store, box).Token(ctx, "300000000000002"); err != nil || tok != "business-token-1" {
+		t.Fatalf("token %q %v", tok, err)
+	}
+	// Connected again: a new token, the same row.
+	clk.Advance(time.Hour)
+	in.Code = "code-2"
+	if _, err := svc.ConnectMeta(ctx, owner, b.ID(), in); err != nil {
+		t.Fatal(err)
+	}
+	var again time.Time
+	if err := pool.QueryRow(ctx, `SELECT created_at FROM assistant_meta_credentials WHERE business_id = $1`, b.ID()).Scan(&again); err != nil || !again.Equal(created) {
+		t.Fatalf("created_at %v → %v (%v)", created, again, err)
+	}
+	if tok, _ := assistantapp.NewMetaTokens(store, box).Token(ctx, "300000000000002"); tok != "business-token-2" {
+		t.Fatalf("renewed token %q", tok)
+	}
+	if got := count(t, pool, `SELECT count(*) FROM audit_log WHERE action = $1 AND business_id = $2`, assistantapp.AuditMetaConnected, b.ID()); got != 2 {
+		t.Fatalf("connect audits = %d", got)
+	}
+	// The database refuses a token that is not sealed (too short to hold the nonce and the tag).
+	if _, err := pool.Exec(ctx, `UPDATE assistant_meta_credentials SET token = '\x00'::bytea WHERE business_id = $1`, b.ID()); err == nil {
+		t.Fatal("an unsealed token was stored")
+	}
+	if err := svc.Unlink(ctx, owner, b.ID()); err != nil {
+		t.Fatal(err)
+	}
+	if got := count(t, pool, `SELECT count(*) FROM assistant_meta_credentials WHERE business_id = $1`, b.ID()); got != 0 {
+		t.Fatalf("credentials after unlink = %d", got)
+	}
+	if len(signup.Unsubscribed) != 1 {
+		t.Fatalf("unsubscribed %v", signup.Unsubscribed)
+	}
 }

@@ -390,7 +390,7 @@ recordatorios están aprobadas solo en la cuenta de **prueba** de Meta (la cuent
 | **M3** ✅ | Webhook único `/webhooks/whatsapp` enrutado por `phone_number_id` (Booka → notificaciones, canal → asistente) | No | Firma verificada una vez; número desconocido ignorado; idempotencia por `wamid` |
 | **M5** ✅ | Ventana de 24 h en la bandeja (409 `WINDOW_CLOSED`); vinculación por administrador a un número de la cuenta de Booka | No | Pruebas de la ventana; solo el administrador de la plataforma vincula así |
 | **M6** ✅ | Contrato OpenAPI, integración, seguridad; QA con el número de prueba de Meta y datos sintéticos | No (sí la app publicada o el número de prueba) | Recibir, responder, agendar con botón y transcribir por Meta en QA |
-| **M4** | Embedded Signup (backend: canje del código, token cifrado, registro, suscripción, desvincular, monitor de calidad); especificación y prompt para el frontend | **Sí** (Tech Provider aprobado) | Un negocio de prueba conecta su número desde el portal |
+| **M4** ✅ backend | Embedded Signup (backend: canje del código, token cifrado, registro, suscripción, desvincular, monitor del número); especificación y prompt para el frontend (`assistant-embedded-signup-frontend.md`) | **Sí** (Tech Provider aprobado) | Un negocio de prueba conecta su número desde el portal (pendiente: frontend y prueba real) |
 | **M7** | Variables y secretos en `.env.example` y compose; documentación de operación | No | `task check`; guía de configuración |
 
 **Tareas del usuario en Meta:** esperar la revisión y responder lo que pidan; crear en la cuenta

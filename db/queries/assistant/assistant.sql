@@ -197,3 +197,16 @@ WHERE business_id = @business_id AND id = @id AND used_at IS NULL;
 -- name: ReplaceOpenProposals :execrows
 UPDATE assistant_proposals SET used_at = @used_at, result = 'REPLACED'
 WHERE business_id = @business_id AND conversation_id = @conversation_id AND used_at IS NULL;
+
+-- name: MetaCredentials :one
+-- The sealed Meta credentials of a business that connected its own number (BOT7 M4).
+SELECT * FROM assistant_meta_credentials WHERE business_id = $1;
+
+-- name: UpsertMetaCredentials :exec
+INSERT INTO assistant_meta_credentials (business_id, token, pin, key_version, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (business_id) DO UPDATE SET token = EXCLUDED.token, pin = EXCLUDED.pin,
+    key_version = EXCLUDED.key_version, updated_at = EXCLUDED.updated_at;
+
+-- name: DeleteMetaCredentials :exec
+DELETE FROM assistant_meta_credentials WHERE business_id = $1;
