@@ -2616,3 +2616,9 @@ salud del despliegue solo mira el `api`, así que no hubo rollback. Corrección:
 - GET de verificación del webhook con el token nuevo: HTTP 200. Suscripción de la app (`whatsapp_business_account`: `messages`, `account_update`) aceptada por Meta, que verifica la URL.
 - App de QA suscrita a la cuenta de prueba: OK.
 - Pendiente: mensaje real de ida y vuelta (requiere agregar el teléfono del probador como destinatario en la página de pruebas de la app de QA).
+## 2026-12-18 · BOT7 — El número de notificaciones de Booka no sirve a un asistente
+
+- Hallazgo en QA: el número de prueba era a la vez el de notificaciones (`WHATSAPP_PHONE_NUMBER_ID`) y el vinculado a un negocio. El webhook deja en notificaciones los mensajes de ese número, así que el asistente nunca los recibió (0 conversaciones) aunque el canal estaba `CONNECTED`.
+- Cambio: la vinculación del administrador y el Embedded Signup rechazan ese número con `phoneNumberId` `BOOKA_NUMBER`.
+- `go test -count=1 ./...`: todo ok. Mutación (desactivar la comprobación): fallan `TestLinkMetaNumber` y `TestConnectMetaRefusals`.
+- `task check`: ok (0 issues de lint, sin vulnerabilidades). Una primera corrida falló en `test` y no se reprodujo en dos corridas más (intermitente, no relacionada).

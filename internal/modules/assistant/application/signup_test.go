@@ -238,6 +238,11 @@ func TestConnectMetaRefusals(t *testing.T) {
 		got["phoneNumberId"] != application.CodeInvalidID || got["acceptTerms"] != application.CodeTermsRequired {
 		t.Fatalf("%v", got)
 	}
+	booka := newSignupEnv(t, func(c *application.Config) { c.BookaNumberID = ownNumber })
+	if _, err := booka.svc.ConnectMeta(ctx, booka.owner, booka.biz, connectInput("code-1")); !errors.As(err, &verr) ||
+		verr.Fields[0].Code != application.CodeBookaNumber {
+		t.Fatalf("Booka's number: %v", err)
+	}
 	long := connectInput(string(bytes.Repeat([]byte("a"), 2049)))
 	if got := fields(long); got["code"] != application.CodeInvalidCode {
 		t.Fatalf("long code: %v", got)

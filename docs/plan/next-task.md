@@ -1,6 +1,26 @@
 # Siguiente tarea
 
 ## Última tarea completada
+**2026-12-18 — BOT7 en QA (PR #169, #170, #171):** asistente desplegado en QA con Meta como
+proveedor; términos `meta-v1`; worker arreglado (`CheckAPI`); app de Meta separada para QA
+(`booking-platform-qa`, P74) con webhook y suscripción verificados; el número de notificaciones de
+Booka no puede ser el de un asistente (`BOOKA_NUMBER`). Plantillas de recordatorios creadas en la
+cuenta real (en revisión de Meta). Detalle en `progress.md`.
+
+**Siguiente (en orden):**
+1. **Frontend:** implementar el panel solo Meta (`docs/plan/assistant-frontend-prompt.md`) y
+   desplegarlo en QA (repositorio del frontend; no se toca desde aquí).
+2. **Prueba M4 real en QA:** el usuario conecta con Embedded Signup el número de su portafolio
+   "Prowellnes Colombia" a un negocio de prueba; luego prueba de ida y vuelta del asistente
+   (mensaje, IA, respuesta). Ojo: si ese número tiene clientes reales, sus mensajes llegan a QA.
+3. **Plantillas de la cuenta real:** confirmar la aprobación de las 5 plantillas.
+4. **Notificaciones por Meta en QA:** `WHATSAPP_PROVIDER=meta` con el número de prueba y
+   documentar el cambio de proveedor en `docs/operations/whatsapp-meta.md`.
+5. **Antes de PROD:** apuntar el webhook de la app `booking-platform` a PROD, configurar el `.env`
+   de PROD y rotar el App Secret viejo y la llave de OpenAI (riesgos aceptados).
+6. **Mejoras anotadas:** la verificación del despliegue debe cubrir el worker; llaves sintéticas
+   que gitleaks vuelve a marcar en cada squash; alerta cuando fallan los envíos de Meta.
+
 **2026-12-18 — BOT7 M7 en `feature/bot7-assistant-meta`:** guía `docs/operations/whatsapp-meta.md`
 (variables, clave de los tokens, configuración en Meta, encendido por ambiente, App Secret,
 diagnóstico). Meta configurado: dominios del portal y Embedded Signup `1995714888066649`.

@@ -109,7 +109,8 @@ func NewAssistantService(cfg config.Config, pool *pgxpool.Pool, jobs postgres.Jo
 		Config: application.Config{
 			Enabled: a.Enabled, Allowlist: a.Allowlist, MaxInstances: a.MaxInstances, PublicAppURL: cfg.PublicAppURL,
 			MaxMessagesPerHour: a.MaxMessagesPerHour, Provider: domain.Provider(a.Provider),
-			MetaSignup: application.MetaSignupConfig{AppID: a.MetaAppID, ConfigID: a.MetaSignupConfigID},
+			MetaSignup:    application.MetaSignupConfig{AppID: a.MetaAppID, ConfigID: a.MetaSignupConfigID},
+			BookaNumberID: cfg.Notifications.WhatsAppPhoneNumberID,
 		},
 	})
 }

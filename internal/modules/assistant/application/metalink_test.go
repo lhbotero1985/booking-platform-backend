@@ -39,7 +39,7 @@ func newMetaEnv(t *testing.T, nums application.MetaNumbers) (*env, *assistanttes
 	e := newEnvWithMeta(t, nil, meta)
 	e.svc = application.NewService(application.Deps{
 		Store: e.store, Gateway: e.gw, Meta: meta, MetaNumbers: nums, Clock: e.clock, Notifier: e.notifier,
-		Config: application.Config{Enabled: true, MaxInstances: 5, PublicAppURL: "https://app.example.test"},
+		Config: application.Config{Enabled: true, MaxInstances: 5, PublicAppURL: "https://app.example.test", BookaNumberID: bookaNumberID},
 		Team:   assistanttest.Team{e.biz: {e.owner.UserID: "Ana Dueña"}},
 		Businesses: assistanttest.Businesses{
 			e.biz:   {Name: "Barbería Don Pepe", Slug: "don-pepe", Open: true},
@@ -49,6 +49,9 @@ func newMetaEnv(t *testing.T, nums application.MetaNumbers) (*env, *assistanttes
 	})
 	return e, meta
 }
+
+// bookaNumberID is Booka's notifications number in these tests.
+const bookaNumberID = "100000000000009"
 
 var admin = identity.Principal{UserID: uuid.Must(uuid.NewV7()), IsPlatformAdmin: true}
 
@@ -72,6 +75,11 @@ func TestLinkMetaNumber(t *testing.T) {
 	if _, err := e.svc.LinkMetaNumber(ctx, admin, e.biz, application.MetaLinkInput{PhoneNumberID: "999"}); !errors.As(err, &verr) ||
 		verr.Fields[0].Code != application.CodeUnknownMetaNumber {
 		t.Fatalf("unknown number: %v", err)
+	}
+	// Booka's notifications number: its messages never reach the assistant.
+	if _, err := e.svc.LinkMetaNumber(ctx, admin, e.biz, application.MetaLinkInput{PhoneNumberID: bookaNumberID}); !errors.As(err, &verr) ||
+		verr.Fields[0].Code != application.CodeBookaNumber {
+		t.Fatalf("Booka's number: %v", err)
 	}
 	if _, err := e.svc.LinkMetaNumber(ctx, admin, uuid.Must(uuid.NewV7()), in); !errors.Is(err, application.ErrNotFound) {
 		t.Fatalf("unknown business: %v", err)

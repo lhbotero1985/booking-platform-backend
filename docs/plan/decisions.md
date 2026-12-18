@@ -648,3 +648,7 @@ aparecieron más o menos cada hora), Evolution **no reconecta** y además **no a
 - Pendiente antes de usar `meta` en PROD: P74 (la app tiene un solo webhook, hoy en QA: las
   respuestas Confirmar/Cancelar no llegarían a PROD), confirmar si el número real es el mismo que
   usa Evolution, y el botón "Cambiar hora" (solo existe con Evolution).
+## 2026-12-18 · Dos números de WhatsApp: avisos de Booka y asistente por negocio
+
+- **Decisión (usuario):** el número de notificaciones de Booka no puede ser el del asistente de un negocio. QA: el número de prueba de Meta queda para notificaciones; el asistente de un negocio usa otro número.
+- **Por qué:** el webhook único deja los mensajes del número de Booka en notificaciones (botones de los recordatorios); el asistente no los vería. La API ahora lo rechaza con `BOOKA_NUMBER`.

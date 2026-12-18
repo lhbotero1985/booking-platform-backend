@@ -71,8 +71,11 @@ func (s *Service) ConnectMeta(ctx context.Context, p identity.Principal, busines
 	if !metaID.MatchString(in.WABAID) {
 		verr.Fields = append(verr.Fields, FieldError{"wabaId", CodeInvalidID})
 	}
-	if !metaID.MatchString(in.PhoneNumberID) {
+	switch {
+	case !metaID.MatchString(in.PhoneNumberID):
 		verr.Fields = append(verr.Fields, FieldError{"phoneNumberId", CodeInvalidID})
+	case s.bookaNumber(in.PhoneNumberID):
+		verr.Fields = append(verr.Fields, FieldError{"phoneNumberId", CodeBookaNumber})
 	}
 	switch {
 	case !in.AcceptTerms:
