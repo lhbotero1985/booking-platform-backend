@@ -26,7 +26,9 @@ const (
 	CodeCapacity      = "ASSISTANT_CAPACITY_REACHED"
 	// CodeLinkUnavailable: with ASSISTANT_PROVIDER=meta the platform links the numbers (ADR-0041).
 	CodeLinkUnavailable = "ASSISTANT_LINK_UNAVAILABLE"
-	CodeGatewayFailure  = "WHATSAPP_GATEWAY_UNAVAILABLE"
+	// CodeNumberInUse: the Meta number serves another business.
+	CodeNumberInUse    = "ASSISTANT_NUMBER_IN_USE"
+	CodeGatewayFailure = "WHATSAPP_GATEWAY_UNAVAILABLE"
 )
 
 // Service is the subset of the application used by the team's endpoints.
@@ -35,6 +37,7 @@ type Service interface {
 	Link(ctx context.Context, p contract.Principal, businessID uuid.UUID, in application.LinkInput) (application.LinkResult, error)
 	Unlink(ctx context.Context, p contract.Principal, businessID uuid.UUID) error
 	SetEnabled(ctx context.Context, p contract.Principal, businessID uuid.UUID, enabled bool) (application.ChannelView, error)
+	LinkMetaNumber(ctx context.Context, p contract.Principal, businessID uuid.UUID, in application.MetaLinkInput) (application.ChannelView, error)
 	Inbox
 }
 
@@ -59,6 +62,8 @@ func (h *Handler) Routes(rt *httpx.Router) {
 	rt.Handle("PATCH "+base, auth(h.patch))
 	rt.Handle("DELETE "+base, auth(h.unlink))
 	rt.Handle("POST "+base+"/link", auth(h.link))
+	// BOT7 M5: Booka's team links a number of its Meta account to a business.
+	rt.Handle("PUT /api/v1/admin/businesses/{businessId}/assistant/meta-number", auth(h.linkMeta))
 	h.inboxRoutes(rt)
 }
 
@@ -153,6 +158,30 @@ func (h *Handler) link(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, out)
 }
 
+type metaNumberRequest struct {
+	PhoneNumberID string `json:"phoneNumberId"`
+	WABAID        string `json:"wabaId"`
+}
+
+func (h *Handler) linkMeta(w http.ResponseWriter, r *http.Request) {
+	id, ok := businessIDParam(r)
+	if !ok {
+		notFound(w, r)
+		return
+	}
+	var in metaNumberRequest
+	if !httpx.DecodeJSON(w, r, &in) {
+		return
+	}
+	p, _ := contract.PrincipalFrom(r.Context())
+	v, err := h.svc.LinkMetaNumber(r.Context(), p, id, application.MetaLinkInput{PhoneNumberID: in.PhoneNumberID, WABAID: in.WABAID})
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, toDTO(v))
+}
+
 type patchRequest struct {
 	Enabled *bool `json:"enabled"`
 }
@@ -216,6 +245,8 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeConversationTaken, "another member of the team answers this conversation"))
 	case errors.Is(err, domain.ErrNotTaken):
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeConversationNotTaken, "the assistant answers this conversation"))
+	case errors.Is(err, application.ErrWindowClosed):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeWindowClosed, "WhatsApp only allows answering within 24 hours of the customer's last message"))
 	case errors.Is(err, application.ErrOptedOut):
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeCustomerOptedOut, "the customer asked not to be written"))
 	case errors.Is(err, application.ErrDisabled):
@@ -224,6 +255,8 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeAlreadyLinked, "the number is already linked; unlink it first"))
 	case errors.Is(err, application.ErrNotLinked):
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeNotLinked, "the business has no WhatsApp number linked"))
+	case errors.Is(err, application.ErrNumberInUse):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeNumberInUse, "the number serves another business"))
 	case errors.Is(err, application.ErrLinkUnavailable):
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeLinkUnavailable, "the WhatsApp number is linked by Booka's team; contact support"))
 	case errors.Is(err, application.ErrCapacity):

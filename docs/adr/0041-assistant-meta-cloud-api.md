@@ -163,6 +163,25 @@ Con `ASSISTANT_PROVIDER=meta` y faltando credenciales, el proceso no arranca (er
 - Meta no informa la duración de una nota de voz: se lee del audio Ogg Opus descargado (posición
   del último bloque); el límite de 2 minutos y el uso mensual la usan.
 
+### Implementación de M5 (2026-12-17)
+
+- Bandeja: en un canal que no es de Evolution, responder a mano exige un mensaje del cliente en
+  las últimas 24 horas (`CountInboundSince`); si no, 409 `WINDOW_CLOSED` sin enviar nada.
+  Evolution no tiene ventana. La vista de la bandeja aún no informa hasta cuándo se puede
+  responder (posible campo `replyUntil` para el frontend).
+- Vinculación por el administrador de la plataforma:
+  `PUT /api/v1/admin/businesses/{businessId}/assistant/meta-number` con `phoneNumberId` (y
+  `wabaId` opcional). Comprueba el número en Graph con el token de Booka (desconocido → 400
+  `UNKNOWN_NUMBER`; Graph caído → 502), deja el canal `CONNECTED` con los términos aceptados por
+  el administrador y audita `assistant.meta_linked`. Funciona con cualquier
+  `ASSISTANT_PROVIDER` (solo requiere el token de Meta); sin él, 409
+  `ASSISTANT_LINK_UNAVAILABLE`.
+- Un número de Meta lo usa un solo canal activo (409 `ASSISTANT_NUMBER_IN_USE`); el negocio con
+  un canal Evolution activo o con otro número recibe 409 `ASSISTANT_ALREADY_LINKED`; repetir el
+  mismo número no cambia nada.
+- Migración 00064: la unicidad de `phone_number_id` pasa a un índice parcial sobre canales no
+  `REMOVED`, para reutilizar un número desvinculado.
+
 ## Consecuencias
 
 - (+) Evolution y Meta conviven; el paso a Meta es por negocio y reversible por parámetro.

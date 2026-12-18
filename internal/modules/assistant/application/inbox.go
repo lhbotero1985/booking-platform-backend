@@ -23,7 +23,13 @@ import (
 var (
 	// ErrOptedOut: the customer wrote STOP; no one writes to that number.
 	ErrOptedOut = errors.New("assistant: the customer asked not to be written")
+	// ErrWindowClosed: a number served by Meta only sends free text within 24 hours of the
+	// customer's last message (BOT7, ADR-0041 §5); the team waits for the customer to write.
+	ErrWindowClosed = errors.New("assistant: more than 24 hours since the customer wrote")
 )
+
+// ReplyWindow is how long after the customer's last message Meta accepts free text.
+const ReplyWindow = 24 * time.Hour
 
 // Audited actions of the inbox.
 const (
@@ -250,8 +256,18 @@ func (s *Service) ReplyConversation(ctx context.Context, p identity.Principal, b
 		if err != nil {
 			return err
 		}
-		if err := s.serving(ctx, tx, businessID); err != nil {
+		ch, err := s.channelServing(ctx, tx, businessID)
+		if err != nil {
 			return err
+		}
+		if !ch.Evolution() {
+			n, err := tx.CountInboundSince(ctx, businessID, c.CustomerPhone, now.Add(-ReplyWindow))
+			if err != nil {
+				return err
+			}
+			if n == 0 {
+				return ErrWindowClosed
+			}
 		}
 		if opted, err := s.optedOut(ctx, tx, businessID, c.CustomerPhone); err != nil || opted {
 			if err == nil {
@@ -332,11 +348,17 @@ func (s *Service) ReleaseConversation(ctx context.Context, p identity.Principal,
 
 // serving checks the business's number answers: ErrNotLinked otherwise.
 func (s *Service) serving(ctx context.Context, tx Tx, businessID uuid.UUID) error {
+	_, err := s.channelServing(ctx, tx, businessID)
+	return err
+}
+
+// channelServing is the business's channel when it serves; ErrNotLinked otherwise.
+func (s *Service) channelServing(ctx context.Context, tx Tx, businessID uuid.UUID) (domain.Channel, error) {
 	c, err := tx.Channel(ctx, businessID)
 	if errors.Is(err, ErrNotFound) || (err == nil && !c.Serves()) {
-		return ErrNotLinked
+		return domain.Channel{}, ErrNotLinked
 	}
-	return err
+	return c, err
 }
 
 func (s *Service) optedOut(ctx context.Context, tx Tx, businessID uuid.UUID, phone string) (bool, error) {

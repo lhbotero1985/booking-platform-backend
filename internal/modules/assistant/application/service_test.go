@@ -19,6 +19,10 @@ import (
 
 type roles map[uuid.UUID]map[uuid.UUID]identity.Role // user → business → role
 
+func (roles) RequirePlatformAdmin(_ context.Context, p identity.Principal) error {
+	return identity.CheckPlatformAdmin(p)
+}
+
 func (r roles) RequireBusinessRole(_ context.Context, p identity.Principal, businessID uuid.UUID, allowed ...identity.Role) (identity.Role, error) {
 	role, ok := r[p.UserID][businessID]
 	if !ok {

@@ -47,6 +47,8 @@ const (
 // Authorizer is the part of the identity contract these use cases need.
 type Authorizer interface {
 	RequireBusinessRole(ctx context.Context, p identity.Principal, businessID uuid.UUID, allowed ...identity.Role) (identity.Role, error)
+	// RequirePlatformAdmin: Booka's team links the Meta numbers (BOT7 M5).
+	RequirePlatformAdmin(ctx context.Context, p identity.Principal) error
 }
 
 // GatewayInstance is an instance as the gateway reports it.
@@ -105,6 +107,17 @@ type Gateway interface {
 	Messenger
 }
 
+// MetaNumber is a number of Booka's WhatsApp Business Account as Meta reports it.
+type MetaNumber struct {
+	Phone string // E.164
+}
+
+// MetaNumbers reads the numbers Booka's token can use (BOT7 M5); ErrNotFound when Meta does not
+// know the id or the token cannot use it.
+type MetaNumbers interface {
+	MetaNumber(ctx context.Context, phoneNumberID string) (MetaNumber, error)
+}
+
 // CodeGatewayRejected is Gateway.Code of a request the gateway refused (a 4xx other than a
 // number without WhatsApp).
 const CodeGatewayRejected = "REJECTED"
@@ -137,7 +150,7 @@ type Tx interface {
 	// Channel reads (ChannelForUpdate also locks) the channel of a business; ErrNotFound.
 	Channel(ctx context.Context, businessID uuid.UUID) (domain.Channel, error)
 	ChannelForUpdate(ctx context.Context, businessID uuid.UUID) (domain.Channel, error)
-	// ChannelByPhoneNumberID reads the channel of a Meta number (BOT7); ErrNotFound.
+	// ChannelByPhoneNumberID reads the active channel of a Meta number (BOT7); ErrNotFound.
 	ChannelByPhoneNumberID(ctx context.Context, phoneNumberID string) (domain.Channel, error)
 	SaveChannel(ctx context.Context, c domain.Channel) error
 

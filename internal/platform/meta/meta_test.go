@@ -201,3 +201,30 @@ func TestSplitByNumber(t *testing.T) {
 		t.Error("invalid JSON accepted")
 	}
 }
+
+func TestPhoneNumberAndE164(t *testing.T) {
+	var query string
+	c, _ := newClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v23.0/100000000000001" {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, `{"error":{"code":100,"error_subcode":33}}`)
+			return
+		}
+		query = r.URL.RawQuery
+		_, _ = io.WriteString(w, `{"id":"100000000000001","display_phone_number":"+1 555-170-5984","verified_name":"Booka"}`)
+	})
+	n, err := c.PhoneNumber(context.Background(), "100000000000001")
+	if err != nil || n.DisplayPhoneNumber != "+1 555-170-5984" || !strings.Contains(query, "display_phone_number") {
+		t.Fatalf("%+v %v %q", n, err, query)
+	}
+	var e *Error
+	if _, err := c.PhoneNumber(context.Background(), "999"); !errors.As(err, &e) || !e.Rejected() {
+		t.Fatalf("unknown: %v", err)
+	}
+	for in, want := range map[string]string{"+1 555-170-5984": "+15551705984", "57 (300) 123.4567": "+573001234567", "15551705984": "+15551705984",
+		"": "", "+0 123 456 789": "", "123": "", "+57 300 abc": "", "1234567890123456": ""} {
+		if got := E164(in); got != want {
+			t.Errorf("E164(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

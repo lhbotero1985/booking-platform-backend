@@ -54,3 +54,69 @@ func TestLinkUnavailableWithMeta(t *testing.T) {
 		t.Fatalf("%d %s", res.StatusCode, body)
 	}
 }
+
+type metaAccount map[string]string
+
+func (m metaAccount) MetaNumber(_ context.Context, id string) (application.MetaNumber, error) {
+	p, ok := m[id]
+	if !ok {
+		return application.MetaNumber{}, application.ErrNotFound
+	}
+	return application.MetaNumber{Phone: p}, nil
+}
+
+// BOT7 M5: PUT /api/v1/admin/businesses/{id}/assistant/meta-number, platform administrators only.
+func TestAdminLinksMetaNumber(t *testing.T) {
+	biz, other, owner, admin := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	svc := application.NewService(application.Deps{
+		Store: assistanttest.NewStore(), Gateway: assistanttest.NewGateway(), Meta: assistanttest.NewGateway(),
+		MetaNumbers: metaAccount{"100000000000001": "+15551705984"},
+		Config:      application.Config{Enabled: true, MaxInstances: 5},
+		Businesses:  assistanttest.Businesses{biz: {Name: "Barbería", Slug: "barberia", Open: true}, other: {Name: "Spa", Slug: "spa", Open: true}},
+		Authz:       members{owner: identity.RoleOwner},
+	})
+	auth := func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			p := identity.Principal{UserID: owner}
+			if r.Header.Get("X-Admin") == "1" {
+				p = identity.Principal{UserID: admin, IsPlatformAdmin: true}
+			}
+			next.ServeHTTP(w, r.WithContext(identity.WithPrincipal(r.Context(), p)))
+		})
+	}
+	rt := httpx.NewRouter()
+	httpapi.New(svc, slog.New(slog.DiscardHandler), auth).Routes(rt)
+	srv := httptest.NewServer(rt)
+	defer srv.Close()
+	put := func(b uuid.UUID, isAdmin bool, body string) (int, string) {
+		req, err := http.NewRequestWithContext(context.Background(), http.MethodPut, srv.URL+"/api/v1/admin/businesses/"+b.String()+"/assistant/meta-number", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		if isAdmin {
+			req.Header.Set("X-Admin", "1")
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		raw, _ := io.ReadAll(res.Body)
+		return res.StatusCode, string(raw)
+	}
+	body := `{"phoneNumberId":"100000000000001","wabaId":"200000000000002"}`
+	if code, _ := put(biz, false, body); code != http.StatusForbidden {
+		t.Fatalf("owner: %d", code)
+	}
+	if code, out := put(biz, true, `{"phoneNumberId":"999"}`); code != http.StatusBadRequest || !strings.Contains(out, application.CodeUnknownMetaNumber) {
+		t.Fatalf("unknown: %d %s", code, out)
+	}
+	code, out := put(biz, true, body)
+	if code != http.StatusOK || !strings.Contains(out, `"status":"CONNECTED"`) || !strings.Contains(out, `"phone":"+15551705984"`) {
+		t.Fatalf("link: %d %s", code, out)
+	}
+	if code, out := put(other, true, body); code != http.StatusConflict || !strings.Contains(out, httpapi.CodeNumberInUse) {
+		t.Fatalf("in use: %d %s", code, out)
+	}
+}

@@ -168,6 +168,10 @@ func evalKnowledge(t *testing.T, withCustomer bool) *knowledge {
 
 type owner struct{}
 
+func (owner) RequirePlatformAdmin(_ context.Context, p identity.Principal) error {
+	return identity.CheckPlatformAdmin(p)
+}
+
 func (owner) RequireBusinessRole(context.Context, identity.Principal, uuid.UUID, ...identity.Role) (identity.Role, error) {
 	return identity.RoleOwner, nil
 }

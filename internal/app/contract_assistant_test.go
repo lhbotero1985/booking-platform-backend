@@ -53,6 +53,19 @@ func TestContractAssistantChannel(t *testing.T) {
 		t.Fatal("the instance survived the unlink")
 	}
 	c.callAuth(t, e.srv, http.MethodGet, "/api/v1/business/not-a-uuid/assistant/channel", "", owner, http.StatusNotFound)
+
+	// BOT7 M5: only a platform administrator links a Meta number; without Meta configured there is
+	// nothing to link.
+	admin := e.signIn(t, "admin@example.com")
+	if err := e.identity.SetPlatformAdmin(context.Background(), "admin@example.com", true); err != nil {
+		t.Fatal(err)
+	}
+	metaPath := "/api/v1/admin/businesses/" + biz + "/assistant/meta-number"
+	c.callAuth(t, e.srv, http.MethodPut, metaPath, `{"phoneNumberId":"100000000000001"}`, owner, http.StatusForbidden)
+	c.callAuth(t, e.srv, http.MethodPut, metaPath, `{"phoneNumberId":"+573009998877"}`, admin, http.StatusBadRequest)
+	if got := c.callAuth(t, e.srv, http.MethodPut, metaPath, `{"phoneNumberId":"100000000000001"}`, admin, http.StatusConflict); !strings.Contains(got, "ASSISTANT_LINK_UNAVAILABLE") {
+		t.Fatalf("meta not configured: %s", got)
+	}
 }
 
 // TestContractAssistantInbox (BOT4): a customer asks for a person; reception sees it waiting,

@@ -397,3 +397,48 @@ func SplitByNumber(body []byte) ([]NumberChanges, error) {
 	}
 	return out, nil
 }
+
+// PhoneNumber is a WhatsApp number as Meta reports it.
+type PhoneNumber struct {
+	ID                 string `json:"id"`
+	DisplayPhoneNumber string `json:"display_phone_number"`
+	VerifiedName       string `json:"verified_name"`
+}
+
+// PhoneNumber reads a number the token can use; a META_<code> error when Meta does not know it
+// or the token cannot see it.
+func (c *Client) PhoneNumber(ctx context.Context, phoneNumberID string) (PhoneNumber, error) {
+	u := c.graph(url.PathEscape(phoneNumberID)) + "?fields=id,display_phone_number,verified_name"
+	status, raw, err := c.do(ctx, http.MethodGet, u, nil, 64<<10)
+	if err != nil {
+		return PhoneNumber{}, err
+	}
+	if status < 200 || status >= 300 {
+		return PhoneNumber{}, classify(status, raw)
+	}
+	var n PhoneNumber
+	if json.Unmarshal(raw, &n) != nil || n.ID != phoneNumberID {
+		return PhoneNumber{}, &Error{Code: CodeUnexpected, Status: status}
+	}
+	return n, nil
+}
+
+// E164 turns a number as Meta displays it ("+57 300 123 4567", "15551705984") into E.164; "" when
+// it is not a number.
+func E164(display string) string {
+	var b strings.Builder
+	for _, r := range display {
+		switch {
+		case r >= '0' && r <= '9':
+			b.WriteRune(r)
+		case r == '+' || r == ' ' || r == '-' || r == '(' || r == ')' || r == '.':
+		default:
+			return ""
+		}
+	}
+	d := b.String()
+	if len(d) < 7 || len(d) > 15 || d[0] == '0' {
+		return ""
+	}
+	return "+" + d
+}

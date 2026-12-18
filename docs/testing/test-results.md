@@ -2514,3 +2514,19 @@ Rama `feature/phase13-prod-stack` (desde `qa` `ee56712`).
 | Mutaciones: todo a notificaciones; canal Meta acepta cualquier evento | pruebas nuevas | ❌ detectan ✅ (la mutación de la rama Evolution no se detecta porque la búsqueda por número ya excluye canales Evolution: doble protección) |
 | `task check` | build, vet, lint, test | ✅ 0 issues (antes: gofmt y nilerr, corregidos); `govulncheck` falló por DNS, reintento: sin vulnerabilidades |
 | `task sqlc:check` | | ✅ |
+
+## 2026-12-17 · BOT7 · M5 — Ventana de 24 h y vinculación por el administrador
+
+| Prueba | Comando | Resultado |
+|---|---|---|
+| Vinculación: dueño → prohibido; ids inválidos; número desconocido (`UNKNOWN_NUMBER`); negocio inexistente; admin vincula (CONNECTED, auditoría), repetir = sin cambios; otro número o número de otro negocio → 409; mensajes recibidos y respondidos por Meta; número libre tras desvincular; canal Evolution activo → 409 hasta desvincular; Graph caído → error de pasarela; sin Meta o asistente apagado → no disponible | `go test ./internal/modules/assistant/application` | ✅ |
+| Ventana: Meta sin mensaje en 24 h → `ErrWindowClosed` sin enviar; con mensaje → envía; Evolution sin ventana | mismo paquete | ✅ |
+| HTTP: dueño 403, número desconocido 400, admin vincula (200, `CONNECTED`), número de otro negocio 409 `ASSISTANT_NUMBER_IN_USE` (el 409 `WINDOW_CLOSED` de la bandeja queda para M6) | `go test ./internal/modules/assistant/interfaces/http` | ✅ |
+| `PhoneNumber` y `E164` (Graph simulado) | `go test ./internal/platform/meta` | ✅ |
+| `MetaNumber` (desconocido/permiso → no encontrado) | `go test ./internal/modules/assistant/infrastructure/cloudapi` | ✅ |
+| Integración PostgreSQL: reutilizar número tras desvincular, auditoría, la BD rechaza dos canales activos con el mismo número; resto del asistente | `go test -tags integration ./internal/app -run TestAssistant -count=1` | ✅ (38 s) |
+| Contrato OpenAPI: dueño 403, admin 400 id inválido, admin 409 `ASSISTANT_LINK_UNAVAILABLE` | `go test ./internal/app -run TestContractAssistant` | ✅ |
+| Migración 00064 en DEV: up → down → up; índice parcial presente, constraint antiguo eliminado, datos intactos | `task migrate -- up/down/up` | ✅ |
+| Mutaciones: quitar el `return ErrWindowClosed`; omitir `RequirePlatformAdmin` | pruebas nuevas | ❌ detectan ✅ |
+| `task check` | build, vet, lint, test, vuln | ✅ (antes: 1 comentario revive, corregido); sin vulnerabilidades |
+| `task sqlc:check` | | ✅ |

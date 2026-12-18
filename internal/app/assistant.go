@@ -59,7 +59,7 @@ func NewAssistantService(cfg config.Config, pool *pgxpool.Pool, jobs postgres.Jo
 	}
 	// BOT7 (ADR-0041): the numbers served by Meta send with Booka's token (WHATSAPP_ACCESS_TOKEN);
 	// without it their messages are not sent (PROVIDER_OFF).
-	var metaMessenger application.Messenger
+	var metaMessenger *cloudapi.Messenger
 	if n := cfg.Notifications; n.WhatsAppConfigured() {
 		metaMessenger = cloudapi.New(meta.New(meta.Config{BaseURL: n.WhatsAppAPIBaseURL, GraphVersion: n.WhatsAppGraphVersion, AccessToken: n.WhatsAppAccessToken}))
 	}
@@ -74,7 +74,8 @@ func NewAssistantService(cfg config.Config, pool *pgxpool.Pool, jobs postgres.Jo
 	return application.NewService(application.Deps{
 		Store:       postgres.NewStore(pool, jobs),
 		Gateway:     gw,
-		Meta:        metaMessenger,
+		Meta:        messenger(metaMessenger),
+		MetaNumbers: metaNumbers(metaMessenger),
 		Model:       model,
 		Knowledge:   knowledge,
 		Booking:     booking,
@@ -123,4 +124,19 @@ func (a assistantBusinesses) BusinessInfo(ctx context.Context, businessID uuid.U
 		return application.BusinessInfo{}, err
 	}
 	return application.BusinessInfo{Name: s.Name, Slug: s.Slug, Open: s.Status == "ACTIVE" && !paused}, nil
+}
+
+// messenger and metaNumbers keep a missing Meta messenger nil as an interface.
+func messenger(m *cloudapi.Messenger) application.Messenger {
+	if m == nil {
+		return nil
+	}
+	return m
+}
+
+func metaNumbers(m *cloudapi.Messenger) application.MetaNumbers {
+	if m == nil {
+		return nil
+	}
+	return m
 }

@@ -14,8 +14,8 @@ SELECT * FROM assistant_channels WHERE status <> 'REMOVED' ORDER BY business_id;
 SELECT * FROM assistant_channels WHERE business_id = $1;
 
 -- name: ChannelByPhoneNumberID :one
--- The channel of a Meta number (BOT7): the webhook names the number, not the business.
-SELECT * FROM assistant_channels WHERE phone_number_id = $1 AND provider = 'meta';
+-- The active channel of a Meta number (BOT7): the webhook names the number, not the business.
+SELECT * FROM assistant_channels WHERE phone_number_id = $1 AND provider = 'meta' AND status <> 'REMOVED';
 
 -- name: ChannelForUpdate :one
 SELECT * FROM assistant_channels WHERE business_id = $1 FOR UPDATE;

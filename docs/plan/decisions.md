@@ -579,3 +579,13 @@ aparecieron más o menos cada hora), Evolution **no reconecta** y además **no a
 - Un cuerpo firmado pero ilegible para el asistente se acusa (200) y se registra, sin reintentos.
 - La duración de las notas de Meta se calcula del archivo Ogg; si no se puede leer queda en 0 (sin
   límite previo, como una nota de Evolution sin duración).
+
+## 2026-12-17 · BOT7 M5 — Ventana de 24 h y vinculación por el administrador (aprobado: «Arranca con M5»)
+
+- La ventana se calcula con los mensajes guardados del cliente (sin consultar a Meta); Meta
+  igual rechaza con 131047 (`WINDOW_CLOSED`) si el cálculo se desfasara.
+- La vinculación por administrador no depende de `ASSISTANT_PROVIDER`: sirve para conectar
+  números de la cuenta de Booka mientras Embedded Signup (M4) espera la aprobación de Meta.
+- Los términos del asistente quedan aceptados por el administrador que vincula (auditado).
+- Unicidad de `phone_number_id` solo entre canales activos (migración 00064) para poder
+  reutilizar un número tras desvincularlo.

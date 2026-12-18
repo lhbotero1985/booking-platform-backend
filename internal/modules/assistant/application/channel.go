@@ -45,12 +45,14 @@ type Deps struct {
 	Gateway Gateway
 	// Meta carries the channels of Meta's Cloud API (BOT7); nil until it is configured: their
 	// messages are not sent.
-	Meta       Messenger
-	Businesses Businesses
-	Authz      Authorizer
-	Clock      clock.Clock
-	Logger     *slog.Logger
-	Config     Config
+	Meta Messenger
+	// MetaNumbers checks the numbers the administrator links (BOT7 M5); nil: no Meta linking.
+	MetaNumbers MetaNumbers
+	Businesses  Businesses
+	Authz       Authorizer
+	Clock       clock.Clock
+	Logger      *slog.Logger
+	Config      Config
 	// Model answers free text (BOT2); nil keeps the menu assistant of BOT1.
 	Model Model
 	// Knowledge reads the business, its catalog and agenda, and the customer for the model.
@@ -70,6 +72,7 @@ type Service struct {
 	store     Store
 	gw        Gateway
 	meta      Messenger
+	metaNums  MetaNumbers
 	biz       Businesses
 	authz     Authorizer
 	clock     clock.Clock
@@ -101,7 +104,7 @@ func NewService(d Deps) *Service {
 	if d.Config.Provider == "" {
 		d.Config.Provider = domain.ProviderEvolution
 	}
-	return &Service{store: d.Store, gw: d.Gateway, meta: d.Meta, biz: d.Businesses, authz: d.Authz, clock: d.Clock, logger: d.Logger, cfg: d.Config,
+	return &Service{store: d.Store, gw: d.Gateway, meta: d.Meta, metaNums: d.MetaNumbers, biz: d.Businesses, authz: d.Authz, clock: d.Clock, logger: d.Logger, cfg: d.Config,
 		model: d.Model, knowledge: d.Knowledge, booking: d.Booking, team: d.Team, notifier: d.Notifier,
 		transcriber: d.Transcriber}
 }

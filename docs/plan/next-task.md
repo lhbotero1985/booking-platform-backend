@@ -1,6 +1,15 @@
 # Siguiente tarea
 
 ## Última tarea completada
+**2026-12-17 — BOT7 M5 en `feature/bot7-assistant-meta`:** la bandeja de un canal Meta solo
+responde dentro de las 24 h del último mensaje del cliente (409 `WINDOW_CLOSED`); el
+administrador de la plataforma vincula un número de la cuenta de Booka a un negocio
+(`PUT /api/v1/admin/businesses/{businessId}/assistant/meta-number`, verificado en Graph,
+auditado); migración 00064 permite reutilizar un número desvinculado. `task check`,
+`sqlc:check`, integración y contrato ✅.
+**Sigue:** M6 — contrato/integración/seguridad y QA con el número de prueba de Meta (requiere
+autorizar el despliegue a QA). M4 espera a Meta; M7 documentación de variables.
+
 **2026-12-17 — BOT7 M3 en `feature/bot7-assistant-meta`:** el webhook de Meta
 (`/webhooks/whatsapp`) verifica la firma una vez y reparte por número: Booka → notificaciones,
 número de un negocio → asistente (una vez por `wamid`; número desconocido ignorado). Duración de

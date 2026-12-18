@@ -133,7 +133,7 @@ func (t *tx) CountActiveChannels(context.Context) (int, error) {
 
 func (t *tx) ChannelByPhoneNumberID(_ context.Context, phoneNumberID string) (domain.Channel, error) {
 	for _, c := range t.s.Channels {
-		if c.Provider == domain.ProviderMeta && c.PhoneNumberID == phoneNumberID {
+		if c.Provider == domain.ProviderMeta && c.PhoneNumberID == phoneNumberID && c.Active() {
 			return c, nil
 		}
 	}
@@ -165,8 +165,12 @@ func (t *tx) ChannelForUpdate(ctx context.Context, businessID uuid.UUID) (domain
 
 func (t *tx) SaveChannel(_ context.Context, c domain.Channel) error {
 	for id, o := range t.s.Channels {
-		if id != c.BusinessID && o.Instance == c.Instance {
+		if id != c.BusinessID && c.Instance != "" && o.Instance == c.Instance {
 			return errors.New("duplicate instance")
+		}
+		// A Meta number is unique among the active channels (migration 00064).
+		if id != c.BusinessID && c.PhoneNumberID != "" && o.PhoneNumberID == c.PhoneNumberID && o.Active() && c.Active() {
+			return errors.New("duplicate phone number id")
 		}
 	}
 	t.s.Channels[c.BusinessID] = c

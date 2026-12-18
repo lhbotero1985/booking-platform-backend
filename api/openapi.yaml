@@ -1233,6 +1233,61 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
 
+  /api/v1/admin/businesses/{businessId}/assistant/meta-number:
+    parameters:
+      - name: businessId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      tags: [Assistant]
+      operationId: linkAssistantMetaNumber
+      summary: Link a number of Booka's Meta account to a business (PLATFORM_ADMIN)
+      description: |
+        BOT7 (ADR-0041 §5): Booka's team links a number of its WhatsApp Business Account, served
+        by Meta's Cloud API, until businesses connect their own numbers (Embedded Signup). Meta is
+        asked for the number (`phoneNumberId`: the id, not the phone); it serves at once
+        (`CONNECTED`). The administrator accepts the terms on the business's behalf; audited
+        (`assistant.meta_linked`). Linking the same number again changes nothing. 400:
+        `phoneNumberId`/`wabaId` `INVALID_ID`, or `phoneNumberId` `UNKNOWN_NUMBER` (Meta does
+        not know it or Booka's token cannot use it). 409: `ASSISTANT_ALREADY_LINKED` (the
+        business has another number: unlink it first), `ASSISTANT_NUMBER_IN_USE` (it serves
+        another business), `ASSISTANT_DISABLED`, or `ASSISTANT_LINK_UNAVAILABLE` (Meta is not
+        configured). With a Meta number the inbox answers only within 24 hours of the customer's
+        last message (`WINDOW_CLOSED`).
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AssistantMetaNumberRequest" }
+      responses:
+        "200":
+          description: The business's channel, connected.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AssistantChannel" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "502":
+          description: Meta did not answer (`WHATSAPP_GATEWAY_UNAVAILABLE`); try again.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
   /api/v1/business/{businessId}/assistant/conversations:
     parameters:
       - name: businessId
@@ -1389,8 +1444,9 @@ paths:
         The text goes out from the business's WhatsApp (status `PENDING` until sent) and is
         recorded with the caller's name. Writing takes the conversation when no one took it. 409:
         `CONVERSATION_TAKEN` (another member answers it), `CONVERSATION_CLOSED`,
-        `CUSTOMER_OPTED_OUT` (the customer wrote STOP), `ASSISTANT_NOT_LINKED` or
-        `ASSISTANT_DISABLED`. 400: `text` `REQUIRED` or `TOO_LONG` (2000 characters).
+        `CUSTOMER_OPTED_OUT` (the customer wrote STOP), `ASSISTANT_NOT_LINKED`,
+        `ASSISTANT_DISABLED` or `WINDOW_CLOSED` (a number served by Meta answers only within 24
+        hours of the customer's last message; BOT7). 400: `text` `REQUIRED` or `TOO_LONG` (2000 characters).
       security:
         - bearerAuth: []
         - sessionCookie: []
@@ -11323,6 +11379,19 @@ components:
       required: [enabled]
       properties:
         enabled: { type: boolean }
+    AssistantMetaNumberRequest:
+      type: object
+      additionalProperties: false
+      required: [phoneNumberId]
+      properties:
+        phoneNumberId:
+          type: string
+          pattern: "^[0-9]{1,30}$"
+          description: The phone number id of Meta (WhatsApp Manager), not the phone.
+        wabaId:
+          type: string
+          pattern: "^[0-9]{1,30}$"
+          description: The WhatsApp Business Account of the number (optional).
     AssistantLinkRequest:
       type: object
       additionalProperties: false

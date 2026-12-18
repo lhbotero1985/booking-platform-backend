@@ -112,6 +112,22 @@ func oggSeconds(data []byte) int {
 	return int((g + 47999) / 48000)
 }
 
+var _ application.MetaNumbers = (*Messenger)(nil)
+
+// MetaNumber implements application.MetaNumbers: a number Meta does not know, or the token
+// cannot use, is application.ErrNotFound.
+func (m *Messenger) MetaNumber(ctx context.Context, phoneNumberID string) (application.MetaNumber, error) {
+	n, err := m.c.PhoneNumber(ctx, phoneNumberID)
+	var e *meta.Error
+	if errors.As(err, &e) && (e.Rejected() || e.Code == meta.CodePermission) {
+		return application.MetaNumber{}, application.ErrNotFound
+	}
+	if err != nil {
+		return application.MetaNumber{}, err
+	}
+	return application.MetaNumber{Phone: meta.E164(n.DisplayPhoneNumber)}, nil
+}
+
 // Permanent implements application.Messenger.
 func (m *Messenger) Permanent(err error) bool {
 	var e *meta.Error

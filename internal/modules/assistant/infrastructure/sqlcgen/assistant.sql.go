@@ -126,10 +126,10 @@ func (q *Queries) Channel(ctx context.Context, businessID uuid.UUID) (AssistantC
 }
 
 const channelByPhoneNumberID = `-- name: ChannelByPhoneNumberID :one
-SELECT business_id, instance, status, phone, enabled, linked_at, terms_version, terms_accepted_by, terms_accepted_at, created_at, updated_at, provider, phone_number_id, waba_id FROM assistant_channels WHERE phone_number_id = $1 AND provider = 'meta'
+SELECT business_id, instance, status, phone, enabled, linked_at, terms_version, terms_accepted_by, terms_accepted_at, created_at, updated_at, provider, phone_number_id, waba_id FROM assistant_channels WHERE phone_number_id = $1 AND provider = 'meta' AND status <> 'REMOVED'
 `
 
-// The channel of a Meta number (BOT7): the webhook names the number, not the business.
+// The active channel of a Meta number (BOT7): the webhook names the number, not the business.
 func (q *Queries) ChannelByPhoneNumberID(ctx context.Context, phoneNumberID *string) (AssistantChannel, error) {
 	row := q.db.QueryRow(ctx, channelByPhoneNumberID, phoneNumberID)
 	var i AssistantChannel

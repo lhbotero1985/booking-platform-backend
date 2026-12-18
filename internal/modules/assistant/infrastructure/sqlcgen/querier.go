@@ -15,7 +15,7 @@ type Querier interface {
 	ActiveChannels(ctx context.Context) ([]AssistantChannel, error)
 	AddUsage(ctx context.Context, arg AddUsageParams) error
 	Channel(ctx context.Context, businessID uuid.UUID) (AssistantChannel, error)
-	// The channel of a Meta number (BOT7): the webhook names the number, not the business.
+	// The active channel of a Meta number (BOT7): the webhook names the number, not the business.
 	ChannelByPhoneNumberID(ctx context.Context, phoneNumberID *string) (AssistantChannel, error)
 	ChannelForUpdate(ctx context.Context, businessID uuid.UUID) (AssistantChannel, error)
 	CloseIdleConversations(ctx context.Context, arg CloseIdleConversationsParams) (int64, error)

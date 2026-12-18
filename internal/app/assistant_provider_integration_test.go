@@ -3,7 +3,9 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"testing"
@@ -170,4 +172,46 @@ func TestAssistantProviderOnPostgres(t *testing.T) {
 	if len(metaMsgr.Messages()) == 0 || len(evoGW.Messages()) != 0 || metaMsgr.Downloads[0] != meta.PhoneNumberID {
 		t.Fatalf("replies: meta %d, evolution %d, downloads %v", len(metaMsgr.Messages()), len(evoGW.Messages()), metaMsgr.Downloads)
 	}
+
+	// M5: the administrator links the Meta number to another business only after it is
+	// unlinked (unique among the active channels, migration 00064).
+	svc = assistantapp.NewService(assistantapp.Deps{
+		Store: store, Gateway: evoGW, Meta: metaMsgr, MetaNumbers: fixedMetaNumber{meta.PhoneNumberID: "+15551705984"},
+		Businesses: assistantBusinesses{biz}, Authz: identity, Team: identity, Clock: clock.NewFixed(now), Logger: logger,
+		Config: assistantapp.Config{Enabled: true, MaxInstances: 5, PublicAppURL: "https://app.example.test"},
+	})
+	link := assistantapp.MetaLinkInput{PhoneNumberID: meta.PhoneNumberID}
+	adminID, _ := activeUser(t, pool, "ACTIVE") // terms_accepted_by names a real user
+	admin = identitycontract.Principal{UserID: adminID, IsPlatformAdmin: true}
+	if _, err := svc.LinkMetaNumber(ctx, admin, bizOther, link); !errors.Is(err, assistantapp.ErrNumberInUse) {
+		t.Fatalf("number in use: %v", err)
+	}
+	if err := svc.Unlink(ctx, identitycontract.Principal{UserID: ownerID}, bizMeta); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.LinkMetaNumber(ctx, admin, bizOther, link); err != nil {
+		t.Fatalf("number freed: %v", err)
+	}
+	if got := count(t, pool, `SELECT count(*) FROM assistant_channels WHERE phone_number_id = $1`, meta.PhoneNumberID); got != 2 {
+		t.Fatalf("rows with the number = %d (one REMOVED, one active)", got)
+	}
+	if got := count(t, pool, `SELECT count(*) FROM audit_log WHERE action = $1 AND business_id = $2`, assistantapp.AuditMetaLinked, bizOther); got != 1 {
+		t.Fatalf("meta link audits = %d", got)
+	}
+	// Two active channels with the same number are refused by the database itself.
+	dup := channel(bizMeta)
+	dup.Provider, dup.PhoneNumberID = domain.ProviderMeta, meta.PhoneNumberID
+	if err := save(dup); err == nil {
+		t.Fatal("two active channels with one Meta number")
+	}
+}
+
+type fixedMetaNumber map[string]string
+
+func (f fixedMetaNumber) MetaNumber(_ context.Context, id string) (assistantapp.MetaNumber, error) {
+	p, ok := f[id]
+	if !ok {
+		return assistantapp.MetaNumber{}, assistantapp.ErrNotFound
+	}
+	return assistantapp.MetaNumber{Phone: p}, nil
 }

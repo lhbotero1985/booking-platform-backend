@@ -2715,3 +2715,21 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   en `meta_test.go`, `webhook_test.go`, `meta_webhook_test.go`, `provider_test.go`,
   `voice_test.go`, `ogg_test.go` y la integración del proveedor.
 - **Sigue:** M5 — ventana de 24 h en la bandeja y vinculación de números Meta por el administrador.
+
+## 2026-12-17 · BOT7 · M5 — Ventana de 24 h y vinculación por el administrador (local)
+
+- **Estado:** ✅ en `feature/bot7-assistant-meta`.
+- **Hecho:** 409 `WINDOW_CLOSED` en la bandeja de canales Meta sin mensaje del cliente en 24 h;
+  `PUT /api/v1/admin/businesses/{businessId}/assistant/meta-number` (solo administrador de la
+  plataforma; número verificado en Graph; auditoría `assistant.meta_linked`; 409
+  `ASSISTANT_NUMBER_IN_USE`); `meta.PhoneNumber` y `meta.E164`; puerto `MetaNumbers`;
+  `RequirePlatformAdmin` en el `Authorizer` del asistente; migración 00064 (índice parcial).
+- **Archivos:** `db/migrations/00064_assistant_meta_number_reuse.sql`, `assistant.sql` +
+  `sqlcgen`, `assistant/application/{metalink,inbox,channel,ports}.go`,
+  `assistant/interfaces/http/{handler,inbox}.go`, `cloudapi/cloudapi.go`,
+  `internal/platform/meta/meta.go`, `internal/app/assistant.go`, `assistanttest`,
+  `api/openapi.yaml`; pruebas en `metalink_test.go`, `provider_test.go`, `meta_test.go`,
+  `cloudapi_test.go`, integración del proveedor y contrato.
+- **DEV:** 00064 aplicada, revertida y reaplicada sin pérdida de datos.
+- **Sigue:** M6 — OpenAPI/integración/seguridad y prueba en QA con el número de prueba de Meta
+  (requiere autorizar el despliegue a QA).

@@ -18,10 +18,12 @@ import (
 
 // Problem codes of the inbox (BOT4).
 const (
-	CodeConversationClosed    = "CONVERSATION_CLOSED"
-	CodeConversationTaken     = "CONVERSATION_TAKEN"
-	CodeConversationNotTaken  = "CONVERSATION_NOT_TAKEN"
-	CodeCustomerOptedOut      = "CUSTOMER_OPTED_OUT"
+	CodeConversationClosed   = "CONVERSATION_CLOSED"
+	CodeConversationTaken    = "CONVERSATION_TAKEN"
+	CodeConversationNotTaken = "CONVERSATION_NOT_TAKEN"
+	CodeCustomerOptedOut     = "CUSTOMER_OPTED_OUT"
+	// CodeWindowClosed: a Meta number writes only within 24 h of the customer's last message.
+	CodeWindowClosed          = "WINDOW_CLOSED"
 	inboxBase                 = "/api/v1/business/{businessId}/assistant/conversations"
 	inboxConversationSegments = inboxBase + "/{conversationId}"
 )

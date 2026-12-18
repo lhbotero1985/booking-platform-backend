@@ -172,6 +172,10 @@ func TestDownloadAudio(t *testing.T) {
 
 type owner struct{ id uuid.UUID }
 
+func (owner) RequirePlatformAdmin(_ context.Context, p identity.Principal) error {
+	return identity.CheckPlatformAdmin(p)
+}
+
 func (o owner) RequireBusinessRole(_ context.Context, p identity.Principal, _ uuid.UUID, _ ...identity.Role) (identity.Role, error) {
 	if p.UserID != o.id {
 		return "", errors.New("forbidden")
@@ -236,5 +240,36 @@ func TestAssistantRepliesThroughMeta(t *testing.T) {
 		if m.Status != domain.StatusSent || !strings.HasPrefix(m.WAMessageID, "wamid.") {
 			t.Fatalf("outbound %s %s %s", m.Status, m.ErrorCode, m.WAMessageID)
 		}
+	}
+}
+
+func TestMetaNumber(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v23.0/" + numberID:
+			_, _ = io.WriteString(w, `{"id":"`+numberID+`","display_phone_number":"+1 555-170-5984"}`)
+		case "/v23.0/403":
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = io.WriteString(w, `{"error":{"code":200}}`)
+		case "/v23.0/500":
+			w.WriteHeader(http.StatusInternalServerError)
+		default:
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, `{"error":{"code":100,"error_subcode":33}}`)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	m := cloudapi.New(meta.New(meta.Config{BaseURL: srv.URL, GraphVersion: "v23.0", AccessToken: token}))
+	ctx := context.Background()
+	if n, err := m.MetaNumber(ctx, numberID); err != nil || n.Phone != "+15551705984" {
+		t.Fatalf("%+v %v", n, err)
+	}
+	for _, id := range []string{"999", "403"} {
+		if _, err := m.MetaNumber(ctx, id); !errors.Is(err, application.ErrNotFound) {
+			t.Errorf("%s: %v", id, err)
+		}
+	}
+	if _, err := m.MetaNumber(ctx, "500"); err == nil || errors.Is(err, application.ErrNotFound) {
+		t.Errorf("meta down: %v", err)
 	}
 }
