@@ -2328,3 +2328,12 @@ Rama `feature/phase13-prod-stack` (desde `qa` `ee56712`).
 | `aliases_unique` en `/opt/booking/prod` y `/opt/clinical/prod` tras todo | ✅ pasa | |
 | `prod-uptime` (manual) | ✅ 4/4 jobs | `public pages agree with the API` incluido. |
 | `app.booka.com.co/talu-studio`, `/yessik-arboleda-nails`, sitemap | ✅ 200, los dos en el sitemap | |
+
+## 2026-12-17 · Fase 13 · Alerta por correo si WhatsApp se desconecta
+
+| Comando | Resultado | Observaciones |
+|---|---|---|
+| `go test ./internal/app/ ./internal/platform/config/` | ✅ ok | `TestWhatsAppAlarm` (un aviso tras 2 fallos seguidos, ninguno con 1; recuperación; reintento si el SMTP falla; dirección fuera del log), `TestCheckWhatsAppResult`, `TestOpsAlertEmail` y casos inválidos de `OPS_ALERT_EMAIL` |
+| `task check` | ✅ build, vet, lint, test | `govulncheck` falló por DNS (`vuln.go.dev: no such host`) |
+| `task vuln` (reintento) | ✅ No vulnerabilities found | |
+| `go vet -tags integration ./internal/app/` | ✅ | Sin choque de nombres con las pruebas de integración |

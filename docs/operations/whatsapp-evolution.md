@@ -151,8 +151,17 @@ Solo con autorización del usuario y después de validar en QA. Diferencias:
 
 ## Operación
 
+- **Alerta por correo (2026-12-17):** el worker revisa la instancia cada 5 minutos. Si dos
+  revisiones seguidas fallan (teléfono no vinculado o Evolution inaccesible), escribe una vez a
+  `OPS_ALERT_EMAIL` ("[Booka production] WhatsApp desconectado", con la causa y desde cuándo), y
+  otra vez cuando vuelve a funcionar. Sin repetir el aviso en cada revisión; si el correo no sale,
+  lo intenta en la siguiente. El correo va por el SMTP del ambiente (Resend en PROD). Activarla:
+  `OPS_ALERT_EMAIL=<correo>` en el `.env` (nunca en Git) y `docker compose up -d worker`; el log
+  del worker dice `"whatsapp monitor"` con `"email_alerts":true`.
 - **Teléfono desvinculado** (log del worker: `whatsapp phone not linked: scan the QR again`): los
-  mensajes esperan y se reintentan (8 intentos con backoff). Repetir el paso 4.
+  mensajes esperan y se reintentan (8 intentos con backoff). Repetir el paso 4. Si el motivo en el
+  log de Evolution es `device_removed` (401), el dispositivo se quitó desde el celular o lo quitó
+  WhatsApp (incidente del 2026-12-17: unos 6 minutos sin servicio).
 - **El celular se queda en "Iniciando sesión" o dice "código incorrecto":** no pedir otro código con
   `logout` en medio. Tras emparejar, WhatsApp cierra la conexión (`stream errored out`, 515) y
   Evolution debe reconectarse; si la instancia se marcó como cerrada, lo omite ("Instance is being

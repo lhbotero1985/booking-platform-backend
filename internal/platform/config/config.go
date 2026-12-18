@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/mail"
 	"net/netip"
 	"net/url"
 	"regexp"
@@ -184,6 +185,9 @@ type Config struct {
 	// AppDownloadURL is where GET /app redirects (store page of the app, P40); empty shows a
 	// "coming soon" page.
 	AppDownloadURL string
+	// OpsAlertEmail, optional, is where the worker writes when the WhatsApp phone stops working
+	// and when it works again (2026-12-17); empty sends no alerts.
+	OpsAlertEmail string
 	// PublicAPIURL is the public origin of this API: the links of the appointment emails open its
 	// pages (T7.7). AppointmentRescheduleURL, optional, is the frontend's page that picks a new
 	// time (it receives ?token=); without it the API's page points to the app.
@@ -317,6 +321,7 @@ func Load(getenv func(string) string) (Config, error) {
 			ReturnURL:     p.str("PAYMENT_RETURN_URL", ""),
 		},
 		AppDownloadURL: p.str("APP_DOWNLOAD_URL", ""),
+		OpsAlertEmail:  p.str("OPS_ALERT_EMAIL", ""),
 		PublicAPIURL:   strings.TrimRight(p.str("PUBLIC_API_URL", "http://localhost:8080"), "/"),
 
 		AppointmentRescheduleURL: p.str("APPOINTMENT_RESCHEDULE_URL", ""),
@@ -364,6 +369,11 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 	p.validateWhatsApp(cfg.Env, cfg.Notifications)
 	p.validateWebhook(cfg.Notifications)
+	if a := cfg.OpsAlertEmail; a != "" {
+		if addr, err := mail.ParseAddress(a); err != nil || addr.Name != "" {
+			p.fail("OPS_ALERT_EMAIL", "must be a plain email address")
+		}
+	}
 	if u := cfg.AppDownloadURL; u != "" {
 		if pu, err := url.Parse(u); err != nil || pu.Scheme != "https" || pu.Host == "" {
 			p.fail("APP_DOWNLOAD_URL", "must be an absolute https URL")

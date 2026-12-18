@@ -49,6 +49,8 @@ x-app-env: &app-env
   WHATSAPP_ENABLED: ${WHATSAPP_ENABLED:-false}
   WHATSAPP_MONTHLY_LIMIT: ${WHATSAPP_MONTHLY_LIMIT:-500}
   WHATSAPP_DAILY_LIMIT: ${WHATSAPP_DAILY_LIMIT:-0}
+  # Email of the operator warned when the WhatsApp phone stops working (empty: no alerts).
+  OPS_ALERT_EMAIL: ${OPS_ALERT_EMAIL:-}
   # Payments (ADR-0036). "none" until the production keys of Wompi are in .env (P47); then wompi.
   # The simulated gateway is refused in production by the configuration itself.
   PAYMENT_GATEWAY: ${PAYMENT_GATEWAY:-none}

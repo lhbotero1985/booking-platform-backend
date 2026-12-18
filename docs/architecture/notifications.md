@@ -366,7 +366,9 @@ sale de inmediato**.
 | Otro 4xx | `EVOLUTION_<código>` | Sí |
 
 - **Vigilancia:** el worker consulta `GET /instance/connectionState/{instancia}` al arrancar y
-  cada 15 minutos; si no es `open`, registra el error "whatsapp phone not linked".
+  cada 5 minutos (eran 15 hasta el 2026-12-17); si no es `open`, registra el error "whatsapp phone
+  not linked". Con `OPS_ALERT_EMAIL`, dos revisiones fallidas seguidas (no vinculado o Evolution
+  inaccesible) envían un solo correo al operador, y otro cuando vuelve a funcionar.
 - **Sin estados de entrega** en esta etapa: el webhook de Evolution (W2) solo recibe las respuestas
   a los botones, y el historial queda en `SENT`.
 - Operación (crear la instancia, vincular el número, licencia, volver a Meta):
@@ -397,5 +399,5 @@ sale de inmediato**.
   responde con el enlace de la página de reagendar del mismo código (`Deps.RescheduleLink`), o
   con "Ya cambiaste la hora… las veces que permite" / "ya no está activa".
 - **Configuración del webhook:** el worker llama `POST /webhook/set/{instancia}` (solo
-  `MESSAGES_UPSERT`, con la cabecera y el secreto) al arrancar y cada 15 minutos; si falla,
+  `MESSAGES_UPSERT`, con la cabecera y el secreto) al arrancar y en cada revisión; si falla,
   registra "whatsapp webhook not configured".

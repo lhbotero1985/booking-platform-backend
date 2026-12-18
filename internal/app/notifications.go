@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -172,24 +173,39 @@ type WhatsAppStateChecker interface {
 }
 
 // EvolutionCheckInterval is how often the worker checks that the phone is still linked.
-const EvolutionCheckInterval = 15 * time.Minute
+const EvolutionCheckInterval = 5 * time.Minute
 
 // StartWhatsAppMonitor checks the Evolution instance at start and every interval until ctx ends
 // (W1). A phone that is not linked (state other than "open") is logged as an error: messages wait
-// and are retried meanwhile, so someone has to scan the QR again. With reply buttons (W2) each
-// check also points the instance's webhook at the API (idempotent: it survives a recreated
-// instance). Nothing to do for other providers.
-func StartWhatsAppMonitor(ctx context.Context, cfg config.Config, logger *slog.Logger) {
+// and are retried meanwhile, so someone has to link the phone again. With OPS_ALERT_EMAIL the
+// operator also gets an email when that lasts two checks in a row, and another one when the phone
+// works again (2026-12-17). With reply buttons (W2) each check also points the instance's webhook
+// at the API (idempotent: it survives a recreated instance). Nothing to do for other providers.
+func StartWhatsAppMonitor(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	n := cfg.Notifications
 	if n.WhatsAppProviderName() != config.WhatsAppProviderEvolution || !n.WhatsAppEnabled {
-		return
+		return nil
 	}
 	c := evolution.New(evolution.Config{BaseURL: n.EvolutionAPIURL, APIKey: n.EvolutionAPIKey, Instance: n.EvolutionInstance})
 	var gw WhatsAppStateChecker = c
 	if n.EvolutionButtons {
 		gw = evolutionGateway{Client: c, url: n.EvolutionWebhookURL, token: n.EvolutionWebhookToken}
 	}
-	go MonitorWhatsApp(ctx, gw, EvolutionCheckInterval, logger)
+	alarm := &whatsAppAlarm{env: string(cfg.Env), now: time.Now}
+	if cfg.OpsAlertEmail != "" {
+		mailer, err := mail.NewSMTP(mail.Config{
+			Host: cfg.SMTP.Host, Port: cfg.SMTP.Port, From: cfg.SMTP.From,
+			Username: cfg.SMTP.Username, Password: cfg.SMTP.Password, TLSMode: cfg.SMTP.TLSMode,
+		})
+		if err != nil {
+			return err
+		}
+		alarm.mailer, alarm.to = mailer, cfg.OpsAlertEmail
+	}
+	logger.InfoContext(ctx, "whatsapp monitor", slog.String("provider", "evolution"),
+		slog.Duration("every", EvolutionCheckInterval), slog.Bool("email_alerts", alarm.mailer != nil))
+	go MonitorWhatsApp(ctx, gw, EvolutionCheckInterval, alarm, logger)
+	return nil
 }
 
 // evolutionGateway is the client plus the webhook it keeps configured (W2).
@@ -207,12 +223,12 @@ type webhookKeeper interface {
 	EnsureWebhook(ctx context.Context) error
 }
 
-// MonitorWhatsApp runs the checks of StartWhatsAppMonitor.
-func MonitorWhatsApp(ctx context.Context, c WhatsAppStateChecker, every time.Duration, logger *slog.Logger) {
+// MonitorWhatsApp runs the checks of StartWhatsAppMonitor; alarm may be nil (no emails).
+func MonitorWhatsApp(ctx context.Context, c WhatsAppStateChecker, every time.Duration, alarm *whatsAppAlarm, logger *slog.Logger) {
 	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
-		checkWhatsApp(ctx, c, logger)
+		alarm.observe(ctx, checkWhatsApp(ctx, c, logger), logger)
 		select {
 		case <-ctx.Done():
 			return
@@ -221,17 +237,34 @@ func MonitorWhatsApp(ctx context.Context, c WhatsAppStateChecker, every time.Dur
 	}
 }
 
-func checkWhatsApp(ctx context.Context, c WhatsAppStateChecker, logger *slog.Logger) {
+// Results of one check of the WhatsApp gateway.
+const (
+	waLinked      = "linked"
+	waNotLinked   = "not_linked"
+	waUnreachable = "unreachable"
+)
+
+// whatsAppCheck is the result of one check: what was seen and Evolution's state, if any.
+type whatsAppCheck struct {
+	result, state string
+}
+
+func checkWhatsApp(ctx context.Context, c WhatsAppStateChecker, logger *slog.Logger) whatsAppCheck {
 	cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	state, err := c.State(cctx)
+	var res whatsAppCheck
 	switch {
 	case ctx.Err() != nil:
+		return res
 	case err != nil:
+		res.result = waUnreachable
 		logger.ErrorContext(ctx, "whatsapp gateway unreachable", slog.String("provider", "evolution"), slog.String("error", err.Error()))
 	case state != "open":
+		res = whatsAppCheck{result: waNotLinked, state: state}
 		logger.ErrorContext(ctx, "whatsapp phone not linked: scan the QR again", slog.String("provider", "evolution"), slog.String("state", state))
 	default:
+		res.result = waLinked
 		logger.InfoContext(ctx, "whatsapp phone linked", slog.String("provider", "evolution"))
 	}
 	if k, ok := c.(webhookKeeper); ok && err == nil && ctx.Err() == nil {
@@ -240,4 +273,81 @@ func checkWhatsApp(ctx context.Context, c WhatsAppStateChecker, logger *slog.Log
 				slog.String("provider", "evolution"), slog.String("error", err.Error()))
 		}
 	}
+	return res
+}
+
+// AlertMailer sends the operator's alert emails.
+type AlertMailer interface {
+	Send(ctx context.Context, to, subject, body string) error
+}
+
+// whatsAppAlarmAfter is how many failed checks in a row make an alert: one bad check can be the
+// reconnection that follows a link or a restart of Evolution.
+const whatsAppAlarmAfter = 2
+
+// whatsAppAlarm emails the operator once when the phone stops working and once when it works
+// again. An email that cannot be sent is tried again at the next check.
+type whatsAppAlarm struct {
+	mailer  AlertMailer // nil: no emails
+	to, env string
+	now     func() time.Time
+
+	bad     int // failed checks in a row
+	since   time.Time
+	last    whatsAppCheck
+	alerted bool
+}
+
+func (a *whatsAppAlarm) observe(ctx context.Context, c whatsAppCheck, logger *slog.Logger) {
+	if a == nil || a.mailer == nil || c.result == "" {
+		return
+	}
+	if c.result == waLinked {
+		if a.alerted {
+			at := a.now().UTC()
+			body := fmt.Sprintf("WhatsApp de Booka (%s) volvió a funcionar a las %s UTC.\n"+
+				"Estuvo sin servicio desde las %s UTC (unos %s). Los avisos que esperaban en la cola salen solos.\n",
+				a.env, at.Format(alertTime), a.since.Format(alertTime), at.Sub(a.since).Round(time.Minute))
+			a.alerted = !a.send(ctx, "WhatsApp volvió a funcionar", body, logger)
+		}
+		if !a.alerted {
+			a.bad = 0
+		}
+		return
+	}
+	if a.bad == 0 {
+		a.since = a.now().UTC()
+	}
+	a.bad++
+	a.last = c
+	if a.alerted || a.bad < whatsAppAlarmAfter {
+		return
+	}
+	what := "el worker no logra comunicarse con Evolution. Revisar el contenedor: " +
+		"docker compose ps evolution y docker compose logs --tail 50 evolution."
+	if c.result == waNotLinked {
+		what = fmt.Sprintf("el teléfono no está vinculado (estado de Evolution: %q). Pedir un código de "+
+			"emparejamiento y vincular el número (docs/operations/whatsapp-evolution.md, paso 4).", c.state)
+	}
+	body := fmt.Sprintf("WhatsApp de Booka (%s) no funciona desde las %s UTC (%d comprobaciones seguidas).\n\n"+
+		"Causa: %s\n\n"+
+		"Mientras tanto los avisos de citas por WhatsApp esperan en la cola y se reintentan; el correo sigue saliendo.\n"+
+		"Llegará otro correo cuando vuelva a funcionar.\n",
+		a.env, a.since.Format(alertTime), a.bad, what)
+	a.alerted = a.send(ctx, "WhatsApp desconectado", body, logger)
+}
+
+const alertTime = "2006-01-02 15:04"
+
+// send emails the operator and reports whether it worked; the address is never logged.
+func (a *whatsAppAlarm) send(ctx context.Context, subject, body string, logger *slog.Logger) bool {
+	sctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	subject = fmt.Sprintf("[Booka %s] %s", a.env, subject)
+	if err := a.mailer.Send(sctx, a.to, subject, body); err != nil {
+		logger.ErrorContext(ctx, "whatsapp alert email not sent", slog.String("error", err.Error()))
+		return false
+	}
+	logger.InfoContext(ctx, "whatsapp alert email sent", slog.String("subject", subject))
+	return true
 }

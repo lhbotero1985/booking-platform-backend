@@ -2487,3 +2487,21 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
     `*.bak-20261217`; los anteriores coincidían con el repo).
   - `prod-uptime` manual ✅ los cuatro jobs, incluido `public-pages`.
   - Ramas `feature/web-api-internal-alias` y `feature/prod-service-clinical-api` borradas.
+
+## 2026-12-17 · Fase 13 · Alerta por correo si WhatsApp de PROD se desconecta
+
+- **Estado:** 🟡 En `feature/whatsapp-down-alert` (sin PR; requiere autorización).
+- **Motivo:** el 2026-12-17 a las 15:58 UTC el dispositivo vinculado de la instancia `booka` se
+  quitó (`device_removed`, 401) y nadie se enteró hasta revisar a mano; el usuario lo volvió a
+  vincular con un código de emparejamiento a las 16:04 UTC (sin envíos fallidos).
+- **Cambio:** el monitor del worker revisa Evolution cada **5 min** (eran 15). Con
+  `OPS_ALERT_EMAIL`, dos revisiones fallidas seguidas (no vinculado o Evolution inaccesible)
+  envían **un** correo al operador por el SMTP del ambiente (Resend en PROD) y otro cuando vuelve;
+  un correo que no sale se reintenta en la siguiente revisión; la dirección nunca va al log.
+- **Archivos:** `internal/app/notifications.go` (+ prueba), `cmd/worker/main.go`,
+  `internal/platform/config/config.go` (+ prueba), `deploy/compose/docker-compose.{qa,prod}.yml`,
+  `.env.example`, `docs/operations/whatsapp-evolution.md`, `docs/operations/prod-deployment.md`,
+  `docs/architecture/notifications.md`.
+- **Pruebas:** `task check` ✅ (govulncheck tras un reintento por DNS). Ver `test-results.md`.
+- **Sigue:** PR a `qa` y `qa → main` + `release-prod` (autorización); poner `OPS_ALERT_EMAIL` en
+  el `.env` de PROD y recrear el worker; comprobar `"email_alerts":true` en su log.

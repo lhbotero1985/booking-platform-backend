@@ -165,6 +165,8 @@ antes de abrir (13.5).
 
 `prod-uptime` (GitHub Actions, cada 15 min, desde `main`): `/readyz` de Booka y Booka Clínica y
 vigencia ≥ 14 días de los certificados de los 7 dominios. Un fallo avisa al dueño del repositorio.
+WhatsApp (Evolution): el worker lo revisa cada 5 minutos y escribe a `OPS_ALERT_EMAIL` si se
+desconecta y cuando vuelve (`whatsapp-evolution.md`, "Operación").
 Gráficas del Droplet: monitoring de DigitalOcean. Respaldos: `last-backup` en
 `/opt/{booking,clinical}/prod/backups/` y `systemctl list-timers`.
 

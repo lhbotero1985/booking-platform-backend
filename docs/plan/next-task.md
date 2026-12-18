@@ -1,6 +1,10 @@
 # Siguiente tarea
 
 ## Última tarea completada
+**2026-12-17 — Alerta por correo si WhatsApp se desconecta** en `feature/whatsapp-down-alert`
+(sin PR). **Sigue:** PR a `qa` → `main` → `release-prod` con autorización; luego
+`OPS_ALERT_EMAIL=<correo>` en el `.env` de PROD y `docker compose up -d worker`.
+
 **2026-12-17 — Incidente de páginas públicas en 404, cerrado** (Booka `05a3def`, clínico
 `332a2c5`): las webs y todo lo de Booka en la red compartida usan `booka-api`; la API clínica se
 llama `clinical-api`; la CI rechaza `api:8080` en la pila PROD; los dos scripts de despliegue

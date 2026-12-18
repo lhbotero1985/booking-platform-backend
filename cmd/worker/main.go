@@ -127,8 +127,10 @@ func run() error {
 	if err := notificationsworker.Register(workers, notificationsSvc); err != nil {
 		return err
 	}
-	// Evolution API (W1): warn when the phone is no longer linked.
-	app.StartWhatsAppMonitor(ctx, cfg, logger)
+	// Evolution API (W1): warn (and email OPS_ALERT_EMAIL) when the phone is no longer linked.
+	if err := app.StartWhatsAppMonitor(ctx, cfg, logger); err != nil {
+		return err
+	}
 	periodic := append(append(subscriptionsworker.PeriodicJobs(), businessesworker.PeriodicJobs()...), identityworker.PeriodicJobs()...)
 	client, err := jobs.NewWorkerClient(pool, logger, workers, river.Config{PeriodicJobs: periodic})
 	if err != nil {

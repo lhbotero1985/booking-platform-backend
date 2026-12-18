@@ -211,6 +211,8 @@ func TestSMTPAndPublicURLConfig(t *testing.T) {
 		"relative app url":   {"APP_ENV": "test", "PUBLIC_APP_URL": "/app"},
 		"app url with query": {"APP_ENV": "test", "PUBLIC_APP_URL": "https://a.com/?x=1", "PUBLIC_API_URL": "https://api.example.com"},
 		"port out of range":  {"APP_ENV": "test", "SMTP_PORT": "70000"},
+		"bad alert email":    {"APP_ENV": "test", "OPS_ALERT_EMAIL": "ops"},
+		"named alert email":  {"APP_ENV": "test", "OPS_ALERT_EMAIL": "Ops <ops@example.com>"},
 	} {
 		if _, err := Load(envFrom(env)); err == nil {
 			t.Errorf("%s: accepted", name)
@@ -668,5 +670,15 @@ func TestWhatsAppEvolutionConfig(t *testing.T) {
 		"WHATSAPP_ALLOWLIST": "+573001234567"}))
 	if err != nil || cfg.Notifications.WhatsAppProviderName() != WhatsAppProviderMeta {
 		t.Errorf("auto meta: %v", err)
+	}
+}
+
+func TestOpsAlertEmail(t *testing.T) {
+	cfg, err := Load(envFrom(map[string]string{"APP_ENV": "test", "OPS_ALERT_EMAIL": "ops@example.com"}))
+	if err != nil || cfg.OpsAlertEmail != "ops@example.com" {
+		t.Fatalf("cfg = %q, err = %v", cfg.OpsAlertEmail, err)
+	}
+	if cfg, err = Load(envFrom(map[string]string{"APP_ENV": "test"})); err != nil || cfg.OpsAlertEmail != "" {
+		t.Fatalf("default = %q, err = %v", cfg.OpsAlertEmail, err)
 	}
 }
