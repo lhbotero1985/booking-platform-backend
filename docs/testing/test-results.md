@@ -2613,3 +2613,15 @@ salud del despliegue solo mira el `api`, así que no hubo rollback. Corrección:
 - Cambio: la vinculación del administrador y el Embedded Signup rechazan ese número con `phoneNumberId` `BOOKA_NUMBER`.
 - `go test -count=1 ./...`: todo ok. Mutación (desactivar la comprobación): fallan `TestLinkMetaNumber` y `TestConnectMetaRefusals`.
 - `task check`: ok (0 issues de lint, sin vulnerabilidades). Una primera corrida falló en `test` y no se reprodujo en dos corridas más (intermitente, no relacionada).
+
+## 2026-12-18 · Asistente con Claude Haiku 5.5 (comparación de costo y calidad)
+
+Mismas evaluaciones que con Opus 5.5 (`-tags aieval`, APIs reales). El arnés calcula el costo con
+el precio de cada modelo (`tokenCost`).
+
+| Evaluación | Resultado | Detalle |
+|---|---|---|
+| Texto, 47 casos (incluye los 41 de BOT2), esfuerzo `low`, 3 corridas | 46/47, 47/47, 47/47 → **140/141 (99,3 %)** | Los 41 de BOT2: 123/123. Fallo: `reservar-con-nombre` (dijo que las 3:00 estaban libres y luego que no; no propuso). p50 1,5–1,8 s, p90 2,8–3,7 s. ≈ USD 0,011–0,015 por corrida (Opus: 0,49). Informe: `assistant-eval-haiku-2026-12-18.md`. |
+| Voz, 60 audios, esfuerzo `low` | Fecha y hora **53/60 (88 %)**; sin fallos 31/60 | Ninguna propuesta con fecha u hora equivocada; los fallos son no proponer y volver a preguntar. ≈ USD 0,076 (Claude + transcripción). Informe: `assistant-voice-eval-haiku-2026-12-18.md`. |
+| Voz, 60 audios, esfuerzo `medium` | Fecha y hora **57/60 (95 %)**, sin ruido 25/25; sin fallos 39/60 | **voz-17:** dijo que a las 5:00 p. m. no había cupo (sí lo había) y propuso las 4:30 con botón; el cliente ve la hora antes de confirmar. ≈ USD 0,078. Informe: `assistant-voice-eval-haiku-medium-2026-12-18.md`. |
+| Referencia Opus 5.5 (`low`, 2026-12-17) | Texto 41/41 y 47/47; voz 60/60, sin fallos 55/60 | ≈ USD 0,49 texto y 1,13 voz por corrida. |
