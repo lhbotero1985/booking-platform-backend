@@ -161,3 +161,43 @@ func TestDownloadOnlyFromMeta(t *testing.T) {
 		}
 	}
 }
+
+func TestSplitByNumber(t *testing.T) {
+	body := `{"object":"whatsapp_business_account","entry":[
+	 {"id":"W1","changes":[
+	   {"field":"messages","value":{"metadata":{"phone_number_id":"111"},"messages":[{"id":"a"}]}},
+	   {"field":"messages","value":{"metadata":{"phone_number_id":"222"},"messages":[{"id":"b"}]}},
+	   {"field":"messages","value":{"metadata":{"phone_number_id":"111"},"statuses":[{"id":"c"}]}}]},
+	 {"id":"W2","changes":[
+	   {"field":"account_update","value":{"event":"x"}},
+	   {"field":"messages","value":{"metadata":{"phone_number_id":"222"},"messages":[{"id":"d"}]}}]}]}`
+	groups, err := SplitByNumber([]byte(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	var order []string
+	for _, g := range groups {
+		order = append(order, g.PhoneNumberID)
+		got[g.PhoneNumberID] = string(g.Body)
+	}
+	if strings.Join(order, ",") != "111,222," {
+		t.Fatalf("order %v", order)
+	}
+	for id, want := range map[string][]string{"111": {`"a"`, `"c"`, `"W1"`}, "222": {`"b"`, `"d"`, `"W1"`, `"W2"`}, "": {"account_update", `"W2"`}} {
+		for _, w := range want {
+			if !strings.Contains(got[id], w) {
+				t.Errorf("%q lacks %s: %s", id, w, got[id])
+			}
+		}
+		if !strings.Contains(got[id], `"object":"whatsapp_business_account"`) {
+			t.Errorf("%q without object", id)
+		}
+	}
+	if strings.Contains(got["111"], `"b"`) || strings.Contains(got["222"], `"a"`) || strings.Contains(got[""], `"a"`) {
+		t.Error("a number got another's changes")
+	}
+	if _, err := SplitByNumber([]byte("nope")); err == nil {
+		t.Error("invalid JSON accepted")
+	}
+}

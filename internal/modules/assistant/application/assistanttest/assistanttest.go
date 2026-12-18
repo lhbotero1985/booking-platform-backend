@@ -131,6 +131,15 @@ func (t *tx) CountActiveChannels(context.Context) (int, error) {
 	return n, nil
 }
 
+func (t *tx) ChannelByPhoneNumberID(_ context.Context, phoneNumberID string) (domain.Channel, error) {
+	for _, c := range t.s.Channels {
+		if c.Provider == domain.ProviderMeta && c.PhoneNumberID == phoneNumberID {
+			return c, nil
+		}
+	}
+	return domain.Channel{}, application.ErrNotFound
+}
+
 func (t *tx) ActiveChannels(context.Context) ([]domain.Channel, error) {
 	var out []domain.Channel
 	for _, c := range t.s.Channels {
@@ -326,6 +335,8 @@ type Gateway struct {
 	Sent      []Sent
 	// Downloads are the instances voice notes were downloaded from (BOT2a).
 	Downloads []string
+	// AudioSeconds is the length the downloaded audios report (Meta's case: 0 in the event).
+	AudioSeconds int
 	// Fail, when set, is returned by the calls named by its key ("create", "connect", "text",
 	// "buttons", "fetch", "list", "reset").
 	Fail map[string]error

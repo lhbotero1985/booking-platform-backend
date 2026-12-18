@@ -4,6 +4,11 @@ package httpapi
 // token; POST accepts only bodies signed by Meta (X-Hub-Signature-256, HMAC-SHA256 with the App
 // Secret over the raw body), turns them into items, stores and queues them and answers 200 at
 // once. Nothing of the body is logged.
+//
+// BOT7 (ADR-0041 §3): it is the only webhook of the Meta app. The signature is checked once and
+// the changes are routed by the number that received them: Booka's number (or a change without
+// number) to the notifications, any other number to Numbers (the WhatsApp assistant), which
+// ignores a number it does not serve.
 
 import (
 	"context"
@@ -20,6 +25,7 @@ import (
 
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/notifications/domain"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/httpx"
+	"github.com/lhbotero1985/booking-platform-backend/internal/platform/meta"
 )
 
 // CodeInvalidSignature means the body is not signed by Meta.
@@ -29,6 +35,17 @@ const CodeInvalidSignature = "INVALID_SIGNATURE"
 type WebhookConfig struct {
 	AppSecret   string
 	VerifyToken string
+	// BookaNumberID is the phone number id of Booka's number (WHATSAPP_PHONE_NUMBER_ID).
+	BookaNumberID string
+	// Numbers receives the changes of the other numbers; nil sends every change to the
+	// notifications (as before BOT7).
+	Numbers NumberReceiver
+}
+
+// NumberReceiver takes the changes of a number other than Booka's (body: Meta's shape, only that
+// number's changes, signature already checked). An error makes Meta retry the delivery.
+type NumberReceiver interface {
+	ReceiveMeta(ctx context.Context, phoneNumberID string, body []byte) error
 }
 
 // WebhookService is what the webhook calls.
@@ -102,18 +119,36 @@ func (h *Webhook) receive(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusUnauthorized, CodeInvalidSignature, "invalid signature"))
 		return
 	}
-	items, err := ParseWebhook(body)
+	groups, err := meta.SplitByNumber(body)
 	if err != nil {
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusBadRequest, httpx.CodeInvalidRequest, "invalid payload"))
 		return
 	}
-	if err := h.svc.ReceiveWebhook(r.Context(), items); err != nil {
+	if err := h.dispatch(r.Context(), groups); err != nil {
 		h.logger.ErrorContext(r.Context(), "whatsapp webhook failed",
 			slog.String("request_id", httpx.RequestIDFrom(r.Context())), slog.String("error", err.Error()))
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusInternalServerError, httpx.CodeInternal, "")) // Meta retries
 		return
 	}
 	w.WriteHeader(http.StatusOK)
+}
+
+func (h *Webhook) dispatch(ctx context.Context, groups []meta.NumberChanges) error {
+	var items []domain.WebhookItem
+	for _, g := range groups {
+		if h.cfg.Numbers != nil && g.PhoneNumberID != "" && g.PhoneNumberID != h.cfg.BookaNumberID {
+			if err := h.cfg.Numbers.ReceiveMeta(ctx, g.PhoneNumberID, g.Body); err != nil {
+				return err
+			}
+			continue
+		}
+		its, err := ParseWebhook(g.Body)
+		if err != nil {
+			return err
+		}
+		items = append(items, its...)
+	}
+	return h.svc.ReceiveWebhook(ctx, items)
 }
 
 // validSignature checks "sha256=<hex>" against HMAC-SHA256(secret, body) in constant time.

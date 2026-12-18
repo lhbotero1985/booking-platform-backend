@@ -201,3 +201,27 @@ func TestVoiceNoteWithoutTranscription(t *testing.T) {
 		t.Fatal("transcribed with the assistant off")
 	}
 }
+
+// Meta does not report the length of a voice note (BOT7): it is read from the downloaded audio,
+// for the 2-minute limit and the usage.
+func TestVoiceNoteLengthFromTheAudio(t *testing.T) {
+	e := newAIEnv(t, nil)
+	e.voice.Heard[`{"id":"m1"}`] = application.Transcript{Text: "Quiero un corte", Confidence: 0.9}
+	e.model.Script = []assistanttest.Step{{Text: "Claro."}}
+	e.gw.AudioSeconds = 21
+	e.voiceNote(t, "wa-v1", 0, `{"id":"m1"}`)
+	if m := e.inbound(t, "wa-v1"); m.Transcript != domain.TranscriptDone || m.AudioSeconds != 21 {
+		t.Fatalf("%s %d", m.Transcript, m.AudioSeconds)
+	}
+	if u := e.store.UsageOf(e.biz, e.month); u.Transcriptions != 1 || u.AudioSeconds != 21 {
+		t.Fatalf("usage %+v", u)
+	}
+	e.gw.AudioSeconds = domain.MaxAudioSeconds + 1
+	e.voiceNote(t, "wa-v2", 0, `{"id":"m1"}`)
+	if m := e.inbound(t, "wa-v2"); m.Transcript != domain.TranscriptTooLong || m.Body != "" {
+		t.Fatalf("too long: %s %q", m.Transcript, m.Body)
+	}
+	if u := e.store.UsageOf(e.biz, e.month); u.Transcriptions != 1 {
+		t.Fatalf("a too long note was billed: %+v", u)
+	}
+}

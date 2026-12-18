@@ -125,6 +125,33 @@ func (q *Queries) Channel(ctx context.Context, businessID uuid.UUID) (AssistantC
 	return i, err
 }
 
+const channelByPhoneNumberID = `-- name: ChannelByPhoneNumberID :one
+SELECT business_id, instance, status, phone, enabled, linked_at, terms_version, terms_accepted_by, terms_accepted_at, created_at, updated_at, provider, phone_number_id, waba_id FROM assistant_channels WHERE phone_number_id = $1 AND provider = 'meta'
+`
+
+// The channel of a Meta number (BOT7): the webhook names the number, not the business.
+func (q *Queries) ChannelByPhoneNumberID(ctx context.Context, phoneNumberID *string) (AssistantChannel, error) {
+	row := q.db.QueryRow(ctx, channelByPhoneNumberID, phoneNumberID)
+	var i AssistantChannel
+	err := row.Scan(
+		&i.BusinessID,
+		&i.Instance,
+		&i.Status,
+		&i.Phone,
+		&i.Enabled,
+		&i.LinkedAt,
+		&i.TermsVersion,
+		&i.TermsAcceptedBy,
+		&i.TermsAcceptedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Provider,
+		&i.PhoneNumberID,
+		&i.WabaID,
+	)
+	return i, err
+}
+
 const channelForUpdate = `-- name: ChannelForUpdate :one
 SELECT business_id, instance, status, phone, enabled, linked_at, terms_version, terms_accepted_by, terms_accepted_at, created_at, updated_at, provider, phone_number_id, waba_id FROM assistant_channels WHERE business_id = $1 FOR UPDATE
 `
@@ -913,23 +940,27 @@ func (q *Queries) SaveOutboundResult(ctx context.Context, arg SaveOutboundResult
 }
 
 const saveTranscript = `-- name: SaveTranscript :execrows
-UPDATE assistant_messages SET body = $1, transcript_state = $2, media = NULL
-WHERE business_id = $3 AND id = $4 AND direction = 'IN' AND kind = 'AUDIO'
+UPDATE assistant_messages SET body = $1, transcript_state = $2, media = NULL,
+    audio_seconds = CASE WHEN coalesce(audio_seconds, 0) = 0 THEN $3::integer ELSE audio_seconds END
+WHERE business_id = $4 AND id = $5 AND direction = 'IN' AND kind = 'AUDIO'
   AND status = 'RECEIVED' AND transcript_state = 'PENDING'
 `
 
 type SaveTranscriptParams struct {
 	Body            string
 	TranscriptState *string
+	AudioSeconds    int32
 	BusinessID      uuid.UUID
 	ID              uuid.UUID
 }
 
 // The text of a voice note (BOT2a), once: only while it waits to be transcribed and processed.
+// Its length is kept when the event did not report it (Meta: read from the audio, BOT7).
 func (q *Queries) SaveTranscript(ctx context.Context, arg SaveTranscriptParams) (int64, error) {
 	result, err := q.db.Exec(ctx, saveTranscript,
 		arg.Body,
 		arg.TranscriptState,
+		arg.AudioSeconds,
 		arg.BusinessID,
 		arg.ID,
 	)

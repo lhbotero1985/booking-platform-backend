@@ -2499,3 +2499,18 @@ Rama `feature/phase13-prod-stack` (desde `qa` `ee56712`).
 | Mutaciones: quitar la verificación de host / no mapear rechazos a `REJECTED` | pruebas nuevas | ❌ detectan ✅ |
 | Integración (notificaciones, recordatorios y asistente) | `go test -tags integration ./internal/app -run 'Notif\|WhatsApp\|Assistant\|Reminder' -count=1` | ✅ (62 s) |
 | `task check` | build, vet, lint, test, vuln | ✅ 0 issues, sin vulnerabilidades (antes: 1 aviso gocritic en una prueba, corregido) |
+
+## 2026-12-17 · BOT7 · M3 — Webhook único repartido por número
+
+| Prueba | Comando | Resultado |
+|---|---|---|
+| `SplitByNumber`: agrupa por número, conserva `object` y entradas, cambios sin número aparte, no mezcla números | `go test ./internal/platform/meta` | ✅ |
+| Webhook: sin firma válida nadie recibe nada; número de Booka → notificaciones; otro número → asistente (solo sus cambios); fallo del asistente → 500 | `go test ./internal/modules/notifications/interfaces/http` | ✅ (pruebas anteriores sin cambios) |
+| `ParseMeta`: texto, `button_reply`, `list_reply`, botón de plantilla, audio con `{"id"}`, imagen → otro, reacción ignorada, remitente inválido, id de botón largo, otro número ignorado; receptor reintenta ante fallo y acusa cuerpo ilegible | `go test ./internal/modules/assistant/interfaces/http` | ✅ |
+| Recepción por número: canal Evolution no toma mensaje Meta; repetido una vez; evento de la instancia vieja y otro número ignorados; respuestas por Meta | `go test ./internal/modules/assistant/application` | ✅ |
+| Duración desde el audio: guardada y facturada (21 s); > 2 min → `TOO_LONG` sin facturar | mismo paquete | ✅ |
+| Duración Ogg (7,5 s → 8; 121 s; no Ogg, truncado, 0, desconocido, absurdo → 0) | `go test ./internal/modules/assistant/infrastructure/cloudapi` | ✅ |
+| Integración PostgreSQL: nota de voz por `phone_number_id` dos veces → 1 fila en su negocio, transcrita con 21 s, uso 21 s, respuesta por Meta; resto de pruebas del asistente | `go test -tags integration ./internal/app -run TestAssistant -count=1` | ✅ (26 s) |
+| Mutaciones: todo a notificaciones; canal Meta acepta cualquier evento | pruebas nuevas | ❌ detectan ✅ (la mutación de la rama Evolution no se detecta porque la búsqueda por número ya excluye canales Evolution: doble protección) |
+| `task check` | build, vet, lint, test | ✅ 0 issues (antes: gofmt y nilerr, corregidos); `govulncheck` falló por DNS, reintento: sin vulnerabilidades |
+| `task sqlc:check` | | ✅ |

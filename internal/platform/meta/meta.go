@@ -335,3 +335,65 @@ func classify(status int, raw []byte) error {
 		return mk(CodeUnexpected, false)
 	}
 }
+
+// NumberChanges are the changes of a webhook delivery for one phone number, as a body of the same
+// shape as Meta's (object, entry, changes), so each receiver parses only its own number's.
+type NumberChanges struct {
+	PhoneNumberID string // "" for the changes without metadata
+	Body          []byte
+}
+
+// SplitByNumber groups a webhook body (already verified) by value.metadata.phone_number_id, in
+// the order the numbers first appear.
+func SplitByNumber(body []byte) ([]NumberChanges, error) {
+	var p struct {
+		Object string `json:"object"`
+		Entry  []struct {
+			ID      string            `json:"id"`
+			Changes []json.RawMessage `json:"changes"`
+		} `json:"entry"`
+	}
+	if err := json.Unmarshal(body, &p); err != nil {
+		return nil, err
+	}
+	type entry struct {
+		ID      string            `json:"id"`
+		Changes []json.RawMessage `json:"changes"`
+	}
+	order := []string{}
+	groups := map[string][]entry{}
+	for _, e := range p.Entry {
+		for _, c := range e.Changes {
+			var meta struct {
+				Value struct {
+					Metadata struct {
+						PhoneNumberID string `json:"phone_number_id"`
+					} `json:"metadata"`
+				} `json:"value"`
+			}
+			_ = json.Unmarshal(c, &meta) // a change of another shape goes with the ones without metadata
+			id := meta.Value.Metadata.PhoneNumberID
+			if _, ok := groups[id]; !ok {
+				order = append(order, id)
+			}
+			g := groups[id]
+			if len(g) == 0 || g[len(g)-1].ID != e.ID {
+				g = append(g, entry{ID: e.ID})
+			}
+			g[len(g)-1].Changes = append(g[len(g)-1].Changes, c)
+			groups[id] = g
+		}
+	}
+	out := make([]NumberChanges, 0, len(order))
+	for _, id := range order {
+		b, err := json.Marshal(struct {
+			Object string  `json:"object"`
+			Entry  []entry `json:"entry"`
+		}{p.Object, groups[id]})
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, NumberChanges{PhoneNumberID: id, Body: b})
+	}
+	return out, nil
+}

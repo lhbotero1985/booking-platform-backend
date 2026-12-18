@@ -4,7 +4,9 @@
 package cloudapi
 
 import (
+	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -93,7 +95,21 @@ func (m *Messenger) DownloadAudio(ctx context.Context, line string, media json.R
 	if err != nil {
 		return application.Audio{}, err
 	}
-	return application.Audio{Data: data, MIME: info.MIMEType}, nil
+	return application.Audio{Data: data, MIME: info.MIMEType, Seconds: oggSeconds(data)}, nil
+}
+
+// oggSeconds is the length of an Ogg Opus file (WhatsApp's voice notes): the granule position of
+// its last page counts 48 kHz samples. 0 when it is not Ogg.
+func oggSeconds(data []byte) int {
+	i := bytes.LastIndex(data, []byte("OggS"))
+	if i < 0 || len(data) < i+14 {
+		return 0
+	}
+	g := binary.LittleEndian.Uint64(data[i+6 : i+14])
+	if g == 0 || g == ^uint64(0) || g > 48000*3600*24 {
+		return 0
+	}
+	return int((g + 47999) / 48000)
 }
 
 // Permanent implements application.Messenger.

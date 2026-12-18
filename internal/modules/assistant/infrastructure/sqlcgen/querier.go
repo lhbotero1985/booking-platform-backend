@@ -15,6 +15,8 @@ type Querier interface {
 	ActiveChannels(ctx context.Context) ([]AssistantChannel, error)
 	AddUsage(ctx context.Context, arg AddUsageParams) error
 	Channel(ctx context.Context, businessID uuid.UUID) (AssistantChannel, error)
+	// The channel of a Meta number (BOT7): the webhook names the number, not the business.
+	ChannelByPhoneNumberID(ctx context.Context, phoneNumberID *string) (AssistantChannel, error)
 	ChannelForUpdate(ctx context.Context, businessID uuid.UUID) (AssistantChannel, error)
 	CloseIdleConversations(ctx context.Context, arg CloseIdleConversationsParams) (int64, error)
 	CloseProposal(ctx context.Context, arg CloseProposalParams) error
@@ -54,6 +56,7 @@ type Querier interface {
 	ReplaceOpenProposals(ctx context.Context, arg ReplaceOpenProposalsParams) (int64, error)
 	SaveOutboundResult(ctx context.Context, arg SaveOutboundResultParams) error
 	// The text of a voice note (BOT2a), once: only while it waits to be transcribed and processed.
+	// Its length is kept when the event did not report it (Meta: read from the audio, BOT7).
 	SaveTranscript(ctx context.Context, arg SaveTranscriptParams) (int64, error)
 	UpdateConversation(ctx context.Context, arg UpdateConversationParams) error
 	UpsertChannel(ctx context.Context, arg UpsertChannelParams) error

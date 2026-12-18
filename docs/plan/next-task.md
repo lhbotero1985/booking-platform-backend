@@ -1,6 +1,13 @@
 # Siguiente tarea
 
 ## Última tarea completada
+**2026-12-17 — BOT7 M3 en `feature/bot7-assistant-meta`:** el webhook de Meta
+(`/webhooks/whatsapp`) verifica la firma una vez y reparte por número: Booka → notificaciones,
+número de un negocio → asistente (una vez por `wamid`; número desconocido ignorado). Duración de
+las notas de Meta leída del audio. `task check`, `sqlc:check` e integración ✅.
+**Sigue:** M5 — ventana de 24 h en la bandeja (409 `WINDOW_CLOSED`) y vinculación de un número
+de Meta por el administrador de la plataforma.
+
 **2026-12-17 — BOT7 M2 en `feature/bot7-assistant-meta`:** cliente Graph compartido
 (`internal/platform/meta`) usado por notificaciones y por el asistente; mensajería del asistente
 por Meta (texto, botones, audio). `task check` e integración ✅.

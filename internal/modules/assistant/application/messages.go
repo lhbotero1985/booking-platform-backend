@@ -50,19 +50,26 @@ func (s *Service) ReceiveMessage(ctx context.Context, in domain.Inbound) error {
 		return nil
 	}
 	businessID, ok := domain.BusinessOfInstance(in.Instance)
-	if !ok {
+	if !ok && in.PhoneNumberID == "" {
 		return nil
 	}
 	now := s.clock.Now()
 	return s.store.WithinTx(ctx, func(tx Tx) error {
-		c, err := tx.Channel(ctx, businessID)
+		var c domain.Channel
+		var err error
+		if in.PhoneNumberID != "" {
+			c, err = tx.ChannelByPhoneNumberID(ctx, in.PhoneNumberID)
+			businessID = c.BusinessID
+		} else {
+			c, err = tx.Channel(ctx, businessID)
+		}
 		if errors.Is(err, ErrNotFound) {
 			return nil
 		}
 		if err != nil {
 			return err
 		}
-		if c.Instance != in.Instance || !c.Serves() {
+		if !c.Receives(in) || !c.Serves() {
 			s.logger.DebugContext(ctx, "assistant message dropped", slog.String("reason", "channel_not_serving"), slog.String("instance", in.Instance))
 			return nil
 		}

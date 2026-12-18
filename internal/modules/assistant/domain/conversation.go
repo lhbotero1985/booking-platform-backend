@@ -139,12 +139,14 @@ type Button struct {
 
 // Inbound is a message a customer sent to a business's number, as the gateway reported it.
 type Inbound struct {
-	Instance    string
-	WAMessageID string
-	From        string // E.164
-	Kind        MessageKind
-	Text        string // TEXT: the text; BUTTON: the button's id
-	SentAt      time.Time
+	Instance string // Evolution: the instance that received it
+	// PhoneNumberID: the Meta number that received it (BOT7); then Instance is empty.
+	PhoneNumberID string
+	WAMessageID   string
+	From          string // E.164
+	Kind          MessageKind
+	Text          string // TEXT: the text; BUTTON: the button's id
+	SentAt        time.Time
 	// AUDIO (BOT2a): the length WhatsApp reports and what the gateway needs to download it.
 	AudioSeconds int
 	Media        json.RawMessage

@@ -3,6 +3,7 @@
 package app
 
 import (
+	"encoding/json"
 	"io"
 	"log/slog"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	assistantapp "github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/application"
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/application/assistanttest"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/domain"
 	assistantpg "github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/infrastructure/postgres"
 	bizapp "github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/application"
@@ -123,5 +125,49 @@ func TestAssistantProviderOnPostgres(t *testing.T) {
 	}
 	if got := count(t, pool, `SELECT count(*) FROM assistant_channels WHERE status <> 'REMOVED'`); got != 2 {
 		t.Fatalf("active channels = %d", got)
+	}
+
+	// M3: a voice note to the Meta number (as the webhook reports it: by phone number id, twice,
+	// without length) is stored once in its business, transcribed with the length read from the
+	// audio, and answered through Meta.
+	evoGW, metaMsgr, voice := assistanttest.NewGateway(), assistanttest.NewGateway(), assistanttest.NewTranscriber()
+	metaMsgr.AudioSeconds = 21
+	voice.Heard[`{"id": "media-1"}`] = assistantapp.Transcript{Text: "Quiero un corte", Confidence: 0.9} // jsonb keeps it with a space
+	svc := assistantapp.NewService(assistantapp.Deps{
+		Store: store, Gateway: evoGW, Meta: metaMsgr, Businesses: assistantBusinesses{biz}, Authz: identity, Team: identity,
+		Transcriber: voice, Clock: clock.NewFixed(now), Logger: logger,
+		Config: assistantapp.Config{Enabled: true, MaxInstances: 5, PublicAppURL: "https://app.example.test"},
+	})
+	in := domain.Inbound{PhoneNumberID: meta.PhoneNumberID, WAMessageID: "wamid.M1", From: "+573001110088", Kind: domain.KindAudio,
+		Media: json.RawMessage(`{"id":"media-1"}`)}
+	for range 2 {
+		if err := svc.ReceiveMessage(ctx, in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := count(t, pool, `SELECT count(*) FROM assistant_messages WHERE wa_message_id = 'wamid.M1' AND business_id = $1`, bizMeta); got != 1 {
+		t.Fatalf("meta messages = %d", got)
+	}
+	var conv uuid.UUID
+	if err := pool.QueryRow(ctx, `SELECT conversation_id FROM assistant_messages WHERE wa_message_id = 'wamid.M1'`).Scan(&conv); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.ProcessConversation(ctx, bizMeta, conv); err != nil {
+		t.Fatal(err)
+	}
+	var state string
+	var secs int32
+	if err := pool.QueryRow(ctx, `SELECT transcript_state, audio_seconds FROM assistant_messages WHERE wa_message_id = 'wamid.M1'`).Scan(&state, &secs); err != nil ||
+		state != "DONE" || secs != 21 {
+		t.Fatalf("voice note: %s %d %v", state, secs, err)
+	}
+	if got := count(t, pool, `SELECT count(*) FROM assistant_usage WHERE business_id = $1 AND audio_seconds = 21 AND transcriptions = 1`, bizMeta); got != 1 {
+		t.Fatal("usage without the length read from the audio")
+	}
+	if err := svc.SendPending(ctx, bizMeta, conv); err != nil {
+		t.Fatal(err)
+	}
+	if len(metaMsgr.Messages()) == 0 || len(evoGW.Messages()) != 0 || metaMsgr.Downloads[0] != meta.PhoneNumberID {
+		t.Fatalf("replies: meta %d, evolution %d, downloads %v", len(metaMsgr.Messages()), len(evoGW.Messages()), metaMsgr.Downloads)
 	}
 }

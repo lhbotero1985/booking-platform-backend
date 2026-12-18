@@ -137,6 +137,8 @@ type Tx interface {
 	// Channel reads (ChannelForUpdate also locks) the channel of a business; ErrNotFound.
 	Channel(ctx context.Context, businessID uuid.UUID) (domain.Channel, error)
 	ChannelForUpdate(ctx context.Context, businessID uuid.UUID) (domain.Channel, error)
+	// ChannelByPhoneNumberID reads the channel of a Meta number (BOT7); ErrNotFound.
+	ChannelByPhoneNumberID(ctx context.Context, phoneNumberID string) (domain.Channel, error)
 	SaveChannel(ctx context.Context, c domain.Channel) error
 
 	// Contact reads (and locks) a number of a business; ErrNotFound.

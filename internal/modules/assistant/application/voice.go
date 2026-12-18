@@ -22,7 +22,13 @@ type Transcriber interface {
 type Audio struct {
 	Data []byte
 	MIME string // e.g. audio/ogg; codecs=opus
+	// Seconds is the length read from the audio itself; 0 when unknown. Meta does not report the
+	// length of a voice note (BOT7): its 2-minute limit is checked with this.
+	Seconds int
 }
+
+// errTooLong: the downloaded voice note is longer than domain.MaxAudioSeconds.
+var errTooLong = errors.New("assistant: voice note too long")
 
 // TranscribeHints are words the voice note may carry: the business, its services and
 // professionals (they help with names a model would not know).
@@ -115,7 +121,14 @@ func (s *Service) transcribeReceived(ctx context.Context, businessID, conversati
 				h := s.transcribeHints(ctx, businessID, info)
 				hints = &h
 			}
-			t, err := s.transcribe(ctx, ch, m, *hints)
+			t, secs, err := s.transcribe(ctx, ch, m, *hints)
+			if m.AudioSeconds == 0 {
+				m.AudioSeconds = secs
+			}
+			if errors.Is(err, errTooLong) {
+				m.Transcript = domain.TranscriptTooLong
+				break
+			}
 			if err != nil {
 				s.logger.WarnContext(ctx, "assistant voice note not transcribed", slog.String("business_id", businessID.String()),
 					slog.String("conversation_id", conversationID.String()), slog.String("error", err.Error()))
@@ -147,21 +160,26 @@ func (s *Service) transcribeReceived(ctx context.Context, businessID, conversati
 }
 
 // transcribe downloads a voice note and transcribes it; the audio is dropped when it returns.
-func (s *Service) transcribe(ctx context.Context, c domain.Channel, m domain.Message, hints TranscribeHints) (Transcript, error) {
+// The seconds are the length read from the audio (0 when unknown).
+func (s *Service) transcribe(ctx context.Context, c domain.Channel, m domain.Message, hints TranscribeHints) (Transcript, int, error) {
 	if len(m.Media) == 0 {
-		return Transcript{}, errors.New("assistant: voice note without a reference")
+		return Transcript{}, 0, errors.New("assistant: voice note without a reference")
 	}
 	msgr := s.messenger(c)
 	if msgr == nil {
-		return Transcript{}, errors.New("download: " + CodeProviderOff)
+		return Transcript{}, 0, errors.New("download: " + CodeProviderOff)
 	}
 	ctx, cancel := context.WithTimeout(ctx, transcribeTimeout)
 	defer cancel()
 	a, err := msgr.DownloadAudio(ctx, c.Line(), m.Media)
 	if err != nil {
-		return Transcript{}, errors.New("download: " + msgr.Code(err))
+		return Transcript{}, 0, errors.New("download: " + msgr.Code(err))
 	}
-	return s.transcriber.Transcribe(ctx, a, hints)
+	if a.Seconds > domain.MaxAudioSeconds {
+		return Transcript{}, a.Seconds, errTooLong
+	}
+	t, err := s.transcriber.Transcribe(ctx, a, hints)
+	return t, a.Seconds, err
 }
 
 // transcribeHints are the names of the business, its services and its professionals (best

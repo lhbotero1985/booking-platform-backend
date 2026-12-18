@@ -179,6 +179,10 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 			notificationshttp.NewLinks(notificationsSvc, notificationshttp.LinksConfig{AppDownloadURL: cfg.AppDownloadURL}, limiters.Auth, logger),
 			notificationshttp.NewWebhook(notificationsSvc, notificationshttp.WebhookConfig{
 				AppSecret: cfg.Notifications.WhatsAppAppSecret, VerifyToken: cfg.Notifications.WhatsAppWebhookVerifyToken,
+				// BOT7 (ADR-0041 §3): the only webhook of the Meta app; the businesses' numbers go
+				// to the assistant.
+				BookaNumberID: cfg.Notifications.WhatsAppPhoneNumberID,
+				Numbers:       assistanthttp.NewMetaReceiver(assistantSvc, logger),
 			}, logger),
 			// W2: the answers to the reply buttons sent through Evolution API (internal).
 			notificationshttp.NewEvolutionWebhook(notificationsSvc, notificationshttp.EvolutionWebhookConfig{

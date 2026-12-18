@@ -13,6 +13,10 @@ SELECT * FROM assistant_channels WHERE status <> 'REMOVED' ORDER BY business_id;
 -- name: Channel :one
 SELECT * FROM assistant_channels WHERE business_id = $1;
 
+-- name: ChannelByPhoneNumberID :one
+-- The channel of a Meta number (BOT7): the webhook names the number, not the business.
+SELECT * FROM assistant_channels WHERE phone_number_id = $1 AND provider = 'meta';
+
 -- name: ChannelForUpdate :one
 SELECT * FROM assistant_channels WHERE business_id = $1 FOR UPDATE;
 
@@ -148,7 +152,9 @@ WHERE m.business_id = $1 AND c.customer_phone = $2 AND m.direction = 'IN' AND m.
 
 -- name: SaveTranscript :execrows
 -- The text of a voice note (BOT2a), once: only while it waits to be transcribed and processed.
-UPDATE assistant_messages SET body = @body, transcript_state = @transcript_state, media = NULL
+-- Its length is kept when the event did not report it (Meta: read from the audio, BOT7).
+UPDATE assistant_messages SET body = @body, transcript_state = @transcript_state, media = NULL,
+    audio_seconds = CASE WHEN coalesce(audio_seconds, 0) = 0 THEN @audio_seconds::integer ELSE audio_seconds END
 WHERE business_id = @business_id AND id = @id AND direction = 'IN' AND kind = 'AUDIO'
   AND status = 'RECEIVED' AND transcript_state = 'PENDING';
 

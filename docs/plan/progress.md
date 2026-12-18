@@ -2700,3 +2700,18 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   ADR-0041, `notifications.md`, plan §13.
 - **Pruebas:** ver `docs/testing/test-results.md`.
 - **Sigue:** M3 — webhook único `/webhooks/whatsapp` enrutado por `phone_number_id`.
+
+## 2026-12-17 · BOT7 · M3 — Webhook único repartido por número (local)
+
+- **Estado:** ✅ en `feature/bot7-assistant-meta`.
+- **Hecho:** `meta.SplitByNumber`; reparto en el webhook de notificaciones (`BookaNumberID`,
+  `Numbers`); `assistanthttp.MetaReceiver` y `ParseMeta`; `ChannelByPhoneNumberID` (sqlc);
+  `Inbound.PhoneNumberID` y `Channel.Receives`; duración de la nota leída del audio
+  (`Audio.Seconds`, `SaveTranscript` guarda `audio_seconds` si faltaba); OpenAPI del webhook.
+- **Archivos:** `internal/platform/meta/meta.go`, `notifications/interfaces/http/webhook.go`,
+  `assistant/interfaces/http/meta_webhook.go`, `assistant/application/{messages,voice,ports}.go`,
+  `assistant/domain/{channel,conversation}.go`, `postgres/store.go`, `assistant.sql` + `sqlcgen`,
+  `cloudapi/cloudapi.go`, `assistanttest`, `cmd/api/main.go`, `api/openapi.yaml`; pruebas nuevas
+  en `meta_test.go`, `webhook_test.go`, `meta_webhook_test.go`, `provider_test.go`,
+  `voice_test.go`, `ogg_test.go` y la integración del proveedor.
+- **Sigue:** M5 — ventana de 24 h en la bandeja y vinculación de números Meta por el administrador.

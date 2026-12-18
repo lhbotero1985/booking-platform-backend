@@ -570,3 +570,12 @@ aparecieron más o menos cada hora), Evolution **no reconecta** y además **no a
 - Menús de más de 3 opciones van como texto con números (WhatsApp admite 3 botones de respuesta).
 - El audio se pide con `phone_number_id`: Meta rechaza un medio de otro número (aislamiento entre
   negocios).
+
+## 2026-12-17 · BOT7 M3 — Webhook único de Meta repartido por número (aprobado: «Arranca con M3»)
+
+- Se conserva la ruta y el manejador de notificaciones (firma y verificación sin cambios) y se
+  agrega el reparto por `phone_number_id`; no se crea un segundo webhook (Meta permite una URL por
+  app).
+- Un cuerpo firmado pero ilegible para el asistente se acusa (200) y se registra, sin reintentos.
+- La duración de las notas de Meta se calcula del archivo Ogg; si no se puede leer queda en 0 (sin
+  límite previo, como una nota de Evolution sin duración).

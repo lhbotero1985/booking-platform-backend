@@ -102,6 +102,15 @@ func (c Channel) Line() string {
 // Evolution reports whether the channel is served by an Evolution instance.
 func (c Channel) Evolution() bool { return c.Provider != ProviderMeta }
 
+// Receives reports whether a message reported by a gateway is the channel's: the instance for
+// Evolution, the phone number id for Meta.
+func (c Channel) Receives(in Inbound) bool {
+	if c.Evolution() {
+		return in.PhoneNumberID == "" && in.Instance != "" && in.Instance == c.Instance
+	}
+	return in.Instance == "" && in.PhoneNumberID != "" && in.PhoneNumberID == c.PhoneNumberID
+}
+
 // Active reports whether the channel holds an instance (anything but REMOVED).
 func (c Channel) Active() bool { return c.Status != ChannelRemoved }
 

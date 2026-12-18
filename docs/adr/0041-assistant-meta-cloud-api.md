@@ -147,6 +147,22 @@ Con `ASSISTANT_PROVIDER=meta` y faltando credenciales, el proceso no arranca (er
 - Se cablea con el token de Booka (`WHATSAPP_ACCESS_TOKEN`); los tokens por negocio llegan con
   M4.
 
+### Implementación de M3 (2026-12-17)
+
+- El webhook de Meta sigue siendo `/webhooks/whatsapp` (módulo de notificaciones): verifica la
+  firma una vez y reparte los cambios por `value.metadata.phone_number_id`
+  (`meta.SplitByNumber`). El número de Booka, o un cambio sin número, va a notificaciones como
+  antes; cualquier otro número va al asistente (`assistanthttp.MetaReceiver`, cableado en
+  `cmd/api`). Sin receptor del asistente todo va a notificaciones.
+- El asistente busca el canal por `phone_number_id` (solo canales Meta); un número desconocido se
+  ignora; el mensaje se guarda una vez por `wamid`; un error responde 500 para que Meta reintente.
+  `Channel.Receives` impide que un evento de Evolution llegue a un canal Meta y al revés.
+- Tipos leídos: texto, respuesta de botón (`button_reply`, `list_reply`, botón de plantilla) y
+  audio (`{"id": …}`); imagen, video, documento, ubicación… → «otro»; reacciones y mensajes de
+  sistema se ignoran; los estados de entrega del asistente no se procesan.
+- Meta no informa la duración de una nota de voz: se lee del audio Ogg Opus descargado (posición
+  del último bloque); el límite de 2 minutos y el uso mensual la usan.
+
 ## Consecuencias
 
 - (+) Evolution y Meta conviven; el paso a Meta es por negocio y reversible por parámetro.

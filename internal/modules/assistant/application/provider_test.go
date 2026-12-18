@@ -151,3 +151,48 @@ func TestProviderLinkMonitorUnlinkAndCapacity(t *testing.T) {
 		t.Fatal("unlinking a Meta number touched Evolution")
 	}
 }
+
+// Meta's messages name the number, not the instance (BOT7 M3): the channel is found by its phone
+// number id; a message is stored once per WhatsApp id; another number, or an Evolution channel
+// addressed by a phone number id, gets nothing.
+func TestMetaMessagesAreReceivedByNumber(t *testing.T) {
+	meta := assistanttest.NewGateway()
+	e := newEnvWithMeta(t, nil, meta)
+	e.connect(t, e.biz)
+	ctx := context.Background()
+	in := domain.Inbound{PhoneNumberID: metaNumberID, WAMessageID: "wamid.1", From: customer, Kind: domain.KindText, Text: "hola"}
+	// Still an Evolution channel: a Meta message is not its.
+	if err := e.svc.ReceiveMessage(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	if len(e.store.Messages) != 0 {
+		t.Fatal("an Evolution channel took a Meta message")
+	}
+	e.toMeta(t)
+	for range 2 { // Meta delivers it twice
+		if err := e.svc.ReceiveMessage(ctx, in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Evolution's event for the old instance, and another Meta number, are not the channel's.
+	for _, other := range []domain.Inbound{
+		{Instance: domain.InstanceName(e.biz), WAMessageID: "wa-x", From: customer, Kind: domain.KindText, Text: "x"},
+		{PhoneNumberID: "100000000000009", WAMessageID: "wamid.2", From: customer, Kind: domain.KindText, Text: "x"},
+	} {
+		if err := e.svc.ReceiveMessage(ctx, other); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := len(e.store.Messages); n != 1 {
+		t.Fatalf("%d messages stored, want 1", n)
+	}
+	e.runJobs(t)
+	if len(meta.Messages()) == 0 || len(e.gw.Messages()) != 0 {
+		t.Fatalf("replies: meta %d, evolution %d", len(meta.Messages()), len(e.gw.Messages()))
+	}
+	for _, m := range meta.Messages() {
+		if m.Instance != metaNumberID || m.To != customer {
+			t.Fatalf("reply %+v", m)
+		}
+	}
+}

@@ -86,6 +86,14 @@ func (t *txStore) Channel(ctx context.Context, businessID uuid.UUID) (domain.Cha
 	return toChannel(r), nil
 }
 
+func (t *txStore) ChannelByPhoneNumberID(ctx context.Context, phoneNumberID string) (domain.Channel, error) {
+	r, err := t.q.ChannelByPhoneNumberID(ctx, &phoneNumberID)
+	if err != nil {
+		return domain.Channel{}, notFound(err)
+	}
+	return toChannel(r), nil
+}
+
 func (t *txStore) ChannelForUpdate(ctx context.Context, businessID uuid.UUID) (domain.Channel, error) {
 	r, err := t.q.ChannelForUpdate(ctx, businessID)
 	if err != nil {
@@ -212,6 +220,7 @@ func (t *txStore) AddUsage(ctx context.Context, businessID uuid.UUID, month time
 func (t *txStore) SaveTranscript(ctx context.Context, m domain.Message) (bool, error) {
 	n, err := t.q.SaveTranscript(ctx, sqlcgen.SaveTranscriptParams{
 		Body: m.Body, TranscriptState: optString(string(m.Transcript)), BusinessID: m.BusinessID, ID: m.ID,
+		AudioSeconds: int32(min(max(m.AudioSeconds, 0), 1<<20)), //nolint:gosec // G115: bounded above
 	})
 	return n > 0, err
 }

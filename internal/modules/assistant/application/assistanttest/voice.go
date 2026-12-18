@@ -19,6 +19,9 @@ func (t *tx) SaveTranscript(_ context.Context, m domain.Message) (bool, error) {
 		if o.ID == m.ID && o.BusinessID == m.BusinessID && o.Direction == domain.In && o.Kind == domain.KindAudio &&
 			o.Status == domain.StatusReceived && o.Transcript == domain.TranscriptPending {
 			t.s.Messages[i].Body, t.s.Messages[i].Transcript, t.s.Messages[i].Media = m.Body, m.Transcript, nil
+			if o.AudioSeconds == 0 {
+				t.s.Messages[i].AudioSeconds = m.AudioSeconds
+			}
 			return true, nil
 		}
 	}
@@ -47,7 +50,7 @@ func (g *Gateway) DownloadAudio(_ context.Context, name string, media json.RawMe
 		return application.Audio{}, err
 	}
 	g.Downloads = append(g.Downloads, name)
-	return application.Audio{Data: append([]byte(nil), media...), MIME: "audio/ogg; codecs=opus"}, nil
+	return application.Audio{Data: append([]byte(nil), media...), MIME: "audio/ogg; codecs=opus", Seconds: g.AudioSeconds}, nil
 }
 
 // Transcriber is an in-memory application.Transcriber: it hears Heard[string(audio)].
