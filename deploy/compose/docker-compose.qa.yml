@@ -196,6 +196,10 @@ services:
       # WhatsApp webhook (T7.5): only the API receives it.
       WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:-}
       WHATSAPP_WEBHOOK_VERIFY_TOKEN: ${WHATSAPP_WEBHOOK_VERIFY_TOKEN:-}
+      # BOT7 (ADR-0041): the webhook tells Booka's number from the businesses' ones, and the
+      # platform admin's Meta link checks the number in Graph: the API needs both too.
+      WHATSAPP_ACCESS_TOKEN: ${WHATSAPP_ACCESS_TOKEN:-}
+      WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
       # W2 (ADR-0038): the answers to Evolution's reply buttons (internal webhook; empty: off).
       EVOLUTION_WEBHOOK_TOKEN: ${EVOLUTION_WEBHOOK_TOKEN:-}
       EVOLUTION_INSTANCE: ${EVOLUTION_INSTANCE:-booka-qa}
