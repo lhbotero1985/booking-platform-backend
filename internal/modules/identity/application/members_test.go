@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -255,5 +256,38 @@ func TestMemberLookupLimit(t *testing.T) {
 	}
 	if _, err := e.svc.AddMember(ctx, admin, biz, "nobody9@example.com", contract.RoleProfessional); !errors.Is(err, contract.ErrAccountNotEligible) {
 		t.Errorf("administrator is exempt: %v", err)
+	}
+}
+
+func TestTeamNamesAndEmails(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv()
+	for _, email := range []string{"owner@example.com", "desk@example.com", "barber@example.com"} {
+		e.register(t, email)
+		if err := e.svc.VerifyEmail(ctx, e.sendAndExtract(t)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	biz := uuid.Must(uuid.NewV7())
+	admin := contract.Principal{UserID: uuid.Must(uuid.NewV7()), IsPlatformAdmin: true}
+	roles := map[string]contract.Role{"owner@example.com": contract.RoleOwner, "desk@example.com": contract.RoleReception, "barber@example.com": contract.RoleProfessional}
+	for email, role := range roles {
+		if _, err := e.svc.AddMember(ctx, admin, biz, email, role); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := e.svc.MemberEmails(ctx, biz, contract.RolesWholeAgenda...)
+	if err != nil || len(got) != 2 || !slices.Contains(got, "owner@example.com") || !slices.Contains(got, "desk@example.com") {
+		t.Fatalf("whole agenda emails: %v %v", got, err)
+	}
+	if got, err := e.svc.MemberEmails(ctx, uuid.New(), contract.RolesStaff...); err != nil || len(got) != 0 {
+		t.Fatalf("another business: %v %v", got, err)
+	}
+	desk := e.store.User("desk@example.com").ID()
+	if name, err := e.svc.MemberName(ctx, biz, desk); err != nil || name == "" {
+		t.Fatalf("name: %q %v", name, err)
+	}
+	if _, err := e.svc.MemberName(ctx, uuid.New(), desk); !errors.Is(err, contract.ErrMemberNotFound) {
+		t.Fatalf("not a member there: %v", err)
 	}
 }

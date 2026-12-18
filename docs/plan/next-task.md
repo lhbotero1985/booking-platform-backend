@@ -1,6 +1,135 @@
 # Siguiente tarea
 
 ## Última tarea completada
+**2026-12-18 — BOT7 M7 en `feature/bot7-assistant-meta`:** guía `docs/operations/whatsapp-meta.md`
+(variables, clave de los tokens, configuración en Meta, encendido por ambiente, App Secret,
+diagnóstico). Meta configurado: dominios del portal y Embedded Signup `1995714888066649`.
+`task check` ✅. **BOT7 completo en backend.**
+**Sigue:** (1) el usuario restablece el App Secret y se actualiza QA y local (guía §7); (2) el
+frontend implementa el Embedded Signup; (3) decidir P74 (webhook QA/PROD) y P75 (rotación de la
+clave); (4) PR único del bot a `qa` (requiere autorización) y prueba real de M4 en QA.
+
+**2026-12-18 — BOT7 M4 (backend) en `feature/bot7-assistant-meta`:** el dueño conecta su propio
+número con Embedded Signup (`POST …/assistant/channel/meta`): números de la app WhatsApp Business
+y números nuevos; token y PIN cifrados (00065); envío con el token del negocio; desvincular y
+monitor. `task check`, `sqlc:check`, integración, contrato y seguridad ✅. Especificación y prompt
+del frontend: `docs/plan/assistant-embedded-signup-frontend.md`.
+**Sigue:** M7 — guía de variables y secretos (`META_APP_ID`, `META_EMBEDDED_SIGNUP_CONFIG_ID`,
+`ASSISTANT_META_TOKEN_KEY`, suscripción de la app). Tareas del usuario: crear la configuración de
+Embedded Signup en Meta, agregar los dominios del portal, restablecer el App Secret. Luego, con el
+botón del frontend, la prueba real de M4 y un solo PR a `qa` (requiere autorización).
+
+**2026-12-18 — BOT7 M6 en `feature/bot7-assistant-meta`:** prueba real con el número de prueba de
+Meta y la API local: recibir, botones, paso a persona, IA, nota de voz, bandeja y cita agendada
+con botón ✅. Arreglo de compose: la `api` recibe `WHATSAPP_ACCESS_TOKEN` y
+`WHATSAPP_PHONE_NUMBER_ID`. QA revertido. Meta aprobó la revisión de la app.
+**Sigue:** M7 — variables, secretos y guía de operación (incluida la suscripción de la app a cada
+cuenta de WhatsApp). Luego M4 (Embedded Signup) con aprobación del usuario.
+
+**2026-12-17 — BOT7 M5 en `feature/bot7-assistant-meta`:** la bandeja de un canal Meta solo
+responde dentro de las 24 h del último mensaje del cliente (409 `WINDOW_CLOSED`); el
+administrador de la plataforma vincula un número de la cuenta de Booka a un negocio
+(`PUT /api/v1/admin/businesses/{businessId}/assistant/meta-number`, verificado en Graph,
+auditado); migración 00064 permite reutilizar un número desvinculado. `task check`,
+`sqlc:check`, integración y contrato ✅.
+**Sigue:** M6 — contrato/integración/seguridad y QA con el número de prueba de Meta (requiere
+autorizar el despliegue a QA). M4 espera a Meta; M7 documentación de variables.
+
+**2026-12-17 — BOT7 M3 en `feature/bot7-assistant-meta`:** el webhook de Meta
+(`/webhooks/whatsapp`) verifica la firma una vez y reparte por número: Booka → notificaciones,
+número de un negocio → asistente (una vez por `wamid`; número desconocido ignorado). Duración de
+las notas de Meta leída del audio. `task check`, `sqlc:check` e integración ✅.
+**Sigue:** M5 — ventana de 24 h en la bandeja (409 `WINDOW_CLOSED`) y vinculación de un número
+de Meta por el administrador de la plataforma.
+
+**2026-12-17 — BOT7 M2 en `feature/bot7-assistant-meta`:** cliente Graph compartido
+(`internal/platform/meta`) usado por notificaciones y por el asistente; mensajería del asistente
+por Meta (texto, botones, audio). `task check` e integración ✅.
+**Sigue:** M3 — webhook único `/webhooks/whatsapp` enrutado por `phone_number_id` (número de
+Booka → notificaciones; número de un negocio → asistente), firma verificada una vez,
+idempotencia por `wamid`.
+
+**2026-12-17 — BOT7 M1 en `feature/bot7-assistant-meta`:** cada canal guarda su proveedor
+(migración 00063); `Gateway` separado en `Linker` y `Messenger`; `ASSISTANT_PROVIDER`
+(evolution|meta, defecto evolution); con `meta` el dueño recibe 409
+`ASSISTANT_LINK_UNAVAILABLE` hasta M5. Evolution sin cambios. `task check`, `sqlc:check` e
+integración ✅.
+**Sigue:** M2 — `internal/platform/meta` (cliente Graph movido desde notificaciones) y la
+mensajería de Meta (texto, botones, audio) con servidor simulado. M4 espera a Meta.
+
+**2026-12-17 — BOT7 M0 en `feature/bot7-assistant-meta`:** ADR-0041 (propuesto) y plan §13: el
+asistente también por la API oficial de Meta, elegido con `ASSISTANT_PROVIDER` y recordado por
+canal; Evolution igual. Meta: app pasada a Tech Provider y revisión enviada (hasta ~20 días).
+**Sigue:** el usuario aprueba ADR-0041 y §13 (P69) → M1 (separar `Gateway` en vinculación y
+mensajería, parámetro y migración del proveedor). M4 (Embedded Signup) espera a Meta.
+Pendiente de BOT2a: ver en el celular la reconexión sola (otro día), P73 y revocar la clave de
+OpenAI expuesta.
+
+**2026-12-17 — BOT2a (notas de voz) en `feature/bot2a-assistant-voice` (nace de BOT4):** el
+worker descarga la nota de Evolution, la transcribe con OpenAI `gpt-transcribe` (pistas con los
+nombres del negocio), guarda solo el texto y responde como si fuera escrita; límites de 2 min y
+10 por hora; confianza baja marcada para que el modelo confirme. Bandeja con la transcripción.
+`task check` e integración ✅.
+Evaluación con 60 notas sintéticas: fecha y hora 60/60, p90 7,2 s, ≈ USD 1,13
+(`docs/testing/assistant-voice-eval-2026-12-17.md`).
+**Sigue:** prueba en el celular (nota de voz real, ogg/opus). Revocar la clave de OpenAI que se pegó
+en el chat al terminar las pruebas locales.
+Después, con autorización: el PR único a `qa` (BOT0–BOT4 + BOT2a), despliegue en QA con las dos
+claves y limpieza del montaje local. El frontend ya tiene su prompt (canal y bandeja).
+
+**2026-12-17 — BOT4 (bandeja del equipo) en `feature/bot4-assistant-inbox`:** cuando el cliente
+pide una persona se avisa por correo al equipo (uno por conversación cada 30 min); cualquier miembro
+ve la bandeja, toma la conversación, escribe desde el número del negocio (con su nombre) y la
+devuelve al asistente. API documentada en OpenAPI; aislamiento entre negocios en la suite de
+seguridad. `task check`, `sqlc:check`, integración ✅.
+Probado en el celular: tomar, responder y devolver ✅.
+**Sigue:** prompt para el frontend
+(bandeja en el portal, ruta `/b/{negocio}/whatsapp`); con autorización: BOT2a, o el PR único a
+`qa`, despliegue en QA y limpieza del montaje.
+
+**2026-12-17 — BOT3 (agendar, cambiar y cancelar con botón) en `feature/bot3-assistant-booking`:**
+el modelo propone y el cliente confirma con un botón que atiende el servidor; nada se escribe sin
+el botón. `task check`, `sqlc:check`, integración (concurrencia incluida) ✅ y evaluación 47/47
+con Claude real. PR #168 (BOT0–BOT2) abierto con CI en verde, **sin merge** (el usuario quiere un
+solo PR a `qa` al final).
+Probado en el celular del usuario: agendar, cambiar y cancelar ✅.
+**Sigue:** aprobación de BOT4 o BOT2a; al terminar las fases locales, un PR a `qa`,
+despliegue en QA y limpieza del montaje (todo con autorización).
+
+**2026-12-17 — BOT2 (Claude en solo lectura) en `feature/bot2-assistant-ai`:** responde el texto
+libre con los datos del negocio, busca horarios reales con `buscar_horarios`, pasa a una persona
+con `pasar_a_humano`, cae al menú si el modelo falla; tope por hora y uso mensual. `task check`,
+`sqlc:check` e integración ✅ (modelo simulado).
+Probado en el celular del usuario con Claude real (horarios iguales al motor, sin datos
+inventados, paso a persona, ≈ USD 0,01 por respuesta).
+Evaluación de texto: 41/41, p90 4,2 s, ≈ USD 0,37 por corrida
+(`docs/testing/assistant-eval-2026-12-17.md`). El usuario decidió no rotar la llave por ahora.
+**Sigue:** PR a `qa` (BOT0 + BOT1 + BOT2) abierto; con autorización: merge, despliegue en QA con
+`ANTHROPIC_API_KEY` en el `.env` del servidor y prueba con el número de QA;
+luego un PR a `qa` con BOT0 + BOT1 + BOT2 (autorización) y aprobación de BOT2a.
+
+**2026-12-17 — BOT1 (canal del asistente, sin IA) listo en `feature/bot1-assistant-channel`:**
+módulo `assistant`, cliente `platform/evolution`, migración 00057, endpoints del dueño (vincular
+por QR o código con términos, estado, encender/apagar, desvincular), webhook interno, aviso +
+menú, STOP/INICIAR, monitor y retención; `task check` e integración ✅.
+**Sigue (cada paso con autorización):** un PR a `qa` con BOT0 + BOT1; en QA `.env` con
+`ASSISTANT_ENABLED=true`, `ASSISTANT_ALLOWLIST` y `EVOLUTION_ASSISTANT_WEBHOOK_TOKEN` (generado en el
+servidor), vincular un número de prueba y probar el menú; prompt para el frontend (panel del
+dueño); luego aprobación de BOT2a.
+
+**2026-12-17 — BOT0 cerrado:** ADR-0039, ADR-0040 y `assistant-plan.md` aprobados; prueba de
+capacidad en QA hecha (≈ 34 MiB por número vinculado; tope del piloto `ASSISTANT_MAX_INSTANCES = 5`;
+≈ 25 negocios en el servidor actual; `assistant-plan.md` §6.1).
+**Sigue:** PR de `feature/b0-whatsapp-assistant` a `qa` (autorización) y aprobación de BOT1. La
+cuenta de OpenAI hace falta recién en BOT2a.
+
+**2026-12-17 — Incidente de páginas públicas en 404, cerrado** (Booka `05a3def`, clínico
+`332a2c5`): las webs y todo lo de Booka en la red compartida usan `booka-api`; la API clínica se
+llama `clinical-api`; la CI rechaza `api:8080` en la pila PROD; los dos scripts de despliegue
+(reinstalados en el servidor) hacen rollback ante alias repetidos; `prod-uptime` vigila las
+páginas públicas. **Sigue:** lo pendiente de abajo (prueba de WhatsApp en PROD, DIVIPOLA,
+Dependabot #139–#142).
+
 **2026-12-15 — WhatsApp por Evolution 2.4.0-rc2 en PROD** (`d158456`): licencia activa, número
 dedicado vinculado a la instancia `booka`, botones encendidos, tope diario 200. QA desvinculado y
 con WhatsApp apagado desde su `.env`. **Sigue:** prueba real del usuario en PROD (una cita suya en

@@ -18,6 +18,8 @@ import (
 	"github.com/riverqueue/river"
 
 	"github.com/lhbotero1985/booking-platform-backend/internal/app"
+	assistantapp "github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/application"
+	assistantworker "github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/infrastructure/worker"
 	businessesworker "github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/infrastructure/worker"
 	identityworker "github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/infrastructure/worker"
 	notificationsworker "github.com/lhbotero1985/booking-platform-backend/internal/modules/notifications/infrastructure/worker"
@@ -96,7 +98,8 @@ func run() error {
 	professionalsSvc := app.NewProfessionalsService(pool, identitySvc)
 	app.LinkPlanLimits(subscriptionsSvc, professionalsSvc)
 	// The hourly stamp of the completed setups asks the catalog (task M3).
-	app.LinkPublicCatalog(businessesSvc, app.NewCatalogService(pool, identitySvc, businessesSvc, professionalsSvc), professionalsSvc, businessesSvc)
+	catalogSvc := app.NewCatalogService(pool, identitySvc, businessesSvc, professionalsSvc)
+	app.LinkPublicCatalog(businessesSvc, catalogSvc, professionalsSvc, businessesSvc)
 	if err := businessesworker.Register(workers, businessesSvc, logger); err != nil {
 		return err
 	}
@@ -130,6 +133,32 @@ func run() error {
 	// Evolution API (W1): warn when the phone is no longer linked.
 	app.StartWhatsAppMonitor(ctx, cfg, logger)
 	periodic := append(append(subscriptionsworker.PeriodicJobs(), businessesworker.PeriodicJobs()...), identityworker.PeriodicJobs()...)
+	// The WhatsApp assistant (BOT1): its turns, replies, the check of the numbers and the retention.
+	// With ANTHROPIC_API_KEY its model (BOT2) reads the public catalog and availability and the
+	// customer who writes, and the customer's buttons book, cancel and reschedule (BOT3); only then
+	// the worker builds the full scheduling service, whose changes notify like any other.
+	var knowledge assistantapp.Knowledge
+	var booking assistantapp.Booking
+	if cfg.Assistant.AnthropicAPIKey != "" {
+		sched := app.NewSchedulingService(pool, identitySvc, businessesSvc, catalogSvc, professionalsSvc)
+		app.LinkNotifications(sched, notificationsSvc)
+		knowledge = app.AssistantKnowledge{Businesses: businessesSvc, Offer: catalogSvc, Scheduling: sched}
+		booking = app.AssistantBooking{Scheduling: sched}
+	}
+	// A customer who asks for a person: the team is told by email (BOT4).
+	handoffNotifier, err := app.NewAssistantNotifier(cfg, identitySvc)
+	if err != nil {
+		return err
+	}
+	assistantSvc := app.NewAssistantService(cfg, pool, inserter, businessesSvc, identitySvc, knowledge, booking, handoffNotifier, logger)
+	if err := assistantworker.Register(workers, assistantSvc); err != nil {
+		return err
+	}
+	if cfg.Assistant.Enabled {
+		periodic = append(periodic, assistantworker.PeriodicJobs(assistantapp.MonitorInterval)...)
+	} else {
+		periodic = append(periodic, assistantworker.PeriodicJobs(assistantapp.MonitorInterval)[1:]...) // retention only
+	}
 	client, err := jobs.NewWorkerClient(pool, logger, workers, river.Config{PeriodicJobs: periodic})
 	if err != nil {
 		return err

@@ -33,3 +33,6 @@ cada variable sin valores reales. Variables previstas: `APP_ENV`, `HTTP_ADDR`, `
 `DATABASE_MIGRATOR_URL`, `LOG_LEVEL`, `CORS_ALLOWED_ORIGINS`, `SESSION_*`, `ARGON2_*`,
 `WHATSAPP_ENABLED`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_APP_SECRET`,
 `WHATSAPP_VERIFY_TOKEN`, `EXPO_ACCESS_TOKEN`, `EMAIL_*`.
+Asistente por la API de Meta (BOT7): `ASSISTANT_PROVIDER`, `META_APP_ID`,
+`META_EMBEDDED_SIGNUP_CONFIG_ID` y `ASSISTANT_META_TOKEN_KEY` (secreta, una por ambiente). Guía:
+`docs/operations/whatsapp-meta.md`.

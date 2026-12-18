@@ -28,7 +28,7 @@ type Appointment struct {
 	PriceMinor          int64
 	Currency            string
 	Version             int32
-	CreatedBy           uuid.UUID
+	CreatedBy           *uuid.UUID
 	CreatedAt           time.Time
 	UpdatedAt           time.Time
 	CustomerID          *uuid.UUID
@@ -38,6 +38,7 @@ type Appointment struct {
 	CustomerReschedules int16
 	ListPriceMinor      int64
 	DiscountPercent     int16
+	CreatedVia          string
 }
 
 type AppointmentEvent struct {
@@ -85,7 +86,8 @@ type Customer struct {
 	Phone      string
 	Email      *string
 	UserID     *uuid.UUID
-	CreatedBy  uuid.UUID
+	CreatedBy  *uuid.UUID
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
+	CreatedVia string
 }

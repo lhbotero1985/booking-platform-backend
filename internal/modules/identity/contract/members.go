@@ -68,3 +68,13 @@ type MembershipChecker interface {
 type OwnerEmails interface {
 	OwnerEmails(ctx context.Context, businessID uuid.UUID) ([]string, error)
 }
+
+// Team reads the active members of a business for the platform's background work and other
+// modules (the inbox of the WhatsApp assistant, BOT4). Not authorized: the callers authorize
+// their own use cases.
+type Team interface {
+	// MemberName is the full name of an active member; ErrMemberNotFound otherwise.
+	MemberName(ctx context.Context, businessID, userID uuid.UUID) (string, error)
+	// MemberEmails are the emails of the active members with one of roles.
+	MemberEmails(ctx context.Context, businessID uuid.UUID, roles ...Role) ([]string, error)
+}

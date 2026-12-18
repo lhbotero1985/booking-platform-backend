@@ -15,6 +15,9 @@ import (
 	avapp "github.com/lhbotero1985/booking-platform-backend/internal/modules/appversions/application"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/appversions/application/appversionstest"
 	appversionshttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/appversions/interfaces/http"
+	assistantapp "github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/application"
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/application/assistanttest"
+	assistanthttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/interfaces/http"
 	bizapp "github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/application"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/application/biztest"
 	businesseshttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/interfaces/http"
@@ -57,6 +60,8 @@ type geoEnv struct {
 	clock    *clock.Fixed
 	notif    *notifapp.Service
 	outbox   *notiftest.Store
+	assistGW *assistanttest.Gateway
+	assist   *assistantapp.Service
 	versions *appversionstest.Store
 }
 
@@ -115,6 +120,12 @@ func newGeoServer(t *testing.T) geoEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
+	e.assistGW = assistanttest.NewGateway()
+	assistant := assistantapp.NewService(assistantapp.Deps{
+		Store: assistanttest.NewStore(), Gateway: e.assistGW, Businesses: assistantBusinesses{biz}, Authz: e.identity, Team: e.identity, Clock: clk,
+		Config: assistantapp.Config{Enabled: true, MaxInstances: 5, PublicAppURL: "https://app.example.test"},
+	})
+	e.assist = assistant
 	e.modules = []RouteRegistrar{
 		idh, clinicalTokens, geographyhttp.New(geo, logger, idh.RequireAuth), versions, businesseshttp.New(biz, logger, idh.RequireAuth, nil).WithRatings(sched).WithDiscounts(cat),
 		subscriptionshttp.New(subs, logger, idh.RequireAuth),
@@ -125,6 +136,7 @@ func newGeoServer(t *testing.T) geoEnv {
 		notificationshttp.New(notif, logger, idh.RequireAuth),
 		notificationshttp.NewWebhook(notif, notificationshttp.WebhookConfig{AppSecret: testWebhookSecret, VerifyToken: testWebhookVerifyToken}, logger),
 		notificationshttp.NewLinks(notif, notificationshttp.LinksConfig{}, nil, logger),
+		assistanthttp.New(assistant, logger, idh.RequireAuth),
 	}
 	e.srv = httptest.NewServer(NewHTTPHandler(cfg, logger, Deps{Modules: e.modules, Media: e.media.Handler(), AppVersionGate: versions.Gate}))
 	t.Cleanup(e.srv.Close)

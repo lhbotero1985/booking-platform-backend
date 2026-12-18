@@ -44,6 +44,28 @@ services:
       SMTP_TLS: none
       # Memory budget: ARGON2_MAX_CONCURRENT x 64 MiB must fit in mem_limit with headroom.
       ARGON2_MAX_CONCURRENT: "2"
+      # WhatsApp assistant (BOT1): off unless ASSISTANT_ENABLED=true in .env. To try it against
+      # QA's Evolution: docs/operations/assistant-local.md (SSH tunnels, never a QA secret in Git).
+      EVOLUTION_API_URL: ${EVOLUTION_API_URL:-}
+      EVOLUTION_API_KEY: ${EVOLUTION_API_KEY:-}
+      ASSISTANT_ENABLED: ${ASSISTANT_ENABLED:-false}
+      ASSISTANT_ALLOWLIST: ${ASSISTANT_ALLOWLIST:-}
+      ASSISTANT_MAX_INSTANCES: ${ASSISTANT_MAX_INSTANCES:-5}
+      ASSISTANT_PROVIDER: ${ASSISTANT_PROVIDER:-evolution}
+      # BOT7 M4 (ADR-0041): the owners connect their own number with Meta's Embedded Signup.
+      # Empty: off. The key (secret, never in Git) seals the businesses' tokens.
+      META_APP_ID: ${META_APP_ID:-}
+      META_EMBEDDED_SIGNUP_CONFIG_ID: ${META_EMBEDDED_SIGNUP_CONFIG_ID:-}
+      ASSISTANT_META_TOKEN_KEY: ${ASSISTANT_META_TOKEN_KEY:-}
+      # BOT7: Meta Cloud API (empty: off). With a token, WHATSAPP_PHONE_NUMBER_ID and
+      # WHATSAPP_ALLOWLIST are required. Never a real token in Git.
+      WHATSAPP_ACCESS_TOKEN: ${WHATSAPP_ACCESS_TOKEN:-}
+      WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
+      WHATSAPP_ALLOWLIST: ${WHATSAPP_ALLOWLIST:-}
+      WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:-}
+      WHATSAPP_WEBHOOK_VERIFY_TOKEN: ${WHATSAPP_WEBHOOK_VERIFY_TOKEN:-}
+      EVOLUTION_ASSISTANT_WEBHOOK_TOKEN: ${EVOLUTION_ASSISTANT_WEBHOOK_TOKEN:-}
+      EVOLUTION_ASSISTANT_WEBHOOK_URL: ${EVOLUTION_ASSISTANT_WEBHOOK_URL:-http://api:8080/webhooks/evolution/assistant}
       # Images of businesses and professionals: a volume (the container is read-only).
       MEDIA_DIR: /data/media
     volumes:
@@ -78,6 +100,33 @@ services:
       SMTP_PORT: "1025"
       SMTP_TLS: none
       ARGON2_MAX_CONCURRENT: "1"
+      # WhatsApp assistant (BOT1): off unless ASSISTANT_ENABLED=true in .env. To try it against
+      # QA's Evolution: docs/operations/assistant-local.md (SSH tunnels, never a QA secret in Git).
+      EVOLUTION_API_URL: ${EVOLUTION_API_URL:-}
+      EVOLUTION_API_KEY: ${EVOLUTION_API_KEY:-}
+      ASSISTANT_ENABLED: ${ASSISTANT_ENABLED:-false}
+      ASSISTANT_ALLOWLIST: ${ASSISTANT_ALLOWLIST:-}
+      ASSISTANT_MAX_INSTANCES: ${ASSISTANT_MAX_INSTANCES:-5}
+      EVOLUTION_ASSISTANT_WEBHOOK_TOKEN: ${EVOLUTION_ASSISTANT_WEBHOOK_TOKEN:-}
+      EVOLUTION_ASSISTANT_WEBHOOK_URL: ${EVOLUTION_ASSISTANT_WEBHOOK_URL:-http://api:8080/webhooks/evolution/assistant}
+      # BOT2: with ANTHROPIC_API_KEY Claude answers the free text (only the worker uses it).
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ASSISTANT_MODEL: ${ASSISTANT_MODEL:-claude-opus-5-5}
+      ASSISTANT_EFFORT: ${ASSISTANT_EFFORT:-low}
+      # BOT2a: with OPENAI_API_KEY the voice notes are transcribed (only the worker uses it).
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ASSISTANT_TRANSCRIBE_MODEL: ${ASSISTANT_TRANSCRIBE_MODEL:-gpt-transcribe}
+      # BOT7 (ADR-0041): provider of the new numbers (evolution or meta).
+      ASSISTANT_PROVIDER: ${ASSISTANT_PROVIDER:-evolution}
+      # BOT7 M4: the numbers the businesses connected send and are checked with their own
+      # token, sealed with this key (the same as the API's).
+      ASSISTANT_META_TOKEN_KEY: ${ASSISTANT_META_TOKEN_KEY:-}
+      # BOT7: Meta Cloud API (empty: off). With a token, WHATSAPP_PHONE_NUMBER_ID and
+      # WHATSAPP_ALLOWLIST are required. Never a real token in Git.
+      WHATSAPP_ACCESS_TOKEN: ${WHATSAPP_ACCESS_TOKEN:-}
+      WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
+      WHATSAPP_ALLOWLIST: ${WHATSAPP_ALLOWLIST:-}
+      ASSISTANT_MAX_MESSAGES_PER_HOUR: ${ASSISTANT_MAX_MESSAGES_PER_HOUR:-30}
       # The deletion of a business whose retention ended removes its images (ADR-0025).
       MEDIA_DIR: /data/media
     volumes:

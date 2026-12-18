@@ -92,7 +92,9 @@ type BusinessCustomer struct {
 	Phone      string // E.164
 	Email      string // optional, "" if unknown
 	UserID     uuid.UUID
+	// CreatedBy is uuid.Nil only when CreatedVia is ViaAssistant.
 	CreatedBy  uuid.UUID
+	CreatedVia CreatedVia
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
 }

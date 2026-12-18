@@ -19,6 +19,9 @@ const (
 	QueueDefault       = river.QueueDefault
 	QueueNotifications = "notifications"
 	QueueMaintenance   = "maintenance"
+	// QueueAssistant: the WhatsApp assistant's turns and replies (ADR-0039), apart from the
+	// reminders.
+	QueueAssistant = "assistant"
 )
 
 // Client is the River client bound to pgx transactions.
@@ -40,6 +43,7 @@ func QueueConfig() map[string]river.QueueConfig {
 		QueueDefault:       {MaxWorkers: 5},
 		QueueNotifications: {MaxWorkers: 10},
 		QueueMaintenance:   {MaxWorkers: 2},
+		QueueAssistant:     {MaxWorkers: 5},
 	}
 }
 

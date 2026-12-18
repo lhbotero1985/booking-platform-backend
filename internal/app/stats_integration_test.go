@@ -32,7 +32,7 @@ func TestStatsOnPostgres(t *testing.T) {
 		t.Helper()
 		a, err := scheddomain.NewAppointment(uuid.Must(uuid.NewV7()), w.biz, pro,
 			scheddomain.ServiceSnapshot{ServiceID: w.svc, Name: "Corte", DurationMinutes: 40, PriceMinor: 2_500_000, Currency: "COP"},
-			scheddomain.Customer{CustomerID: c.ID, Name: c.FullName, Phone: c.Phone}, start, 0, w.owner.UserID, w.clk.Now())
+			scheddomain.Customer{CustomerID: c.ID, Name: c.FullName, Phone: c.Phone}, start, 0, w.owner.UserID, scheddomain.ViaStaff, w.clk.Now())
 		if err != nil {
 			t.Fatal(err)
 		}

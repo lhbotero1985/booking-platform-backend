@@ -54,6 +54,11 @@ type BookingTx interface {
 	// ActiveFutureAppointmentsOf counts the customer's pending or confirmed appointments that
 	// start after now: in total and in businessID.
 	ActiveFutureAppointmentsOf(ctx context.Context, userID, businessID uuid.UUID, now time.Time) (total, inBusiness int, err error)
+	// LockPhoneBookings serializes the assistant's bookings of a mobile in a business (BOT3).
+	LockPhoneBookings(ctx context.Context, businessID uuid.UUID, phone string) error
+	// ActiveFutureAppointmentsOfPhone counts the pending or confirmed appointments of a mobile in
+	// a business that start after now.
+	ActiveFutureAppointmentsOfPhone(ctx context.Context, businessID uuid.UUID, phone string, now time.Time) (int, error)
 	// ClaimIdempotencyKey inserts the key; false if it already existed (it waits for a
 	// concurrent transaction holding the same key to finish).
 	ClaimIdempotencyKey(ctx context.Context, userID uuid.UUID, key, fingerprint string, now time.Time) (bool, error)
@@ -170,7 +175,7 @@ func (s *Service) Book(ctx context.Context, p identity.Principal, in BookingInpu
 			domain.ServiceSnapshot{ServiceID: in.ServiceID, Name: svc.Name, DurationMinutes: svc.DurationMinutes, PriceMinor: svc.PriceMinor, Currency: svc.Currency,
 				ListPriceMinor: svc.ListPriceMinor, DiscountPercent: svc.DiscountPercent},
 			domain.Customer{CustomerID: record, UserID: p.UserID, Name: customer.FullName, Phone: customer.Phone},
-			in.Start, time.Duration(pol.BufferMinutes)*time.Minute, p.UserID, now)
+			in.Start, time.Duration(pol.BufferMinutes)*time.Minute, p.UserID, domain.ViaApp, now)
 		if err != nil {
 			return err
 		}

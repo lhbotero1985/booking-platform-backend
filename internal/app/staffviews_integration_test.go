@@ -41,7 +41,7 @@ func TestStaffViewsOnPostgres(t *testing.T) {
 	for _, days := range []int{7, 14} { // past appointments of Carlos with Juan
 		a, _ := scheddomain.NewAppointment(uuid.Must(uuid.NewV7()), w.biz, w.pro,
 			scheddomain.ServiceSnapshot{ServiceID: w.svc, Name: "Corte", DurationMinutes: 40, PriceMinor: 2_500_000, Currency: "COP"},
-			scheddomain.Customer{CustomerID: carlos.ID, Name: "Carlos", Phone: carlos.Phone}, w.clk.Now().AddDate(0, 0, -days), 0, w.owner.UserID, w.clk.Now())
+			scheddomain.Customer{CustomerID: carlos.ID, Name: "Carlos", Phone: carlos.Phone}, w.clk.Now().AddDate(0, 0, -days), 0, w.owner.UserID, scheddomain.ViaStaff, w.clk.Now())
 		a.Status = scheddomain.StatusCompleted
 		if err := schedpg.NewStore(w.pool).WithinTx(ctx, func(ctx context.Context, tx schedapp.Tx) error { return tx.InsertAppointment(ctx, a) }); err != nil {
 			t.Fatal(err)

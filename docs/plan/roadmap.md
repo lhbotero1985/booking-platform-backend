@@ -28,6 +28,7 @@ Orden obligatorio. **No se avanza de fase sin aprobación explícita del usuario
 | 12 | Pruebas integrales y piloto | Seguridad, endurecimiento, carga, operación y piloto (desglose abajo) | 📋 Plan registrado 2026-11-29; se ejecuta antes de pasar a productivo, sin iniciar hasta aprobación |
 | 13 | DigitalOcean PROD | Infra productiva independiente | ⏳ |
 | C0–C13 | Booka Clínica (producto aparte, **repositorio `clinical-platform-backend`**, ADR-0034) | Historia clínica, ficha estética, fórmula, órdenes, adjuntos, RIPS, RDA/IHCE (`clinical-records-plan.md`) | 🚧 C1.0 esqueleto técnico ✅ (2026-11-29) · C0 (asesoría legal) pendiente · resto sin aprobar |
+| BOT0–BOT7 | Asistente de WhatsApp con IA (pedido del usuario, 2026-12-17; ADR-0039, ADR-0040) | Responder, agendar, cambiar y cancelar desde el WhatsApp de cada negocio; texto y audio; pasar a humano (`assistant-plan.md`) | 🚧 BOT0: ADR y plan aprobados (2026-12-17); falta la prueba de capacidad; BOT1+ sin aprobar |
 
 ## Fase 0 — Arquitectura (tareas)
 
