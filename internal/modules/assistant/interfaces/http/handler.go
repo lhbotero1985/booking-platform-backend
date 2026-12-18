@@ -20,11 +20,13 @@ import (
 
 // Problem codes of this module.
 const (
-	CodeDisabled       = "ASSISTANT_DISABLED"
-	CodeAlreadyLinked  = "ASSISTANT_ALREADY_LINKED"
-	CodeNotLinked      = "ASSISTANT_NOT_LINKED"
-	CodeCapacity       = "ASSISTANT_CAPACITY_REACHED"
-	CodeGatewayFailure = "WHATSAPP_GATEWAY_UNAVAILABLE"
+	CodeDisabled      = "ASSISTANT_DISABLED"
+	CodeAlreadyLinked = "ASSISTANT_ALREADY_LINKED"
+	CodeNotLinked     = "ASSISTANT_NOT_LINKED"
+	CodeCapacity      = "ASSISTANT_CAPACITY_REACHED"
+	// CodeLinkUnavailable: with ASSISTANT_PROVIDER=meta the platform links the numbers (ADR-0041).
+	CodeLinkUnavailable = "ASSISTANT_LINK_UNAVAILABLE"
+	CodeGatewayFailure  = "WHATSAPP_GATEWAY_UNAVAILABLE"
 )
 
 // Service is the subset of the application used by the team's endpoints.
@@ -222,6 +224,8 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeAlreadyLinked, "the number is already linked; unlink it first"))
 	case errors.Is(err, application.ErrNotLinked):
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeNotLinked, "the business has no WhatsApp number linked"))
+	case errors.Is(err, application.ErrLinkUnavailable):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeLinkUnavailable, "the WhatsApp number is linked by Booka's team; contact support"))
 	case errors.Is(err, application.ErrCapacity):
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeCapacity, "no more numbers can be linked for now; try again later"))
 	case errors.Is(err, application.ErrGateway):

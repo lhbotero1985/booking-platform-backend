@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/application"
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/domain"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/infrastructure/claude"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/infrastructure/gateway"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/infrastructure/notice"
@@ -56,7 +57,8 @@ func NewAssistantService(cfg config.Config, pool *pgxpool.Pool, jobs postgres.Jo
 	}
 	logger.Info("whatsapp assistant", slog.Bool("enabled", a.Enabled), slog.Int("max_instances", a.MaxInstances),
 		slog.Int("allowlist", len(a.Allowlist)), slog.Bool("ai", model != nil), slog.String("model", a.Model),
-		slog.String("effort", a.Effort), slog.Bool("voice", transcriber != nil), slog.String("transcribe_model", a.TranscribeModel))
+		slog.String("effort", a.Effort), slog.Bool("voice", transcriber != nil), slog.String("transcribe_model", a.TranscribeModel),
+		slog.String("provider", a.Provider))
 	gw := gateway.New(
 		evolution.New(evolution.Config{BaseURL: cfg.Notifications.EvolutionAPIURL, APIKey: cfg.Notifications.EvolutionAPIKey}),
 		gateway.Config{WebhookURL: a.WebhookURL, WebhookToken: a.WebhookToken},
@@ -76,8 +78,9 @@ func NewAssistantService(cfg config.Config, pool *pgxpool.Pool, jobs postgres.Jo
 		Logger:      logger,
 		Config: application.Config{
 			Enabled: a.Enabled, Allowlist: a.Allowlist, MaxInstances: a.MaxInstances, PublicAppURL: cfg.PublicAppURL,
-			MaxMessagesPerHour: a.MaxMessagesPerHour,
+			MaxMessagesPerHour: a.MaxMessagesPerHour, Provider: domain.Provider(a.Provider),
 		},
+		// Meta's messenger arrives with BOT7 M2; until then a Meta number's messages are not sent.
 	})
 }
 

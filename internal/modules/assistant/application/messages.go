@@ -502,15 +502,23 @@ func (s *Service) SendPending(ctx context.Context, businessID, conversationID uu
 				}
 				continue
 			}
-			id, err := s.send(ctx, c.Instance, conv.CustomerPhone, m)
+			msgr := s.messenger(c)
+			if msgr == nil {
+				m.Status, m.ErrorCode = domain.StatusFailed, CodeProviderOff
+				if err := tx.SaveOutboundResult(ctx, m); err != nil {
+					return err
+				}
+				continue
+			}
+			id, err := s.send(ctx, msgr, c.Line(), conv.CustomerPhone, m)
 			switch {
 			case err == nil:
 				m.Status, m.WAMessageID, m.SentAt = domain.StatusSent, id, s.clock.Now()
-			case s.gw.Permanent(err):
-				m.Status, m.ErrorCode = domain.StatusFailed, s.gw.Code(err)
+			case msgr.Permanent(err):
+				m.Status, m.ErrorCode = domain.StatusFailed, msgr.Code(err)
 			default:
 				s.logger.WarnContext(ctx, "assistant reply not sent; retrying", slog.String("business_id", businessID.String()),
-					slog.String("code", s.gw.Code(err)))
+					slog.String("code", msgr.Code(err)))
 				retry = err
 				return nil // keep what was sent; the job is retried
 			}
@@ -526,18 +534,32 @@ func (s *Service) SendPending(ctx context.Context, businessID, conversationID uu
 	return retry
 }
 
-func (s *Service) send(ctx context.Context, instance, to string, m domain.Message) (string, error) {
+// CodeProviderOff is the error of a message for a channel whose provider is not configured.
+const CodeProviderOff = "PROVIDER_OFF"
+
+// messenger is the provider of the channel's messages; nil when it is not configured.
+func (s *Service) messenger(c domain.Channel) Messenger {
+	if c.Evolution() {
+		if s.gw == nil {
+			return nil
+		}
+		return s.gw
+	}
+	return s.meta
+}
+
+func (s *Service) send(ctx context.Context, msgr Messenger, line, to string, m domain.Message) (string, error) {
 	if len(m.Buttons) > 0 {
 		title, text, _ := strings.Cut(m.Body, "\n")
 		footer := domain.MenuFooter
 		if m.Kind == domain.KindProposal {
 			footer = domain.ProposalFooter
 		}
-		id, err := s.gw.SendButtons(ctx, instance, to, title, text, footer, m.Buttons)
-		if err == nil || s.gw.Code(err) != CodeGatewayRejected {
+		id, err := msgr.SendButtons(ctx, line, to, title, text, footer, m.Buttons)
+		if err == nil || msgr.Code(err) != CodeGatewayRejected {
 			return id, err
 		}
 		// The gateway refused the buttons: the menu's text has the numbers to answer with.
 	}
-	return s.gw.SendText(ctx, instance, to, m.Body)
+	return msgr.SendText(ctx, line, to, m.Body)
 }

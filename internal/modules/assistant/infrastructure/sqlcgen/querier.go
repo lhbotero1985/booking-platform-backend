@@ -21,6 +21,7 @@ type Querier interface {
 	ContactForUpdate(ctx context.Context, arg ContactForUpdateParams) (AssistantContact, error)
 	Conversation(ctx context.Context, arg ConversationParams) (AssistantConversation, error)
 	ConversationForUpdate(ctx context.Context, arg ConversationForUpdateParams) (AssistantConversation, error)
+	// Only Evolution numbers take an instance of the server (ASSISTANT_MAX_INSTANCES, ADR-0041 §6).
 	CountActiveChannels(ctx context.Context) (int64, error)
 	// Messages a number sent to the business since a time, in any conversation (hourly cap).
 	CountInboundSince(ctx context.Context, arg CountInboundSinceParams) (int64, error)

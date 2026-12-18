@@ -154,6 +154,12 @@ const (
 	WhatsAppProviderSimulated = "simulated"
 )
 
+// Providers of the WhatsApp assistant's new numbers (ASSISTANT_PROVIDER, ADR-0041).
+const (
+	AssistantProviderEvolution = "evolution"
+	AssistantProviderMeta      = "meta"
+)
+
 // WhatsAppConfigured reports whether the Meta credentials are present.
 func (n Notifications) WhatsAppConfigured() bool { return n.WhatsAppAccessToken != "" }
 
@@ -231,6 +237,10 @@ type Assistant struct {
 	// key the customer is asked to write instead.
 	OpenAIAPIKey    string
 	TranscribeModel string
+	// BOT7 (ADR-0041): Provider links the new numbers (ASSISTANT_PROVIDER: evolution, the
+	// default, or meta: the WhatsApp Cloud API with the WHATSAPP_* settings of Notifications).
+	// Each number keeps the provider it was linked with.
+	Provider string
 }
 
 // ClinicalToken configures the Ed25519 key that signs the tokens of Booka Clínica (ADR-0034).
@@ -388,6 +398,7 @@ func Load(getenv func(string) string) (Config, error) {
 
 		OpenAIAPIKey:    strings.TrimSpace(p.getenv("OPENAI_API_KEY")),
 		TranscribeModel: p.str("ASSISTANT_TRANSCRIBE_MODEL", "gpt-transcribe"),
+		Provider:        strings.ToLower(p.str("ASSISTANT_PROVIDER", AssistantProviderEvolution)),
 	}
 	if cfg.Database.MigratorURL == "" {
 		cfg.Database.MigratorURL = cfg.Database.URL
@@ -851,8 +862,24 @@ func (p *parser) validateAssistant(env Env, a Assistant, n Notifications) {
 	default:
 		p.fail("ASSISTANT_EFFORT", "must be low, medium or high")
 	}
+	switch a.Provider {
+	case AssistantProviderEvolution, AssistantProviderMeta:
+	default:
+		p.fail("ASSISTANT_PROVIDER", "must be evolution or meta")
+	}
 	if !a.Enabled {
 		return
+	}
+	if a.Provider == AssistantProviderMeta {
+		// Meta's numbers are sent with the access token and report back through the signed
+		// webhook of Meta (ADR-0041 §3). The Evolution settings below are still required: the
+		// numbers linked before keep their instances.
+		if !n.WhatsAppConfigured() {
+			p.fail("WHATSAPP_ACCESS_TOKEN", "is required when ASSISTANT_PROVIDER is meta")
+		}
+		if n.WhatsAppAppSecret == "" {
+			p.fail("WHATSAPP_APP_SECRET", "is required when ASSISTANT_PROVIDER is meta (the customers' messages come back through Meta's webhook)")
+		}
 	}
 	if u, err := url.Parse(n.EvolutionAPIURL); err != nil || u.Host == "" || u.Path != "" || u.RawQuery != "" || u.User != nil ||
 		(u.Scheme != "http" && u.Scheme != "https") {

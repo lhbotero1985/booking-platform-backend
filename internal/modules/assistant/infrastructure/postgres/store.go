@@ -96,10 +96,11 @@ func (t *txStore) ChannelForUpdate(ctx context.Context, businessID uuid.UUID) (d
 
 func (t *txStore) SaveChannel(ctx context.Context, c domain.Channel) error {
 	return t.q.UpsertChannel(ctx, sqlcgen.UpsertChannelParams{
-		BusinessID: c.BusinessID, Instance: c.Instance, Status: string(c.Status), Phone: optString(c.Phone),
+		BusinessID: c.BusinessID, Instance: optString(c.Instance), Status: string(c.Status), Phone: optString(c.Phone),
 		Enabled: c.Enabled, LinkedAt: optTime(c.LinkedAt), TermsVersion: c.TermsVersion,
 		TermsAcceptedBy: optUUID(c.TermsAcceptedBy), TermsAcceptedAt: c.TermsAcceptedAt,
-		CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt,
+		CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt, Provider: string(provider(c.Provider)),
+		PhoneNumberID: optString(c.PhoneNumberID), WabaID: optString(c.WABAID),
 	})
 }
 
@@ -294,7 +295,8 @@ func (t *txStore) AppendAudit(ctx context.Context, e *audit.Entry) error {
 
 func toChannel(r sqlcgen.AssistantChannel) domain.Channel {
 	c := domain.Channel{
-		BusinessID: r.BusinessID, Instance: r.Instance, Status: domain.ChannelStatus(r.Status), Phone: str(r.Phone),
+		BusinessID: r.BusinessID, Provider: domain.Provider(r.Provider), Instance: str(r.Instance),
+		PhoneNumberID: str(r.PhoneNumberID), WABAID: str(r.WabaID), Status: domain.ChannelStatus(r.Status), Phone: str(r.Phone),
 		Enabled: r.Enabled, LinkedAt: tm(r.LinkedAt), TermsVersion: r.TermsVersion, TermsAcceptedAt: r.TermsAcceptedAt,
 		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}
@@ -302,6 +304,14 @@ func toChannel(r sqlcgen.AssistantChannel) domain.Channel {
 		c.TermsAcceptedBy = *r.TermsAcceptedBy
 	}
 	return c
+}
+
+// provider defaults a channel built without one to Evolution (every channel before BOT7).
+func provider(p domain.Provider) domain.Provider {
+	if p == "" {
+		return domain.ProviderEvolution
+	}
+	return p
 }
 
 func toConversation(r sqlcgen.AssistantConversation) domain.Conversation {

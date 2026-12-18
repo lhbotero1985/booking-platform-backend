@@ -548,3 +548,15 @@ aparecieron más o menos cada hora), Evolution **no reconecta** y además **no a
   construye tras la aprobación). Encargados declarados: DigitalOcean, Anthropic, OpenAI y Resend
   (Estados Unidos); responsable en Colombia.
 - Plan: parte A (M1–M3, M5–M7) sin esperar a Meta; M4 (Embedded Signup) después de la aprobación.
+
+## 2026-12-17 · BOT7 M1 — Proveedor por canal (aprobado: «Sí, apruebo, arranca con M1»)
+
+- `Gateway` se separa en `Linker` (Evolution) y `Messenger` (por proveedor); el canal guarda su
+  proveedor y el servicio elige por canal. Evolution sin cambios de comportamiento.
+- Canal Meta sin mensajería de Meta configurada: sus respuestas fallan con `PROVIDER_OFF` en lugar
+  de intentar Evolution.
+- `ASSISTANT_PROVIDER=meta` hoy impide la vinculación por el dueño (409
+  `ASSISTANT_LINK_UNAVAILABLE`); el administrador vinculará en M5 y el negocio con Embedded Signup
+  en M4.
+- Con `meta` se sigue exigiendo la configuración de Evolution del asistente (canales viejos); se
+  revisa en M7.

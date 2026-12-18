@@ -115,6 +115,23 @@ Con `ASSISTANT_PROVIDER=meta` y faltando credenciales, el proceso no arranca (er
 - **Duplicar el cliente de la Graph API en el asistente:** se movería el mismo código dos veces;
   se comparte en `internal/platform/meta`.
 
+### Implementación de M1 (2026-12-17)
+
+- Migración 00063: `assistant_channels.provider` (`evolution` por defecto), `phone_number_id`
+  (único, solo dígitos) y `waba_id`; `instance` admite NULL. Restricción `assistant_channels_line`:
+  Evolution tiene instancia y no `phone_number_id`; Meta lo contrario.
+- `application.Gateway` = `Linker` (vincular y vigilar instancias de Evolution) + `Messenger`
+  (texto, botones, audio); el servicio elige el `Messenger` por `channel.Provider` y lo direcciona
+  con `Channel.Line()` (instancia o `phone_number_id`). Sin `Messenger` de Meta configurado, los
+  mensajes de un canal Meta quedan `FAILED` con `PROVIDER_OFF` (nunca salen por Evolution).
+- Con `ASSISTANT_PROVIDER=meta` el dueño no vincula: `POST …/assistant/channel/link` responde
+  409 `ASSISTANT_LINK_UNAVAILABLE` (la vinculación por el administrador llega en M5).
+- Con `meta` se exigen `WHATSAPP_ACCESS_TOKEN` y `WHATSAPP_APP_SECRET`; la configuración de
+  Evolution del asistente sigue exigida mientras haya números de Evolution posibles (se revisa en
+  M7).
+- El monitor y la desvinculación no tocan Evolution para un canal Meta; el tope
+  `ASSISTANT_MAX_INSTANCES` cuenta solo canales Evolution.
+
 ## Consecuencias
 
 - (+) Evolution y Meta conviven; el paso a Meta es por negocio y reversible por parámetro.

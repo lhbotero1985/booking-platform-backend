@@ -53,9 +53,9 @@ const maxKeywords = 60
 // database error stops the job.
 func (s *Service) transcribeReceived(ctx context.Context, businessID, conversationID uuid.UUID, info BusinessInfo) error {
 	var (
-		pending  []domain.Message
-		instance string
-		phone    string
+		pending []domain.Message
+		ch      domain.Channel
+		phone   string
 	)
 	err := s.store.WithinTx(ctx, func(tx Tx) error {
 		msgs, err := tx.ReceivedMessages(ctx, businessID, conversationID)
@@ -82,7 +82,7 @@ func (s *Service) transcribeReceived(ctx context.Context, businessID, conversati
 		if err != nil {
 			return err
 		}
-		instance, phone = c.Instance, conv.CustomerPhone
+		ch, phone = c, conv.CustomerPhone
 		if !c.Serves() || !info.Open || !s.cfg.Enabled {
 			pending = nil
 		}
@@ -115,7 +115,7 @@ func (s *Service) transcribeReceived(ctx context.Context, businessID, conversati
 				h := s.transcribeHints(ctx, businessID, info)
 				hints = &h
 			}
-			t, err := s.transcribe(ctx, instance, m, *hints)
+			t, err := s.transcribe(ctx, ch, m, *hints)
 			if err != nil {
 				s.logger.WarnContext(ctx, "assistant voice note not transcribed", slog.String("business_id", businessID.String()),
 					slog.String("conversation_id", conversationID.String()), slog.String("error", err.Error()))
@@ -147,15 +147,19 @@ func (s *Service) transcribeReceived(ctx context.Context, businessID, conversati
 }
 
 // transcribe downloads a voice note and transcribes it; the audio is dropped when it returns.
-func (s *Service) transcribe(ctx context.Context, instance string, m domain.Message, hints TranscribeHints) (Transcript, error) {
+func (s *Service) transcribe(ctx context.Context, c domain.Channel, m domain.Message, hints TranscribeHints) (Transcript, error) {
 	if len(m.Media) == 0 {
 		return Transcript{}, errors.New("assistant: voice note without a reference")
 	}
+	msgr := s.messenger(c)
+	if msgr == nil {
+		return Transcript{}, errors.New("download: " + CodeProviderOff)
+	}
 	ctx, cancel := context.WithTimeout(ctx, transcribeTimeout)
 	defer cancel()
-	a, err := s.gw.DownloadAudio(ctx, instance, m.Media)
+	a, err := msgr.DownloadAudio(ctx, c.Line(), m.Media)
 	if err != nil {
-		return Transcript{}, errors.New("download: " + s.gw.Code(err))
+		return Transcript{}, errors.New("download: " + msgr.Code(err))
 	}
 	return s.transcriber.Transcribe(ctx, a, hints)
 }

@@ -2472,3 +2472,18 @@ Rama `feature/phase13-prod-stack` (desde `qa` `ee56712`).
 | `task check` | ✅ | 1.ª corrida: 2 avisos gosec G705 en el servidor de prueba (falso positivo, `nolint` con motivo); 2.ª: 0 issues, sin vulnerabilidades. |
 | Evolution real (instancia de prueba, no `booka-qa`) | ✅ parcial | Pedir código tras un QR: la API borró y recreó la instancia (`REMOVED`) y quedó `isDeleting: false`. |
 | Celular: vincular y ver la reconexión sola | ⏳ | WhatsApp rechazó todos los códigos ("No se puede vincular el dispositivo"; Evolution recibió 401 sin intento del celular): bloqueo temporal por los muchos intentos del día. Se repite otro día. |
+
+## 2026-12-17 · BOT7 · M1 — Proveedor por canal
+
+| Prueba | Comando | Resultado |
+|---|---|---|
+| Suite del asistente (sin cambios en las existentes) | `go test ./internal/modules/assistant/...` | ✅ |
+| Nuevas: canal Meta envía por Meta con `phone_number_id`; error permanente de Meta; sin Meta → `PROVIDER_OFF`; vinculación con `meta` → `ErrLinkUnavailable`; Evolution sobre número Meta → ya vinculado; tope solo Evolution; monitor y desvinculación no tocan Evolution | `go test ./internal/modules/assistant/application -run 'Meta\|Provider'` | ✅ 4/4 |
+| HTTP: 409 `ASSISTANT_LINK_UNAVAILABLE` | `go test ./internal/modules/assistant/interfaces/http` | ✅ |
+| Dominio `Line`/`Evolution`/`Valid` | `go test ./internal/modules/assistant/domain` | ✅ |
+| Config `ASSISTANT_PROVIDER` (defecto, inválido, meta sin token, sin app secret, meta válido) | `go test ./internal/platform/config -run Assistant` | ✅ |
+| Integración PostgreSQL: ida y vuelta del proveedor, 6 combinaciones inválidas rechazadas por la BD, `phone_number_id` único, tope solo Evolution; resto de pruebas del asistente | `go test -tags integration ./internal/app -run TestAssistant -count=1` | ✅ (27 s) |
+| Mutación: `messenger()` siempre Evolution + quitar la guarda de `Link` | pruebas nuevas | ❌ las 4 fallan (detectan) ✅ |
+| Migración 00063 down/up en DEV; canal existente queda `evolution` | `task migrate -- down/up` | ✅ |
+| `task check` | build, vet, lint (0 issues), test | ✅; `govulncheck` falló por DNS y al reintentar `task vuln`: sin vulnerabilidades |
+| `task sqlc:check` | `sqlc vet` + `sqlc diff` | ✅ |

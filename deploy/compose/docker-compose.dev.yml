@@ -51,6 +51,7 @@ services:
       ASSISTANT_ENABLED: ${ASSISTANT_ENABLED:-false}
       ASSISTANT_ALLOWLIST: ${ASSISTANT_ALLOWLIST:-}
       ASSISTANT_MAX_INSTANCES: ${ASSISTANT_MAX_INSTANCES:-5}
+      ASSISTANT_PROVIDER: ${ASSISTANT_PROVIDER:-evolution}
       EVOLUTION_ASSISTANT_WEBHOOK_TOKEN: ${EVOLUTION_ASSISTANT_WEBHOOK_TOKEN:-}
       EVOLUTION_ASSISTANT_WEBHOOK_URL: ${EVOLUTION_ASSISTANT_WEBHOOK_URL:-http://api:8080/webhooks/evolution/assistant}
       # Images of businesses and professionals: a volume (the container is read-only).
@@ -103,6 +104,8 @@ services:
       # BOT2a: with OPENAI_API_KEY the voice notes are transcribed (only the worker uses it).
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       ASSISTANT_TRANSCRIBE_MODEL: ${ASSISTANT_TRANSCRIBE_MODEL:-gpt-transcribe}
+      # BOT7 (ADR-0041): provider of the new numbers (evolution or meta).
+      ASSISTANT_PROVIDER: ${ASSISTANT_PROVIDER:-evolution}
       ASSISTANT_MAX_MESSAGES_PER_HOUR: ${ASSISTANT_MAX_MESSAGES_PER_HOUR:-30}
       # The deletion of a business whose retention ended removes its images (ADR-0025).
       MEDIA_DIR: /data/media

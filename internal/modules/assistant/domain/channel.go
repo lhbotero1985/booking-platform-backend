@@ -29,14 +29,32 @@ const (
 // (assistant-plan.md §8).
 const TermsVersion = "v1"
 
-// Channel is the WhatsApp number of a business, served by its own Evolution instance.
+// Provider serves a business's number (ADR-0041): Evolution (an instance per business) or the
+// WhatsApp Cloud API of Meta (a phone number id).
+type Provider string
+
+// Providers (ASSISTANT_PROVIDER chooses the one of new links; each channel keeps its own).
+const (
+	ProviderEvolution Provider = "evolution"
+	ProviderMeta      Provider = "meta"
+)
+
+// Valid reports whether p is a known provider.
+func (p Provider) Valid() bool { return p == ProviderEvolution || p == ProviderMeta }
+
+// Channel is the WhatsApp number of a business, served by its own Evolution instance or by a
+// number of Meta's Cloud API.
 type Channel struct {
 	BusinessID uuid.UUID
-	Instance   string
-	Status     ChannelStatus
-	Phone      string // E.164; "" until linked
-	Enabled    bool   // the owner's switch: off, the assistant does not answer
-	LinkedAt   time.Time
+	Provider   Provider
+	Instance   string // Evolution only
+	// PhoneNumberID and WABAID name the number and its WhatsApp Business Account (Meta only).
+	PhoneNumberID string
+	WABAID        string
+	Status        ChannelStatus
+	Phone         string // E.164; "" until linked
+	Enabled       bool   // the owner's switch: off, the assistant does not answer
+	LinkedAt      time.Time
 	// The terms the owner accepted when linking.
 	TermsVersion    string
 	TermsAcceptedBy uuid.UUID
@@ -71,6 +89,18 @@ func IsBusinessInstance(name string) bool {
 	_, ok := BusinessOfInstance(name)
 	return ok
 }
+
+// Line is how the provider names the channel's number: the instance (Evolution) or the phone
+// number id (Meta).
+func (c Channel) Line() string {
+	if c.Provider == ProviderMeta {
+		return c.PhoneNumberID
+	}
+	return c.Instance
+}
+
+// Evolution reports whether the channel is served by an Evolution instance.
+func (c Channel) Evolution() bool { return c.Provider != ProviderMeta }
 
 // Active reports whether the channel holds an instance (anything but REMOVED).
 func (c Channel) Active() bool { return c.Status != ChannelRemoved }

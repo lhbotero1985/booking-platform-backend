@@ -14,7 +14,7 @@ import (
 )
 
 const activeChannels = `-- name: ActiveChannels :many
-SELECT business_id, instance, status, phone, enabled, linked_at, terms_version, terms_accepted_by, terms_accepted_at, created_at, updated_at FROM assistant_channels WHERE status <> 'REMOVED' ORDER BY business_id
+SELECT business_id, instance, status, phone, enabled, linked_at, terms_version, terms_accepted_by, terms_accepted_at, created_at, updated_at, provider, phone_number_id, waba_id FROM assistant_channels WHERE status <> 'REMOVED' ORDER BY business_id
 `
 
 func (q *Queries) ActiveChannels(ctx context.Context) ([]AssistantChannel, error) {
@@ -38,6 +38,9 @@ func (q *Queries) ActiveChannels(ctx context.Context) ([]AssistantChannel, error
 			&i.TermsAcceptedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Provider,
+			&i.PhoneNumberID,
+			&i.WabaID,
 		); err != nil {
 			return nil, err
 		}
@@ -97,7 +100,7 @@ func (q *Queries) AddUsage(ctx context.Context, arg AddUsageParams) error {
 }
 
 const channel = `-- name: Channel :one
-SELECT business_id, instance, status, phone, enabled, linked_at, terms_version, terms_accepted_by, terms_accepted_at, created_at, updated_at FROM assistant_channels WHERE business_id = $1
+SELECT business_id, instance, status, phone, enabled, linked_at, terms_version, terms_accepted_by, terms_accepted_at, created_at, updated_at, provider, phone_number_id, waba_id FROM assistant_channels WHERE business_id = $1
 `
 
 func (q *Queries) Channel(ctx context.Context, businessID uuid.UUID) (AssistantChannel, error) {
@@ -115,12 +118,15 @@ func (q *Queries) Channel(ctx context.Context, businessID uuid.UUID) (AssistantC
 		&i.TermsAcceptedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Provider,
+		&i.PhoneNumberID,
+		&i.WabaID,
 	)
 	return i, err
 }
 
 const channelForUpdate = `-- name: ChannelForUpdate :one
-SELECT business_id, instance, status, phone, enabled, linked_at, terms_version, terms_accepted_by, terms_accepted_at, created_at, updated_at FROM assistant_channels WHERE business_id = $1 FOR UPDATE
+SELECT business_id, instance, status, phone, enabled, linked_at, terms_version, terms_accepted_by, terms_accepted_at, created_at, updated_at, provider, phone_number_id, waba_id FROM assistant_channels WHERE business_id = $1 FOR UPDATE
 `
 
 func (q *Queries) ChannelForUpdate(ctx context.Context, businessID uuid.UUID) (AssistantChannel, error) {
@@ -138,6 +144,9 @@ func (q *Queries) ChannelForUpdate(ctx context.Context, businessID uuid.UUID) (A
 		&i.TermsAcceptedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Provider,
+		&i.PhoneNumberID,
+		&i.WabaID,
 	)
 	return i, err
 }
@@ -270,9 +279,10 @@ func (q *Queries) ConversationForUpdate(ctx context.Context, arg ConversationFor
 }
 
 const countActiveChannels = `-- name: CountActiveChannels :one
-SELECT count(*) FROM assistant_channels WHERE status <> 'REMOVED'
+SELECT count(*) FROM assistant_channels WHERE status <> 'REMOVED' AND provider = 'evolution'
 `
 
+// Only Evolution numbers take an instance of the server (ASSISTANT_MAX_INSTANCES, ADR-0041 §6).
 func (q *Queries) CountActiveChannels(ctx context.Context) (int64, error) {
 	row := q.db.QueryRow(ctx, countActiveChannels)
 	var count int64
@@ -969,10 +979,11 @@ func (q *Queries) UpdateConversation(ctx context.Context, arg UpdateConversation
 
 const upsertChannel = `-- name: UpsertChannel :exec
 INSERT INTO assistant_channels (business_id, instance, status, phone, enabled, linked_at, terms_version,
-    terms_accepted_by, terms_accepted_at, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+    terms_accepted_by, terms_accepted_at, created_at, updated_at, provider, phone_number_id, waba_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
 ON CONFLICT (business_id) DO UPDATE SET
-    instance = EXCLUDED.instance, status = EXCLUDED.status, phone = EXCLUDED.phone, enabled = EXCLUDED.enabled,
+    instance = EXCLUDED.instance, provider = EXCLUDED.provider, phone_number_id = EXCLUDED.phone_number_id,
+    waba_id = EXCLUDED.waba_id, status = EXCLUDED.status, phone = EXCLUDED.phone, enabled = EXCLUDED.enabled,
     linked_at = EXCLUDED.linked_at, terms_version = EXCLUDED.terms_version,
     terms_accepted_by = EXCLUDED.terms_accepted_by, terms_accepted_at = EXCLUDED.terms_accepted_at,
     updated_at = EXCLUDED.updated_at
@@ -980,7 +991,7 @@ ON CONFLICT (business_id) DO UPDATE SET
 
 type UpsertChannelParams struct {
 	BusinessID      uuid.UUID
-	Instance        string
+	Instance        *string
 	Status          string
 	Phone           *string
 	Enabled         bool
@@ -990,6 +1001,9 @@ type UpsertChannelParams struct {
 	TermsAcceptedAt time.Time
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+	Provider        string
+	PhoneNumberID   *string
+	WabaID          *string
 }
 
 func (q *Queries) UpsertChannel(ctx context.Context, arg UpsertChannelParams) error {
@@ -1005,6 +1019,9 @@ func (q *Queries) UpsertChannel(ctx context.Context, arg UpsertChannelParams) er
 		arg.TermsAcceptedAt,
 		arg.CreatedAt,
 		arg.UpdatedAt,
+		arg.Provider,
+		arg.PhoneNumberID,
+		arg.WabaID,
 	)
 	return err
 }

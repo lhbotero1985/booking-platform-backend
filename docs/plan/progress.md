@@ -2665,3 +2665,24 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   `docs/plan/assistant-plan.md` (§11 y §13), `decisions.md`, `pending-questions.md`, este archivo,
   `next-task.md`.
 - **Sigue:** con la aprobación, M1 (separar vinculación y mensajería, `ASSISTANT_PROVIDER`).
+
+## 2026-12-17 · BOT7 · M1 — Proveedor por canal (local)
+
+- **Estado:** ✅ en `feature/bot7-assistant-meta`. ADR-0041 y §13 aprobados por el usuario.
+- **Hecho:** migración 00063 (`provider`, `phone_number_id`, `waba_id`; `instance` opcional;
+  restricciones por proveedor); `Linker` + `Messenger`; elección por canal (`Channel.Line()`);
+  `ASSISTANT_PROVIDER` (evolution|meta) en config, `.env.example` y compose (api y worker);
+  409 `ASSISTANT_LINK_UNAVAILABLE` (OpenAPI); el tope cuenta solo Evolution; monitor y
+  desvinculación ignoran Evolution para canales Meta.
+- **Archivos:** `db/migrations/00063_assistant_provider.sql`, `db/queries/assistant/assistant.sql`,
+  `sqlcgen`, `assistant/domain/channel.go`, `application/{ports,channel,messages,voice,maintenance}.go`,
+  `assistanttest`, `postgres/store.go`, `interfaces/http/handler.go`, `internal/app/assistant.go`,
+  `internal/platform/config/config.go`, `api/openapi.yaml`, compose, `.env.example`; pruebas
+  `application/provider_test.go`, `interfaces/http/provider_test.go`, `domain_test.go`,
+  `config_test.go`, `internal/app/assistant_provider_integration_test.go`.
+- **Pruebas:** ver `docs/testing/test-results.md` (unitarias, integración, mutaciones, migración
+  ida y vuelta en DEV, `task check`, `sqlc:check`).
+- **Incidente menor (DEV):** al probar la migración, un `task up` falló por DNS y el `down` corrió
+  con la imagen vieja: revirtió y reaplicó la 00062 dos veces en DEV (datos sintéticos; se pierden
+  las columnas de audio de mensajes viejos de DEV). Sin efecto fuera de DEV.
+- **Sigue:** M2 (`internal/platform/meta` y la mensajería de Meta).

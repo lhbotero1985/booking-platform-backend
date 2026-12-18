@@ -1,6 +1,14 @@
 # Siguiente tarea
 
 ## Última tarea completada
+**2026-12-17 — BOT7 M1 en `feature/bot7-assistant-meta`:** cada canal guarda su proveedor
+(migración 00063); `Gateway` separado en `Linker` y `Messenger`; `ASSISTANT_PROVIDER`
+(evolution|meta, defecto evolution); con `meta` el dueño recibe 409
+`ASSISTANT_LINK_UNAVAILABLE` hasta M5. Evolution sin cambios. `task check`, `sqlc:check` e
+integración ✅.
+**Sigue:** M2 — `internal/platform/meta` (cliente Graph movido desde notificaciones) y la
+mensajería de Meta (texto, botones, audio) con servidor simulado. M4 espera a Meta.
+
 **2026-12-17 — BOT7 M0 en `feature/bot7-assistant-meta`:** ADR-0041 (propuesto) y plan §13: el
 asistente también por la API oficial de Meta, elegido con `ASSISTANT_PROVIDER` y recordado por
 canal; Evolution igual. Meta: app pasada a Tech Provider y revisión enviada (hasta ~20 días).

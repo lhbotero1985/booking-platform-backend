@@ -33,12 +33,19 @@ type Config struct {
 	// MaxMessagesPerHour caps what the model answers to one number (plan §9: 30); more are
 	// received but not answered by the model.
 	MaxMessagesPerHour int
+	// Provider links the new numbers (ASSISTANT_PROVIDER, ADR-0041); "" is Evolution. Each
+	// channel keeps the provider it was linked with.
+	Provider domain.Provider
 }
 
 // Deps of the service.
 type Deps struct {
-	Store      Store
-	Gateway    Gateway
+	Store Store
+	// Gateway is Evolution: it links the owners' numbers and carries the Evolution channels.
+	Gateway Gateway
+	// Meta carries the channels of Meta's Cloud API (BOT7); nil until it is configured: their
+	// messages are not sent.
+	Meta       Messenger
 	Businesses Businesses
 	Authz      Authorizer
 	Clock      clock.Clock
@@ -62,6 +69,7 @@ type Deps struct {
 type Service struct {
 	store     Store
 	gw        Gateway
+	meta      Messenger
 	biz       Businesses
 	authz     Authorizer
 	clock     clock.Clock
@@ -90,7 +98,10 @@ func NewService(d Deps) *Service {
 	if d.Knowledge == nil || d.Booking == nil {
 		d.Model = nil // the model needs the business's data and the bookings
 	}
-	return &Service{store: d.Store, gw: d.Gateway, biz: d.Businesses, authz: d.Authz, clock: d.Clock, logger: d.Logger, cfg: d.Config,
+	if d.Config.Provider == "" {
+		d.Config.Provider = domain.ProviderEvolution
+	}
+	return &Service{store: d.Store, gw: d.Gateway, meta: d.Meta, biz: d.Businesses, authz: d.Authz, clock: d.Clock, logger: d.Logger, cfg: d.Config,
 		model: d.Model, knowledge: d.Knowledge, booking: d.Booking, team: d.Team, notifier: d.Notifier,
 		transcriber: d.Transcriber}
 }
@@ -277,6 +288,9 @@ func (s *Service) Link(ctx context.Context, p identity.Principal, businessID uui
 	if !s.cfg.Enabled {
 		return LinkResult{}, ErrDisabled
 	}
+	if s.cfg.Provider != domain.ProviderEvolution {
+		return LinkResult{}, ErrLinkUnavailable
+	}
 	now := s.clock.Now()
 	var c domain.Channel
 	err := s.store.WithinTx(ctx, func(tx Tx) error {
@@ -285,7 +299,7 @@ func (s *Service) Link(ctx context.Context, p identity.Principal, businessID uui
 		if err != nil && !errors.Is(err, ErrNotFound) {
 			return err
 		}
-		if exists && prev.Status == domain.ChannelConnected {
+		if exists && (prev.Status == domain.ChannelConnected || (prev.Active() && !prev.Evolution())) {
 			return ErrAlreadyLinked
 		}
 		if !exists || !prev.Active() {
@@ -301,7 +315,7 @@ func (s *Service) Link(ctx context.Context, p identity.Principal, businessID uui
 			}
 		}
 		c = domain.Channel{
-			BusinessID: businessID, Instance: domain.InstanceName(businessID), Status: domain.ChannelLinking,
+			BusinessID: businessID, Provider: domain.ProviderEvolution, Instance: domain.InstanceName(businessID), Status: domain.ChannelLinking,
 			Enabled: true, TermsVersion: in.TermsVersion, TermsAcceptedBy: p.UserID, TermsAcceptedAt: now,
 			CreatedAt: now, UpdatedAt: now,
 		}
@@ -370,7 +384,7 @@ func (s *Service) Unlink(ctx context.Context, p identity.Principal, businessID u
 		return err
 	}
 	now := s.clock.Now()
-	var instance string
+	var prev domain.Channel
 	err := s.store.WithinTx(ctx, func(tx Tx) error {
 		c, err := tx.ChannelForUpdate(ctx, businessID)
 		if errors.Is(err, ErrNotFound) || (err == nil && !c.Active()) {
@@ -379,7 +393,7 @@ func (s *Service) Unlink(ctx context.Context, p identity.Principal, businessID u
 		if err != nil {
 			return err
 		}
-		instance = c.Instance
+		prev = c
 		c.Status, c.Phone, c.LinkedAt, c.UpdatedAt = domain.ChannelRemoved, "", time.Time{}, now
 		if err := tx.SaveChannel(ctx, c); err != nil {
 			return err
@@ -390,7 +404,9 @@ func (s *Service) Unlink(ctx context.Context, p identity.Principal, businessID u
 	if err != nil {
 		return err
 	}
-	s.deleteInstance(ctx, businessID, instance)
+	if prev.Evolution() {
+		s.deleteInstance(ctx, businessID, prev.Instance)
+	}
 	return nil
 }
 

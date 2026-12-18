@@ -4,7 +4,8 @@
 SELECT pg_advisory_xact_lock(hashtextextended('assistant_channels.capacity', 0));
 
 -- name: CountActiveChannels :one
-SELECT count(*) FROM assistant_channels WHERE status <> 'REMOVED';
+-- Only Evolution numbers take an instance of the server (ASSISTANT_MAX_INSTANCES, ADR-0041 §6).
+SELECT count(*) FROM assistant_channels WHERE status <> 'REMOVED' AND provider = 'evolution';
 
 -- name: ActiveChannels :many
 SELECT * FROM assistant_channels WHERE status <> 'REMOVED' ORDER BY business_id;
@@ -17,10 +18,11 @@ SELECT * FROM assistant_channels WHERE business_id = $1 FOR UPDATE;
 
 -- name: UpsertChannel :exec
 INSERT INTO assistant_channels (business_id, instance, status, phone, enabled, linked_at, terms_version,
-    terms_accepted_by, terms_accepted_at, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+    terms_accepted_by, terms_accepted_at, created_at, updated_at, provider, phone_number_id, waba_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
 ON CONFLICT (business_id) DO UPDATE SET
-    instance = EXCLUDED.instance, status = EXCLUDED.status, phone = EXCLUDED.phone, enabled = EXCLUDED.enabled,
+    instance = EXCLUDED.instance, provider = EXCLUDED.provider, phone_number_id = EXCLUDED.phone_number_id,
+    waba_id = EXCLUDED.waba_id, status = EXCLUDED.status, phone = EXCLUDED.phone, enabled = EXCLUDED.enabled,
     linked_at = EXCLUDED.linked_at, terms_version = EXCLUDED.terms_version,
     terms_accepted_by = EXCLUDED.terms_accepted_by, terms_accepted_at = EXCLUDED.terms_accepted_at,
     updated_at = EXCLUDED.updated_at;

@@ -12122,7 +12122,8 @@ components:
         (`AGENDA_CONFLICTS`, listed in `conflicts`), or the WhatsApp assistant is off
         (`ASSISTANT_DISABLED`), its number is linked already (`ASSISTANT_ALREADY_LINKED`) or not linked
         (`ASSISTANT_NOT_LINKED`), or the server has no room for another number
-        (`ASSISTANT_CAPACITY_REACHED`).
+        (`ASSISTANT_CAPACITY_REACHED`), or the numbers are linked by Booka's team, not by their
+        owner (`ASSISTANT_LINK_UNAVAILABLE`, ADR-0041).
       headers:
         X-Request-ID:
           $ref: "#/components/headers/XRequestID"

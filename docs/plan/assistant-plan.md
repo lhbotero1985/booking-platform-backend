@@ -385,7 +385,7 @@ recordatorios están aprobadas solo en la cuenta de **prueba** de Meta (la cuent
 | Paso | Contenido | Depende de Meta | Criterio de aceptación |
 |---|---|---|---|
 | **M0** | ADR-0041, este apartado, decisiones | No | Usuario aprueba ADR y plan |
-| **M1** | Separar `Gateway` en vinculación y mensajería; `ASSISTANT_PROVIDER`; migración `provider`, `phone_number_id`, `waba_id`; Evolution sin cambios de comportamiento | No | Toda la suite actual pasa igual; el tope de instancias cuenta solo Evolution |
+| **M1** ✅ | Separar `Gateway` en vinculación y mensajería; `ASSISTANT_PROVIDER`; migración `provider`, `phone_number_id`, `waba_id`; Evolution sin cambios de comportamiento | No | Toda la suite actual pasa igual; el tope de instancias cuenta solo Evolution |
 | **M2** | `internal/platform/meta` (cliente Graph movido desde notificaciones); mensajería: texto, botones, descarga de audio; clasificación de errores | No | Pruebas con servidor simulado de Meta; recordatorios por Meta siguen pasando |
 | **M3** | Webhook único `/webhooks/whatsapp` enrutado por `phone_number_id` (Booka → notificaciones, canal → asistente) | No | Firma verificada una vez; número desconocido ignorado; idempotencia por `wamid` |
 | **M5** | Ventana de 24 h en la bandeja (409 `WINDOW_CLOSED`); vinculación por administrador a un número de la cuenta de Booka | No | Pruebas de la ventana; solo el administrador de la plataforma vincula así |

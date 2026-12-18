@@ -32,6 +32,9 @@ var (
 	ErrCapacity = errors.New("assistant: no capacity for another number")
 	// ErrGateway: the WhatsApp gateway did not answer or refused the call.
 	ErrGateway = errors.New("assistant: whatsapp gateway unavailable")
+	// ErrLinkUnavailable: the owner cannot link a number with the platform's provider
+	// (ASSISTANT_PROVIDER=meta: the platform's administrator links it, ADR-0041 §5).
+	ErrLinkUnavailable = errors.New("assistant: numbers are not linked by their owner with this provider")
 )
 
 // Audited actions (audit_log.action).
@@ -59,9 +62,9 @@ type GatewayLink struct {
 	PairingCode string
 }
 
-// Gateway is the WhatsApp gateway (Evolution API). Errors are opaque; Permanent tells the ones a
-// retry cannot fix.
-type Gateway interface {
+// Linker links and watches the numbers served by Evolution instances (ADR-0040). Errors are
+// opaque; Code names them.
+type Linker interface {
 	// CreateInstance creates the instance; an existing one is not an error.
 	CreateInstance(ctx context.Context, name string) error
 	Connect(ctx context.Context, name, number string) (GatewayLink, error)
@@ -76,16 +79,30 @@ type Gateway interface {
 	// after the restart WhatsApp asks for right after a pairing): only before deleting it.
 	Logout(ctx context.Context, name string) error
 	DeleteInstance(ctx context.Context, name string) error
-	SendText(ctx context.Context, name, to, text string) (string, error)
-	SendButtons(ctx context.Context, name, to, title, text, footer string, buttons []domain.Button) (string, error)
+	// Code is a short, loggable code of an error (never its text).
+	Code(err error) string
+}
+
+// Messenger sends and fetches the messages of a provider's numbers (ADR-0041 §2); line is
+// domain.Channel.Line (the instance for Evolution, the phone number id for Meta). Errors are
+// opaque; Permanent tells the ones a retry cannot fix.
+type Messenger interface {
+	SendText(ctx context.Context, line, to, text string) (string, error)
+	SendButtons(ctx context.Context, line, to, title, text, footer string, buttons []domain.Button) (string, error)
 	// DownloadAudio fetches the audio of a voice note from its reference (BOT2a); it is kept in
 	// memory only.
-	DownloadAudio(ctx context.Context, name string, media json.RawMessage) (Audio, error)
+	DownloadAudio(ctx context.Context, line string, media json.RawMessage) (Audio, error)
 	// Permanent reports whether a send error cannot be fixed by retrying (no WhatsApp).
 	Permanent(err error) bool
 	// Code is a short, loggable code of an error (never its text); CodeGatewayRejected when the
 	// gateway refused the request itself.
 	Code(err error) string
+}
+
+// Gateway is the Evolution API: it links the numbers and carries their messages.
+type Gateway interface {
+	Linker
+	Messenger
 }
 
 // CodeGatewayRejected is Gateway.Code of a request the gateway refused (a 4xx other than a

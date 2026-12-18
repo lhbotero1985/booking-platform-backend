@@ -160,6 +160,7 @@ services:
       ASSISTANT_ENABLED: ${ASSISTANT_ENABLED:-false}
       ASSISTANT_ALLOWLIST: ${ASSISTANT_ALLOWLIST:-}
       ASSISTANT_MAX_INSTANCES: ${ASSISTANT_MAX_INSTANCES:-5}
+      ASSISTANT_PROVIDER: ${ASSISTANT_PROVIDER:-evolution}
       EVOLUTION_ASSISTANT_WEBHOOK_TOKEN: ${EVOLUTION_ASSISTANT_WEBHOOK_TOKEN:-}
       EVOLUTION_ASSISTANT_WEBHOOK_URL: http://booka-api:8080/webhooks/evolution/assistant
       # Booka Clínica (ADR-0034): key that signs its tokens and public key of its access log
@@ -221,6 +222,8 @@ services:
       # BOT2a: with OPENAI_API_KEY the voice notes are transcribed (only the worker uses it).
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       ASSISTANT_TRANSCRIBE_MODEL: ${ASSISTANT_TRANSCRIBE_MODEL:-gpt-transcribe}
+      # BOT7 (ADR-0041): provider of the new numbers (evolution or meta).
+      ASSISTANT_PROVIDER: ${ASSISTANT_PROVIDER:-evolution}
       ASSISTANT_MAX_MESSAGES_PER_HOUR: ${ASSISTANT_MAX_MESSAGES_PER_HOUR:-30}
       ARGON2_MAX_CONCURRENT: "1"
       GOMEMLIMIT: 200MiB

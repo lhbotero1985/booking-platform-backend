@@ -47,6 +47,12 @@ const customer = "+573001112233"
 
 func newEnv(t *testing.T, mut func(*application.Config)) *env {
 	t.Helper()
+	return newEnvWithMeta(t, mut, nil)
+}
+
+// newEnvWithMeta builds the env with meta as the messenger of Meta's channels (nil: none).
+func newEnvWithMeta(t *testing.T, mut func(*application.Config), meta application.Messenger) *env {
+	t.Helper()
 	e := &env{
 		store: assistanttest.NewStore(), gw: assistanttest.NewGateway(),
 		clock: clock.NewFixed(time.Date(2026, 12, 17, 15, 0, 0, 0, time.UTC)),
@@ -59,7 +65,7 @@ func newEnv(t *testing.T, mut func(*application.Config)) *env {
 		mut(&cfg)
 	}
 	e.svc = application.NewService(application.Deps{
-		Store: e.store, Gateway: e.gw, Clock: e.clock, Config: cfg, Notifier: e.notifier,
+		Store: e.store, Gateway: e.gw, Meta: meta, Clock: e.clock, Config: cfg, Notifier: e.notifier,
 		Team: assistanttest.Team{e.biz: {e.owner.UserID: "Ana Dueña", e.prof.UserID: "Pedro Barbero", e.recep.UserID: "Rita  Recepción"}},
 		Businesses: assistanttest.Businesses{
 			e.biz:   {Name: "Barbería Don Pepe", Slug: "don-pepe", Open: true},

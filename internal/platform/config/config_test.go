@@ -687,7 +687,8 @@ func TestAssistantConfig(t *testing.T) {
 	if err != nil || cfg.Assistant.Enabled || cfg.Assistant.MaxInstances != 5 ||
 		cfg.Assistant.WebhookURL != "http://booka-api:8080/webhooks/evolution/assistant" || cfg.Assistant.AnthropicAPIKey != "" ||
 		cfg.Assistant.Model != "claude-opus-5-5" || cfg.Assistant.Effort != "low" || cfg.Assistant.MaxMessagesPerHour != 30 ||
-		cfg.Assistant.OpenAIAPIKey != "" || cfg.Assistant.TranscribeModel != "gpt-transcribe" {
+		cfg.Assistant.OpenAIAPIKey != "" || cfg.Assistant.TranscribeModel != "gpt-transcribe" ||
+		cfg.Assistant.Provider != AssistantProviderEvolution {
 		t.Fatalf("defaults: %+v %v", cfg.Assistant, err)
 	}
 	aiKey, voiceKey := "sk-ant-"+strings.Repeat("x", 40), "sk-proj-"+strings.Repeat("v", 40)
@@ -701,6 +702,13 @@ func TestAssistantConfig(t *testing.T) {
 		a.AnthropicAPIKey != aiKey || a.Model != "claude-sonnet-5-5" || a.Effort != "medium" || a.MaxMessagesPerHour != 10 ||
 		a.OpenAIAPIKey != voiceKey || a.TranscribeModel != "gpt-4o-transcribe" {
 		t.Errorf("%+v", a)
+	}
+	// BOT7 (ADR-0041): Meta with its token and webhook secret; the case does not matter.
+	cfg, err = Load(envFrom(qa(map[string]string{"ASSISTANT_PROVIDER": "Meta", "WHATSAPP_ACCESS_TOKEN": "EAAsecretTOKEN1234567890abc",
+		"WHATSAPP_PHONE_NUMBER_ID": "1065403522", "WHATSAPP_APP_SECRET": strings.Repeat("a", 32),
+		"WHATSAPP_WEBHOOK_VERIFY_TOKEN": strings.Repeat("v", 20), "WHATSAPP_ALLOWLIST": "+573001234567"})))
+	if err != nil || cfg.Assistant.Provider != AssistantProviderMeta {
+		t.Errorf("meta: %q %v", cfg.Assistant.Provider, err)
 	}
 	// In production the allowlist is optional.
 	if _, err := Load(envFrom(qa(map[string]string{"APP_ENV": "production", "ASSISTANT_ALLOWLIST": ""}))); err != nil &&
@@ -727,6 +735,10 @@ func TestAssistantConfig(t *testing.T) {
 		{map[string]string{"OPENAI_API_KEY": "short secret!"}, "OPENAI_API_KEY: must"},
 		{map[string]string{"OPENAI_API_KEY": "short-secret-but-long-enough-xxxxxxxx"}, "OPENAI_API_KEY: must"},
 		{map[string]string{"ASSISTANT_TRANSCRIBE_MODEL": "claude-opus-5-5"}, "ASSISTANT_TRANSCRIBE_MODEL"},
+		{map[string]string{"ASSISTANT_PROVIDER": "twilio"}, "ASSISTANT_PROVIDER: must be evolution or meta"},
+		{map[string]string{"ASSISTANT_PROVIDER": "meta"}, "WHATSAPP_ACCESS_TOKEN: is required when ASSISTANT_PROVIDER is meta"},
+		{map[string]string{"ASSISTANT_PROVIDER": "meta", "WHATSAPP_ACCESS_TOKEN": "EAAsecretTOKEN1234567890abc",
+			"WHATSAPP_PHONE_NUMBER_ID": "1065403522"}, "WHATSAPP_APP_SECRET: is required when ASSISTANT_PROVIDER is meta"},
 	}
 	for _, c := range cases {
 		_, err := Load(envFrom(qa(c.extra)))

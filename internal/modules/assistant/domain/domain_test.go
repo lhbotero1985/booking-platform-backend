@@ -255,3 +255,21 @@ func TestTakeAndRelease(t *testing.T) {
 		t.Fatal("button text")
 	}
 }
+
+// BOT7 (ADR-0041): each provider names the channel's number its way.
+func TestChannelProvider(t *testing.T) {
+	evo := domain.Channel{Instance: "biz-x", Provider: domain.ProviderEvolution}
+	if !evo.Evolution() || evo.Line() != "biz-x" {
+		t.Fatalf("evolution: %v %q", evo.Evolution(), evo.Line())
+	}
+	if old := (domain.Channel{Instance: "biz-x"}); !old.Evolution() || old.Line() != "biz-x" {
+		t.Fatal("a channel without provider is an Evolution one")
+	}
+	meta := domain.Channel{Provider: domain.ProviderMeta, PhoneNumberID: "100000000000001"}
+	if meta.Evolution() || meta.Line() != "100000000000001" {
+		t.Fatalf("meta: %v %q", meta.Evolution(), meta.Line())
+	}
+	if !domain.ProviderMeta.Valid() || !domain.ProviderEvolution.Valid() || domain.Provider("twilio").Valid() || domain.Provider("").Valid() {
+		t.Fatal("Valid")
+	}
+}

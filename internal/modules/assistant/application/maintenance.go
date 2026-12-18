@@ -23,6 +23,9 @@ func (s *Service) MonitorChannels(ctx context.Context) error {
 	}
 	active := make(map[string]bool, len(channels))
 	for _, c := range channels {
+		if !c.Evolution() {
+			continue // Meta reports its numbers through the webhook (ADR-0041)
+		}
 		active[c.Instance] = true
 		in, err := s.gw.FetchInstance(ctx, c.Instance)
 		if errors.Is(err, ErrNotFound) {

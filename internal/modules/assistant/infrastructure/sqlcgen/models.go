@@ -12,7 +12,7 @@ import (
 
 type AssistantChannel struct {
 	BusinessID      uuid.UUID
-	Instance        string
+	Instance        *string
 	Status          string
 	Phone           *string
 	Enabled         bool
@@ -22,6 +22,9 @@ type AssistantChannel struct {
 	TermsAcceptedAt time.Time
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+	Provider        string
+	PhoneNumberID   *string
+	WabaID          *string
 }
 
 type AssistantContact struct {

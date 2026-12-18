@@ -124,7 +124,7 @@ func (t *tx) LockCapacity(context.Context) error { return nil }
 func (t *tx) CountActiveChannels(context.Context) (int, error) {
 	n := 0
 	for _, c := range t.s.Channels {
-		if c.Active() {
+		if c.Active() && c.Evolution() {
 			n++
 		}
 	}
