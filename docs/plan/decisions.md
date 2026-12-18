@@ -612,3 +612,13 @@ aparecieron más o menos cada hora), Evolution **no reconecta** y además **no a
 - El `worker` solo recibe `ASSISTANT_META_TOKEN_KEY`; el App Secret queda solo en la `api`.
 - Las comprobaciones de "ya vinculado" y "número en uso" se hacen antes de canjear el código
   (un código sirve una vez) y de nuevo, con bloqueo, al guardar.
+
+## 2026-12-18 · BOT7 — Riesgo aceptado: no se rota el App Secret de Meta
+
+- El App Secret de la app `booking-platform` quedó expuesto en el chat de la sesión de trabajo
+  (máquina local del usuario). El usuario decidió **no restablecerlo** («omite eso del secret yo
+  confío en ti y nadie entra a este PC»). Riesgo aceptado por el usuario.
+- Mitigación disponible en cualquier momento: restablecerlo en Meta (Configuración básica) y
+  actualizar `WHATSAPP_APP_SECRET` en QA/PROD (`docs/operations/whatsapp-meta.md` §7). Se
+  recomienda hacerlo antes de abrir el asistente a negocios reales en PROD.
+- Se abre PR #169 (BOT0–BOT7) a `qa`; el PR #168 se cierra como reemplazado.
