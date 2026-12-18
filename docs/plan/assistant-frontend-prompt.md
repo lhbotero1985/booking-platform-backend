@@ -58,7 +58,7 @@ Alcance (solo esto; la bandeja de conversaciones es otra tarea):
       POST /api/v1/business/{businessId}/assistant/channel/meta
       { code, wabaId, phoneNumberId, acceptTerms: true, termsVersion: channel.currentTermsVersion }   // "meta-v1"
       La respuesta es el AssistantChannel ya CONNECTED; pinta la pantalla con ella. Quita el listener al terminar.
-   e. Errores (application/problem+json), con la tabla del documento: INVALID_CODE, UNKNOWN_NUMBER,
+   e. Errores (application/problem+json), con la tabla del documento: INVALID_CODE, UNKNOWN_NUMBER, BOOKA_NUMBER,
       TERMS_NOT_ACCEPTED / TERMS_VERSION_OUTDATED, ASSISTANT_ALREADY_LINKED, ASSISTANT_NUMBER_IN_USE,
       ASSISTANT_LINK_UNAVAILABLE / ASSISTANT_DISABLED, WHATSAPP_GATEWAY_UNAVAILABLE (502). Un code fallido no se
       reintenta: el dueño vuelve a abrir el flujo.

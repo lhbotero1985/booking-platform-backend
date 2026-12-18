@@ -634,3 +634,8 @@ aparecieron más o menos cada hora), Evolution **no reconecta** y además **no a
   la versión que aceptaron.
 - El portal nunca construyó el panel con QR: el frontend arranca el panel desde cero solo con Meta
   (`docs/plan/assistant-frontend-prompt.md`).
+
+## 2026-12-18 · Dos números de WhatsApp: avisos de Booka y asistente por negocio
+
+- **Decisión (usuario):** el número de notificaciones de Booka no puede ser el del asistente de un negocio. QA: el número de prueba de Meta queda para notificaciones; el asistente de un negocio usa otro número.
+- **Por qué:** el webhook único deja los mensajes del número de Booka en notificaciones (botones de los recordatorios); el asistente no los vería. La API ahora lo rechaza con `BOOKA_NUMBER`.

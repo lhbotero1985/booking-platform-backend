@@ -1255,7 +1255,8 @@ paths:
         registered again. It serves at once (`CONNECTED`); audited (`assistant.meta_connected`).
         Connecting the same number again renews its token. 400: `code` `INVALID_CODE` (missing,
         expired or used: open Embedded Signup again), `wabaId`/`phoneNumberId` `INVALID_ID`,
-        `phoneNumberId` `UNKNOWN_NUMBER` (not in that account), `acceptTerms`
+        `phoneNumberId` `UNKNOWN_NUMBER` (not in that account) or `BOOKA_NUMBER` (Booka's
+        notifications number, which cannot serve an assistant), `acceptTerms`
         `TERMS_NOT_ACCEPTED`, `termsVersion` `TERMS_VERSION_OUTDATED`. 409:
         `ASSISTANT_ALREADY_LINKED` (another number, or one linked with a QR: unlink it first),
         `ASSISTANT_NUMBER_IN_USE`, `ASSISTANT_DISABLED`, or `ASSISTANT_LINK_UNAVAILABLE`
@@ -1311,7 +1312,9 @@ paths:
         (`CONNECTED`). The administrator accepts the terms on the business's behalf; audited
         (`assistant.meta_linked`). Linking the same number again changes nothing. 400:
         `phoneNumberId`/`wabaId` `INVALID_ID`, or `phoneNumberId` `UNKNOWN_NUMBER` (Meta does
-        not know it or Booka's token cannot use it). 409: `ASSISTANT_ALREADY_LINKED` (the
+        not know it or Booka's token cannot use it) or `BOOKA_NUMBER` (it is Booka's
+        notifications number: its messages stay in notifications, so it cannot serve an
+        assistant). 409: `ASSISTANT_ALREADY_LINKED` (the
         business has another number: unlink it first), `ASSISTANT_NUMBER_IN_USE` (it serves
         another business), `ASSISTANT_DISABLED`, or `ASSISTANT_LINK_UNAVAILABLE` (Meta is not
         configured). With a Meta number the inbox answers only within 24 hours of the customer's
