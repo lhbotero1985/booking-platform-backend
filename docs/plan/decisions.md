@@ -644,3 +644,6 @@ aparecieron más o menos cada hora), Evolution **no reconecta** y además **no a
 
 - **Decisiones del usuario:** citas manuales fuera del tope de 50 (B1); los negocios vencidos o pendientes pasan a Gratis solo en PROD, con una tarea única (B2); conversación del asistente = 1 por cliente cada 24 h (B3); silencio del asistente en Gratis (B4); inactividad en esta fase (B5).
 - **Plan:** `docs/plan/free-plan.md` (PG-B1 a PG-B6). Requiere ADR que modifique ADR-0023/0025.
+- **ADR-0042 (2026-12-18, PG-B1):** cada plan dice lo que incluye; Gratis es el único con precios
+  0, no se compra ni se asigna (`PLAN_NOT_PURCHASABLE`); la demo incluye todo con 30
+  conversaciones; la página pública lleva `poweredByBooka`.

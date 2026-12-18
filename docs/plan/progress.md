@@ -2794,3 +2794,17 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   actualizar QA de inmediato (guía §7).
 - **Sigue:** el usuario restablece el App Secret; frontend del Embedded Signup; decidir P74 y P75;
   PR único a `qa` con autorización.
+
+## 2026-12-18 · PG · PG-B1 + PG-B5 — Plan Booka Gratis y lo que incluye cada plan
+
+- **Estado:** ✅ en `feature/pg-b1-free-plan` (aprobado: «Sí, arranca con PG-B1 y PG-B5»).
+- **Hecho:** migración 00066 (columnas de lo que incluye cada plan, plan `gratis`, precios 0 solo
+  para él); dominio `Features`/`FeaturesOf`/`Free`; el administrador edita los campos nuevos;
+  Gratis no se compra ni se asigna (409 `PLAN_NOT_PURCHASABLE`); contrato
+  `subscriptions.PlanFeatures`; `poweredByBooka` en `GET /api/v1/businesses/{slug}` (esquema
+  `PublicBusinessDetail`). ADR-0042. Incluye el plan `docs/plan/free-plan.md`.
+- **Cambio de comportamiento:** un precio 0 en un plan pago se rechaza tras leer el plan (antes en
+  la validación inicial); el código sigue siendo `INVALID_PRICE`.
+- **DEV:** 00066 aplicada, revertida y reaplicada; planes verificados.
+- **Sigue:** PR a `qa` (requiere autorización); el frontend puede empezar PG1; luego PG-B4 (sin
+  WhatsApp y asistente según el plan).

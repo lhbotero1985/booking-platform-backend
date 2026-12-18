@@ -220,6 +220,17 @@ subscriptions.trial_owner_id uuid null  -- índice único parcial: una demo por 
 subscriptions.status  -- + 'PENDING_PAYMENT'
 ```
 
+Lo que incluye cada plan (00066, ADR-0042):
+```sql
+plans.monthly_appointments int null      -- citas en línea al mes (1–100000; nulo = ilimitadas)
+plans.whatsapp_notifications bool        -- avisos por WhatsApp además del correo
+plans.assistant_conversations int        -- al mes (0–1000000; 0 = sin asistente)
+plans.powered_by_booka bool              -- "Hecho con Booka" en la página pública
+plans_prices_valid: ambos precios 0 (solo 'gratis') o ambos en los rangos pagos
+-- gratis: 1 profesional, 50 citas, sin WhatsApp, sin asistente, Hecho con Booka
+-- solo 300, pro 1000, premium 3000 conversaciones; citas ilimitadas; WhatsApp sí
+```
+
 Tipos de negocio (00031, ADR-0022):
 ```sql
 business_types(key text pk ^[a-z0-9]+(-[a-z0-9]+)*$ 2–40, name 2–60 (único sin mayúsculas),

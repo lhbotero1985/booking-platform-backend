@@ -1,8 +1,9 @@
 # Siguiente tarea
 
-**Próxima fase propuesta (2026-12-18): PG — Plan Booka Gratis** (`docs/plan/free-plan.md`,
-decisiones B1–B5 del usuario). Primera tarea: **PG-B1 + PG-B5** (plan `gratis`, campos de lo que
-incluye cada plan, `poweredByBooka`). Requiere autorización para empezar.
+**Fase PG — Plan Booka Gratis** (`docs/plan/free-plan.md`, ADR-0042). **PG-B1 + PG-B5 hechas**
+en `feature/pg-b1-free-plan` (2026-12-18). Siguen: (1) PR a `qa` y despliegue en QA (requiere
+autorización); (2) el frontend empieza PG1; (3) **PG-B4** — Gratis sin WhatsApp, asistente según
+el plan y conteo de conversaciones (requiere autorización), luego PG-B2 → PG-B3 → PG-B6.
 
 ## Última tarea completada
 **2026-12-18 — BOT7 M7 en `feature/bot7-assistant-meta`:** guía `docs/operations/whatsapp-meta.md`

@@ -2613,3 +2613,15 @@ salud del despliegue solo mira el `api`, así que no hubo rollback. Corrección:
 - Cambio: la vinculación del administrador y el Embedded Signup rechazan ese número con `phoneNumberId` `BOOKA_NUMBER`.
 - `go test -count=1 ./...`: todo ok. Mutación (desactivar la comprobación): fallan `TestLinkMetaNumber` y `TestConnectMetaRefusals`.
 - `task check`: ok (0 issues de lint, sin vulnerabilidades). Una primera corrida falló en `test` y no se reprodujo en dos corridas más (intermitente, no relacionada).
+
+## 2026-12-18 · PG-B1 + PG-B5 — Plan Booka Gratis
+
+| Comando | Resultado |
+|---|---|
+| `go test ./internal/modules/subscriptions/...` (nuevos: `TestPlanFeatures`, `TestPlanFeaturesAdmin`, Gratis en checkout) | ok |
+| `go test ./internal/app/` (contrato: planes con los campos nuevos, `PLAN_NOT_PURCHASABLE`, `TestContractPublicPoweredByBooka`) | ok |
+| `go test -tags integration -run TestPlansOnPostgres ./internal/app/` (00066, checks de la base, edición de Gratis) | ok |
+| `task test:integration` | ok (67 paquetes) |
+| `task migrate -- up / down / up / status` en DEV | 00066 aplicada, revertida y reaplicada |
+| `task sqlc:check` | ok |
+| `task check` | build, vet, lint 0 issues, test ok; `vuln` falló por DNS (`vuln.go.dev`) y pasó al reintentar `task vuln` |
