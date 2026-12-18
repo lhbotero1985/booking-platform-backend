@@ -639,3 +639,8 @@ aparecieron más o menos cada hora), Evolution **no reconecta** y además **no a
 
 - **Decisión (usuario):** el número de notificaciones de Booka no puede ser el del asistente de un negocio. QA: el número de prueba de Meta queda para notificaciones; el asistente de un negocio usa otro número.
 - **Por qué:** el webhook único deja los mensajes del número de Booka en notificaciones (botones de los recordatorios); el asistente no los vería. La API ahora lo rechaza con `BOOKA_NUMBER`.
+
+## 2026-12-18 · Plan Booka Gratis (fase PG, backend)
+
+- **Decisiones del usuario:** citas manuales fuera del tope de 50 (B1); los negocios vencidos o pendientes pasan a Gratis solo en PROD, con una tarea única (B2); conversación del asistente = 1 por cliente cada 24 h (B3); silencio del asistente en Gratis (B4); inactividad en esta fase (B5).
+- **Plan:** `docs/plan/free-plan.md` (PG-B1 a PG-B6). Requiere ADR que modifique ADR-0023/0025.
