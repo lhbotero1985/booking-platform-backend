@@ -2530,3 +2530,13 @@ Rama `feature/phase13-prod-stack` (desde `qa` `ee56712`).
 | Mutaciones: quitar el `return ErrWindowClosed`; omitir `RequirePlatformAdmin` | pruebas nuevas | ❌ detectan ✅ |
 | `task check` | build, vet, lint, test, vuln | ✅ (antes: 1 comentario revive, corregido); sin vulnerabilidades |
 | `task sqlc:check` | | ✅ |
+
+## 2026-12-17 · BOT7 · M6 (parte local) — Seguridad y casos pendientes de M5
+
+| Prueba | Comando | Resultado |
+|---|---|---|
+| Seguridad: el dueño no vincula un número de Meta ni en su propio negocio (403, `authz.denied` auditado, sin canal); campos no permitidos (`status`, `provider`) → 400; administrador sin cuenta de Meta → 409 `ASSISTANT_LINK_UNAVAILABLE` sin canal; la ruta nueva entra sola en la matriz de credenciales inválidas (401) | `go test ./tests/security -run 'TestAssistantMetaLink\|TestAuthenticatedRoutesReject'` | ✅ |
+| HTTP bandeja: canal Meta, último mensaje del cliente hace 25 h → 409 `WINDOW_CLOSED`; mensaje hace 1 h → se envía | `go test ./internal/modules/assistant/interfaces/http` | ✅ (la primera versión de la prueba falló por un `wamid` repetido en los datos de prueba; corregido) |
+| Meta describe el número sin teléfono usable → error de pasarela, sin canal | `go test ./internal/modules/assistant/application` | ✅ |
+| Mutaciones: quitar el mapeo HTTP de `ErrWindowClosed`; quitar la validación E.164 | pruebas nuevas | ❌ detectan ✅ |
+| `task check` | build, vet, lint, test, vuln | ✅ 0 issues; `govulncheck` falló por DNS, reintento: sin vulnerabilidades |

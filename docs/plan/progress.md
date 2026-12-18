@@ -2733,3 +2733,15 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - **DEV:** 00064 aplicada, revertida y reaplicada sin pérdida de datos.
 - **Sigue:** M6 — OpenAPI/integración/seguridad y prueba en QA con el número de prueba de Meta
   (requiere autorizar el despliegue a QA).
+
+## 2026-12-17 · BOT7 · M6 — Parte local (seguridad y casos pendientes)
+
+- **Estado:** 🔄 parte local ✅ en `feature/bot7-assistant-meta`; falta la prueba real con el
+  número de prueba de Meta.
+- **Hecho:** `tests/security/assistant_meta_test.go` (solo administrador, auditoría, sin
+  asignación masiva); prueba HTTP del 409 `WINDOW_CLOSED`; caso de teléfono inválido devuelto por
+  Meta.
+- **Hallazgo:** el webhook de la app de Meta (`booking-platform`) apunta al dominio de QA, y QA no
+  tiene configurado Meta ni el bot.
+- **Sigue:** prueba real con el número de prueba de Meta (requiere autorización: ruta temporal del
+  webhook en QA hacia la API local, o despliegue).

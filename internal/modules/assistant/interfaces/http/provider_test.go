@@ -6,8 +6,10 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -68,8 +70,9 @@ func (m metaAccount) MetaNumber(_ context.Context, id string) (application.MetaN
 // BOT7 M5: PUT /api/v1/admin/businesses/{id}/assistant/meta-number, platform administrators only.
 func TestAdminLinksMetaNumber(t *testing.T) {
 	biz, other, owner, admin := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	store := assistanttest.NewStore()
 	svc := application.NewService(application.Deps{
-		Store: assistanttest.NewStore(), Gateway: assistanttest.NewGateway(), Meta: assistanttest.NewGateway(),
+		Store: store, Gateway: assistanttest.NewGateway(), Meta: assistanttest.NewGateway(),
 		MetaNumbers: metaAccount{"100000000000001": "+15551705984"},
 		Config:      application.Config{Enabled: true, MaxInstances: 5},
 		Businesses:  assistanttest.Businesses{biz: {Name: "Barbería", Slug: "barberia", Open: true}, other: {Name: "Spa", Slug: "spa", Open: true}},
@@ -118,5 +121,53 @@ func TestAdminLinksMetaNumber(t *testing.T) {
 	}
 	if code, out := put(other, true, body); code != http.StatusConflict || !strings.Contains(out, httpapi.CodeNumberInUse) {
 		t.Fatalf("in use: %d %s", code, out)
+	}
+
+	// The inbox of a Meta number writes only within 24 hours of the customer's last message.
+	now := time.Now().UTC()
+	conv := domain.Conversation{
+		ID: uuid.Must(uuid.NewV7()), BusinessID: biz, CustomerPhone: "+15550001111", Status: domain.ConversationHuman,
+		OpenedAt: now.Add(-26 * time.Hour), LastMessageAt: now.Add(-25 * time.Hour), HandedOffAt: now.Add(-25 * time.Hour),
+	}
+	inbound := func(at time.Time) {
+		t.Helper()
+		if err := store.WithinTx(context.Background(), func(tx application.Tx) error {
+			_, err := tx.InsertInbound(context.Background(), domain.Message{
+				ID: uuid.Must(uuid.NewV7()), BusinessID: biz, ConversationID: conv.ID, Direction: domain.In,
+				Kind: domain.KindText, Body: "Hola", WAMessageID: "wamid." + strconv.FormatInt(at.UnixNano(), 10), CreatedAt: at,
+			})
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := store.WithinTx(context.Background(), func(tx application.Tx) error {
+		_, err := tx.CreateConversation(context.Background(), conv)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	inbound(now.Add(-25 * time.Hour))
+	reply := func() (int, string) {
+		req, err := http.NewRequestWithContext(context.Background(), http.MethodPost,
+			srv.URL+"/api/v1/business/"+biz.String()+"/assistant/conversations/"+conv.ID.String()+"/messages", strings.NewReader(`{"text":"¿Sigues ahí?"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		raw, _ := io.ReadAll(res.Body)
+		return res.StatusCode, string(raw)
+	}
+	if code, out := reply(); code != http.StatusConflict || !strings.Contains(out, httpapi.CodeWindowClosed) {
+		t.Fatalf("after 25 h: %d %s", code, out)
+	}
+	inbound(now.Add(-time.Hour))
+	if code, out := reply(); code < 200 || code > 299 {
+		t.Fatalf("within 24 h: %d %s", code, out)
 	}
 }

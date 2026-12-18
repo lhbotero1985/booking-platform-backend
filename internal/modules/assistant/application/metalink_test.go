@@ -139,6 +139,11 @@ func TestLinkMetaNumberRefusals(t *testing.T) {
 	if _, err := g.svc.LinkMetaNumber(ctx, admin, g.biz, in); !errors.Is(err, application.ErrGateway) {
 		t.Fatalf("meta down: %v", err)
 	}
+	// A number Meta describes without a usable phone is not linked.
+	bad, _ := newMetaEnv(t, metaNumbers{phones: map[string]string{metaNumberID: ""}})
+	if _, err := bad.svc.LinkMetaNumber(ctx, admin, bad.biz, in); !errors.Is(err, application.ErrGateway) || len(bad.store.Channels) != 0 {
+		t.Fatalf("no phone: %v %+v", err, bad.store.Channels)
+	}
 	n := newEnv(t, nil)
 	if _, err := n.svc.LinkMetaNumber(ctx, admin, n.biz, in); !errors.Is(err, application.ErrLinkUnavailable) {
 		t.Fatalf("no meta: %v", err)
