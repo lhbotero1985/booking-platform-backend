@@ -1,5 +1,9 @@
 # Siguiente tarea
 
+**Próxima fase propuesta (2026-12-18): PG — Plan Booka Gratis** (`docs/plan/free-plan.md`,
+decisiones B1–B5 del usuario). Primera tarea: **PG-B1 + PG-B5** (plan `gratis`, campos de lo que
+incluye cada plan, `poweredByBooka`). Requiere autorización para empezar.
+
 ## Última tarea completada
 **2026-12-18 — BOT7 M7 en `feature/bot7-assistant-meta`:** guía `docs/operations/whatsapp-meta.md`
 (variables, clave de los tokens, configuración en Meta, encendido por ambiente, App Secret,
