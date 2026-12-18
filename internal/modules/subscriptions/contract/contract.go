@@ -53,6 +53,24 @@ type Entitlements interface {
 	EntitledAmong(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]bool, error)
 }
 
+// Features is what the plan of a business includes (phase PG, docs/plan/free-plan.md).
+type Features struct {
+	// MonthlyAppointments bounds the online appointments of a month (nil: unlimited).
+	MonthlyAppointments *int
+	// WhatsAppNotifications: notices and reminders go by WhatsApp too (emails always go).
+	WhatsAppNotifications bool
+	// AssistantConversations per month (0: no assistant); one per customer every 24 hours.
+	AssistantConversations int
+	// PoweredByBooka shows "Hecho con Booka" on the public page.
+	PoweredByBooka bool
+}
+
+// PlanFeatures tells what the plan of a business includes. Without a plan (demo or pending
+// payment) or without a subscription, everything is included as in the demo.
+type PlanFeatures interface {
+	FeaturesOf(ctx context.Context, businessID uuid.UUID) (Features, error)
+}
+
 // Summary is what a business's own staff sees of its subscription.
 type Summary struct {
 	Status      string // TRIALING, PENDING_PAYMENT, ACTIVE, PAST_DUE, EXPIRED, CANCELED ("" if none)

@@ -258,6 +258,9 @@ func TestCheckoutRules(t *testing.T) {
 	if _, err := e.svc.Checkout(ctx, e.owner, e.biz, application.CheckoutInput{Plan: "gold", Period: "MONTHLY"}); !errors.Is(err, application.ErrPlanNotFound) {
 		t.Errorf("unknown plan: %v", err)
 	}
+	if _, err := e.svc.Checkout(ctx, e.owner, e.biz, application.CheckoutInput{Plan: "gratis", Period: "MONTHLY"}); !errors.Is(err, application.ErrPlanNotPurchasable) {
+		t.Errorf("free plan: %v", err)
+	}
 	active := counter{e.biz: 3}
 	e.svc.SetProfessionalCounter(active)
 	var small *application.PlanTooSmallError

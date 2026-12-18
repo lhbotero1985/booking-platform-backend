@@ -66,3 +66,44 @@ func TestLimits(t *testing.T) {
 		t.Error("premium is unlimited")
 	}
 }
+
+// Phase PG (Booka Gratis): what a plan includes and its limits.
+func TestPlanFeatures(t *testing.T) {
+	demo := FeaturesOf(nil)
+	if demo.MonthlyAppointments != nil || !demo.WhatsAppNotifications || demo.AssistantConversations != TrialAssistantConversations || demo.PoweredByBooka {
+		t.Errorf("demo features = %+v", demo)
+	}
+	fifty := 50
+	free := Plan{Key: "gratis", MonthlyAppointments: &fifty, PoweredByBooka: true}
+	f := FeaturesOf(&free)
+	if !free.Free() || f.MonthlyAppointments == nil || *f.MonthlyAppointments != 50 || f.WhatsAppNotifications ||
+		f.AssistantConversations != 0 || !f.PoweredByBooka {
+		t.Errorf("free features = %+v", f)
+	}
+	// The features are a copy: changing them does not change the plan.
+	*f.MonthlyAppointments = 1
+	if *free.MonthlyAppointments != 50 {
+		t.Error("FeaturesOf must copy the appointments limit")
+	}
+	paid := Plan{MonthlyPrice: 1, AnnualPrice: 1, WhatsAppNotifications: true, AssistantConversations: 300}
+	if paid.Free() || (Plan{MonthlyPrice: 0, AnnualPrice: 1}).Free() {
+		t.Error("a plan with a price is not free")
+	}
+	if g := FeaturesOf(&paid); g.MonthlyAppointments != nil || !g.WhatsAppNotifications || g.AssistantConversations != 300 {
+		t.Errorf("paid features = %+v", g)
+	}
+	for _, tc := range []struct {
+		n  *int
+		ok bool
+	}{{nil, true}, {ptrInt(1), true}, {ptrInt(MaxMonthlyAppointments), true}, {ptrInt(0), false}, {ptrInt(MaxMonthlyAppointments + 1), false}} {
+		if ValidMonthlyAppointments(tc.n) != tc.ok {
+			t.Errorf("ValidMonthlyAppointments(%v) != %v", tc.n, tc.ok)
+		}
+	}
+	if !ValidAssistantConversations(0) || !ValidAssistantConversations(MaxAssistantConversations) ||
+		ValidAssistantConversations(-1) || ValidAssistantConversations(MaxAssistantConversations+1) {
+		t.Error("ValidAssistantConversations")
+	}
+}
+
+func ptrInt(n int) *int { return &n }

@@ -171,7 +171,8 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 			clinicalTokens,
 			geographyhttp.New(geographySvc, logger, identityHandler.RequireAuth),
 			appVersionsHandler,
-			businesseshttp.New(businessesSvc, logger, identityHandler.RequireAuth, limiters.Auth).WithRatings(schedulingSvc).WithDiscounts(catalogSvc),
+			businesseshttp.New(businessesSvc, logger, identityHandler.RequireAuth, limiters.Auth).WithRatings(schedulingSvc).WithDiscounts(catalogSvc).
+				WithPlanFeatures(subscriptionsSvc),
 			subscriptionshttp.New(subscriptionsSvc, logger, identityHandler.RequireAuth),
 			app.NewPaymentsHandler(cfg, subscriptionsSvc, logger, identityHandler.RequireAuth),
 			professionalshttp.New(professionalsSvc, logger, identityHandler.RequireAuth),

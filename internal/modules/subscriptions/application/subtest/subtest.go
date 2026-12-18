@@ -51,15 +51,19 @@ type Metrics struct {
 	StatusAt        []application.StatusAtRow
 }
 
-// NewStore returns a store with the initial plans of migration 00032 and no subscriptions.
+// NewStore returns a store with the plans of migrations 00032 and 00066 and no subscriptions.
 func NewStore() *Store {
-	one, five := 1, 5
+	one, five, fifty := 1, 5, 50
 	t0 := time.Date(2026, 11, 28, 0, 0, 0, 0, time.UTC)
 	plans := map[string]domain.Plan{}
 	for _, p := range []domain.Plan{
-		{Key: "solo", Name: "Booka Solo", MaxProfessionals: &one, MonthlyPrice: 2990000, AnnualPrice: 28704000, SortOrder: 10},
-		{Key: "pro", Name: "Booka Pro", MaxProfessionals: &five, MonthlyPrice: 5990000, AnnualPrice: 57504000, SortOrder: 20},
-		{Key: "premium", Name: "Booka Premium", MonthlyPrice: 8990000, AnnualPrice: 86208000, SortOrder: 30},
+		{Key: "gratis", Name: "Booka Gratis", MaxProfessionals: &one, MonthlyAppointments: &fifty, PoweredByBooka: true},
+		{Key: "solo", Name: "Booka Solo", MaxProfessionals: &one, MonthlyPrice: 2990000, AnnualPrice: 28704000, SortOrder: 10,
+			WhatsAppNotifications: true, AssistantConversations: 300},
+		{Key: "pro", Name: "Booka Pro", MaxProfessionals: &five, MonthlyPrice: 5990000, AnnualPrice: 57504000, SortOrder: 20,
+			WhatsAppNotifications: true, AssistantConversations: 1000},
+		{Key: "premium", Name: "Booka Premium", MonthlyPrice: 8990000, AnnualPrice: 86208000, SortOrder: 30,
+			WhatsAppNotifications: true, AssistantConversations: 3000},
 	} {
 		p.Currency, p.Active, p.CreatedAt, p.UpdatedAt = "COP", true, t0, t0
 		plans[p.Key] = p

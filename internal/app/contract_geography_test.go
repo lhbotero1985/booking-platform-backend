@@ -127,7 +127,7 @@ func newGeoServer(t *testing.T) geoEnv {
 	})
 	e.assist = assistant
 	e.modules = []RouteRegistrar{
-		idh, clinicalTokens, geographyhttp.New(geo, logger, idh.RequireAuth), versions, businesseshttp.New(biz, logger, idh.RequireAuth, nil).WithRatings(sched).WithDiscounts(cat),
+		idh, clinicalTokens, geographyhttp.New(geo, logger, idh.RequireAuth), versions, businesseshttp.New(biz, logger, idh.RequireAuth, nil).WithRatings(sched).WithDiscounts(cat).WithPlanFeatures(subs),
 		subscriptionshttp.New(subs, logger, idh.RequireAuth),
 		NewPaymentsHandler(cfg, subs, logger, idh.RequireAuth),
 		professionalshttp.New(profs, logger, idh.RequireAuth),

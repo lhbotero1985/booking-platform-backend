@@ -73,6 +73,7 @@ type Handler struct {
 	createLimiter httpx.Allower
 	ratings       scheduling.Ratings
 	discounts     catalog.Discounts
+	features      subscriptions.PlanFeatures
 	types         TypesService
 }
 

@@ -245,7 +245,7 @@ func (q *Queries) InsertSubscription(ctx context.Context, arg InsertSubscription
 const listPlans = `-- name: ListPlans :many
 
 SELECT key, name, max_professionals, monthly_price_minor, annual_price_minor, currency, sort_order, active,
-    created_at, updated_at
+    created_at, updated_at, monthly_appointments, whatsapp_notifications, assistant_conversations, powered_by_booka
 FROM plans
 WHERE active OR NOT $1::boolean
 ORDER BY sort_order, name
@@ -272,6 +272,10 @@ func (q *Queries) ListPlans(ctx context.Context, onlyActive bool) ([]Plan, error
 			&i.Active,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.MonthlyAppointments,
+			&i.WhatsappNotifications,
+			&i.AssistantConversations,
+			&i.PoweredByBooka,
 		); err != nil {
 			return nil, err
 		}
@@ -527,7 +531,7 @@ func (q *Queries) PendingGatewayPayments(ctx context.Context, arg PendingGateway
 
 const planByKey = `-- name: PlanByKey :one
 SELECT key, name, max_professionals, monthly_price_minor, annual_price_minor, currency, sort_order, active,
-    created_at, updated_at
+    created_at, updated_at, monthly_appointments, whatsapp_notifications, assistant_conversations, powered_by_booka
 FROM plans
 WHERE key = $1
 `
@@ -546,13 +550,17 @@ func (q *Queries) PlanByKey(ctx context.Context, key string) (Plan, error) {
 		&i.Active,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MonthlyAppointments,
+		&i.WhatsappNotifications,
+		&i.AssistantConversations,
+		&i.PoweredByBooka,
 	)
 	return i, err
 }
 
 const planByKeyForUpdate = `-- name: PlanByKeyForUpdate :one
 SELECT key, name, max_professionals, monthly_price_minor, annual_price_minor, currency, sort_order, active,
-    created_at, updated_at
+    created_at, updated_at, monthly_appointments, whatsapp_notifications, assistant_conversations, powered_by_booka
 FROM plans
 WHERE key = $1
 FOR UPDATE
@@ -572,6 +580,10 @@ func (q *Queries) PlanByKeyForUpdate(ctx context.Context, key string) (Plan, err
 		&i.Active,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MonthlyAppointments,
+		&i.WhatsappNotifications,
+		&i.AssistantConversations,
+		&i.PoweredByBooka,
 	)
 	return i, err
 }
@@ -866,19 +878,24 @@ func (q *Queries) UpdatePayment(ctx context.Context, arg UpdatePaymentParams) er
 const updatePlan = `-- name: UpdatePlan :exec
 UPDATE plans
 SET name = $2, max_professionals = $3, monthly_price_minor = $4, annual_price_minor = $5, sort_order = $6,
-    active = $7, updated_at = $8
+    active = $7, updated_at = $8, monthly_appointments = $9, whatsapp_notifications = $10,
+    assistant_conversations = $11, powered_by_booka = $12
 WHERE key = $1
 `
 
 type UpdatePlanParams struct {
-	Key               string
-	Name              string
-	MaxProfessionals  *int32
-	MonthlyPriceMinor int64
-	AnnualPriceMinor  int64
-	SortOrder         int32
-	Active            bool
-	UpdatedAt         time.Time
+	Key                    string
+	Name                   string
+	MaxProfessionals       *int32
+	MonthlyPriceMinor      int64
+	AnnualPriceMinor       int64
+	SortOrder              int32
+	Active                 bool
+	UpdatedAt              time.Time
+	MonthlyAppointments    *int32
+	WhatsappNotifications  bool
+	AssistantConversations int32
+	PoweredByBooka         bool
 }
 
 func (q *Queries) UpdatePlan(ctx context.Context, arg UpdatePlanParams) error {
@@ -891,6 +908,10 @@ func (q *Queries) UpdatePlan(ctx context.Context, arg UpdatePlanParams) error {
 		arg.SortOrder,
 		arg.Active,
 		arg.UpdatedAt,
+		arg.MonthlyAppointments,
+		arg.WhatsappNotifications,
+		arg.AssistantConversations,
+		arg.PoweredByBooka,
 	)
 	return err
 }

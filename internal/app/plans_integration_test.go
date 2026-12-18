@@ -40,22 +40,44 @@ func TestPlansOnPostgres(t *testing.T) {
 	admin := identitycontract.Principal{UserID: uuid.Must(uuid.NewV7()), IsPlatformAdmin: true}
 
 	plans, err := subs.ActivePlans(ctx)
-	if err != nil || len(plans) != 3 {
+	if err != nil || len(plans) != 4 {
 		t.Fatalf("plans = %+v, %v", plans, err)
 	}
+	// Migration 00066 (phase PG): Booka Gratis first, and what each plan includes.
 	for i, want := range []struct {
-		key          string
-		max          int // 0: unlimited
-		month, annum int64
-	}{{"solo", 1, 2990000, 28704000}, {"pro", 5, 5990000, 57504000}, {"premium", 0, 8990000, 86208000}} {
+		key           string
+		max           int // 0: unlimited
+		month, annum  int64
+		appointments  int // 0: unlimited
+		whatsapp      bool
+		conversations int
+		powered       bool
+	}{
+		{"gratis", 1, 0, 0, 50, false, 0, true},
+		{"solo", 1, 2990000, 28704000, 0, true, 300, false},
+		{"pro", 5, 5990000, 57504000, 0, true, 1000, false},
+		{"premium", 0, 8990000, 86208000, 0, true, 3000, false},
+	} {
 		p := plans[i]
-		gotMax := 0
+		gotMax, gotAppts := 0, 0
 		if p.MaxProfessionals != nil {
 			gotMax = *p.MaxProfessionals
 		}
-		if p.Key != want.key || gotMax != want.max || p.MonthlyPrice != want.month || p.AnnualPrice != want.annum || p.Currency != "COP" {
+		if p.MonthlyAppointments != nil {
+			gotAppts = *p.MonthlyAppointments
+		}
+		if p.Key != want.key || gotMax != want.max || p.MonthlyPrice != want.month || p.AnnualPrice != want.annum || p.Currency != "COP" ||
+			gotAppts != want.appointments || p.WhatsAppNotifications != want.whatsapp || p.AssistantConversations != want.conversations ||
+			p.PoweredByBooka != want.powered {
 			t.Errorf("plan %d = %+v, want %+v", i, p, want)
 		}
+	}
+	// The prices are both 0 (the free plan) or both in the paid ranges.
+	if _, err := pool.Exec(ctx, `UPDATE plans SET monthly_price_minor = 0 WHERE key = 'solo'`); err == nil {
+		t.Error("a paid plan at 0 must violate plans_prices_valid")
+	}
+	if _, err := pool.Exec(ctx, `UPDATE plans SET monthly_appointments = 0 WHERE key = 'gratis'`); err == nil {
+		t.Error("0 appointments must violate the check")
 	}
 
 	ownerID, _ := activeUser(t, pool, "ACTIVE")
@@ -126,10 +148,26 @@ func TestPlansOnPostgres(t *testing.T) {
 	if n := count(t, pool, `SELECT count(*) FROM plans WHERE key = 'pro' AND max_professionals IS NULL AND monthly_price_minor = 6490000`); n != 1 {
 		t.Error("the plan change was not stored")
 	}
+	// What a plan includes is stored too (phase PG); the free plan is never assigned.
+	if _, err := subs.UpdatePlan(ctx, admin, "gratis", subapp.PlanPatch{
+		SetMonthlyAppointments: true, MonthlyAppointments: ptrTo(60), WhatsAppNotifications: ptrTo(true), AssistantConversations: ptrTo(5),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM plans WHERE key = 'gratis' AND monthly_appointments = 60 AND whatsapp_notifications
+		AND assistant_conversations = 5 AND powered_by_booka AND monthly_price_minor = 0`); n != 1 {
+		t.Error("the free plan change was not stored")
+	}
+	if _, err := subs.ChangePlan(ctx, admin, b.ID(), "gratis"); !errors.Is(err, subapp.ErrPlanNotPurchasable) {
+		t.Errorf("assign the free plan: %v", err)
+	}
+	if f, err := subs.FeaturesOf(ctx, b.ID()); err != nil || f.AssistantConversations != 3000 || f.MonthlyAppointments != nil {
+		t.Errorf("premium features = %+v %v", f, err)
+	}
 	if _, err := subs.UpdatePlan(ctx, admin, "gold", subapp.PlanPatch{Active: ptrTo(false)}); !errors.Is(err, subapp.ErrPlanNotFound) {
 		t.Errorf("unknown plan: %v", err)
 	}
-	if n := count(t, pool, `SELECT count(*) FROM audit_log WHERE action = 'plan.updated'`); n != 1 {
+	if n := count(t, pool, `SELECT count(*) FROM audit_log WHERE action = 'plan.updated'`); n != 2 {
 		t.Errorf("plan audit entries = %d, want 1", n)
 	}
 }
