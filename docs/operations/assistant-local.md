@@ -67,6 +67,12 @@ DEV local (api/worker)                         Servidor QA (174.138.92.121)
   pide WhatsApp justo después de vincular (código 515). Corregido en BOT1: la API cierra la sesión
   solo si hace falta para el código (nunca con el número ya vinculado) y, mientras el dueño vincula,
   `GET …/assistant/channel` reabre la sesión guardada si quedó cerrada.
+- **Segunda prueba (BOT2a, en el celular):** ese arreglo no bastaba. `isDeleting` queda puesto para
+  siempre tras el logout, así que Evolution tampoco reconecta en los cortes normales de WhatsApp
+  (en los logs, más o menos cada hora), y deja `connecting` guardado: la API no lo veía. Corregido:
+  la API ya no hace logout para vincular (borra y recrea la instancia, reintentando mientras
+  Evolution libera el nombre), lee el estado en vivo (`connectionState`) y el monitor (cada 5
+  minutos) reabre la sesión guardada de un número vinculado que quedó cerrado.
 
 ## BOT2: Claude en el montaje local
 

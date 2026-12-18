@@ -170,6 +170,34 @@ func (c *Client) FetchInstance(ctx context.Context, name string) (Instance, erro
 	return Instance{}, &Error{Code: CodeNotFound, Status: http.StatusNotFound}
 }
 
+// ConnectionState reads the live connection of an instance (StateOpen, StateConnecting or
+// StateClose); CodeNotFound when it does not exist. Unlike FetchInstance it is not what Evolution
+// saved: when Evolution gives up reconnecting an instance it may leave "connecting" saved.
+func (c *Client) ConnectionState(ctx context.Context, name string) (string, error) {
+	status, raw, err := c.do(ctx, http.MethodGet, "/instance/connectionState/"+url.PathEscape(name), nil)
+	if err != nil {
+		return "", err
+	}
+	if status == http.StatusNotFound {
+		return "", &Error{Code: CodeNotFound, Status: status}
+	}
+	if err := expect(status, raw, http.StatusOK); err != nil {
+		return "", err
+	}
+	var out struct {
+		Instance struct {
+			State string `json:"state"`
+		} `json:"instance"`
+	}
+	if json.Unmarshal(raw, &out) != nil {
+		return "", &Error{Code: CodeProvider, Status: status, err: errors.New("unreadable answer")}
+	}
+	if out.Instance.State == "" {
+		return StateClose, nil // known but not loaded: no connection
+	}
+	return out.Instance.State, nil
+}
+
 // ListInstances reads every instance of the server.
 func (c *Client) ListInstances(ctx context.Context) ([]Instance, error) {
 	return c.fetch(ctx, "")

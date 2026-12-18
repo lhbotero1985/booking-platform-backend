@@ -65,10 +65,15 @@ type Gateway interface {
 	// CreateInstance creates the instance; an existing one is not an error.
 	CreateInstance(ctx context.Context, name string) error
 	Connect(ctx context.Context, name, number string) (GatewayLink, error)
-	// FetchInstance reads one instance; ErrNotFound when it does not exist.
+	// FetchInstance reads one instance, with the live state of its connection; ErrNotFound when
+	// it does not exist.
 	FetchInstance(ctx context.Context, name string) (GatewayInstance, error)
+	// ResetInstance deletes the instance and creates it again, empty (no session, no webhook).
+	ResetInstance(ctx context.Context, name string) error
 	ListInstances(ctx context.Context) ([]GatewayInstance, error)
 	SetWebhook(ctx context.Context, name string) error
+	// Logout unlinks the phone. Evolution never reconnects an instance it logged out (not even
+	// after the restart WhatsApp asks for right after a pairing): only before deleting it.
 	Logout(ctx context.Context, name string) error
 	DeleteInstance(ctx context.Context, name string) error
 	SendText(ctx context.Context, name, to, text string) (string, error)

@@ -506,3 +506,28 @@ configurable desde su `.env`. Runbook `docs/operations/whatsapp-evolution.md`.
   una consulta más a `scheduling`); se puede agregar después.
 - **Nuevo contrato de identity `Team`** (`MemberName`, `MemberEmails` por roles), sin
   autorización: lo usan casos de uso que ya autorizaron.
+
+## 2026-12-17 · BOT2a — Vinculación sin logout y reconexión del monitor (aprobado: «Sí, implementa los dos cambios»)
+
+Hallazgo de la prueba en el celular: el teléfono decía "vinculado" y no llegaban mensajes. En el
+código de Evolution (2.4.0-rc2, leído en el contenedor de QA sin cambiarlo), `logoutInstance` pone
+`isDeleting = true` y nunca lo vuelve a `false`. Desde entonces, cada vez que WhatsApp cierra la
+conexión (el reinicio 515 justo después de vincular y los cortes normales, que en los logs de QA
+aparecieron más o menos cada hora), Evolution **no reconecta** y además **no actualiza su base**:
+`fetchInstances` sigue diciendo `connecting`, así que la API y el monitor no se enteraban.
+
+- **Reemplaza la decisión de BOT1** («cierra esa sesión y la inicia otra vez»): si Evolution no da
+  el código, la API **borra la instancia y la crea de nuevo** (objeto nuevo, sin la marca), vuelve
+  a poner el webhook y pide el código. Nunca hace logout para vincular. El borrado asíncrono (403
+  "already in use", la razón para descartarlo en BOT1) se resuelve reintentando la creación cada
+  0,5 s hasta 30 veces. Un número ya vinculado sigue sin tocarse.
+- **Estado en vivo:** el adaptador lee `GET /instance/connectionState` (memoria de Evolution) además
+  de `fetchInstances` (número guardado). Lo usan la vinculación, la reconexión al consultar el
+  canal en LINKING y el monitor.
+- **El monitor reabre la sesión guardada** (`connect` sin número, no pide código) de un canal
+  CONNECTED cuya instancia está cerrada; el canal pasa a DISCONNECTED y el evento `open` de
+  Evolution lo vuelve a CONNECTED. Solo una vez: si sigue cerrado, el siguiente ciclo no lo reabre
+  (si el celular desvinculó Booka, la instancia solo mostraría QR). Una desconexión que avisó el
+  webhook (el celular cerró la sesión) nunca se reabre.
+- **El monitor pasa de 15 a 5 minutos** (`MonitorInterval`): con cortes cada hora, 15 minutos sin
+  asistente era mucho. Es una consulta por canal activo.

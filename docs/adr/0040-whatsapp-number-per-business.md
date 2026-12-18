@@ -42,7 +42,9 @@ SIN_VINCULAR → VINCULANDO (código QR o de emparejamiento en el portal)
 - Solo el **dueño** vincula o desvincula el número y acepta los términos; cualquier miembro del
   equipo atiende las conversaciones (ADR-0039).
 - El worker revisa el estado de cada instancia cada 15 minutos (como el monitor actual) y avisa al
-  negocio si se desconectó.
+  negocio si se desconectó. *Actualización 2026-12-17 (BOT2a): cada 5 minutos, con el estado en
+  vivo de Evolution, y reabre la sesión guardada de un número vinculado que Evolution dejó cerrado
+  (ver `docs/plan/decisions.md`).*
 - El webhook de cada instancia se configura al vincular y en cada revisión, con el evento
   `MESSAGES_UPSERT`.
 - El nombre de la instancia se deriva del negocio y se valida al recibir: un evento de una

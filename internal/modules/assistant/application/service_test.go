@@ -470,7 +470,8 @@ func TestMonitorAndRetention(t *testing.T) {
 
 // The owner first asks for a QR and then for a pairing code (found in the local test against
 // QA's Evolution, 2026-12-17): Evolution gives no code while the QR session is open, so the
-// session is logged out and started again for the number.
+// instance is created again for the number. It is never logged out: Evolution would then never
+// reconnect it by itself, neither right after the pairing nor after WhatsApp's drops.
 func TestLinkPairingCodeAfterQR(t *testing.T) {
 	e := newEnv(t, nil)
 	ctx := context.Background()
@@ -485,12 +486,37 @@ func TestLinkPairingCodeAfterQR(t *testing.T) {
 	if err != nil || res.PairingCode == "" {
 		t.Fatalf("code after QR %+v %v", res, err)
 	}
-	if e.gw.Logouts[name] != 1 {
-		t.Fatalf("logouts = %d, want 1", e.gw.Logouts[name])
+	if e.gw.Resets[name] != 1 || e.gw.Logouts[name] != 0 || e.gw.Webhooks[name] != 1 {
+		t.Fatalf("resets=%d logouts=%d webhooks=%d, want 1, 0, 1", e.gw.Resets[name], e.gw.Logouts[name], e.gw.Webhooks[name])
 	}
-	// Asked again while that code is valid: the same session, no second logout.
-	if res, err = e.svc.Link(ctx, e.owner, e.biz, in); err != nil || res.PairingCode == "" || e.gw.Logouts[name] != 1 {
-		t.Fatalf("code again %+v %v logouts=%d", res, err, e.gw.Logouts[name])
+	// Asked again while that code is valid: the same session, no second reset.
+	if res, err = e.svc.Link(ctx, e.owner, e.biz, in); err != nil || res.PairingCode == "" || e.gw.Resets[name] != 1 {
+		t.Fatalf("code again %+v %v resets=%d", res, err, e.gw.Resets[name])
+	}
+	// The phone accepts the code; WhatsApp drops the connection later: Evolution reconnects it.
+	e.gw.Open(name, "+573009998877")
+	e.gw.Drop(name)
+	if st := e.gw.Instances[name].State; st != domain.GatewayOpen {
+		t.Fatalf("after a drop the instance is %s: it must reconnect by itself", st)
+	}
+}
+
+// The gateway fails to create the instance again: the owner gets a gateway error and can retry.
+func TestLinkPairingCodeResetFails(t *testing.T) {
+	e := newEnv(t, nil)
+	ctx := context.Background()
+	if _, err := e.svc.Link(ctx, e.owner, e.biz, terms); err != nil {
+		t.Fatal(err)
+	}
+	e.gw.Fail["reset"] = errors.New("boom")
+	in := terms
+	in.PhoneNumber = "+573009998877"
+	if _, err := e.svc.Link(ctx, e.owner, e.biz, in); !errors.Is(err, application.ErrGateway) {
+		t.Fatalf("reset failure: %v", err)
+	}
+	delete(e.gw.Fail, "reset")
+	if res, err := e.svc.Link(ctx, e.owner, e.biz, in); err != nil || res.PairingCode == "" {
+		t.Fatalf("retry %+v %v", res, err)
 	}
 }
 
@@ -509,8 +535,8 @@ func TestLinkPairingCodeNeverLogsOutALinkedPhone(t *testing.T) {
 	if _, err := e.svc.Link(ctx, e.owner, e.biz, in); !errors.Is(err, application.ErrAlreadyLinked) {
 		t.Fatalf("link of a linked phone: %v", err)
 	}
-	if e.gw.Logouts[name] != 0 || e.store.Channels[e.biz].Status != domain.ChannelConnected {
-		t.Fatalf("logouts=%d status=%s", e.gw.Logouts[name], e.store.Channels[e.biz].Status)
+	if e.gw.Logouts[name] != 0 || e.gw.Resets[name] != 0 || e.store.Channels[e.biz].Status != domain.ChannelConnected {
+		t.Fatalf("logouts=%d resets=%d status=%s", e.gw.Logouts[name], e.gw.Resets[name], e.store.Channels[e.biz].Status)
 	}
 }
 
@@ -547,6 +573,61 @@ func TestChannelReconnectsWhileLinking(t *testing.T) {
 	}
 	if v, err = e.svc.Channel(ctx, e.owner, e.biz); err != nil || v.Status != string(domain.ChannelDisconnected) || e.gw.Connects[name] != before {
 		t.Fatalf("disconnected: %+v %v connects=%d", v, err, e.gw.Connects[name]-before)
+	}
+}
+
+// A linked number that Evolution left closed without reconnecting it (found on QA, 2026-12-17:
+// the phone said linked and no message arrived) is reopened by the monitor with its saved
+// session; one that stays closed is not reopened again, and one closed by the phone (the
+// webhook already said so) is never reopened.
+func TestMonitorReopensAClosedNumber(t *testing.T) {
+	e := newEnv(t, nil)
+	ctx := context.Background()
+	name := domain.InstanceName(e.biz)
+	e.connect(t, e.biz)
+	linkedAt := e.store.Channels[e.biz].LinkedAt
+	e.gw.Close(name)
+	before := e.gw.Connects[name]
+	if err := e.svc.MonitorChannels(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if e.gw.Connects[name] != before+1 || e.store.Channels[e.biz].Status != domain.ChannelDisconnected {
+		t.Fatalf("reopen: connects=%d status=%s", e.gw.Connects[name]-before, e.store.Channels[e.biz].Status)
+	}
+	// The session opens again: Evolution's event marks it connected.
+	e.gw.Open(name, "+573009998877")
+	if err := e.svc.ReceiveConnection(ctx, application.ConnectionEvent{Instance: name, State: domain.GatewayOpen}); err != nil {
+		t.Fatal(err)
+	}
+	if c := e.store.Channels[e.biz]; c.Status != domain.ChannelConnected || c.LinkedAt.IsZero() || c.LinkedAt.Before(linkedAt) {
+		t.Fatalf("after reopening: %s %v", c.Status, c.LinkedAt)
+	}
+	// Closed again and the reopening does not work: reopened once, then left to the owner.
+	e.gw.Close(name)
+	before = e.gw.Connects[name]
+	for range 2 {
+		if err := e.svc.MonitorChannels(ctx); err != nil {
+			t.Fatal(err)
+		}
+		e.gw.Close(name)
+	}
+	if e.gw.Connects[name] != before+1 || e.store.Channels[e.biz].Status != domain.ChannelDisconnected {
+		t.Fatalf("second drop: connects=%d status=%s", e.gw.Connects[name]-before, e.store.Channels[e.biz].Status)
+	}
+	// A disconnection the webhook reported (the phone unlinked Booka) is never reopened.
+	e2 := newEnv(t, nil)
+	e2.connect(t, e2.biz)
+	name2 := domain.InstanceName(e2.biz)
+	e2.gw.Close(name2)
+	if err := e2.svc.ReceiveConnection(ctx, application.ConnectionEvent{Instance: name2, State: domain.GatewayClose}); err != nil {
+		t.Fatal(err)
+	}
+	before = e2.gw.Connects[name2]
+	if err := e2.svc.MonitorChannels(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if e2.gw.Connects[name2] != before {
+		t.Fatalf("a number the phone unlinked was reopened")
 	}
 }
 

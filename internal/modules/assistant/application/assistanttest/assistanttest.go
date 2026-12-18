@@ -327,19 +327,24 @@ type Gateway struct {
 	// Downloads are the instances voice notes were downloaded from (BOT2a).
 	Downloads []string
 	// Fail, when set, is returned by the calls named by its key ("create", "connect", "text",
-	// "buttons", "fetch", "list").
+	// "buttons", "fetch", "list", "reset").
 	Fail map[string]error
-	// Connects counts the calls to Connect and Logouts the calls to Logout, by instance.
-	Connects, Logouts map[string]int
+	// Connects, Logouts and Resets count the calls to Connect, Logout and ResetInstance, by
+	// instance.
+	Connects, Logouts, Resets map[string]int
 	// sessions holds the number a connecting instance started with ("" for a QR): like
-	// Evolution, a session started for a QR gives no pairing code until it is logged out.
+	// Evolution, a session started for a QR gives no pairing code until it is started again.
 	sessions map[string]string
+	// stuck marks the instances logged out: like Evolution, they never reconnect by themselves
+	// until deleted (found on QA, 2026-12-17).
+	stuck map[string]bool
 }
 
 // NewGateway returns an empty gateway.
 func NewGateway() *Gateway {
 	return &Gateway{Instances: map[string]application.GatewayInstance{}, Webhooks: map[string]int{}, Fail: map[string]error{},
-		Connects: map[string]int{}, Logouts: map[string]int{}, sessions: map[string]string{}}
+		Connects: map[string]int{}, Logouts: map[string]int{}, Resets: map[string]int{}, sessions: map[string]string{},
+		stuck: map[string]bool{}}
 }
 
 // Open marks an instance as linked to phone.
@@ -357,6 +362,17 @@ func (g *Gateway) Close(name string) {
 	in := g.Instances[name]
 	in.State = domain.GatewayClose
 	g.Instances[name] = in
+}
+
+// Drop is WhatsApp closing a linked instance's connection, as it does now and then: Evolution
+// reconnects it by itself, except an instance it logged out, which stays closed.
+func (g *Gateway) Drop(name string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if in, ok := g.Instances[name]; ok && g.stuck[name] {
+		in.State = domain.GatewayClose
+		g.Instances[name] = in
+	}
 }
 
 // Messages returns what was sent.
@@ -444,6 +460,7 @@ func (g *Gateway) Logout(_ context.Context, name string) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.Logouts[name]++
+	g.stuck[name] = true
 	delete(g.sessions, name)
 	if in, ok := g.Instances[name]; ok {
 		in.State, in.Phone = domain.GatewayClose, ""
@@ -456,9 +473,29 @@ func (g *Gateway) Logout(_ context.Context, name string) error {
 func (g *Gateway) DeleteInstance(_ context.Context, name string) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	delete(g.Instances, name)
+	g.remove(name)
 	g.Deleted = append(g.Deleted, name)
 	return nil
+}
+
+// ResetInstance deletes the instance and creates it again, empty.
+func (g *Gateway) ResetInstance(_ context.Context, name string) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if err := g.Fail["reset"]; err != nil {
+		return err
+	}
+	g.Resets[name]++
+	g.remove(name)
+	g.Instances[name] = application.GatewayInstance{Name: name, State: domain.GatewayClose}
+	return nil
+}
+
+func (g *Gateway) remove(name string) {
+	delete(g.Instances, name)
+	delete(g.sessions, name)
+	delete(g.stuck, name)
+	delete(g.Webhooks, name)
 }
 
 // SendText records a text message.

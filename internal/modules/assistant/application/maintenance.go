@@ -9,7 +9,7 @@ import (
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/domain"
 )
 
-// MonitorChannels checks every linked number against the gateway (worker, every 15 minutes):
+// MonitorChannels checks every linked number against the gateway (worker, every MonitorInterval):
 // stores its state, keeps its webhook pointed at Booka and deletes the instances of businesses
 // whose number is no longer linked (an unlink whose deletion failed, a deleted business).
 func (s *Service) MonitorChannels(ctx context.Context) error {
@@ -32,8 +32,20 @@ func (s *Service) MonitorChannels(ctx context.Context) error {
 			s.logger.ErrorContext(ctx, "whatsapp gateway unreachable", slog.String("module", "assistant"), slog.String("code", s.gw.Code(err)))
 			return nil // the next check retries; nothing else would work either
 		}
-		updated, _ := s.observe(ctx, c.BusinessID, c.Instance, in.State, in.Phone)
-		if updated.Status == domain.ChannelDisconnected {
+		updated, changed := s.observe(ctx, c.BusinessID, c.Instance, in.State, in.Phone)
+		switch {
+		case changed && c.Status == domain.ChannelConnected && in.Name != "" && in.State == domain.GatewayClose:
+			// Linked and closed without Evolution reconnecting it (it never does for an instance
+			// it logged out; found on QA, 2026-12-17). The saved session is reopened: no new code.
+			// Its "open" event marks it connected again; if the phone unlinked Booka, the instance
+			// only waits for a QR and the channel stays disconnected (it is not reopened twice).
+			if _, err := s.gw.Connect(ctx, c.Instance, ""); err != nil {
+				s.logger.WarnContext(ctx, "assistant number not reopened: the owner must link it again", slog.String("business_id", c.BusinessID.String()),
+					slog.String("code", s.gw.Code(err)))
+			} else {
+				s.logger.InfoContext(ctx, "assistant number closed: reopening its session", slog.String("business_id", c.BusinessID.String()))
+			}
+		case updated.Status == domain.ChannelDisconnected:
 			s.logger.WarnContext(ctx, "assistant number disconnected: the owner must link it again", slog.String("business_id", c.BusinessID.String()))
 		}
 		if in.Name != "" {
@@ -80,4 +92,4 @@ func (s *Service) Retention(ctx context.Context) error {
 }
 
 // MonitorInterval is how often the worker checks the numbers (ADR-0040 §2).
-const MonitorInterval = 15 * time.Minute
+const MonitorInterval = 5 * time.Minute

@@ -104,6 +104,35 @@ func TestInstanceLifecycle(t *testing.T) {
 	}
 }
 
+// The live state (found on QA, 2026-12-17): fetchInstances kept "connecting" for an instance
+// Evolution had given up reconnecting, while connectionState said "close".
+func TestConnectionState(t *testing.T) {
+	ctx := context.Background()
+	c, _ := server(t, func(c call) (int, string) {
+		switch c.path {
+		case "/instance/connectionState/biz-open":
+			return http.StatusOK, `{"instance":{"instanceName":"biz-open","state":"open"}}`
+		case "/instance/connectionState/biz-unloaded":
+			return http.StatusOK, `{"instance":{"instanceName":"biz-unloaded"}}`
+		case "/instance/connectionState/biz-gone":
+			return http.StatusNotFound, `{"status":404,"response":{"message":["The \"biz-gone\" instance does not exist"]}}`
+		case "/instance/connectionState/biz-broken":
+			return http.StatusOK, `not json`
+		}
+		return http.StatusInternalServerError, ``
+	})
+	for name, want := range map[string]string{"biz-open": evolution.StateOpen, "biz-unloaded": evolution.StateClose} {
+		if got, err := c.ConnectionState(ctx, name); err != nil || got != want {
+			t.Errorf("%s: %q %v, want %q", name, got, err, want)
+		}
+	}
+	for name, code := range map[string]string{"biz-gone": evolution.CodeNotFound, "biz-broken": evolution.CodeProvider, "biz-5xx": evolution.CodeProvider} {
+		if _, err := c.ConnectionState(ctx, name); !evolution.IsCode(err, code) {
+			t.Errorf("%s: %v, want %s", name, err, code)
+		}
+	}
+}
+
 func TestSendAndErrors(t *testing.T) {
 	ctx := context.Background()
 	c, calls := server(t, func(c call) (int, string) {

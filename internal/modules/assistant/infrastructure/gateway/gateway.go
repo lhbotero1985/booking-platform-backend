@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"time"
 
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/application"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/domain"
@@ -46,13 +47,54 @@ func (g *Gateway) Connect(ctx context.Context, name, number string) (application
 	return application.GatewayLink{QR: l.QR, PairingCode: l.PairingCode}, err
 }
 
-// FetchInstance implements application.Gateway.
+// FetchInstance implements application.Gateway: the number Evolution saved and the live state of
+// the connection. The saved state is not enough: when Evolution gives up reconnecting an
+// instance it may leave "connecting" saved while it is closed (found on QA, 2026-12-17).
 func (g *Gateway) FetchInstance(ctx context.Context, name string) (application.GatewayInstance, error) {
 	in, err := g.c.FetchInstance(ctx, name)
+	if err == nil {
+		var state string
+		if state, err = g.c.ConnectionState(ctx, name); err == nil && state != in.State {
+			in.State = state
+			if state != evolution.StateOpen {
+				in.Phone = ""
+			}
+		}
+	}
 	if evolution.IsCode(err, evolution.CodeNotFound) {
 		return application.GatewayInstance{}, application.ErrNotFound
 	}
-	return application.GatewayInstance{Name: in.Name, State: in.State, Phone: in.Phone}, err
+	if err != nil {
+		return application.GatewayInstance{}, err
+	}
+	return application.GatewayInstance{Name: in.Name, State: in.State, Phone: in.Phone}, nil
+}
+
+// ResetWait is how long ResetInstance waits between attempts to create the instance again, and
+// ResetAttempts how many it makes: Evolution frees the name a moment after the delete answers.
+var (
+	ResetWait     = 500 * time.Millisecond
+	ResetAttempts = 30
+)
+
+// ResetInstance implements application.Gateway: the instance is deleted and created again.
+func (g *Gateway) ResetInstance(ctx context.Context, name string) error {
+	if err := g.c.DeleteInstance(ctx, name); err != nil {
+		return err
+	}
+	for i := 1; ; i++ {
+		err := g.c.CreateInstance(ctx, name)
+		if !evolution.IsCode(err, evolution.CodeAlreadyExists) || i == ResetAttempts {
+			return err
+		}
+		t := time.NewTimer(ResetWait)
+		select {
+		case <-ctx.Done():
+			t.Stop()
+			return ctx.Err()
+		case <-t.C:
+		}
+	}
 }
 
 // ListInstances implements application.Gateway.

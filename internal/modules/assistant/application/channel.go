@@ -193,7 +193,7 @@ func (s *Service) refresh(ctx context.Context, c domain.Channel) (domain.Channel
 	}
 	if c.Status == domain.ChannelLinking && in.State == domain.GatewayClose {
 		// Right after the phone accepts the link WhatsApp asks for a restart (code 515), and
-		// Evolution may not reconnect an instance that was logged out for a pairing code. While
+		// Evolution may not reconnect (an instance it logged out never does). While
 		// the owner is linking (the panel asks for the state), the saved session is reopened; an
 		// abandoned link is left closed (the monitor does not do this).
 		if _, err := s.gw.Connect(cctx, c.Instance, ""); err != nil {
@@ -331,8 +331,11 @@ func (s *Service) Link(ctx context.Context, p identity.Principal, businessID uui
 		return LinkResult{}, s.gatewayFailed(ctx, "connect", businessID, err)
 	}
 	if number != "" && link.PairingCode == "" {
-		// Evolution ties a connecting instance to its first session: after a QR it gives no code
-		// until the session is logged out. A linked instance is never logged out here.
+		// Evolution ties a connecting instance to its first session: after a QR (or a code asked
+		// before) it gives no new code. The instance is created again instead of logged out:
+		// Evolution never reconnects an instance it logged out, neither after the restart
+		// WhatsApp asks for right after the pairing nor after its daily drops (found on QA,
+		// 2026-12-17). A linked instance is never touched here.
 		cur, err := s.gw.FetchInstance(ctx, c.Instance)
 		if err != nil {
 			return LinkResult{}, s.gatewayFailed(ctx, "fetch", businessID, err)
@@ -341,8 +344,11 @@ func (s *Service) Link(ctx context.Context, p identity.Principal, businessID uui
 			s.observe(ctx, businessID, c.Instance, cur.State, cur.Phone)
 			return LinkResult{}, ErrAlreadyLinked
 		}
-		if err := s.gw.Logout(ctx, c.Instance); err != nil {
-			return LinkResult{}, s.gatewayFailed(ctx, "logout", businessID, err)
+		if err := s.gw.ResetInstance(ctx, c.Instance); err != nil {
+			return LinkResult{}, s.gatewayFailed(ctx, "reset", businessID, err)
+		}
+		if err := s.gw.SetWebhook(ctx, c.Instance); err != nil {
+			return LinkResult{}, s.gatewayFailed(ctx, "webhook", businessID, err)
 		}
 		if link, err = s.gw.Connect(ctx, c.Instance, number); err != nil {
 			return LinkResult{}, s.gatewayFailed(ctx, "connect", businessID, err)
