@@ -1,6 +1,14 @@
 # Siguiente tarea
 
 ## Última tarea completada
+**2026-12-17 — BOT7 M0 en `feature/bot7-assistant-meta`:** ADR-0041 (propuesto) y plan §13: el
+asistente también por la API oficial de Meta, elegido con `ASSISTANT_PROVIDER` y recordado por
+canal; Evolution igual. Meta: app pasada a Tech Provider y revisión enviada (hasta ~20 días).
+**Sigue:** el usuario aprueba ADR-0041 y §13 (P69) → M1 (separar `Gateway` en vinculación y
+mensajería, parámetro y migración del proveedor). M4 (Embedded Signup) espera a Meta.
+Pendiente de BOT2a: ver en el celular la reconexión sola (otro día), P73 y revocar la clave de
+OpenAI expuesta.
+
 **2026-12-17 — BOT2a (notas de voz) en `feature/bot2a-assistant-voice` (nace de BOT4):** el
 worker descarga la nota de Evolution, la transcribe con OpenAI `gpt-transcribe` (pistas con los
 nombres del negocio), guarda solo el texto y responde como si fuera escrita; límites de 2 min y

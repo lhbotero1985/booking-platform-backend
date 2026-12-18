@@ -46,3 +46,4 @@ la fase.
 | [0038](0038-evolution-reply-buttons.md) | Botones de respuesta con Evolution API 2.4 (W2) | Aceptado |
 | [0039](0039-whatsapp-assistant.md) | Asistente de WhatsApp con IA (módulo `assistant`) | Aceptado |
 | [0040](0040-whatsapp-number-per-business.md) | Un número de WhatsApp por negocio para el asistente | Aceptado |
+| [0041](0041-assistant-meta-cloud-api.md) | El asistente también por la API oficial de Meta, elegible por parámetro | Propuesto |

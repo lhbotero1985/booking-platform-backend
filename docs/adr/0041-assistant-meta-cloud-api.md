@@ -1,0 +1,125 @@
+# ADR-0041: El asistente también por la API oficial de Meta, elegible por parámetro
+
+- **Estado:** Propuesto (2026-12-17, M0 de BOT7). Lo aprueba el usuario antes de escribir código.
+- **Relacionado:** ADR-0039 (asistente), ADR-0040 (número por negocio, §5 "Migración a Meta"),
+  ADR-0009 (Cloud API con número central, recordatorios), ADR-0037 y ADR-0038 (Evolution).
+  Plan: `docs/plan/assistant-plan.md` §13.
+
+## Contexto
+
+El asistente (BOT1–BOT4, BOT2a) responde desde el número de cada negocio por **Evolution API**
+(WhatsApp Web). Los recordatorios ya pueden salir por Meta o por Evolution con
+`WHATSAPP_PROVIDER` (T7.2–T7.5, W1).
+
+El usuario pidió (2026-12-17) que el asistente funcione **también con la API oficial de Meta**,
+que **Evolution siga funcionando igual** y que **un parámetro** elija cuál se usa. Aceptó tres
+recomendaciones: parámetro para las vinculaciones nuevas con el proveedor recordado por canal,
+número propio del negocio en Meta (con *coexistence*) y el mismo asistente para los dos.
+
+Estado de Meta revisado el 2026-12-17 (solo lectura): negocio Booka verificado; app
+`booking-platform` con WhatsApp, webhook configurado y cuenta suscrita, **en modo desarrollo**;
+número de Booka registrado. Ese día el usuario pasó la app a **Tech Provider** y **envió la
+revisión** para acceso avanzado a `whatsapp_business_messaging` y `whatsapp_business_management`
+(Meta indica hasta ~20 días). Sin esa aprobación la app solo puede usar números de Booka: el
+**Embedded Signup** (que el negocio conecte su número) depende de ella.
+
+## Decisión
+
+### 1. Proveedor por parámetro y recordado por canal
+
+- `ASSISTANT_PROVIDER=evolution|meta` (por defecto `evolution`) decide con qué proveedor se vincula
+  un número **nuevo**.
+- `assistant_channels.provider` guarda con cuál se vinculó cada negocio. Cambiar el parámetro no
+  desconecta a nadie: un canal sigue con su proveedor hasta que el dueño lo desvincule y vuelva a
+  vincular. Así se migra negocio por negocio.
+- Evolution no cambia: mismo flujo (QR o código), mismo monitor, mismo tope
+  `ASSISTANT_MAX_INSTANCES` (que solo cuenta canales de Evolution).
+- Independiente de `WHATSAPP_PROVIDER` (recordatorios desde el número de Booka).
+
+### 2. El asistente no sabe qué proveedor hay debajo
+
+El puerto `Gateway` actual mezcla dos cosas; se separa en:
+
+| Puerto | Qué hace | Evolution | Meta |
+|---|---|---|---|
+| **Vinculación** (`Linker`) | vincular, estado, desvincular, monitor | instancia, QR o código, `connectionState` | Embedded Signup, registro del número, suscripción de la app, estado y calidad |
+| **Mensajería** (`Messenger`) | enviar texto, enviar botones (≤ 3), descargar audio | `sendText`, `sendButtons`, `getBase64FromMediaMessage` | `POST /{phone-number-id}/messages`, `GET /{media-id}` |
+
+La aplicación elige la implementación por el `provider` del canal. Conversaciones, propuestas con
+botón, bandeja, voz, topes, retención, avisos y STOP/INICIAR no cambian.
+
+- **Identificador externo:** `assistant_channels.instance` sigue siendo el nombre de la instancia
+  (Evolution); para Meta se agregan `phone_number_id` y `waba_id`. Restricciones: los de Evolution
+  exigen `instance`; los de Meta, `phone_number_id` (único).
+- **Botones:** los mismos ids (`prop:…`, menú) viajan en `interactive.button_reply.id`.
+- **Notas de voz:** la referencia guardada (`media`, ≤ 8 KB) es el `media id` de Meta; el worker
+  pide la URL (válida 5 min) y la descarga con el token. El audio sigue solo en memoria.
+
+### 3. Un solo webhook de Meta, enrutado por número
+
+Meta envía los eventos de todas las cuentas a **una** URL por app: `/webhooks/whatsapp` (ya existe,
+firma HMAC con el App Secret). Se verifica la firma una vez y cada `change` se enruta por
+`metadata.phone_number_id`:
+
+- el número de Booka (`WHATSAPP_PHONE_NUMBER_ID`) → notificaciones, como hoy;
+- el número de un canal de Meta → asistente (mensajes entrantes y estados de envío);
+- un número desconocido → se ignora y se registra (sin el número).
+
+El enrutador vive en la composición (`internal/app`) y habla con cada módulo por su contrato. La
+verificación y la lectura del sobre pasan a `internal/platform/meta`, junto con el cliente HTTP
+de la Graph API que hoy está en `notifications/infrastructure/whatsapp` (se mueve, no se duplica).
+
+### 4. Vincular con Meta
+
+- **Con la aprobación de Meta (M4):** el dueño toca "Conectar con Facebook" en el portal (Embedded
+  Signup, con *coexistence* para seguir usando la app WhatsApp Business). El backend canjea el
+  código por el token del negocio, guarda `waba_id`, `phone_number_id` y el token **cifrado**
+  (AES-256-GCM, clave `ASSISTANT_META_TOKEN_KEY`; nunca en logs), registra el número si hace falta
+  y suscribe la app a la cuenta. Desvincular quita la suscripción y borra el token.
+- **Antes de la aprobación (parte A):** un endpoint solo para el **administrador de la
+  plataforma** asocia un negocio a un número que ya está en la cuenta de Booka (el número de prueba
+  de Meta en QA), con el token de sistema de Booka. Sirve para probar todo el camino de mensajes
+  sin Embedded Signup y queda para casos atendidos por Booka.
+- **Monitor:** cada `MonitorInterval` consulta el estado y la calidad del número; si Meta lo marca
+  desconectado, restringido o con calidad roja, el canal pasa a DISCONNECTED y se avisa como hoy.
+
+### 5. Reglas propias de Meta
+
+- **Ventana de 24 horas:** el asistente siempre responde a un mensaje recibido. La bandeja del
+  equipo, pasadas 24 h desde el último mensaje del cliente, responde 409 `WINDOW_CLOSED` (escribir
+  fuera de la ventana exige plantilla pagada: fase posterior, con aprobación).
+- **Costos:** las respuestas dentro de la ventana no se cobran; el asistente no usa plantillas.
+- **Errores:** se clasifican los códigos de Meta (ventana cerrada, número no válido, límite,
+  token vencido) en los mismos códigos que ya usa el asistente; nunca se registra el texto de Meta
+  ni el número.
+
+### 6. Configuración
+
+| Variable | Proceso | Uso |
+|---|---|---|
+| `ASSISTANT_PROVIDER` | api, worker | `evolution` (defecto) o `meta` para vinculaciones nuevas |
+| `WHATSAPP_APP_SECRET`, `WHATSAPP_WEBHOOK_VERIFY_TOKEN` | api | ya existen; ahora también para el asistente |
+| `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_API_BASE_URL`, `WHATSAPP_GRAPH_VERSION` | api, worker | ya existen; token de sistema de Booka (parte A) |
+| `META_APP_ID`, `META_EMBEDDED_SIGNUP_CONFIG_ID` | api | M4 |
+| `ASSISTANT_META_TOKEN_KEY` | api, worker | M4: cifra los tokens de los negocios (secreto) |
+
+Con `ASSISTANT_PROVIDER=meta` y faltando credenciales, el proceso no arranca (error claro).
+
+## Alternativas
+
+- **Interruptor global sin proveedor por canal:** más simple, pero cambiar el parámetro desconecta
+  a todos los negocios y obliga a vincular de nuevo. Descartada.
+- **Número de Booka para el asistente con Meta:** no espera a Meta, pero el cliente no habla con
+  "su" negocio; el usuario lo descartó en ADR-0040.
+- **Un webhook distinto para el asistente:** Meta permite una sola URL de callback por app.
+- **Duplicar el cliente de la Graph API en el asistente:** se movería el mismo código dos veces;
+  se comparte en `internal/platform/meta`.
+
+## Consecuencias
+
+- (+) Evolution y Meta conviven; el paso a Meta es por negocio y reversible por parámetro.
+- (+) La lógica del asistente no cambia; sus pruebas cubren los dos proveedores con dobles.
+- (+) Meta da un canal oficial, sin riesgo de bloqueo por WhatsApp Web y sin instancias en memoria.
+- (−) Más configuración y secretos (tokens de negocios cifrados).
+- (−) El Embedded Signup depende de la aprobación de Meta y del frontend (botón y SDK de Facebook).
+- (−) La bandeja pierde la posibilidad de escribir pasadas 24 h con Meta (sin plantillas).

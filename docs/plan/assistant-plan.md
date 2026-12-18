@@ -7,7 +7,8 @@
   BOT4 aprobado y con código en `feature/bot4-assistant-inbox` (bandeja del equipo; probado en el
   celular). BOT2a aprobado y con código en `feature/bot2a-assistant-voice` (notas de voz; evaluación
   con 60 audios 60/60 en fecha y hora; falta el celular). Ninguna fase siguiente empieza sin aprobación.
-- **Decisiones de arquitectura:** ADR-0039 (asistente) y ADR-0040 (número por negocio).
+- **Decisiones de arquitectura:** ADR-0039 (asistente), ADR-0040 (número por negocio) y ADR-0041
+  (Meta y Evolution por parámetro, BOT7; **propuesto**, M0 en `feature/bot7-assistant-meta`).
 - **Nombres:** las fases se llaman BOT0…BOT7 para no confundirlas con los bloques A–E de la
   fase 12.
 
@@ -352,7 +353,7 @@ Más: 30 mensajes y 10 audios por hora por teléfono; 8 vueltas de herramientas 
 | **BOT4** | Pasar a humano: estados, aviso al equipo, API de la bandeja para el portal (frontend) | Un miembro toma, responde y devuelve al bot |
 | **BOT5** | Piloto: QA con número de prueba; después 1–2 negocios reales con su permiso; elegir modelo; fijar topes | Métricas reales de aciertos y costo |
 | **BOT6** | Topes por plan, métricas en el portal, activación general, política de privacidad publicada | Disponible para todos los planes |
-| **BOT7** | Más adelante: migración a la API oficial de Meta | — |
+| **BOT7** | Asistente también por la API oficial de Meta, elegido con `ASSISTANT_PROVIDER` (ADR-0041, §13). Parte A sin esperar a Meta; M4 (Embedded Signup) tras la aprobación de Tech Provider | Evolution intacto; en QA el número de prueba de Meta recibe, responde, agenda con botón y transcribe; aislamiento probado |
 
 Cada fase: rama `feature/*` → PR a `qa` → QA con datos sintéticos → autorización → PROD.
 
@@ -367,3 +368,31 @@ Cada fase: rama `feature/*` → PR a `qa` → QA con datos sintéticos → autor
 | Memoria del servidor con muchas instancias | §6 y `ASSISTANT_MAX_INSTANCES` |
 | Datos personales en Evolution y en proveedores | Sin guardar mensajes en Evolution, logs con retención corta, proveedores sin entrenamiento, aviso y política |
 | Latencia | Cola propia, caché, límites de audio y de vueltas |
+
+## 13. BOT7 — Meta y Evolution por parámetro (ADR-0041)
+
+Pedido del usuario (2026-12-17): el asistente también por la API oficial de Meta, Evolution
+funcionando igual, y un parámetro que elija cuál. Recomendaciones aceptadas: `ASSISTANT_PROVIDER`
+para las vinculaciones nuevas con el proveedor recordado por canal; número propio del negocio
+(con *coexistence*); el mismo asistente para los dos.
+
+**Estado de Meta (2026-12-17):** negocio verificado; app `booking-platform` pasada a Tech Provider
+y **revisión enviada** (acceso avanzado a `whatsapp_business_messaging` y
+`whatsapp_business_management`, hasta ~20 días); app en modo desarrollo; las 6 plantillas de los
+recordatorios están aprobadas solo en la cuenta de **prueba** de Meta (la cuenta real tiene
+`cita_agendada` en revisión).
+
+| Paso | Contenido | Depende de Meta | Criterio de aceptación |
+|---|---|---|---|
+| **M0** | ADR-0041, este apartado, decisiones | No | Usuario aprueba ADR y plan |
+| **M1** | Separar `Gateway` en vinculación y mensajería; `ASSISTANT_PROVIDER`; migración `provider`, `phone_number_id`, `waba_id`; Evolution sin cambios de comportamiento | No | Toda la suite actual pasa igual; el tope de instancias cuenta solo Evolution |
+| **M2** | `internal/platform/meta` (cliente Graph movido desde notificaciones); mensajería: texto, botones, descarga de audio; clasificación de errores | No | Pruebas con servidor simulado de Meta; recordatorios por Meta siguen pasando |
+| **M3** | Webhook único `/webhooks/whatsapp` enrutado por `phone_number_id` (Booka → notificaciones, canal → asistente) | No | Firma verificada una vez; número desconocido ignorado; idempotencia por `wamid` |
+| **M5** | Ventana de 24 h en la bandeja (409 `WINDOW_CLOSED`); vinculación por administrador a un número de la cuenta de Booka | No | Pruebas de la ventana; solo el administrador de la plataforma vincula así |
+| **M6** | Contrato OpenAPI, integración, seguridad; QA con el número de prueba de Meta y datos sintéticos | No (sí la app publicada o el número de prueba) | Recibir, responder, agendar con botón y transcribir por Meta en QA |
+| **M4** | Embedded Signup (backend: canje del código, token cifrado, registro, suscripción, desvincular, monitor de calidad); especificación y prompt para el frontend | **Sí** (Tech Provider aprobado) | Un negocio de prueba conecta su número desde el portal |
+| **M7** | Variables y secretos en `.env.example` y compose; documentación de operación | No | `task check`; guía de configuración |
+
+**Tareas del usuario en Meta:** esperar la revisión y responder lo que pidan; crear en la cuenta
+real las otras 5 plantillas (textos con frase de cierre: Meta no acepta variables al final);
+publicar la app tras la aprobación; generar el token de sistema de Booka si hace falta.

@@ -2640,3 +2640,28 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - **Clave de OpenAI:** el usuario la pegó en el chat; queda en el `.env` local (fuera de Git). Se le
   recomendó revocarla al terminar las pruebas locales y crear otra para QA directo en el servidor.
 - **Sigue:** prueba en el celular; luego el PR único a `qa` (con autorización).
+
+## 2026-12-17 · BOT2a · Vinculación sin logout y reapertura (local)
+
+- **Estado:** 🟡 Commit `4eb2840` en `feature/bot2a-assistant-voice`. Falta ver en el celular que el
+  canal se conecte solo (WhatsApp bloqueó las vinculaciones ese día).
+- **Problema:** el celular decía "vinculado" y no llegaban mensajes. Evolution 2.4.0-rc2 deja
+  `isDeleting` tras un logout y nunca reconecta esa instancia; además guarda `connecting`, así que
+  la API y el monitor no lo veían.
+- **Cambio:** la vinculación recrea la instancia en vez de hacer logout (reintenta mientras
+  Evolution libera el nombre); el adaptador lee el estado en vivo (`connectionState`); el monitor,
+  cada 5 minutos, reabre una vez la sesión de un número vinculado que quedó cerrado.
+- **Decisiones:** `decisions.md` (2026-12-17 · BOT2a — Vinculación sin logout). ADR-0040 actualizado.
+- **Pruebas:** `test-results.md` (2026-12-17 · BOT2a · Vinculación sin logout).
+- **Hallazgo de producto (P73):** el código de vinculación de Evolution cambia cada ~45 s.
+
+## 2026-12-17 · BOT7 · M0 — Meta y Evolution por parámetro (documentación)
+
+- **Estado:** 🟡 ADR-0041 **propuesto** y plan §13 en `feature/bot7-assistant-meta` (nace de
+  BOT2a). Sin código. Espera la aprobación del usuario (P69).
+- **Meta:** revisión de la cuenta (solo lectura); el usuario pasó la app a Tech Provider y envió la
+  revisión de permisos (P70). Plantillas solo en la cuenta de prueba (P71).
+- **Archivos:** `docs/adr/0041-assistant-meta-cloud-api.md`, `docs/adr/README.md`,
+  `docs/plan/assistant-plan.md` (§11 y §13), `decisions.md`, `pending-questions.md`, este archivo,
+  `next-task.md`.
+- **Sigue:** con la aprobación, M1 (separar vinculación y mensajería, `ASSISTANT_PROVIDER`).

@@ -531,3 +531,20 @@ aparecieron más o menos cada hora), Evolution **no reconecta** y además **no a
   webhook (el celular cerró la sesión) nunca se reabre.
 - **El monitor pasa de 15 a 5 minutos** (`MonitorInterval`): con cortes cada hora, 15 minutos sin
   asistente era mucho. Es una consulta por canal activo.
+
+## 2026-12-17 · BOT7 M0 — Asistente con Meta y Evolution por parámetro (pedido y recomendaciones aceptadas por el usuario)
+
+- El usuario pidió el asistente también con la API oficial de Meta, **Evolution funcionando igual**
+  y un **parámetro** que elija cuál. Aceptó: `ASSISTANT_PROVIDER` para las vinculaciones nuevas con
+  el proveedor guardado por canal (cambiarlo no desconecta a nadie); número propio de cada negocio
+  en Meta, con *coexistence*; el mismo asistente para los dos. Detalle en ADR-0041 (propuesto).
+- **Revisión de la cuenta de Meta (solo lectura, autorizada):** negocio verificado, app con
+  WhatsApp y webhook, en modo desarrollo, sin acceso avanzado; no era Tech Provider. Las 6
+  plantillas aprobadas estaban solo en la cuenta de prueba de Meta.
+- **El usuario pasó la app a Tech Provider** (irreversible; recomendado en el chat: Booka atiende a
+  otros negocios y la app no estaba publicada) y **envió la revisión** con
+  `whatsapp_business_messaging`, `whatsapp_business_management` y `public_profile`
+  (`business_management` se quitó por no usarse). Facebook Login: "No" (el Embedded Signup se
+  construye tras la aprobación). Encargados declarados: DigitalOcean, Anthropic, OpenAI y Resend
+  (Estados Unidos); responsable en Colombia.
+- Plan: parte A (M1–M3, M5–M7) sin esperar a Meta; M4 (Embedded Signup) después de la aprobación.

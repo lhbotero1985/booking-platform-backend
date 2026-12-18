@@ -2460,3 +2460,15 @@ Rama `feature/phase13-prod-stack` (desde `qa` `ee56712`).
 | `task check` | ✅ | build, vet, lint (0 issues), pruebas, `govulncheck` sin vulnerabilidades. |
 | `task sqlc:check` | ✅ | |
 | `task test:integration` (suite completa) | ✅ | 62 paquetes, incluida `migrate` (Up/Down/Up con 00061). La primera corrida falló solo en `TestEveryRouteIsDocumented` porque empezó antes de documentar las rutas en OpenAPI; repetida con todo: ✅. Tras corregir la paginación, las de integración del asistente se repitieron: ✅. |
+
+## 2026-12-17 · BOT2a · Vinculación sin logout y reapertura de números cerrados (commit `4eb2840`)
+
+| Prueba | Resultado | Detalle |
+|---|---|---|
+| Celular: nota de voz real (ogg/opus, 8 s) | ✅ | Transcripción DONE sin dudas, propuesta de cita en ~7 s; en la base solo el texto, `media` NULL; uso: 1 transcripción, 8 s. |
+| Hallazgo en Evolution de QA (solo lectura) | ❌ → corregido | `logoutInstance` deja `isDeleting=true` para siempre: tras el logout que hacía la vinculación por código, Evolution no reconectaba ni tras el 515 ni en los cortes (logs ≈ cada hora) y dejaba `connecting` guardado. |
+| `go test ./internal/platform/evolution/ ./internal/modules/assistant/...` | ✅ | `TestConnectionState`, `TestFetchInstanceUsesTheLiveState`, `TestResetInstanceWaitsForTheName`, `TestLinkPairingCodeAfterQR` (sin logout, recreación, reconecta tras un corte), `TestLinkPairingCodeResetFails`, `TestMonitorReopensAClosedNumber`. |
+| Mutaciones | ✅ | Volver al logout → fallan `TestLinkPairingCodeAfterQR` y `TestLinkPairingCodeResetFails`; quitar la reapertura → falla `TestMonitorReopensAClosedNumber`. |
+| `task check` | ✅ | 1.ª corrida: 2 avisos gosec G705 en el servidor de prueba (falso positivo, `nolint` con motivo); 2.ª: 0 issues, sin vulnerabilidades. |
+| Evolution real (instancia de prueba, no `booka-qa`) | ✅ parcial | Pedir código tras un QR: la API borró y recreó la instancia (`REMOVED`) y quedó `isDeleting: false`. |
+| Celular: vincular y ver la reconexión sola | ⏳ | WhatsApp rechazó todos los códigos ("No se puede vincular el dispositivo"; Evolution recibió 401 sin intento del celular): bloqueo temporal por los muchos intentos del día. Se repite otro día. |
