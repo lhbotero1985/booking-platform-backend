@@ -707,8 +707,21 @@ func TestAssistantConfig(t *testing.T) {
 	cfg, err = Load(envFrom(qa(map[string]string{"ASSISTANT_PROVIDER": "Meta", "WHATSAPP_ACCESS_TOKEN": "EAAsecretTOKEN1234567890abc",
 		"WHATSAPP_PHONE_NUMBER_ID": "1065403522", "WHATSAPP_APP_SECRET": strings.Repeat("a", 32),
 		"WHATSAPP_WEBHOOK_VERIFY_TOKEN": strings.Repeat("v", 20), "WHATSAPP_ALLOWLIST": "+573001234567"})))
-	if err != nil || cfg.Assistant.Provider != AssistantProviderMeta {
+	if err != nil || cfg.Assistant.Provider != AssistantProviderMeta || cfg.CheckAPI() != nil {
 		t.Errorf("meta: %q %v", cfg.Assistant.Provider, err)
+	}
+	// The worker gets neither the app secret nor the webhook token: it loads, the API refuses.
+	worker, err := Load(envFrom(qa(map[string]string{"ASSISTANT_PROVIDER": "meta", "WHATSAPP_ACCESS_TOKEN": "EAAsecretTOKEN1234567890abc",
+		"WHATSAPP_PHONE_NUMBER_ID": "1065403522", "WHATSAPP_ALLOWLIST": "+573001234567"})))
+	if err != nil || !worker.Assistant.Enabled || worker.Assistant.Provider != AssistantProviderMeta {
+		t.Fatalf("worker: %v", err)
+	}
+	if err := worker.CheckAPI(); err == nil || !strings.Contains(err.Error(), "WHATSAPP_APP_SECRET: is required when ASSISTANT_PROVIDER is meta") {
+		t.Errorf("api without the app secret: %v", err)
+	}
+	worker.Assistant.Enabled = false
+	if err := worker.CheckAPI(); err != nil {
+		t.Errorf("assistant off: %v", err)
 	}
 	// BOT7 M4: Embedded Signup with the app, its configuration, the app secret and the key.
 	tokenKey := "q83vEjRWeJq83vEjRWeJq83vEjRWeJq83vEjRWeJq8w="
@@ -749,8 +762,6 @@ func TestAssistantConfig(t *testing.T) {
 		{map[string]string{"ASSISTANT_TRANSCRIBE_MODEL": "claude-opus-5-5"}, "ASSISTANT_TRANSCRIBE_MODEL"},
 		{map[string]string{"ASSISTANT_PROVIDER": "twilio"}, "ASSISTANT_PROVIDER: must be evolution or meta"},
 		{map[string]string{"ASSISTANT_PROVIDER": "meta"}, "WHATSAPP_ACCESS_TOKEN: is required when ASSISTANT_PROVIDER is meta"},
-		{map[string]string{"ASSISTANT_PROVIDER": "meta", "WHATSAPP_ACCESS_TOKEN": "EAAsecretTOKEN1234567890abc",
-			"WHATSAPP_PHONE_NUMBER_ID": "1065403522"}, "WHATSAPP_APP_SECRET: is required when ASSISTANT_PROVIDER is meta"},
 		{map[string]string{"ASSISTANT_META_TOKEN_KEY": "short secret!"}, "ASSISTANT_META_TOKEN_KEY: must be 32 bytes"},
 		{map[string]string{"ASSISTANT_META_TOKEN_KEY": "QUFBQUFBQUE="}, "ASSISTANT_META_TOKEN_KEY: must be 32 bytes"},
 		{map[string]string{"META_APP_ID": "1198691366441065"}, "META_EMBEDDED_SIGNUP_CONFIG_ID: must be"},
