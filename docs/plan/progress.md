@@ -2686,3 +2686,17 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   con la imagen vieja: revirtió y reaplicó la 00062 dos veces en DEV (datos sintéticos; se pierden
   las columnas de audio de mensajes viejos de DEV). Sin efecto fuera de DEV.
 - **Sigue:** M2 (`internal/platform/meta` y la mensajería de Meta).
+
+## 2026-12-17 · BOT7 · M2 — Cliente Graph compartido y mensajería de Meta (local)
+
+- **Estado:** ✅ en `feature/bot7-assistant-meta`.
+- **Hecho:** `internal/platform/meta` (envío, medios, descarga solo desde hosts de Meta,
+  clasificación de errores con `WINDOW_CLOSED`); notificaciones usa el cliente compartido sin
+  cambiar sus pruebas; `assistant/infrastructure/cloudapi` (texto, botones, audio) cableado con el
+  token de Booka en `internal/app/assistant.go`.
+- **Archivos:** `internal/platform/meta/{meta.go,meta_test.go}`,
+  `notifications/infrastructure/whatsapp/client.go`,
+  `assistant/infrastructure/cloudapi/{cloudapi.go,cloudapi_test.go}`, `internal/app/assistant.go`,
+  ADR-0041, `notifications.md`, plan §13.
+- **Pruebas:** ver `docs/testing/test-results.md`.
+- **Sigue:** M3 — webhook único `/webhooks/whatsapp` enrutado por `phone_number_id`.

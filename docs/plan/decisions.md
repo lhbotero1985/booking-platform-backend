@@ -560,3 +560,13 @@ aparecieron más o menos cada hora), Evolution **no reconecta** y además **no a
   en M4.
 - Con `meta` se sigue exigiendo la configuración de Evolution del asistente (canales viejos); se
   revisa en M7.
+
+## 2026-12-17 · BOT7 M2 — Cliente Graph compartido y mensajería de Meta (aprobado: «Si arranca con M2»)
+
+- El cliente de la Graph API se mueve a `internal/platform/meta` y lo usan notificaciones y el
+  asistente; no se duplica.
+- El token de Meta solo se envía a la Graph API y a hosts de medios de Meta (protección contra
+  filtrado del token por una URL de medio manipulada).
+- Menús de más de 3 opciones van como texto con números (WhatsApp admite 3 botones de respuesta).
+- El audio se pide con `phone_number_id`: Meta rechaza un medio de otro número (aislamiento entre
+  negocios).

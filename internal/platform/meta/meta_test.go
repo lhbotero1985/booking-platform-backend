@@ -1,0 +1,163 @@
+package meta
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+const token = "EAAtestTOKENvalue1234567890"
+
+func newClient(t *testing.T, h http.HandlerFunc) (*Client, *httptest.Server) {
+	t.Helper()
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	return New(Config{BaseURL: srv.URL, GraphVersion: "v23.0", AccessToken: token}), srv
+}
+
+func TestSend(t *testing.T) {
+	var path, auth string
+	var got Message
+	c, _ := newClient(t, func(w http.ResponseWriter, r *http.Request) {
+		path, auth = r.URL.Path, r.Header.Get("Authorization")
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &got)
+		_, _ = io.WriteString(w, `{"messages":[{"id":"wamid.1"}]}`)
+	})
+	m := NewMessage("+573001234567", "text")
+	m.Text = &Text{Body: "hola"}
+	id, err := c.Send(context.Background(), "100000000000001", m)
+	if err != nil || id != "wamid.1" {
+		t.Fatalf("%q %v", id, err)
+	}
+	if path != "/v23.0/100000000000001/messages" || auth != "Bearer "+token {
+		t.Errorf("%s %q", path, auth)
+	}
+	if got.To != "573001234567" || got.MessagingProduct != "whatsapp" || got.RecipientType != "individual" || got.Text.Body != "hola" {
+		t.Errorf("%+v", got)
+	}
+}
+
+func TestClassify(t *testing.T) {
+	cases := []struct {
+		status    int
+		body      string
+		code      string
+		permanent bool
+	}{
+		{401, `{"error":{"code":190}}`, CodeAuth, false},
+		{429, `{"error":{"code":130429}}`, CodeRateLimited, false},
+		{400, `{"error":{"code":131030,"message":"+573001234567 not allowed"}}`, CodeRecipientNotAllowed, true},
+		{400, `{"error":{"code":131026}}`, CodeRecipientUnavailable, true},
+		{400, `{"error":{"code":131047}}`, CodeWindowClosed, true},
+		{404, `{"error":{"code":132001}}`, CodeTemplateInvalid, true},
+		{503, `down`, CodeProvider, false},
+		{403, `{"error":{"code":10}}`, CodePermission, false},
+		{400, `{"error":{"code":100,"fbtrace_id":"T1"}}`, "META_100", true},
+		{200, `{"messages":[]}`, CodeUnexpected, false},
+	}
+	for _, tc := range cases {
+		c, _ := newClient(t, func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(tc.status)
+			_, _ = io.WriteString(w, tc.body)
+		})
+		_, err := c.Send(context.Background(), "1", NewMessage("+573001234567", "text"))
+		var e *Error
+		if !errors.As(err, &e) || e.Code != tc.code || e.Permanent != tc.permanent {
+			t.Errorf("%d %s: %v", tc.status, tc.body, err)
+			continue
+		}
+		if e.Rejected() != strings.HasPrefix(tc.code, "META_") {
+			t.Errorf("%s: Rejected = %v", tc.code, e.Rejected())
+		}
+		if msg := err.Error(); strings.Contains(msg, token) || strings.Contains(msg, "3001234567") {
+			t.Errorf("error leaks data: %s", msg)
+		}
+	}
+}
+
+func TestUnreachableAndConfig(t *testing.T) {
+	srv := httptest.NewServer(http.NotFoundHandler())
+	srv.Close()
+	c := New(Config{BaseURL: srv.URL, GraphVersion: "v23.0", AccessToken: token})
+	_, err := c.Send(context.Background(), "100000000000001", NewMessage("+57300", "text"))
+	var e *Error
+	if !errors.As(err, &e) || e.Code != CodeUnreachable || e.Permanent {
+		t.Fatalf("%v", err)
+	}
+	if strings.Contains(err.Error(), "100000000000001") || strings.Contains(err.Error(), token) {
+		t.Errorf("leaks the URL: %v", err)
+	}
+	c = New(Config{BaseURL: "://bad", GraphVersion: "v23.0", AccessToken: token})
+	if _, err := c.Send(context.Background(), "1", NewMessage("+57300", "text")); !errors.As(err, &e) || e.Code != CodeConfig || !e.Permanent {
+		t.Errorf("bad endpoint: %v", err)
+	}
+}
+
+func TestMediaAndDownload(t *testing.T) {
+	var mediaQuery, dlAuth string
+	var base string
+	c, srv := newClient(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v23.0/m-1":
+			mediaQuery = r.URL.RawQuery
+			_, _ = io.WriteString(w, `{"url":"`+base+`/file/m-1","mime_type":"audio/ogg; codecs=opus","file_size":5,"id":"m-1"}`)
+		case "/file/m-1":
+			dlAuth = r.Header.Get("Authorization")
+			_, _ = io.WriteString(w, "OGG!!")
+		default:
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = io.WriteString(w, `{"error":{"code":100}}`)
+		}
+	})
+	base = srv.URL
+	ctx := context.Background()
+	m, err := c.Media(ctx, "100000000000001", "m-1")
+	if err != nil || m.MIMEType != "audio/ogg; codecs=opus" || m.FileSize != 5 {
+		t.Fatalf("%+v %v", m, err)
+	}
+	if mediaQuery != "phone_number_id=100000000000001" {
+		t.Errorf("media query %q", mediaQuery)
+	}
+	data, err := c.Download(ctx, m.URL, 1<<20)
+	if err != nil || string(data) != "OGG!!" || dlAuth != "Bearer "+token {
+		t.Fatalf("%q %v %q", data, err, dlAuth)
+	}
+	// Over the limit.
+	var e *Error
+	if _, err := c.Download(ctx, m.URL, 3); !errors.As(err, &e) || e.Code != CodeTooLarge || !e.Permanent {
+		t.Errorf("limit: %v", err)
+	}
+	// Unknown media.
+	if _, err := c.Media(ctx, "1", "nope"); !errors.As(err, &e) || e.Code != "META_100" {
+		t.Errorf("unknown media: %v", err)
+	}
+}
+
+// The token is never sent outside Meta: a media URL on another host is refused before any call.
+func TestDownloadOnlyFromMeta(t *testing.T) {
+	called := false
+	other := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { called = true }))
+	t.Cleanup(other.Close)
+	c := New(Config{BaseURL: "https://graph.facebook.com", GraphVersion: "v23.0", AccessToken: token})
+	for _, u := range []string{other.URL + "/x", "http://lookaside.fbsbx.com/x", "https://evil.example/x", "https://lookaside.fbsbx.com.evil.example/x",
+		"https://user@lookaside.fbsbx.com/x", "::bad"} {
+		var e *Error
+		if _, err := c.Download(context.Background(), u, 10); !errors.As(err, &e) || e.Code != CodeMediaHost || !e.Permanent {
+			t.Errorf("%s: %v", u, err)
+		}
+	}
+	if called {
+		t.Fatal("the token went to another host")
+	}
+	for _, u := range []string{"https://lookaside.fbsbx.com/whatsapp_business/attachments/?mid=1", "https://scontent.whatsapp.net/v/x"} {
+		if !c.mediaHost(u) {
+			t.Errorf("%s refused", u)
+		}
+	}
+}

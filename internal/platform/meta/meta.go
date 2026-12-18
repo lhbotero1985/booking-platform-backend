@@ -1,0 +1,337 @@
+// Package meta is the client of the WhatsApp Cloud API of Meta (Graph API), shared by the
+// notifications (Booka's number: templates and replies) and the WhatsApp assistant (the
+// businesses' numbers: text, buttons and voice notes) — ADR-0041 §4.
+//
+// Secrets: the access token travels only in the Authorization header, and only to the Graph API
+// or to Meta's media hosts; it is never logged and never part of an error. Errors carry Meta's
+// numeric code and trace id, not Meta's text (which may quote the recipient).
+package meta
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+)
+
+// Error codes (Error.Code).
+const (
+	CodeUnreachable          = "PROVIDER_UNREACHABLE" // network failure or timeout
+	CodeConfig               = "CONFIG_INVALID"       // the endpoint cannot be built
+	CodeAuth                 = "AUTH_FAILED"          // token rejected (retried: it may be replaced)
+	CodeRateLimited          = "RATE_LIMITED"
+	CodeRecipientNotAllowed  = "RECIPIENT_NOT_ALLOWED" // not a registered recipient of a test number
+	CodeRecipientUnavailable = "RECIPIENT_UNAVAILABLE" // not on WhatsApp, or cannot receive
+	CodeWindowClosed         = "WINDOW_CLOSED"         // free text more than 24 h after the customer wrote
+	CodeTemplateInvalid      = "TEMPLATE_INVALID"
+	CodeProvider             = "PROVIDER_ERROR" // Meta's own failure
+	CodePermission           = "PERMISSION_DENIED"
+	CodeUnexpected           = "UNEXPECTED_RESPONSE"
+	CodeTooLarge             = "TOO_LARGE"  // a media file over the limit
+	CodeMediaHost            = "MEDIA_HOST" // a media URL outside Meta's hosts
+	CodeRequestPrefix        = "META_"      // META_<code>: Meta refused the request itself
+)
+
+// Error is a failed call.
+type Error struct {
+	Code      string
+	Permanent bool // retrying the same call cannot succeed
+	Status    int  // HTTP status; 0 when Meta was not reached
+	MetaCode  int
+	Trace     string
+	err       error
+}
+
+func (e *Error) Error() string {
+	if e.Status == 0 {
+		return fmt.Sprintf("meta: %s: %v", e.Code, e.err)
+	}
+	return fmt.Sprintf("meta: %s: http %d, meta code %d, trace %q", e.Code, e.Status, e.MetaCode, e.Trace)
+}
+
+func (e *Error) Unwrap() error { return e.err }
+
+// Rejected reports whether Meta refused the request itself (a META_<code> error).
+func (e *Error) Rejected() bool { return strings.HasPrefix(e.Code, CodeRequestPrefix) }
+
+// Config of the client.
+type Config struct {
+	BaseURL      string // https://graph.facebook.com
+	GraphVersion string // v23.0
+	AccessToken  string
+	// HTTPClient defaults to a client with a 15-second timeout.
+	HTTPClient *http.Client
+}
+
+// Client calls the Graph API.
+type Client struct {
+	cfg  Config
+	http *http.Client
+}
+
+// New builds the client.
+func New(cfg Config) *Client {
+	h := cfg.HTTPClient
+	if h == nil {
+		h = &http.Client{Timeout: 15 * time.Second}
+	}
+	return &Client{cfg: cfg, http: h}
+}
+
+// Message is a message of the Cloud API (POST /{phone-number-id}/messages).
+type Message struct {
+	MessagingProduct string       `json:"messaging_product"`
+	RecipientType    string       `json:"recipient_type"`
+	To               string       `json:"to"`
+	Type             string       `json:"type"`
+	Template         *Template    `json:"template,omitempty"`
+	Text             *Text        `json:"text,omitempty"`
+	Interactive      *Interactive `json:"interactive,omitempty"`
+}
+
+// Template is an approved template with its parameters.
+type Template struct {
+	Name       string      `json:"name"`
+	Language   Language    `json:"language"`
+	Components []Component `json:"components,omitempty"`
+}
+
+// Language of a template.
+type Language struct {
+	Code string `json:"code"`
+}
+
+// Component of a template (body or button).
+type Component struct {
+	Type       string      `json:"type"`
+	SubType    string      `json:"sub_type,omitempty"` // buttons: quick_reply
+	Index      string      `json:"index,omitempty"`    // buttons: "0", "1"…
+	Parameters []Parameter `json:"parameters"`
+}
+
+// Parameter of a component.
+type Parameter struct {
+	Type    string `json:"type"`
+	Text    string `json:"text,omitempty"`
+	Payload string `json:"payload,omitempty"`
+}
+
+// Text is a free-text message.
+type Text struct {
+	PreviewURL bool   `json:"preview_url"`
+	Body       string `json:"body"`
+}
+
+// Interactive is a message with reply buttons (at most 3).
+type Interactive struct {
+	Type   string            `json:"type"` // button
+	Header *InteractiveTitle `json:"header,omitempty"`
+	Body   InteractiveText   `json:"body"`
+	Footer *InteractiveText  `json:"footer,omitempty"`
+	Action Action            `json:"action"`
+}
+
+// InteractiveTitle is the header of an interactive message.
+type InteractiveTitle struct {
+	Type string `json:"type"` // text
+	Text string `json:"text"`
+}
+
+// InteractiveText is the body or footer of an interactive message.
+type InteractiveText struct {
+	Text string `json:"text"`
+}
+
+// Action holds the reply buttons.
+type Action struct {
+	Buttons []ReplyButton `json:"buttons"`
+}
+
+// ReplyButton is one reply button.
+type ReplyButton struct {
+	Type  string `json:"type"` // reply
+	Reply Reply  `json:"reply"`
+}
+
+// Reply is the id (returned when tapped) and the title of a reply button.
+type Reply struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+}
+
+// NewMessage starts a message to an E.164 number (the "+" is dropped, as Meta expects).
+func NewMessage(to, typ string) Message {
+	return Message{MessagingProduct: "whatsapp", RecipientType: "individual", To: strings.TrimPrefix(to, "+"), Type: typ}
+}
+
+type metaError struct {
+	Code      int    `json:"code"`
+	Subcode   int    `json:"error_subcode"`
+	FBTraceID string `json:"fbtrace_id"`
+}
+
+// Send sends m from the number phoneNumberID and returns Meta's message id (wamid).
+func (c *Client) Send(ctx context.Context, phoneNumberID string, m Message) (string, error) {
+	body, err := json.Marshal(m)
+	if err != nil {
+		return "", err
+	}
+	var out struct {
+		Messages []struct {
+			ID string `json:"id"`
+		} `json:"messages"`
+	}
+	status, raw, err := c.do(ctx, http.MethodPost, c.graph(url.PathEscape(phoneNumberID)+"/messages"), body, 1<<20)
+	if err != nil {
+		return "", err
+	}
+	_ = json.Unmarshal(raw, &out) // a non-JSON answer is classified by the status below
+	if status >= 200 && status < 300 && len(out.Messages) > 0 && out.Messages[0].ID != "" {
+		return out.Messages[0].ID, nil
+	}
+	return "", classify(status, raw)
+}
+
+// Media is what Meta says about a media file: where to download it (a short-lived URL that also
+// needs the token) and its type.
+type Media struct {
+	URL      string `json:"url"`
+	MIMEType string `json:"mime_type"`
+	FileSize int64  `json:"file_size"`
+}
+
+// Media reads a media file received by the number phoneNumberID (Meta checks that it belongs to
+// that number).
+func (c *Client) Media(ctx context.Context, phoneNumberID, mediaID string) (Media, error) {
+	u := c.graph(url.PathEscape(mediaID)) + "?phone_number_id=" + url.QueryEscape(phoneNumberID)
+	status, raw, err := c.do(ctx, http.MethodGet, u, nil, 64<<10)
+	if err != nil {
+		return Media{}, err
+	}
+	var m Media
+	if status < 200 || status >= 300 {
+		return Media{}, classify(status, raw)
+	}
+	if json.Unmarshal(raw, &m) != nil || m.URL == "" {
+		return Media{}, &Error{Code: CodeUnexpected, Status: status}
+	}
+	return m, nil
+}
+
+// Download fetches a media URL given by Media, up to limit bytes. The token is only sent to
+// Meta's hosts (or to the Graph API's own host, for tests).
+func (c *Client) Download(ctx context.Context, mediaURL string, limit int64) ([]byte, error) {
+	if !c.mediaHost(mediaURL) {
+		return nil, &Error{Code: CodeMediaHost, Permanent: true, err: errors.New("media URL outside Meta")}
+	}
+	status, raw, err := c.do(ctx, http.MethodGet, mediaURL, nil, limit)
+	if err != nil {
+		return nil, err
+	}
+	if status < 200 || status >= 300 {
+		return nil, classify(status, raw)
+	}
+	return raw, nil
+}
+
+func (c *Client) mediaHost(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.User != nil {
+		return false
+	}
+	host := u.Hostname()
+	if b, err := url.Parse(c.cfg.BaseURL); err == nil && b.Host != "" && u.Host == b.Host && u.Scheme == b.Scheme {
+		return true
+	}
+	return u.Scheme == "https" && (host == "lookaside.fbsbx.com" || strings.HasSuffix(host, ".fbsbx.com") ||
+		host == "graph.facebook.com" || strings.HasSuffix(host, ".whatsapp.net"))
+}
+
+func (c *Client) graph(path string) string {
+	return c.cfg.BaseURL + "/" + c.cfg.GraphVersion + "/" + path
+}
+
+// do makes the call; the answer over limit is an error (TOO_LARGE).
+func (c *Client) do(ctx context.Context, method, u string, body []byte, limit int64) (int, []byte, error) {
+	var r io.Reader
+	if body != nil {
+		r = bytes.NewReader(body)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, u, r)
+	if err != nil {
+		return 0, nil, &Error{Code: CodeConfig, Permanent: true, err: errors.New("invalid endpoint")}
+	}
+	req.Header.Set("Authorization", "Bearer "+c.cfg.AccessToken)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := c.http.Do(req) //nolint:gosec // G704: the URL is the Graph API or a checked Meta media host
+	if err != nil {
+		// The error names the URL (ids, no token); the cause class is enough.
+		return 0, nil, &Error{Code: CodeUnreachable, err: unwrapTransport(err)}
+	}
+	defer func() { _ = resp.Body.Close() }()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	if err != nil {
+		return 0, nil, &Error{Code: CodeUnreachable, err: err}
+	}
+	if int64(len(raw)) > limit {
+		return resp.StatusCode, nil, &Error{Code: CodeTooLarge, Permanent: true, Status: resp.StatusCode}
+	}
+	return resp.StatusCode, raw, nil
+}
+
+// unwrapTransport drops the *url.Error wrapper (method and URL) and keeps the cause.
+func unwrapTransport(err error) error {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		return ue.Err
+	}
+	return err
+}
+
+// classify maps Meta's answer to an Error (developers.facebook.com, WhatsApp Cloud API error
+// codes). Throttling and Meta's own failures are retried; everything about the request, the
+// recipient or the template is permanent. A rejected token is retried: once the token is
+// replaced the pending messages go out.
+func classify(status int, raw []byte) error {
+	var body struct {
+		Error *metaError `json:"error"`
+	}
+	_ = json.Unmarshal(raw, &body)
+	code, trace := 0, ""
+	if body.Error != nil {
+		code, trace = body.Error.Code, body.Error.FBTraceID
+	}
+	mk := func(c string, permanent bool) error {
+		return &Error{Code: c, Permanent: permanent, Status: status, MetaCode: code, Trace: trace}
+	}
+	switch {
+	case code == 190 || status == http.StatusUnauthorized:
+		return mk(CodeAuth, false)
+	case code == 4 || code == 80007 || code == 130429 || code == 131048 || code == 131056 || status == http.StatusTooManyRequests:
+		return mk(CodeRateLimited, false)
+	case code == 131030:
+		return mk(CodeRecipientNotAllowed, true)
+	case code == 131026:
+		return mk(CodeRecipientUnavailable, true)
+	case code == 131047:
+		return mk(CodeWindowClosed, true)
+	case code >= 132000 && code < 133000:
+		return mk(CodeTemplateInvalid, true)
+	case code == 131000 || code == 1 || code == 2 || status >= 500 || status == 0:
+		return mk(CodeProvider, false)
+	case status == http.StatusForbidden || code == 10 || code == 200:
+		return mk(CodePermission, false)
+	case status >= 400:
+		return mk(fmt.Sprintf("%s%d", CodeRequestPrefix, code), true)
+	default:
+		return mk(CodeUnexpected, false)
+	}
+}

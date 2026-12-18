@@ -1,6 +1,13 @@
 # Siguiente tarea
 
 ## Última tarea completada
+**2026-12-17 — BOT7 M2 en `feature/bot7-assistant-meta`:** cliente Graph compartido
+(`internal/platform/meta`) usado por notificaciones y por el asistente; mensajería del asistente
+por Meta (texto, botones, audio). `task check` e integración ✅.
+**Sigue:** M3 — webhook único `/webhooks/whatsapp` enrutado por `phone_number_id` (número de
+Booka → notificaciones; número de un negocio → asistente), firma verificada una vez,
+idempotencia por `wamid`.
+
 **2026-12-17 — BOT7 M1 en `feature/bot7-assistant-meta`:** cada canal guarda su proveedor
 (migración 00063); `Gateway` separado en `Linker` y `Messenger`; `ASSISTANT_PROVIDER`
 (evolution|meta, defecto evolution); con `meta` el dueño recibe 409

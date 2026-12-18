@@ -1,0 +1,129 @@
+// Package cloudapi adapts the Graph client (internal/platform/meta) to the assistant's
+// application.Messenger (BOT7, ADR-0041 §2): the messages of the numbers served by Meta's
+// WhatsApp Cloud API, addressed by their phone number id.
+package cloudapi
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/application"
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/domain"
+	"github.com/lhbotero1985/booking-platform-backend/internal/platform/meta"
+)
+
+// Limits of an interactive message with reply buttons (WhatsApp Cloud API).
+const (
+	maxButtons     = 3
+	maxButtonTitle = 20
+	maxButtonID    = 256
+	maxHeader      = 60
+	maxBody        = 1024
+	maxFooter      = 60
+	maxText        = 4096
+	// maxAudio bounds a downloaded voice note (WhatsApp audio is at most 16 MB).
+	maxAudio = 16 << 20
+)
+
+// CodeNoMedia is the error of a voice note without a usable reference.
+const CodeNoMedia = "NO_MEDIA"
+
+// Messenger implements application.Messenger.
+type Messenger struct{ c *meta.Client }
+
+// New builds the adapter.
+func New(c *meta.Client) *Messenger { return &Messenger{c: c} }
+
+var _ application.Messenger = (*Messenger)(nil)
+
+// SendText implements application.Messenger.
+func (m *Messenger) SendText(ctx context.Context, line, to, text string) (string, error) {
+	msg := meta.NewMessage(to, "text")
+	msg.Text = &meta.Text{Body: cut(text, maxText)}
+	return m.c.Send(ctx, line, msg)
+}
+
+// SendButtons implements application.Messenger: reply buttons (at most 3); a menu with more is
+// refused (CodeGatewayRejected), so the assistant sends its text, which has the numbers.
+func (m *Messenger) SendButtons(ctx context.Context, line, to, title, text, footer string, buttons []domain.Button) (string, error) {
+	if len(buttons) == 0 || len(buttons) > maxButtons || strings.TrimSpace(text) == "" {
+		return "", &meta.Error{Code: application.CodeGatewayRejected, Permanent: true}
+	}
+	in := &meta.Interactive{Type: "button", Body: meta.InteractiveText{Text: cut(text, maxBody)}}
+	if t := strings.TrimSpace(title); t != "" {
+		in.Header = &meta.InteractiveTitle{Type: "text", Text: cut(t, maxHeader)}
+	}
+	if f := strings.TrimSpace(footer); f != "" {
+		in.Footer = &meta.InteractiveText{Text: cut(f, maxFooter)}
+	}
+	for _, b := range buttons {
+		if b.ID == "" || len(b.ID) > maxButtonID {
+			return "", &meta.Error{Code: application.CodeGatewayRejected, Permanent: true}
+		}
+		in.Action.Buttons = append(in.Action.Buttons, meta.ReplyButton{Type: "reply", Reply: meta.Reply{ID: b.ID, Title: cut(b.Label, maxButtonTitle)}})
+	}
+	msg := meta.NewMessage(to, "interactive")
+	msg.Interactive = in
+	return m.c.Send(ctx, line, msg)
+}
+
+// mediaRef is the reference of a voice note received through Meta's webhook: its media id.
+type mediaRef struct {
+	ID string `json:"id"`
+}
+
+// DownloadAudio implements application.Messenger: the media id is read from Meta (which checks
+// it belongs to the number) and the file downloaded; it is kept in memory only.
+func (m *Messenger) DownloadAudio(ctx context.Context, line string, media json.RawMessage) (application.Audio, error) {
+	var ref mediaRef
+	if json.Unmarshal(media, &ref) != nil || ref.ID == "" || strings.ContainsAny(ref.ID, "/?#") {
+		return application.Audio{}, &meta.Error{Code: CodeNoMedia, Permanent: true}
+	}
+	info, err := m.c.Media(ctx, line, ref.ID)
+	if err != nil {
+		return application.Audio{}, err
+	}
+	if info.FileSize > maxAudio {
+		return application.Audio{}, &meta.Error{Code: meta.CodeTooLarge, Permanent: true}
+	}
+	data, err := m.c.Download(ctx, info.URL, maxAudio)
+	if err != nil {
+		return application.Audio{}, err
+	}
+	return application.Audio{Data: data, MIME: info.MIMEType}, nil
+}
+
+// Permanent implements application.Messenger.
+func (m *Messenger) Permanent(err error) bool {
+	var e *meta.Error
+	return errors.As(err, &e) && e.Permanent
+}
+
+// Code implements application.Messenger: a request Meta refused (META_<code>) is
+// CodeGatewayRejected, so refused buttons go out as text.
+func (m *Messenger) Code(err error) string {
+	var e *meta.Error
+	switch {
+	case err == nil:
+		return ""
+	case errors.As(err, &e) && e.Rejected():
+		return application.CodeGatewayRejected
+	case errors.As(err, &e):
+		return e.Code
+	case errors.Is(err, context.DeadlineExceeded):
+		return "TIMEOUT"
+	}
+	return "ERROR"
+}
+
+// cut bounds s to n characters (runes), ending in "…" when cut.
+func cut(s string, n int) string {
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	r := []rune(s)
+	return strings.TrimSpace(string(r[:n-1])) + "…"
+}

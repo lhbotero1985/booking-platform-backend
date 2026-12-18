@@ -2487,3 +2487,15 @@ Rama `feature/phase13-prod-stack` (desde `qa` `ee56712`).
 | Migración 00063 down/up en DEV; canal existente queda `evolution` | `task migrate -- down/up` | ✅ |
 | `task check` | build, vet, lint (0 issues), test | ✅; `govulncheck` falló por DNS y al reintentar `task vuln`: sin vulnerabilidades |
 | `task sqlc:check` | `sqlc vet` + `sqlc diff` | ✅ |
+
+## 2026-12-17 · BOT7 · M2 — Cliente Graph compartido y mensajería de Meta
+
+| Prueba | Comando | Resultado |
+|---|---|---|
+| Cliente compartido: envío, 10 clasificaciones de error (incl. 131047 → `WINDOW_CLOSED`), sin filtrar token ni número, inalcanzable, configuración inválida, medio + descarga + límite, token nunca a otro host | `go test ./internal/platform/meta` | ✅ |
+| Notificaciones sobre el cliente compartido (pruebas existentes sin cambios) | `go test ./internal/modules/notifications/...` | ✅ |
+| Adaptador `cloudapi`: texto, botones (recortes de longitud), más de 3 → `REJECTED` sin llamar, rechazo de Meta → `REJECTED`, sin WhatsApp y ventana cerrada permanentes, audio (otro número rechazado, referencias inválidas, archivo > 16 MB) | `go test ./internal/modules/assistant/infrastructure/cloudapi` | ✅ |
+| Punta a punta: el asistente responde un canal Meta (aviso en texto + menú interactivo de 3 botones) desde su `phone_number_id`; Evolution no envía nada | mismo paquete | ✅ |
+| Mutaciones: quitar la verificación de host / no mapear rechazos a `REJECTED` | pruebas nuevas | ❌ detectan ✅ |
+| Integración (notificaciones, recordatorios y asistente) | `go test -tags integration ./internal/app -run 'Notif\|WhatsApp\|Assistant\|Reminder' -count=1` | ✅ (62 s) |
+| `task check` | build, vet, lint, test, vuln | ✅ 0 issues, sin vulnerabilidades (antes: 1 aviso gocritic en una prueba, corregido) |

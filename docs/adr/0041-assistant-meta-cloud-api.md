@@ -132,6 +132,21 @@ Con `ASSISTANT_PROVIDER=meta` y faltando credenciales, el proceso no arranca (er
 - El monitor y la desvinculación no tocan Evolution para un canal Meta; el tope
   `ASSISTANT_MAX_INSTANCES` cuenta solo canales Evolution.
 
+### Implementación de M2 (2026-12-17)
+
+- `internal/platform/meta`: cliente Graph compartido (envío de mensajes, lectura y descarga de
+  medios, clasificación de errores). Notificaciones lo usa sin cambiar su comportamiento; el
+  código de Meta 131047 (fuera de la ventana de 24 h) pasa a `WINDOW_CLOSED`, permanente.
+- El token solo viaja a la Graph API o a hosts de medios de Meta (`*.fbsbx.com`,
+  `*.whatsapp.net`, por https); otra URL se rechaza antes de llamar (`MEDIA_HOST`).
+- `assistant/infrastructure/cloudapi` implementa `Messenger`: texto, botones de respuesta
+  (hasta 3; encabezado 60, cuerpo 1024, pie 60 y título de botón 20 caracteres, recortados con
+  «…»), y audio por id de medio (`{"id": …}`) leído con `phone_number_id` (Meta verifica que el
+  medio sea de ese número), hasta 16 MB. Un menú de más de 3 opciones o un pedido que Meta
+  rechaza (`META_<código>`) es `REJECTED`: el asistente envía el texto con los números.
+- Se cablea con el token de Booka (`WHATSAPP_ACCESS_TOKEN`); los tokens por negocio llegan con
+  M4.
+
 ## Consecuencias
 
 - (+) Evolution y Meta conviven; el paso a Meta es por negocio y reversible por parámetro.

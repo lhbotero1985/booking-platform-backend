@@ -10,6 +10,7 @@ import (
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/application"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/domain"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/infrastructure/claude"
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/infrastructure/cloudapi"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/infrastructure/gateway"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/infrastructure/notice"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/infrastructure/openai"
@@ -20,6 +21,7 @@ import (
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/config"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/evolution"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/mail"
+	"github.com/lhbotero1985/booking-platform-backend/internal/platform/meta"
 )
 
 // AssistantIdentity is what the assistant uses of identity: the authorization of the team's
@@ -55,10 +57,16 @@ func NewAssistantService(cfg config.Config, pool *pgxpool.Pool, jobs postgres.Jo
 	if knowledge != nil && a.OpenAIAPIKey != "" {
 		transcriber = openai.New(openai.Config{APIKey: a.OpenAIAPIKey, Model: a.TranscribeModel})
 	}
+	// BOT7 (ADR-0041): the numbers served by Meta send with Booka's token (WHATSAPP_ACCESS_TOKEN);
+	// without it their messages are not sent (PROVIDER_OFF).
+	var metaMessenger application.Messenger
+	if n := cfg.Notifications; n.WhatsAppConfigured() {
+		metaMessenger = cloudapi.New(meta.New(meta.Config{BaseURL: n.WhatsAppAPIBaseURL, GraphVersion: n.WhatsAppGraphVersion, AccessToken: n.WhatsAppAccessToken}))
+	}
 	logger.Info("whatsapp assistant", slog.Bool("enabled", a.Enabled), slog.Int("max_instances", a.MaxInstances),
 		slog.Int("allowlist", len(a.Allowlist)), slog.Bool("ai", model != nil), slog.String("model", a.Model),
 		slog.String("effort", a.Effort), slog.Bool("voice", transcriber != nil), slog.String("transcribe_model", a.TranscribeModel),
-		slog.String("provider", a.Provider))
+		slog.String("provider", a.Provider), slog.Bool("meta", metaMessenger != nil))
 	gw := gateway.New(
 		evolution.New(evolution.Config{BaseURL: cfg.Notifications.EvolutionAPIURL, APIKey: cfg.Notifications.EvolutionAPIKey}),
 		gateway.Config{WebhookURL: a.WebhookURL, WebhookToken: a.WebhookToken},
@@ -66,6 +74,7 @@ func NewAssistantService(cfg config.Config, pool *pgxpool.Pool, jobs postgres.Jo
 	return application.NewService(application.Deps{
 		Store:       postgres.NewStore(pool, jobs),
 		Gateway:     gw,
+		Meta:        metaMessenger,
 		Model:       model,
 		Knowledge:   knowledge,
 		Booking:     booking,
@@ -80,7 +89,6 @@ func NewAssistantService(cfg config.Config, pool *pgxpool.Pool, jobs postgres.Jo
 			Enabled: a.Enabled, Allowlist: a.Allowlist, MaxInstances: a.MaxInstances, PublicAppURL: cfg.PublicAppURL,
 			MaxMessagesPerHour: a.MaxMessagesPerHour, Provider: domain.Provider(a.Provider),
 		},
-		// Meta's messenger arrives with BOT7 M2; until then a Meta number's messages are not sent.
 	})
 }
 
