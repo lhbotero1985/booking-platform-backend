@@ -39,6 +39,9 @@ type Config struct {
 	// MetaSignup lets the owners connect their own number with Meta's Embedded Signup (BOT7 M4)
 	// when Provider is meta; empty: they cannot.
 	MetaSignup MetaSignupConfig
+	// BookaNumberID is Booka's notifications number (WHATSAPP_PHONE_NUMBER_ID): no business's
+	// assistant can use it, because the webhook keeps its messages in notifications.
+	BookaNumberID string
 }
 
 // Deps of the service.

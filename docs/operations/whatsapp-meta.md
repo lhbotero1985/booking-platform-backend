@@ -125,7 +125,10 @@ Requiere la rama del bot desplegada en ese ambiente (un PR a `qa`, con autorizac
 ### Números de la cuenta de Booka (vinculados por el administrador)
 
 `PUT /api/v1/admin/businesses/{id}/assistant/meta-number` asocia un número que ya está en la
-cuenta de Booka. Para que lleguen sus mensajes, la app debe estar suscrita a esa cuenta **una
+cuenta de Booka. **Nunca el número de notificaciones** (`WHATSAPP_PHONE_NUMBER_ID`): el webhook
+deja sus mensajes en notificaciones (respuestas de los recordatorios) y el asistente no los
+vería; la API lo rechaza con `BOOKA_NUMBER` (también en el Embedded Signup). Se necesitan dos
+números: el de Booka para avisos y uno propio por negocio para su asistente. Para que lleguen sus mensajes, la app debe estar suscrita a esa cuenta **una
 vez**. El Embedded Signup lo hace solo; para la cuenta de Booka se hace a mano:
 
 ```bash

@@ -23,6 +23,10 @@ var (
 const (
 	CodeInvalidID         = "INVALID_ID"
 	CodeUnknownMetaNumber = "UNKNOWN_NUMBER"
+	// CodeBookaNumber: the number is Booka's notifications number (WHATSAPP_PHONE_NUMBER_ID). Its
+	// messages stay in notifications (the reminders' answers), so the assistant would never see
+	// them: a business's assistant needs a number of its own.
+	CodeBookaNumber = "BOOKA_NUMBER"
 )
 
 // AuditMetaLinked is recorded when Booka's team links a Meta number to a business.
@@ -46,8 +50,11 @@ func (s *Service) LinkMetaNumber(ctx context.Context, p identity.Principal, busi
 		return ChannelView{}, err
 	}
 	var verr ValidationError
-	if !metaID.MatchString(in.PhoneNumberID) {
+	switch {
+	case !metaID.MatchString(in.PhoneNumberID):
 		verr.Fields = append(verr.Fields, FieldError{"phoneNumberId", CodeInvalidID})
+	case s.bookaNumber(in.PhoneNumberID):
+		verr.Fields = append(verr.Fields, FieldError{"phoneNumberId", CodeBookaNumber})
 	}
 	if in.WABAID != "" && !metaID.MatchString(in.WABAID) {
 		verr.Fields = append(verr.Fields, FieldError{"wabaId", CodeInvalidID})
@@ -123,4 +130,9 @@ func (s *Service) metaFailed(ctx context.Context, businessID uuid.UUID, err erro
 	}
 	s.logger.ErrorContext(ctx, "assistant meta number not read", slog.String("business_id", businessID.String()), slog.String("code", code))
 	return ErrGateway
+}
+
+// bookaNumber reports whether the number is Booka's notifications number.
+func (s *Service) bookaNumber(phoneNumberID string) bool {
+	return s.cfg.BookaNumberID != "" && phoneNumberID == s.cfg.BookaNumberID
 }

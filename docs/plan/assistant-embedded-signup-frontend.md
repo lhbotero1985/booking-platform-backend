@@ -75,6 +75,7 @@ completo está en `api/openapi.yaml` (operación `connectAssistantMetaNumber` y 
 |---|---|---|
 | 400 | `code` `INVALID_CODE` | "La conexión con Meta venció. Inténtalo de nuevo." (abrir el flujo otra vez) |
 | 400 | `phoneNumberId` `UNKNOWN_NUMBER` | "Ese número no está en la cuenta que elegiste." |
+| 400 | `phoneNumberId` `BOOKA_NUMBER` | "Ese es el número de avisos de Booka; conecta el número de tu negocio." |
 | 400 | `TERMS_NOT_ACCEPTED` / `TERMS_VERSION_OUTDATED` | Pedir aceptar los términos vigentes |
 | 409 | `ASSISTANT_ALREADY_LINKED` | "El negocio ya tiene otro número; desvincúlalo primero." |
 | 409 | `ASSISTANT_NUMBER_IN_USE` | "Ese número ya atiende otro negocio en Booka." |
