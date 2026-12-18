@@ -136,3 +136,20 @@ DEV local (api/worker)                         Servidor QA (174.138.92.121)
    con `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` y `EVAL_REPORT` con **ruta absoluta** (`go test` corre en la
    carpeta del paquete), p. ej. `$(pwd)/docs/testing/assistant-voice-eval-AAAA-MM-DD.md`. Los audios
    quedan en `EVAL_AUDIO_DIR` y no se vuelven a generar.
+
+## BOT7: número de Meta en el montaje local
+
+1. `.env` local: `WHATSAPP_ACCESS_TOKEN` (token del número de prueba, API Setup),
+   `WHATSAPP_APP_SECRET`, `WHATSAPP_WEBHOOK_VERIFY_TOKEN` (aleatorio), `WHATSAPP_PHONE_NUMBER_ID`
+   con un id ficticio distinto del de prueba (si fuera el mismo, el webhook lo mandaría a
+   notificaciones) y `WHATSAPP_ALLOWLIST`. Nunca pegar el token ni el secreto en el chat.
+2. La cuenta de prueba debe tener suscrita la app: `GET/POST /{waba}/subscribed_apps`.
+3. El webhook de la app apunta al dominio de QA: con autorización, ruta temporal en
+   `/opt/booking/qa/qa/Caddyfile` (`reverse_proxy /webhooks/whatsapp booka-local-relay:8099`,
+   escribir con `cat > archivo` para conservar el inodo montado), `docker network connect
+   booking-qa_default booka-local-relay`, `caddy validate` y reinicio de Caddy. Revertir igual.
+4. Administrador sintético: `MSYS_NO_PATHCONV=1 docker exec booking-dev-api-1
+   /usr/local/bin/api admin grant-platform-admin <correo>`; vincular con
+   `PUT /api/v1/admin/businesses/{id}/assistant/meta-number`. El negocio necesita suscripción
+   vigente para que responda la IA.
+5. Desde Git Bash en Windows, enviar JSON con tildes desde Python (UTF-8), no con `curl -d`.

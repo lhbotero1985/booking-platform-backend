@@ -2745,3 +2745,15 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   tiene configurado Meta ni el bot.
 - **Sigue:** prueba real con el número de prueba de Meta (requiere autorización: ruta temporal del
   webhook en QA hacia la API local, o despliegue).
+
+## 2026-12-18 · BOT7 · M6 — Prueba real con Meta
+
+- **Estado:** ✅ en `feature/bot7-assistant-meta`.
+- **Hecho:** prueba de punta a punta con el número de prueba de Meta (ver `test-results.md`);
+  arreglo de compose (`884f15b`): la `api` recibe el token y el id del número de Booka.
+- **QA:** ruta temporal del webhook en Caddy (autorizada) aplicada y revertida; la app quedó
+  suscrita a la cuenta de prueba de Meta.
+- **Meta:** revisión de la app aprobada (2026-12-18).
+- **Sigue:** M7 (variables y secretos, guía de operación con la suscripción `subscribed_apps`);
+  M4 (Embedded Signup) cuando el usuario lo apruebe; el usuario restablece el App Secret (quedó en
+  el chat) y deja vencer el token temporal.

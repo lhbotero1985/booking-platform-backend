@@ -1,6 +1,13 @@
 # Siguiente tarea
 
 ## Última tarea completada
+**2026-12-18 — BOT7 M6 en `feature/bot7-assistant-meta`:** prueba real con el número de prueba de
+Meta y la API local: recibir, botones, paso a persona, IA, nota de voz, bandeja y cita agendada
+con botón ✅. Arreglo de compose: la `api` recibe `WHATSAPP_ACCESS_TOKEN` y
+`WHATSAPP_PHONE_NUMBER_ID`. QA revertido. Meta aprobó la revisión de la app.
+**Sigue:** M7 — variables, secretos y guía de operación (incluida la suscripción de la app a cada
+cuenta de WhatsApp). Luego M4 (Embedded Signup) con aprobación del usuario.
+
 **2026-12-17 — BOT7 M5 en `feature/bot7-assistant-meta`:** la bandeja de un canal Meta solo
 responde dentro de las 24 h del último mensaje del cliente (409 `WINDOW_CLOSED`); el
 administrador de la plataforma vincula un número de la cuenta de Booka a un negocio

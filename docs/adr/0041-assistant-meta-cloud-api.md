@@ -182,6 +182,19 @@ Con `ASSISTANT_PROVIDER=meta` y faltando credenciales, el proceso no arranca (er
 - Migración 00064: la unicidad de `phone_number_id` pasa a un índice parcial sobre canales no
   `REMOVED`, para reutilizar un número desvinculado.
 
+### Implementación de M6 (2026-12-18)
+
+- Seguridad: solo el administrador de la plataforma vincula un número de Meta (el dueño recibe
+  403 auditado), sin asignación masiva; la ruta entra sola en la matriz de credenciales.
+- La `api` de QA y PROD también recibe `WHATSAPP_ACCESS_TOKEN` y `WHATSAPP_PHONE_NUMBER_ID`: los
+  necesita para distinguir el número de Booka en el webhook y para verificar el número al
+  vincular (antes solo los tenía el `worker`).
+- Para recibir eventos, la cuenta de WhatsApp del número debe tener suscrita la app de Booka
+  (`POST /{waba}/subscribed_apps`); la cuenta de prueba de Meta no la tenía. M4 (Embedded Signup)
+  debe hacer esta suscripción al conectar cada número.
+- Prueba real con el número de prueba de Meta y la API local (webhook de QA reenviado de forma
+  temporal): recibir, botones, paso a persona, IA, nota de voz, bandeja y cita agendada con botón.
+
 ## Consecuencias
 
 - (+) Evolution y Meta conviven; el paso a Meta es por negocio y reversible por parámetro.

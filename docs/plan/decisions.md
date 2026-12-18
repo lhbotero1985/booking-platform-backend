@@ -589,3 +589,14 @@ aparecieron más o menos cada hora), Evolution **no reconecta** y además **no a
 - Los términos del asistente quedan aceptados por el administrador que vincula (auditado).
 - Unicidad de `phone_number_id` solo entre canales activos (migración 00064) para poder
   reutilizar un número tras desvincularlo.
+
+## 2026-12-18 · BOT7 M6 — Prueba real con Meta sin desplegar la rama
+
+- La prueba se hizo con la API local: el usuario autorizó una ruta temporal
+  `/webhooks/whatsapp` en el Caddy de QA hacia el túnel, revertida al terminar (copia en
+  `/home/deploy/Caddyfile.bot7-backup`). Se mantiene un solo PR a `qa` con el bot completo.
+- La app `booking-platform` quedó suscrita a la cuenta de prueba de Meta (necesario para recibir
+  sus eventos; inofensivo para QA y PROD).
+- Meta aprobó la revisión de la app (2026-12-18): `whatsapp_business_messaging`,
+  `whatsapp_business_management` y `public_profile`. M4 queda desbloqueado (pendiente: publicar la
+  app y aprobar el inicio de M4).

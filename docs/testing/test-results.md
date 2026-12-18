@@ -2540,3 +2540,22 @@ Rama `feature/phase13-prod-stack` (desde `qa` `ee56712`).
 | Meta describe el número sin teléfono usable → error de pasarela, sin canal | `go test ./internal/modules/assistant/application` | ✅ |
 | Mutaciones: quitar el mapeo HTTP de `ErrWindowClosed`; quitar la validación E.164 | pruebas nuevas | ❌ detectan ✅ |
 | `task check` | build, vet, lint, test, vuln | ✅ 0 issues; `govulncheck` falló por DNS, reintento: sin vulnerabilidades |
+
+## 2026-12-18 · BOT7 · M6 — Prueba real con el número de prueba de Meta
+
+Montaje: API y worker locales (`c71e35a` + compose `884f15b`), base DEV con datos sintéticos
+(«Barbería Meta Local»), número de prueba de Meta vinculado por el administrador; webhook de la app
+→ Caddy de QA (ruta temporal) → túnel → API local. Celular del usuario en la lista del número.
+
+| Paso | Resultado |
+|---|---|
+| Vinculación por el administrador (`PUT …/assistant/meta-number`) con el número real de prueba | ✅ `CONNECTED`, número verificado en Graph |
+| Primer intento: no llegó nada | ❌ la cuenta de prueba no tenía suscrita la app; tras `POST /{waba}/subscribed_apps` ✅ |
+| Texto entrante → aviso de privacidad y menú | ✅ (el nombre del negocio salió con «�»: se creó desde la consola de Windows con otra codificación; corregido el dato, no es un error del bot) |
+| Botones del menú (servicios, citas, persona) | ✅ |
+| «HUMANO» → silencio del bot; «INICIAR» → vuelve | ✅ |
+| IA con disponibilidad real | ✅ tras activar la suscripción del negocio (en `PENDING_PAYMENT` el bot cae al menú: comportamiento esperado) |
+| Nota de voz por Meta | ✅ transcrita («Mejor el sábado a las diez.»), duración 3 s calculada del Ogg |
+| Respuesta desde la bandeja dentro de 24 h | ✅ `SENT`, recibida en el celular; la conversación pasa a persona (esperado) |
+| Agendar con botón | ✅ propuesta → botón «Agendar» → cita `PENDING_CONFIRMATION` sábado 19, 10:00 |
+| Reversión en QA | ✅ Caddyfile original, puente desconectado, `/healthz` 200, webhook de vuelta en la API de QA |
