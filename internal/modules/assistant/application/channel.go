@@ -167,8 +167,17 @@ type ChannelView struct {
 	MetaSignup *MetaSignupView
 }
 
+// currentTerms is the version the owner accepts to link a new number: Meta's terms when the new
+// numbers are served by the Cloud API.
+func (s *Service) currentTerms() string {
+	if s.cfg.Provider == domain.ProviderMeta {
+		return domain.MetaTermsVersion
+	}
+	return domain.TermsVersion
+}
+
 func (s *Service) view(c domain.Channel, found bool) ChannelView {
-	v := ChannelView{Status: StatusUnlinked, CurrentTermsVersion: domain.TermsVersion, Available: s.cfg.Enabled}
+	v := ChannelView{Status: StatusUnlinked, CurrentTermsVersion: s.currentTerms(), Available: s.cfg.Enabled}
 	if s.signupAvailable() {
 		v.MetaSignup = &MetaSignupView{AppID: s.cfg.MetaSignup.AppID, ConfigID: s.cfg.MetaSignup.ConfigID}
 	}

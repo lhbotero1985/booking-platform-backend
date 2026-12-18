@@ -262,6 +262,18 @@ versión):
 >    que escriban queda registrado con su nombre.
 > 7. Puedes desactivar el asistente o desvincular el número cuando quieras.
 
+**Términos para un número conectado con Meta** (versión `meta-v1`, BOT7, 2026-12-18): se usan
+cuando `ASSISTANT_PROVIDER=meta` (Embedded Signup y vinculación por administrador). Son los mismos
+siete puntos de `v1`, con el punto 1 reemplazado por:
+
+> 1. **Conexión oficial.** La conexión usa la API oficial de WhatsApp Business de Meta. Debes
+>    cumplir las políticas de WhatsApp Business y de Meta; Meta puede limitar o bloquear los números
+>    que las incumplan. Booka no responde por las decisiones de Meta sobre tu número. Puedes quitar
+>    el acceso de Booka a tu cuenta de WhatsApp Business en cualquier momento desde Meta.
+
+`v1` queda para los números vinculados con QR (Evolution). Los dueños que aceptaron una versión
+conservan su registro (quién, cuándo y qué versión).
+
 **Política de privacidad de Booka (secciones a agregar):** el asistente de WhatsApp como finalidad
 por cuenta de cada negocio; roles (negocio responsable, Booka encargado, Anthropic y OpenAI
 subencargados); datos tratados (teléfono, nombre, mensajes, transcripciones, citas; el audio no se

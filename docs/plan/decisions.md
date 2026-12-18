@@ -622,3 +622,15 @@ aparecieron más o menos cada hora), Evolution **no reconecta** y además **no a
   actualizar `WHATSAPP_APP_SECRET` en QA/PROD (`docs/operations/whatsapp-meta.md` §7). Se
   recomienda hacerlo antes de abrir el asistente a negocios reales en PROD.
 - Se abre PR #169 (BOT0–BOT7) a `qa`; el PR #168 se cierra como reemplazado.
+
+## 2026-12-18 · BOT7 — Términos `meta-v1` para números conectados con Meta (aprobado: «sí, haz la versión de términos para Meta»)
+
+- Los términos `v1` hablan de Evolution (conexión no oficial). Con `ASSISTANT_PROVIDER=meta`,
+  `currentTermsVersion` es `meta-v1`: los mismos siete puntos con el punto 1 "Conexión oficial"
+  (texto en `assistant-plan.md` §8).
+- `POST …/assistant/channel/meta` exige `meta-v1` (`v1` → `TERMS_VERSION_OUTDATED`); la
+  vinculación por administrador registra `meta-v1`; el QR (`…/link`) sigue con `v1`.
+- Sin migración: `terms_version` admite hasta 20 caracteres. Los canales ya vinculados conservan
+  la versión que aceptaron.
+- El portal nunca construyó el panel con QR: el frontend arranca el panel desde cero solo con Meta
+  (`docs/plan/assistant-frontend-prompt.md`).

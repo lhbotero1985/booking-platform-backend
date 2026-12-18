@@ -77,7 +77,7 @@ func (s *Service) ConnectMeta(ctx context.Context, p identity.Principal, busines
 	switch {
 	case !in.AcceptTerms:
 		verr.Fields = append(verr.Fields, FieldError{"acceptTerms", CodeTermsRequired})
-	case in.TermsVersion != domain.TermsVersion:
+	case in.TermsVersion != domain.MetaTermsVersion:
 		verr.Fields = append(verr.Fields, FieldError{"termsVersion", CodeTermsVersion})
 	}
 	if len(verr.Fields) > 0 {

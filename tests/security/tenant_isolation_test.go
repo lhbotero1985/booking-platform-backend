@@ -25,7 +25,7 @@ import (
 var tenantBodies = map[string]string{
 	"PATCH /api/v1/business/{businessId}/assistant/channel":                                   `{"enabled":false}`,
 	"POST /api/v1/business/{businessId}/assistant/channel/link":                               `{"acceptTerms":true,"termsVersion":"v1"}`,
-	"POST /api/v1/business/{businessId}/assistant/channel/meta":                               `{"code":"c","wabaId":"1","phoneNumberId":"2","acceptTerms":true,"termsVersion":"v1"}`,
+	"POST /api/v1/business/{businessId}/assistant/channel/meta":                               `{"code":"c","wabaId":"1","phoneNumberId":"2","acceptTerms":true,"termsVersion":"meta-v1"}`,
 	"POST /api/v1/business/{businessId}/subscription/checkout":                                `{"plan":"pro","period":"MONTHLY"}`,
 	"PATCH /api/v1/business/{businessId}":                                                     `{"name":"Hackeada","description":"x"}`,
 	"POST /api/v1/business/{businessId}/members":                                              `{"email":"intruso@example.com","role":"OWNER"}`,

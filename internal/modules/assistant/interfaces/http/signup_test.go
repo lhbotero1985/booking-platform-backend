@@ -78,7 +78,7 @@ func TestOwnerConnectsMetaNumber(t *testing.T) {
 		t.Fatalf("channel: %d %s", code, out)
 	}
 
-	body := `{"code":"good-code","wabaId":"300000000000001","phoneNumberId":"300000000000002","acceptTerms":true,"termsVersion":"` + domain.TermsVersion + `"}`
+	body := `{"code":"good-code","wabaId":"300000000000001","phoneNumberId":"300000000000002","acceptTerms":true,"termsVersion":"` + domain.MetaTermsVersion + `"}`
 	if code, _, _ := call(http.MethodPost, prof, "/meta", body); code != http.StatusForbidden {
 		t.Fatalf("professional: %d", code)
 	}

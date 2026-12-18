@@ -103,19 +103,6 @@ Solo pueden conectar los **OWNER** (otros roles: 403).
 
 ## Prompt para el frontend
 
-> En el panel del asistente de WhatsApp del negocio, cuando `GET /api/v1/business/{businessId}/assistant/channel`
-> traiga `metaSignup` (no nulo), reemplaza el QR por un botón "Conectar con WhatsApp" que abra el
-> Embedded Signup de Meta. Sigue `docs/plan/assistant-embedded-signup-frontend.md` del backend:
-> carga el SDK de Facebook solo en esa pantalla con `metaSignup.appId`; escucha los eventos
-> `message` de origen `facebook.com` con `type: 'WA_EMBEDDED_SIGNUP'` (FINISH o
-> FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING dan `waba_id` y `phone_number_id`; CANCEL y ERROR se
-> muestran al dueño); llama `FB.login` con `config_id: metaSignup.configId`,
-> `response_type: 'code'`, `override_default_response_type: true` y
-> `extras: { setup: {}, featureType: 'whatsapp_business_app_onboarding', sessionInfoVersion: '3' }`.
-> Cuando tengas el `code` y los dos ids, envía de inmediato
-> `POST /api/v1/business/{businessId}/assistant/channel/meta` con
-> `{ code, wabaId, phoneNumberId, acceptTerms: true, termsVersion: currentTermsVersion }`. La
-> respuesta es el canal ya `CONNECTED` (`provider: "meta"`). Muestra los errores con la tabla del
-> documento. Usa el campo nuevo `provider` para mostrar "API oficial de WhatsApp" o "WhatsApp
-> vinculado con QR". Si `metaSignup` es nulo, el panel queda como hoy. Solo los OWNER ven el botón.
-> Nunca registres en consola ni en analítica el `code` ni los ids.
+El portal nunca construyó el panel con QR (Evolution): el panel del asistente se hace desde cero
+y solo con la conexión oficial de Meta. El texto listo para pegar está en
+`docs/plan/assistant-frontend-prompt.md`.

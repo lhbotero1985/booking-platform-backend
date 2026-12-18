@@ -11430,7 +11430,9 @@ components:
         linkedAt: { type: [string, "null"], format: date-time }
         termsVersion: { type: [string, "null"], description: The terms the owner accepted. }
         termsAcceptedAt: { type: [string, "null"], format: date-time }
-        currentTermsVersion: { type: string, description: The version to accept when linking. }
+        currentTermsVersion:
+          type: string
+          description: The version to accept when linking (`meta-v1` when the new numbers are served by Meta, `v1` for the QR; texts in assistant-plan.md §8).
         available: { type: boolean, description: The platform's assistant is on. }
         provider:
           type: [string, "null"]
@@ -11467,7 +11469,7 @@ components:
           pattern: "^[0-9]{1,30}$"
           description: phone_number_id of the WA_EMBEDDED_SIGNUP message.
         acceptTerms: { type: boolean, description: "Must be true (`TERMS_NOT_ACCEPTED`)." }
-        termsVersion: { type: string, description: "currentTermsVersion (`TERMS_VERSION_OUTDATED`)." }
+        termsVersion: { type: string, description: "currentTermsVersion, `meta-v1` (`TERMS_VERSION_OUTDATED`)." }
     AssistantChannelPatch:
       type: object
       additionalProperties: false

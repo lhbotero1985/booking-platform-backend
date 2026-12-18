@@ -25,9 +25,13 @@ const (
 	ChannelRemoved      ChannelStatus = "REMOVED"      // the owner unlinked it; the instance is deleted
 )
 
-// TermsVersion is the version of the terms the owner accepts to link the number
-// (assistant-plan.md §8).
+// TermsVersion is the version of the terms the owner accepts to link the number with a QR
+// (Evolution, assistant-plan.md §8).
 const TermsVersion = "v1"
+
+// MetaTermsVersion is the version of the terms for a number served by Meta's Cloud API (BOT7,
+// assistant-plan.md §8): the same terms, with the official connection in place of point 1.
+const MetaTermsVersion = "meta-v1"
 
 // Provider serves a business's number (ADR-0041): Evolution (an instance per business) or the
 // WhatsApp Cloud API of Meta (a phone number id).

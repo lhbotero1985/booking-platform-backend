@@ -257,7 +257,7 @@ func TestAssistantMetaSignupOnPostgres(t *testing.T) {
 			MetaSignup: assistantapp.MetaSignupConfig{AppID: "1198691366441065", ConfigID: "900000000000001"}},
 	})
 	owner := identitycontract.Principal{UserID: ownerID}
-	in := assistantapp.MetaConnectInput{Code: "code-1", WABAID: "300000000000001", PhoneNumberID: "300000000000002", AcceptTerms: true, TermsVersion: domain.TermsVersion}
+	in := assistantapp.MetaConnectInput{Code: "code-1", WABAID: "300000000000001", PhoneNumberID: "300000000000002", AcceptTerms: true, TermsVersion: domain.MetaTermsVersion}
 	if _, err := svc.ConnectMeta(ctx, owner, b.ID(), in); err != nil {
 		t.Fatal(err)
 	}

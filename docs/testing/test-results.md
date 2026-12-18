@@ -2584,3 +2584,14 @@ Montaje: API y worker locales (`c71e35a` + compose `884f15b`), base DEV con dato
 | Configuración en Meta leída con la API (`advanced_settings`): URI de retorno y dominios del SDK de QA y PROD | ✅ |
 | API y worker locales con `META_APP_ID`, config id y clave: arrancan; log `meta_signup: true` (api) y `false` (worker, sin config id: esperado) | ✅ |
 | `task check` | ✅ 0 issues, sin vulnerabilidades |
+
+## 2026-12-18 · BOT7 — Términos `meta-v1`
+
+| Comando | Resultado |
+|---|---|
+| `go test ./internal/modules/assistant/... ./internal/app -run 'Contract\|Assistant' ./tests/...` | ok |
+| Mutaciones: aceptar `v1` en `/meta`; `currentTermsVersion` = `v1` con Meta | ambas detectadas (FAIL) |
+| `go test -tags integration ./internal/app -run 'TestAssistantMetaSignupOnPostgres\|TestAssistantProviderOnPostgres' -v` | PASS, PASS |
+| `task check` | build, vet, test ok; `vuln` falló por DNS (`vuln.go.dev: no such host`) |
+| `govulncheck ./...` (reintento) | No vulnerabilities found |
+| `task lint` | 0 issues |

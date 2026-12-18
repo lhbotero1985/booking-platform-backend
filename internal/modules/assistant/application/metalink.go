@@ -98,7 +98,7 @@ func (s *Service) LinkMetaNumber(ctx context.Context, p identity.Principal, busi
 		c = domain.Channel{
 			BusinessID: businessID, Provider: domain.ProviderMeta, PhoneNumberID: in.PhoneNumberID, WABAID: in.WABAID,
 			Status: domain.ChannelConnected, Phone: num.Phone, Enabled: true, LinkedAt: now,
-			TermsVersion: domain.TermsVersion, TermsAcceptedBy: p.UserID, TermsAcceptedAt: now, CreatedAt: now, UpdatedAt: now,
+			TermsVersion: domain.MetaTermsVersion, TermsAcceptedBy: p.UserID, TermsAcceptedAt: now, CreatedAt: now, UpdatedAt: now,
 		}
 		if exists {
 			c.CreatedAt = prev.CreatedAt
@@ -108,7 +108,7 @@ func (s *Service) LinkMetaNumber(ctx context.Context, p identity.Principal, busi
 		}
 		return tx.AppendAudit(ctx, audit.New(ctx, now, AuditMetaLinked, audit.Success).Actor(p.UserID).Business(businessID).
 			Resource("assistant_channel", businessID.String()).Meta("phone_number_id", in.PhoneNumberID).
-			Meta("terms_version", domain.TermsVersion))
+			Meta("terms_version", domain.MetaTermsVersion))
 	})
 	if err != nil {
 		return ChannelView{}, err

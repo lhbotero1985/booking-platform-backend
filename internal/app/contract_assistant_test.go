@@ -72,9 +72,9 @@ func TestContractAssistantChannel(t *testing.T) {
 	if got := c.callAuth(t, e.srv, http.MethodGet, path, "", owner, http.StatusOK); !strings.Contains(got, `"metaSignup":null`) || !strings.Contains(got, `"provider":null`) {
 		t.Fatalf("no signup: %s", got)
 	}
-	connect := `{"code":"abc","wabaId":"300000000000001","phoneNumberId":"300000000000002","acceptTerms":true,"termsVersion":"v1"}`
+	connect := `{"code":"abc","wabaId":"300000000000001","phoneNumberId":"300000000000002","acceptTerms":true,"termsVersion":"meta-v1"}`
 	c.callAuth(t, e.srv, http.MethodPost, path+"/meta", connect, stranger, http.StatusNotFound)
-	c.callAuth(t, e.srv, http.MethodPost, path+"/meta", `{"code":"","wabaId":"x","phoneNumberId":"2","acceptTerms":true,"termsVersion":"v1"}`, owner, http.StatusBadRequest)
+	c.callAuth(t, e.srv, http.MethodPost, path+"/meta", `{"code":"","wabaId":"x","phoneNumberId":"2","acceptTerms":true,"termsVersion":"meta-v1"}`, owner, http.StatusBadRequest)
 	if got := c.callAuth(t, e.srv, http.MethodPost, path+"/meta", connect, owner, http.StatusConflict); !strings.Contains(got, "ASSISTANT_LINK_UNAVAILABLE") {
 		t.Fatalf("signup not configured: %s", got)
 	}

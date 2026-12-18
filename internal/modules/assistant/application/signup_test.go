@@ -72,7 +72,7 @@ func (e *signupEnv) rebuild() {
 }
 
 func connectInput(code string) application.MetaConnectInput {
-	return application.MetaConnectInput{Code: code, WABAID: ownWABA, PhoneNumberID: ownNumber, AcceptTerms: true, TermsVersion: domain.TermsVersion}
+	return application.MetaConnectInput{Code: code, WABAID: ownWABA, PhoneNumberID: ownNumber, AcceptTerms: true, TermsVersion: domain.MetaTermsVersion}
 }
 
 func (e *signupEnv) open(t *testing.T, sealed []byte, biz uuid.UUID) string {
@@ -92,7 +92,8 @@ func TestConnectMetaCoexistence(t *testing.T) {
 	ctx := context.Background()
 
 	v, err := e.svc.Channel(ctx, e.owner, e.biz)
-	if err != nil || v.MetaSignup == nil || v.MetaSignup.AppID != "1198691366441065" || v.MetaSignup.ConfigID != "900000000000001" || v.Provider != "" {
+	if err != nil || v.MetaSignup == nil || v.MetaSignup.AppID != "1198691366441065" || v.MetaSignup.ConfigID != "900000000000001" || v.Provider != "" ||
+		v.CurrentTermsVersion != domain.MetaTermsVersion {
 		t.Fatalf("before: %+v %v", v, err)
 	}
 	if _, err := e.svc.ConnectMeta(ctx, e.prof, e.biz, connectInput("code-1")); !errors.Is(err, authz.ErrForbidden) {
@@ -107,7 +108,8 @@ func TestConnectMetaCoexistence(t *testing.T) {
 		t.Fatalf("%+v %v", v, err)
 	}
 	c := e.store.Channels[e.biz]
-	if c.Provider != domain.ProviderMeta || c.PhoneNumberID != ownNumber || c.WABAID != ownWABA || c.TermsAcceptedBy != e.owner.UserID || !c.Serves() {
+	if c.Provider != domain.ProviderMeta || c.PhoneNumberID != ownNumber || c.WABAID != ownWABA || c.TermsAcceptedBy != e.owner.UserID ||
+		c.TermsVersion != domain.MetaTermsVersion || !c.Serves() {
 		t.Fatalf("channel %+v", c)
 	}
 	if len(e.signup.Registered) != 0 || e.signup.Subscribed[ownWABA] != 1 {
@@ -244,6 +246,12 @@ func TestConnectMetaRefusals(t *testing.T) {
 	old.TermsVersion = "2020-01"
 	if got := fields(old); got["termsVersion"] != application.CodeTermsVersion {
 		t.Fatalf("old terms: %v", got)
+	}
+	// The QR's terms (Evolution) are not Meta's.
+	qr := connectInput("code-1")
+	qr.TermsVersion = domain.TermsVersion
+	if got := fields(qr); got["termsVersion"] != application.CodeTermsVersion {
+		t.Fatalf("QR terms: %v", got)
 	}
 	// A code Meta rejects (expired or used) is the owner's to retry.
 	if got := fields(connectInput("expired")); got["code"] != application.CodeInvalidCode {

@@ -83,7 +83,7 @@ func TestLinkMetaNumber(t *testing.T) {
 	}
 	c := e.store.Channels[e.biz]
 	if c.Provider != domain.ProviderMeta || c.PhoneNumberID != metaNumberID || c.WABAID != in.WABAID || c.Instance != "" ||
-		c.TermsAcceptedBy != admin.UserID || !c.Serves() {
+		c.TermsAcceptedBy != admin.UserID || c.TermsVersion != domain.MetaTermsVersion || !c.Serves() {
 		t.Fatalf("channel %+v", c)
 	}
 	last := e.store.Audits[len(e.store.Audits)-1]
