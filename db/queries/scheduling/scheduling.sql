@@ -16,6 +16,16 @@ FROM appointments
 WHERE customer_user_id = @user_id AND start_at > @now_at
   AND status IN ('PENDING_CONFIRMATION', 'CONFIRMED');
 
+-- Serializes the bookings of the WhatsApp assistant for one mobile in one business (BOT3).
+-- name: LockPhoneBookings :exec
+SELECT pg_advisory_xact_lock(hashtextextended('booking-phone:' || (@business_id::uuid)::text || ':' || @phone::text, 0));
+
+-- Active future appointments of a mobile in one business (BOT3: the assistant's cap).
+-- name: ActiveFutureAppointmentsOfPhone :one
+SELECT count(*)::int FROM appointments
+WHERE business_id = @business_id AND customer_phone = @phone AND start_at > @now_at
+  AND status IN ('PENDING_CONFIRMATION', 'CONFIRMED');
+
 -- Waits for a concurrent transaction holding the same key; returns no row if it already exists.
 -- name: ClaimIdempotencyKey :many
 INSERT INTO idempotency_keys (user_id, key, fingerprint, created_at)
@@ -33,11 +43,11 @@ UPDATE idempotency_keys SET appointment_id = @appointment_id WHERE user_id = @us
 INSERT INTO appointments (id, business_id, professional_id, service_id, customer_id, customer_user_id,
     customer_name, customer_phone, start_at, end_at, buffer_minutes, occupied_until, status, service_name,
     duration_minutes, price_minor, currency, version, created_by, created_at, updated_at,
-    cancelled_at, cancel_reason, cancelled_by, list_price_minor, discount_percent)
+    cancelled_at, cancel_reason, cancelled_by, list_price_minor, discount_percent, created_via)
 VALUES (@id, @business_id, @professional_id, @service_id, @customer_id, @customer_user_id,
     @customer_name, @customer_phone, @start_at, @end_at, @buffer_minutes, @occupied_until, @status, @service_name,
     @duration_minutes, @price_minor, @currency, @version, @created_by, @created_at, @updated_at,
-    @cancelled_at, @cancel_reason, @cancelled_by, @list_price_minor, @discount_percent);
+    @cancelled_at, @cancel_reason, @cancelled_by, @list_price_minor, @discount_percent, @created_via);
 
 -- name: InsertAppointmentEvent :exec
 INSERT INTO appointment_events (id, business_id, appointment_id, type, status, professional_id, start_at,
@@ -58,8 +68,8 @@ WHERE business_id = @business_id AND professional_id = @professional_id
 ORDER BY start_at;
 
 -- name: InsertCustomer :exec
-INSERT INTO customers (id, business_id, full_name, phone, email, user_id, created_by, created_at, updated_at)
-VALUES (@id, @business_id, @full_name, @phone, @email, @user_id, @created_by, @created_at, @updated_at);
+INSERT INTO customers (id, business_id, full_name, phone, email, user_id, created_by, created_at, updated_at, created_via)
+VALUES (@id, @business_id, @full_name, @phone, @email, @user_id, @created_by, @created_at, @updated_at, @created_via);
 
 -- name: CustomerByID :one
 SELECT * FROM customers WHERE business_id = @business_id AND id = @id;

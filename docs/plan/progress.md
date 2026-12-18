@@ -2487,3 +2487,310 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
     `*.bak-20261217`; los anteriores coincidían con el repo).
   - `prod-uptime` manual ✅ los cuatro jobs, incluido `public-pages`.
   - Ramas `feature/web-api-internal-alias` y `feature/prod-service-clinical-api` borradas.
+
+## 2026-12-17 · BOT0 — Diseño del asistente de WhatsApp
+
+- **Estado:** 🚧 en `feature/b0-whatsapp-assistant`; documentos listos para revisión del usuario.
+- **Archivos:** `docs/adr/0039-whatsapp-assistant.md`, `docs/adr/0040-whatsapp-number-per-business.md`
+  (Propuestos), `docs/plan/assistant-plan.md`, índice de ADR, `roadmap.md`, `decisions.md`,
+  `pending-questions.md` (P64–P68), `next-task.md`.
+- **Hallazgos del código que cambiaron el diseño:** reservar exige un usuario real
+  (`created_by` → `users`), por eso el actor `ASSISTANT` con las reglas del cliente; el cliente
+  del negocio es único por teléfono; la disponibilidad es por profesional, servicio y día; no hay
+  horario general del negocio; Evolution usa una sola instancia y el webhook descarta el texto
+  escrito.
+- **Pruebas:** no aplica (documentación).
+- **Pendiente de BOT0:** aprobación de ADR y plan; prueba de capacidad de Evolution en QA (§6);
+  comparación de transcripción (§7, cuentas del usuario); respuestas P64–P68.
+- **Revisión del usuario (2026-12-17):** reserva sin iniciar sesión; reconocer al cliente; profesional
+  pedido o cita más cercana; P64 sin confirmar; P65 y P66 aceptadas; P67 vincula otro celular; P68
+  textos legales ajustados (§8); transcripción: un solo proveedor elegido por Claude (OpenAI
+  `gpt-4o-mini-transcribe`), sin comparación. Plan y ADR-0039 ajustados.
+- **Aprobación (2026-12-17):** el usuario aprobó ADR-0039, ADR-0040 y el plan; ADR → Aceptado.
+- **Prueba de capacidad (2026-12-17, QA):** 20 instancias sin vincular ≈ 2,9 MiB cada una; una
+  vinculada (segundo celular del usuario) ≈ +34 MiB; ~20 mensajes en 4 min: CPU con picos < 4 %,
+  memoria estable. Con margen del 50 %: `ASSISTANT_MAX_INSTANCES = 5` en el piloto (límite actual de
+  512 MiB), ≈ 25 negocios en el servidor PROD de 4 GB subiendo el límite a 1,5 GB, más de eso servidor
+  más grande (decisión de costo). Instancias `captest-*` desvinculadas y borradas; `booka-qa` intacta.
+  Detalle en `assistant-plan.md` §6.1.
+- **Estado final:** ✅ BOT0 cerrado. **Sigue:** aprobación de BOT1.
+
+## 2026-12-17 · BOT1 — Canal del asistente de WhatsApp (sin IA)
+
+- **Estado:** 🚧 código y pruebas listos en `feature/bot1-assistant-channel` (nace de
+  `feature/b0-whatsapp-assistant`; un solo PR a `qa` más adelante, con autorización).
+- **Archivos:**
+  - Migración `00057_assistant.sql` (`assistant_channels`, `assistant_contacts`,
+    `assistant_conversations`, `assistant_messages`; todo con `business_id` y `ON DELETE CASCADE`
+    desde `businesses`) y consultas `db/queries/assistant/`.
+  - `internal/platform/evolution/` (cliente compartido de Evolution: instancias, QR o código,
+    webhook, envío de texto y botones; los errores nunca citan el teléfono).
+  - Módulo `internal/modules/assistant/` (dominio, aplicación, postgres, gateway, worker River,
+    HTTP del dueño y webhook interno) + `internal/app/assistant.go`, `cmd/api`, `cmd/worker`,
+    reglas depguard, cola River `assistant` (5 workers), `config` (`ASSISTANT_*`,
+    `EVOLUTION_ASSISTANT_WEBHOOK_*`), OpenAPI (tag `Assistant`), compose QA/PROD, `.env.example`.
+- **Qué hace:** el dueño vincula el número del negocio (QR o código, aceptando los términos v1),
+  ve el estado, lo apaga/enciende o lo desvincula. El cliente que escribe recibe una vez el aviso de
+  privacidad y luego el menú (Servicios → página pública, Mis citas → app, Hablar con una persona →
+  el bot calla en esa conversación); STOP/INICIAR. Interruptor global (`ASSISTANT_ENABLED`), por
+  negocio y lista de números fuera de PROD. Monitor de canales cada 15 min, cierre por 24 h sin
+  mensajes y retención de 90 días.
+- **Pruebas:** unitarias (dominio, aplicación, webhook, cliente Evolution, config), contrato
+  OpenAPI, suites de seguridad (401 y aislamiento entre negocios en las 4 rutas nuevas) e
+  integración con PostgreSQL. `task check` ✅. Detalle en `docs/testing/test-results.md`.
+- **Pendiente de BOT1 (con autorización):** PR a `qa`; en QA, `.env` con `ASSISTANT_ENABLED=true`,
+  allowlist y token generado en el servidor; vincular un número de prueba y probar el menú; prompt
+  para el frontend (panel del dueño).
+- **Prueba local contra Evolution de QA (2026-12-17):** montaje con túnel SSH y relay temporal
+  (`docs/operations/assistant-local.md`); negocio sintético vinculado al celular de prueba del
+  usuario; aviso, menú, Servicios, Mis citas y Hablar con una persona ✅ en el celular. Se
+  encontraron y corrigieron dos errores de la vinculación por código (código tras un QR y
+  reconexión tras el reinicio 515) y se agregaron logs del motivo de descarte. Falta STOP/INICIAR
+  en el celular. El montaje sigue encendido hasta que el usuario pida limpiarlo.
+
+## 2026-12-17 · BOT2 · Claude en solo lectura (local)
+
+- **Estado:** ✅ Código y pruebas en `feature/bot2-assistant-ai` (nace de BOT1). Falta la prueba
+  real en el celular con la clave de Anthropic y el conjunto de evaluación de texto.
+- **Cambio:** puerto `Model` y adaptador `infrastructure/claude` (SDK oficial de Go); puerto
+  `Knowledge` y su adaptador en `internal/app` (perfil, catálogo público, disponibilidad pública y
+  `CustomerForAssistant` de scheduling); herramientas `buscar_horarios` y `pasar_a_humano`; turno
+  en tres pasos con `busy_until`; tope por hora; uso mensual en `assistant_usage` (migración
+  00058); variables `ANTHROPIC_API_KEY`, `ASSISTANT_MODEL`, `ASSISTANT_EFFORT`,
+  `ASSISTANT_MAX_MESSAGES_PER_HOUR` (solo worker) en compose y `.env.example`.
+- **Decisiones:** `decisions.md` (2026-12-17 · BOT2).
+- **Pruebas:** `test-results.md` (2026-12-17 · BOT2).
+- **Sigue:** el usuario pone `ANTHROPIC_API_KEY` en su `.env` local; reconstruir DEV y probar en
+  el celular; luego el conjunto de evaluación de texto (cuesta dinero: con aprobación).
+
+## 2026-12-17 · BOT2 · Prueba en el celular y evaluación de texto
+
+- **Estado:** ✅ Prueba real en el celular del usuario (horarios iguales al motor, paso a persona,
+  ≈ USD 0,01 por respuesta) y evaluación de texto 41/41 con Claude real (p90 4,2 s).
+- **Archivos:** `infrastructure/claude/eval_test.go` (etiqueta `aieval`, no corre en CI),
+  `infrastructure/claude/testdata/eval-text.json`, `docs/testing/assistant-eval-2026-12-17.md`;
+  instrucciones del modelo ajustadas (no insinuar cupos sin buscar, no decir que reserva, tono
+  natural).
+- **Entorno local:** memoria de Docker Desktop subida de 2 a 8 GB (se caía al compilar).
+- **Sigue:** PR a `qa` con BOT0 + BOT1 + BOT2 (autorizado por el usuario).
+
+## 2026-12-17 · BOT3 · Agendar, cambiar y cancelar con botón (local)
+
+- **Estado:** ✅ Código y pruebas en `feature/bot3-assistant-booking` (nace de BOT2). PR #168
+  (BOT0–BOT2 → `qa`) sigue abierto con CI en verde, sin merge: el usuario prefiere probar todo en
+  local y pasar a QA al final con un solo PR. Falta la prueba en el celular.
+- **Cambio:**
+  - `scheduling`: migración 00059 (`created_by` opcional y `created_via` APP/STAFF/ASSISTANT con
+    backfill); `NewAssistantAppointment`; `BookForAssistant` (reglas de la app, tope por número,
+    bloqueo por negocio y número, cliente creado por el asistente).
+  - `assistant`: migración 00060 (`assistant_proposals`, tipo de mensaje `PROPOSAL`); herramientas
+    `proponer_cita`, `proponer_cancelacion` y `proponer_cambio`; resumen del servidor con dos
+    botones; el botón se atiende sin el modelo, en un savepoint de la transacción del turno;
+    puerto `Booking` y adaptador `internal/app/AssistantBooking`.
+  - El worker usa un `scheduling` completo enlazado a notificaciones.
+  - Instrucciones del modelo: propone y pide tocar el botón; nunca dice que ya quedó hecho.
+- **Decisiones:** `decisions.md` (2026-12-17 · BOT3) y nota en ADR-0039 §4.
+- **Pruebas:** `test-results.md` (2026-12-17 · BOT3); evaluación 47/47
+  (`docs/testing/assistant-eval-bot3-2026-12-17.md`).
+- **Prueba en el celular (2026-12-17):** ✅ agendar, cambiar la hora y cancelar con los botones, con
+  Claude real (`test-results.md`).
+- **Sigue:** aprobación de BOT4 (bandeja del equipo) o BOT2a (notas de voz).
+
+## 2026-12-17 · BOT4 · Bandeja del equipo (local)
+
+- **Estado:** ✅ Código y pruebas en `feature/bot4-assistant-inbox` (nace de BOT3). Sin PR (un solo
+  PR a `qa` al final, con autorización).
+- **Cambio:**
+  - Migración 00061: quién tomó la conversación (`taken_by`, `taken_by_name`, `taken_at`), cuándo se
+    avisó al equipo (`handoff_notified_at`) y autor de los mensajes del equipo
+    (`author_user_id`, `author_name`); índice de la bandeja.
+  - API de la bandeja (cualquier miembro): `GET …/assistant/conversations`,
+    `GET …/conversations/{id}`, `POST …/take`, `POST …/messages`, `POST …/release` (OpenAPI).
+  - Aviso por correo al equipo (dueños, recepción y auxiliares) al pasar a una persona, uno por
+    conversación cada 30 min (job `assistant.notify_handoff`, paquete `assistant/infrastructure/notice`).
+  - Contrato `identity.Team` (nombre y correos de los miembros).
+  - El historial del modelo marca lo que escribió el equipo.
+- **Decisiones:** `decisions.md` (2026-12-17 · BOT4).
+- **Pruebas:** `test-results.md` (2026-12-17 · BOT4).
+- **Prueba en el celular (2026-12-17):** ✅ HUMANO → correo al equipo; el dueño tomó, escribió y
+  devolvió la conversación; el asistente retomó (`test-results.md`).
+- **Sigue:** prompt para el frontend (bandeja en el portal);
+  aprobación de BOT2a o del PR a `qa`.
+
+## 2026-12-17 · BOT2a · Notas de voz (local)
+
+- **Estado:** 🟡 Código y pruebas automáticas en `feature/bot2a-assistant-voice` (nace de BOT4).
+  Evaluación con 60 notas sintéticas: **fecha y hora 60/60**, p90 7,2 s, ≈ USD 1,13. Falta la prueba
+  en el celular. Sin PR
+  (un solo PR a `qa` al final, con autorización).
+- **Cambio:**
+  - Migración 00062: duración, referencia temporal y estado de la transcripción en
+    `assistant_messages`; `transcriptions` y `audio_seconds` en `assistant_usage`.
+  - Webhook: guarda la duración y la referencia del audio (sin vista previa).
+  - `platform/evolution`: `DownloadMedia` (`/chat/getBase64FromMediaMessage`, tope 16 MB).
+  - Puerto `Transcriber` y paquete `assistant/infrastructure/openai` (`gpt-transcribe`, español,
+    pistas con los nombres del negocio, confianza por log-probabilidades).
+  - Worker: transcribe antes del turno, fuera de la transacción; límites de 2 min y 10 por hora;
+    respuestas fijas cuando no se puede; el modelo recibe «[Nota de voz:]» o «transcripción dudosa».
+  - Bandeja: `transcript` y `audioSeconds` en los mensajes (OpenAPI).
+  - Configuración: `OPENAI_API_KEY`, `ASSISTANT_TRANSCRIBE_MODEL` (DEV, QA y PROD).
+  - Evaluación de voz (`-tags aieval`, `TestVoiceEval`): 60 notas sintéticas con acentos y ruido.
+- **Decisiones:** `decisions.md` (2026-12-17 · BOT2a).
+- **Pruebas:** `test-results.md` (2026-12-17 · BOT2a).
+- **Clave de OpenAI:** el usuario la pegó en el chat; queda en el `.env` local (fuera de Git). Se le
+  recomendó revocarla al terminar las pruebas locales y crear otra para QA directo en el servidor.
+- **Sigue:** prueba en el celular; luego el PR único a `qa` (con autorización).
+
+## 2026-12-17 · BOT2a · Vinculación sin logout y reapertura (local)
+
+- **Estado:** 🟡 Commit `4eb2840` en `feature/bot2a-assistant-voice`. Falta ver en el celular que el
+  canal se conecte solo (WhatsApp bloqueó las vinculaciones ese día).
+- **Problema:** el celular decía "vinculado" y no llegaban mensajes. Evolution 2.4.0-rc2 deja
+  `isDeleting` tras un logout y nunca reconecta esa instancia; además guarda `connecting`, así que
+  la API y el monitor no lo veían.
+- **Cambio:** la vinculación recrea la instancia en vez de hacer logout (reintenta mientras
+  Evolution libera el nombre); el adaptador lee el estado en vivo (`connectionState`); el monitor,
+  cada 5 minutos, reabre una vez la sesión de un número vinculado que quedó cerrado.
+- **Decisiones:** `decisions.md` (2026-12-17 · BOT2a — Vinculación sin logout). ADR-0040 actualizado.
+- **Pruebas:** `test-results.md` (2026-12-17 · BOT2a · Vinculación sin logout).
+- **Hallazgo de producto (P73):** el código de vinculación de Evolution cambia cada ~45 s.
+
+## 2026-12-17 · BOT7 · M0 — Meta y Evolution por parámetro (documentación)
+
+- **Estado:** 🟡 ADR-0041 **propuesto** y plan §13 en `feature/bot7-assistant-meta` (nace de
+  BOT2a). Sin código. Espera la aprobación del usuario (P69).
+- **Meta:** revisión de la cuenta (solo lectura); el usuario pasó la app a Tech Provider y envió la
+  revisión de permisos (P70). Plantillas solo en la cuenta de prueba (P71).
+- **Archivos:** `docs/adr/0041-assistant-meta-cloud-api.md`, `docs/adr/README.md`,
+  `docs/plan/assistant-plan.md` (§11 y §13), `decisions.md`, `pending-questions.md`, este archivo,
+  `next-task.md`.
+- **Sigue:** con la aprobación, M1 (separar vinculación y mensajería, `ASSISTANT_PROVIDER`).
+
+## 2026-12-17 · BOT7 · M1 — Proveedor por canal (local)
+
+- **Estado:** ✅ en `feature/bot7-assistant-meta`. ADR-0041 y §13 aprobados por el usuario.
+- **Hecho:** migración 00063 (`provider`, `phone_number_id`, `waba_id`; `instance` opcional;
+  restricciones por proveedor); `Linker` + `Messenger`; elección por canal (`Channel.Line()`);
+  `ASSISTANT_PROVIDER` (evolution|meta) en config, `.env.example` y compose (api y worker);
+  409 `ASSISTANT_LINK_UNAVAILABLE` (OpenAPI); el tope cuenta solo Evolution; monitor y
+  desvinculación ignoran Evolution para canales Meta.
+- **Archivos:** `db/migrations/00063_assistant_provider.sql`, `db/queries/assistant/assistant.sql`,
+  `sqlcgen`, `assistant/domain/channel.go`, `application/{ports,channel,messages,voice,maintenance}.go`,
+  `assistanttest`, `postgres/store.go`, `interfaces/http/handler.go`, `internal/app/assistant.go`,
+  `internal/platform/config/config.go`, `api/openapi.yaml`, compose, `.env.example`; pruebas
+  `application/provider_test.go`, `interfaces/http/provider_test.go`, `domain_test.go`,
+  `config_test.go`, `internal/app/assistant_provider_integration_test.go`.
+- **Pruebas:** ver `docs/testing/test-results.md` (unitarias, integración, mutaciones, migración
+  ida y vuelta en DEV, `task check`, `sqlc:check`).
+- **Incidente menor (DEV):** al probar la migración, un `task up` falló por DNS y el `down` corrió
+  con la imagen vieja: revirtió y reaplicó la 00062 dos veces en DEV (datos sintéticos; se pierden
+  las columnas de audio de mensajes viejos de DEV). Sin efecto fuera de DEV.
+- **Sigue:** M2 (`internal/platform/meta` y la mensajería de Meta).
+
+## 2026-12-17 · BOT7 · M2 — Cliente Graph compartido y mensajería de Meta (local)
+
+- **Estado:** ✅ en `feature/bot7-assistant-meta`.
+- **Hecho:** `internal/platform/meta` (envío, medios, descarga solo desde hosts de Meta,
+  clasificación de errores con `WINDOW_CLOSED`); notificaciones usa el cliente compartido sin
+  cambiar sus pruebas; `assistant/infrastructure/cloudapi` (texto, botones, audio) cableado con el
+  token de Booka en `internal/app/assistant.go`.
+- **Archivos:** `internal/platform/meta/{meta.go,meta_test.go}`,
+  `notifications/infrastructure/whatsapp/client.go`,
+  `assistant/infrastructure/cloudapi/{cloudapi.go,cloudapi_test.go}`, `internal/app/assistant.go`,
+  ADR-0041, `notifications.md`, plan §13.
+- **Pruebas:** ver `docs/testing/test-results.md`.
+- **Sigue:** M3 — webhook único `/webhooks/whatsapp` enrutado por `phone_number_id`.
+
+## 2026-12-17 · BOT7 · M3 — Webhook único repartido por número (local)
+
+- **Estado:** ✅ en `feature/bot7-assistant-meta`.
+- **Hecho:** `meta.SplitByNumber`; reparto en el webhook de notificaciones (`BookaNumberID`,
+  `Numbers`); `assistanthttp.MetaReceiver` y `ParseMeta`; `ChannelByPhoneNumberID` (sqlc);
+  `Inbound.PhoneNumberID` y `Channel.Receives`; duración de la nota leída del audio
+  (`Audio.Seconds`, `SaveTranscript` guarda `audio_seconds` si faltaba); OpenAPI del webhook.
+- **Archivos:** `internal/platform/meta/meta.go`, `notifications/interfaces/http/webhook.go`,
+  `assistant/interfaces/http/meta_webhook.go`, `assistant/application/{messages,voice,ports}.go`,
+  `assistant/domain/{channel,conversation}.go`, `postgres/store.go`, `assistant.sql` + `sqlcgen`,
+  `cloudapi/cloudapi.go`, `assistanttest`, `cmd/api/main.go`, `api/openapi.yaml`; pruebas nuevas
+  en `meta_test.go`, `webhook_test.go`, `meta_webhook_test.go`, `provider_test.go`,
+  `voice_test.go`, `ogg_test.go` y la integración del proveedor.
+- **Sigue:** M5 — ventana de 24 h en la bandeja y vinculación de números Meta por el administrador.
+
+## 2026-12-17 · BOT7 · M5 — Ventana de 24 h y vinculación por el administrador (local)
+
+- **Estado:** ✅ en `feature/bot7-assistant-meta`.
+- **Hecho:** 409 `WINDOW_CLOSED` en la bandeja de canales Meta sin mensaje del cliente en 24 h;
+  `PUT /api/v1/admin/businesses/{businessId}/assistant/meta-number` (solo administrador de la
+  plataforma; número verificado en Graph; auditoría `assistant.meta_linked`; 409
+  `ASSISTANT_NUMBER_IN_USE`); `meta.PhoneNumber` y `meta.E164`; puerto `MetaNumbers`;
+  `RequirePlatformAdmin` en el `Authorizer` del asistente; migración 00064 (índice parcial).
+- **Archivos:** `db/migrations/00064_assistant_meta_number_reuse.sql`, `assistant.sql` +
+  `sqlcgen`, `assistant/application/{metalink,inbox,channel,ports}.go`,
+  `assistant/interfaces/http/{handler,inbox}.go`, `cloudapi/cloudapi.go`,
+  `internal/platform/meta/meta.go`, `internal/app/assistant.go`, `assistanttest`,
+  `api/openapi.yaml`; pruebas en `metalink_test.go`, `provider_test.go`, `meta_test.go`,
+  `cloudapi_test.go`, integración del proveedor y contrato.
+- **DEV:** 00064 aplicada, revertida y reaplicada sin pérdida de datos.
+- **Sigue:** M6 — OpenAPI/integración/seguridad y prueba en QA con el número de prueba de Meta
+  (requiere autorizar el despliegue a QA).
+
+## 2026-12-17 · BOT7 · M6 — Parte local (seguridad y casos pendientes)
+
+- **Estado:** 🔄 parte local ✅ en `feature/bot7-assistant-meta`; falta la prueba real con el
+  número de prueba de Meta.
+- **Hecho:** `tests/security/assistant_meta_test.go` (solo administrador, auditoría, sin
+  asignación masiva); prueba HTTP del 409 `WINDOW_CLOSED`; caso de teléfono inválido devuelto por
+  Meta.
+- **Hallazgo:** el webhook de la app de Meta (`booking-platform`) apunta al dominio de QA, y QA no
+  tiene configurado Meta ni el bot.
+- **Sigue:** prueba real con el número de prueba de Meta (requiere autorización: ruta temporal del
+  webhook en QA hacia la API local, o despliegue).
+
+## 2026-12-18 · BOT7 · M6 — Prueba real con Meta
+
+- **Estado:** ✅ en `feature/bot7-assistant-meta`.
+- **Hecho:** prueba de punta a punta con el número de prueba de Meta (ver `test-results.md`);
+  arreglo de compose (`884f15b`): la `api` recibe el token y el id del número de Booka.
+- **QA:** ruta temporal del webhook en Caddy (autorizada) aplicada y revertida; la app quedó
+  suscrita a la cuenta de prueba de Meta.
+- **Meta:** revisión de la app aprobada (2026-12-18).
+- **Sigue:** M7 (variables y secretos, guía de operación con la suscripción `subscribed_apps`);
+  M4 (Embedded Signup) cuando el usuario lo apruebe; el usuario restablece el App Secret (quedó en
+  el chat) y deja vencer el token temporal.
+
+## 2026-12-18 · BOT7 · M4 — Embedded Signup (backend)
+
+- **Estado:** ✅ backend en `feature/bot7-assistant-meta` (aprobado: «Sí, apruebo con las dos
+  opciones, arranca M4»; app publicada). Falta el botón en el frontend y la prueba real.
+- **Hecho:** `POST /api/v1/business/{businessId}/assistant/channel/meta` (OWNER): canje del código,
+  verificación del número en la cuenta, suscripción de la app y registro con PIN solo para números
+  nuevos (los de la app WhatsApp Business no se registran). Token y PIN cifrados (AES-256-GCM,
+  `internal/platform/secretbox`, migración 00065). Envío con el token del negocio. Desvincular
+  borra credenciales y quita la suscripción. Monitor del número en el worker. `provider` y
+  `metaSignup` en el canal.
+- **Archivos:** `internal/platform/secretbox/*`, `db/migrations/00065_assistant_meta_credentials.sql`,
+  `db/queries/assistant/assistant.sql` + sqlc, `internal/platform/meta/meta.go`,
+  `internal/platform/config/config.go`, `application/{signup,channel,maintenance,ports}.go`,
+  `assistanttest/{assistanttest,signup}.go`, `infrastructure/cloudapi/{cloudapi,signup}.go`,
+  `infrastructure/postgres/store.go`, `interfaces/http/handler.go`, `internal/app/assistant.go`,
+  `api/openapi.yaml`, compose dev/qa/prod, `.env.example`, `.gitleaksignore`; pruebas nuevas en
+  `signup_test.go` (aplicación, cloudapi, HTTP), `meta_test.go`, `config_test.go`, contrato,
+  aislamiento e integración.
+- **DEV:** 00065 aplicada, revertida y reaplicada.
+- **Sigue:** M7 (guía de variables y secretos); el usuario crea la configuración de Embedded
+  Signup en Meta y agrega los dominios del portal; el frontend implementa
+  `docs/plan/assistant-embedded-signup-frontend.md`; prueba real de M4.
+
+## 2026-12-18 · BOT7 · M7 — Variables, secretos y guía de operación
+
+- **Estado:** ✅ en `feature/bot7-assistant-meta` (aprobado: «Sí, arranca con M7»).
+- **Hecho:** `docs/operations/whatsapp-meta.md`; referencias en `environments.md` y
+  `qa-deployment.md`; P69/P70 cerradas, P74 (webhook único QA/PROD) y P75 (rotación de la clave)
+  abiertas. Con autorización del usuario, en Meta (vía Claude in Chrome): dominios del portal,
+  ajustes de OAuth y configuración de Embedded Signup `1995714888066649`; verificado con la API
+  de Meta. `.env` local con `META_APP_ID`, el config id y una clave nueva; API y worker
+  reiniciados (`meta_signup: true` en la api).
+- **Hallazgo:** QA usa `WHATSAPP_APP_SECRET` para el webhook: al restablecer el App Secret hay que
+  actualizar QA de inmediato (guía §7).
+- **Sigue:** el usuario restablece el App Secret; frontend del Embedded Signup; decidir P74 y P75;
+  PR único a `qa` con autorización.

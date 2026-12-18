@@ -13,7 +13,7 @@ import (
 )
 
 const activeAppointmentsDuring = `-- name: ActiveAppointmentsDuring :many
-SELECT id, business_id, professional_id, service_id, customer_user_id, customer_name, customer_phone, start_at, end_at, buffer_minutes, occupied_until, status, service_name, duration_minutes, price_minor, currency, version, created_by, created_at, updated_at, customer_id, cancelled_at, cancel_reason, cancelled_by, customer_reschedules, list_price_minor, discount_percent FROM appointments
+SELECT id, business_id, professional_id, service_id, customer_user_id, customer_name, customer_phone, start_at, end_at, buffer_minutes, occupied_until, status, service_name, duration_minutes, price_minor, currency, version, created_by, created_at, updated_at, customer_id, cancelled_at, cancel_reason, cancelled_by, customer_reschedules, list_price_minor, discount_percent, created_via FROM appointments
 WHERE business_id = $1 AND professional_id = $2
   AND status IN ('PENDING_CONFIRMATION', 'CONFIRMED', 'IN_PROGRESS')
   AND start_at < $3 AND end_at > $4
@@ -71,6 +71,7 @@ func (q *Queries) ActiveAppointmentsDuring(ctx context.Context, arg ActiveAppoin
 			&i.CustomerReschedules,
 			&i.ListPriceMinor,
 			&i.DiscountPercent,
+			&i.CreatedVia,
 		); err != nil {
 			return nil, err
 		}
@@ -163,8 +164,28 @@ func (q *Queries) ActiveFutureAppointmentsOfCustomer(ctx context.Context, arg Ac
 	return i, err
 }
 
+const activeFutureAppointmentsOfPhone = `-- name: ActiveFutureAppointmentsOfPhone :one
+SELECT count(*)::int FROM appointments
+WHERE business_id = $1 AND customer_phone = $2 AND start_at > $3
+  AND status IN ('PENDING_CONFIRMATION', 'CONFIRMED')
+`
+
+type ActiveFutureAppointmentsOfPhoneParams struct {
+	BusinessID uuid.UUID
+	Phone      string
+	NowAt      time.Time
+}
+
+// Active future appointments of a mobile in one business (BOT3: the assistant's cap).
+func (q *Queries) ActiveFutureAppointmentsOfPhone(ctx context.Context, arg ActiveFutureAppointmentsOfPhoneParams) (int32, error) {
+	row := q.db.QueryRow(ctx, activeFutureAppointmentsOfPhone, arg.BusinessID, arg.Phone, arg.NowAt)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const agendaAppointments = `-- name: AgendaAppointments :many
-SELECT id, business_id, professional_id, service_id, customer_user_id, customer_name, customer_phone, start_at, end_at, buffer_minutes, occupied_until, status, service_name, duration_minutes, price_minor, currency, version, created_by, created_at, updated_at, customer_id, cancelled_at, cancel_reason, cancelled_by, customer_reschedules, list_price_minor, discount_percent FROM appointments
+SELECT id, business_id, professional_id, service_id, customer_user_id, customer_name, customer_phone, start_at, end_at, buffer_minutes, occupied_until, status, service_name, duration_minutes, price_minor, currency, version, created_by, created_at, updated_at, customer_id, cancelled_at, cancel_reason, cancelled_by, customer_reschedules, list_price_minor, discount_percent, created_via FROM appointments
 WHERE business_id = $1
   AND ($2::bool OR professional_id = ANY($3::uuid[]))
   AND start_at >= $4 AND start_at < $5
@@ -234,6 +255,7 @@ func (q *Queries) AgendaAppointments(ctx context.Context, arg AgendaAppointments
 			&i.CustomerReschedules,
 			&i.ListPriceMinor,
 			&i.DiscountPercent,
+			&i.CreatedVia,
 		); err != nil {
 			return nil, err
 		}
@@ -246,7 +268,7 @@ func (q *Queries) AgendaAppointments(ctx context.Context, arg AgendaAppointments
 }
 
 const appointmentByID = `-- name: AppointmentByID :one
-SELECT id, business_id, professional_id, service_id, customer_user_id, customer_name, customer_phone, start_at, end_at, buffer_minutes, occupied_until, status, service_name, duration_minutes, price_minor, currency, version, created_by, created_at, updated_at, customer_id, cancelled_at, cancel_reason, cancelled_by, customer_reschedules, list_price_minor, discount_percent FROM appointments WHERE id = $1
+SELECT id, business_id, professional_id, service_id, customer_user_id, customer_name, customer_phone, start_at, end_at, buffer_minutes, occupied_until, status, service_name, duration_minutes, price_minor, currency, version, created_by, created_at, updated_at, customer_id, cancelled_at, cancel_reason, cancelled_by, customer_reschedules, list_price_minor, discount_percent, created_via FROM appointments WHERE id = $1
 `
 
 func (q *Queries) AppointmentByID(ctx context.Context, id uuid.UUID) (Appointment, error) {
@@ -280,6 +302,7 @@ func (q *Queries) AppointmentByID(ctx context.Context, id uuid.UUID) (Appointmen
 		&i.CustomerReschedules,
 		&i.ListPriceMinor,
 		&i.DiscountPercent,
+		&i.CreatedVia,
 	)
 	return i, err
 }
@@ -324,7 +347,7 @@ func (q *Queries) AppointmentEvents(ctx context.Context, appointmentID uuid.UUID
 }
 
 const businessCustomerPastAppointments = `-- name: BusinessCustomerPastAppointments :many
-SELECT id, business_id, professional_id, service_id, customer_user_id, customer_name, customer_phone, start_at, end_at, buffer_minutes, occupied_until, status, service_name, duration_minutes, price_minor, currency, version, created_by, created_at, updated_at, customer_id, cancelled_at, cancel_reason, cancelled_by, customer_reschedules, list_price_minor, discount_percent FROM appointments
+SELECT id, business_id, professional_id, service_id, customer_user_id, customer_name, customer_phone, start_at, end_at, buffer_minutes, occupied_until, status, service_name, duration_minutes, price_minor, currency, version, created_by, created_at, updated_at, customer_id, cancelled_at, cancel_reason, cancelled_by, customer_reschedules, list_price_minor, discount_percent, created_via FROM appointments
 WHERE business_id = $1 AND customer_id = $2 AND start_at < $3
   AND ($4::bool OR professional_id = ANY($5::uuid[]))
   AND (NOT $6::bool OR (start_at, id) < ($7::timestamptz, $8::uuid))
@@ -393,6 +416,7 @@ func (q *Queries) BusinessCustomerPastAppointments(ctx context.Context, arg Busi
 			&i.CustomerReschedules,
 			&i.ListPriceMinor,
 			&i.DiscountPercent,
+			&i.CreatedVia,
 		); err != nil {
 			return nil, err
 		}
@@ -405,7 +429,7 @@ func (q *Queries) BusinessCustomerPastAppointments(ctx context.Context, arg Busi
 }
 
 const businessCustomerUpcomingAppointments = `-- name: BusinessCustomerUpcomingAppointments :many
-SELECT id, business_id, professional_id, service_id, customer_user_id, customer_name, customer_phone, start_at, end_at, buffer_minutes, occupied_until, status, service_name, duration_minutes, price_minor, currency, version, created_by, created_at, updated_at, customer_id, cancelled_at, cancel_reason, cancelled_by, customer_reschedules, list_price_minor, discount_percent FROM appointments
+SELECT id, business_id, professional_id, service_id, customer_user_id, customer_name, customer_phone, start_at, end_at, buffer_minutes, occupied_until, status, service_name, duration_minutes, price_minor, currency, version, created_by, created_at, updated_at, customer_id, cancelled_at, cancel_reason, cancelled_by, customer_reschedules, list_price_minor, discount_percent, created_via FROM appointments
 WHERE business_id = $1 AND customer_id = $2 AND start_at >= $3
   AND ($4::bool OR professional_id = ANY($5::uuid[]))
   AND (NOT $6::bool OR (start_at, id) > ($7::timestamptz, $8::uuid))
@@ -474,6 +498,7 @@ func (q *Queries) BusinessCustomerUpcomingAppointments(ctx context.Context, arg 
 			&i.CustomerReschedules,
 			&i.ListPriceMinor,
 			&i.DiscountPercent,
+			&i.CreatedVia,
 		); err != nil {
 			return nil, err
 		}
@@ -526,7 +551,7 @@ func (q *Queries) ClaimIdempotencyKey(ctx context.Context, arg ClaimIdempotencyK
 }
 
 const customerByID = `-- name: CustomerByID :one
-SELECT id, business_id, full_name, phone, email, user_id, created_by, created_at, updated_at FROM customers WHERE business_id = $1 AND id = $2
+SELECT id, business_id, full_name, phone, email, user_id, created_by, created_at, updated_at, created_via FROM customers WHERE business_id = $1 AND id = $2
 `
 
 type CustomerByIDParams struct {
@@ -547,12 +572,13 @@ func (q *Queries) CustomerByID(ctx context.Context, arg CustomerByIDParams) (Cus
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CreatedVia,
 	)
 	return i, err
 }
 
 const customerByPhone = `-- name: CustomerByPhone :one
-SELECT id, business_id, full_name, phone, email, user_id, created_by, created_at, updated_at FROM customers WHERE business_id = $1 AND phone = $2
+SELECT id, business_id, full_name, phone, email, user_id, created_by, created_at, updated_at, created_via FROM customers WHERE business_id = $1 AND phone = $2
 `
 
 type CustomerByPhoneParams struct {
@@ -573,12 +599,13 @@ func (q *Queries) CustomerByPhone(ctx context.Context, arg CustomerByPhoneParams
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CreatedVia,
 	)
 	return i, err
 }
 
 const customerPastAppointments = `-- name: CustomerPastAppointments :many
-SELECT id, business_id, professional_id, service_id, customer_user_id, customer_name, customer_phone, start_at, end_at, buffer_minutes, occupied_until, status, service_name, duration_minutes, price_minor, currency, version, created_by, created_at, updated_at, customer_id, cancelled_at, cancel_reason, cancelled_by, customer_reschedules, list_price_minor, discount_percent FROM appointments
+SELECT id, business_id, professional_id, service_id, customer_user_id, customer_name, customer_phone, start_at, end_at, buffer_minutes, occupied_until, status, service_name, duration_minutes, price_minor, currency, version, created_by, created_at, updated_at, customer_id, cancelled_at, cancel_reason, cancelled_by, customer_reschedules, list_price_minor, discount_percent, created_via FROM appointments
 WHERE customer_user_id = $1 AND start_at < $2
   AND (NOT $3::bool OR (start_at, id) < ($4::timestamptz, $5::uuid))
 ORDER BY start_at DESC, id DESC
@@ -639,6 +666,7 @@ func (q *Queries) CustomerPastAppointments(ctx context.Context, arg CustomerPast
 			&i.CustomerReschedules,
 			&i.ListPriceMinor,
 			&i.DiscountPercent,
+			&i.CreatedVia,
 		); err != nil {
 			return nil, err
 		}
@@ -651,7 +679,7 @@ func (q *Queries) CustomerPastAppointments(ctx context.Context, arg CustomerPast
 }
 
 const customerUpcomingAppointments = `-- name: CustomerUpcomingAppointments :many
-SELECT id, business_id, professional_id, service_id, customer_user_id, customer_name, customer_phone, start_at, end_at, buffer_minutes, occupied_until, status, service_name, duration_minutes, price_minor, currency, version, created_by, created_at, updated_at, customer_id, cancelled_at, cancel_reason, cancelled_by, customer_reschedules, list_price_minor, discount_percent FROM appointments
+SELECT id, business_id, professional_id, service_id, customer_user_id, customer_name, customer_phone, start_at, end_at, buffer_minutes, occupied_until, status, service_name, duration_minutes, price_minor, currency, version, created_by, created_at, updated_at, customer_id, cancelled_at, cancel_reason, cancelled_by, customer_reschedules, list_price_minor, discount_percent, created_via FROM appointments
 WHERE customer_user_id = $1 AND start_at >= $2
   AND (NOT $3::bool OR (start_at, id) > ($4::timestamptz, $5::uuid))
 ORDER BY start_at, id
@@ -712,6 +740,7 @@ func (q *Queries) CustomerUpcomingAppointments(ctx context.Context, arg Customer
 			&i.CustomerReschedules,
 			&i.ListPriceMinor,
 			&i.DiscountPercent,
+			&i.CreatedVia,
 		); err != nil {
 			return nil, err
 		}
@@ -835,11 +864,11 @@ const insertAppointment = `-- name: InsertAppointment :exec
 INSERT INTO appointments (id, business_id, professional_id, service_id, customer_id, customer_user_id,
     customer_name, customer_phone, start_at, end_at, buffer_minutes, occupied_until, status, service_name,
     duration_minutes, price_minor, currency, version, created_by, created_at, updated_at,
-    cancelled_at, cancel_reason, cancelled_by, list_price_minor, discount_percent)
+    cancelled_at, cancel_reason, cancelled_by, list_price_minor, discount_percent, created_via)
 VALUES ($1, $2, $3, $4, $5, $6,
     $7, $8, $9, $10, $11, $12, $13, $14,
     $15, $16, $17, $18, $19, $20, $21,
-    $22, $23, $24, $25, $26)
+    $22, $23, $24, $25, $26, $27)
 `
 
 type InsertAppointmentParams struct {
@@ -861,7 +890,7 @@ type InsertAppointmentParams struct {
 	PriceMinor      int64
 	Currency        string
 	Version         int32
-	CreatedBy       uuid.UUID
+	CreatedBy       *uuid.UUID
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 	CancelledAt     *time.Time
@@ -869,6 +898,7 @@ type InsertAppointmentParams struct {
 	CancelledBy     *string
 	ListPriceMinor  int64
 	DiscountPercent int16
+	CreatedVia      string
 }
 
 func (q *Queries) InsertAppointment(ctx context.Context, arg InsertAppointmentParams) error {
@@ -899,6 +929,7 @@ func (q *Queries) InsertAppointment(ctx context.Context, arg InsertAppointmentPa
 		arg.CancelledBy,
 		arg.ListPriceMinor,
 		arg.DiscountPercent,
+		arg.CreatedVia,
 	)
 	return err
 }
@@ -948,8 +979,8 @@ func (q *Queries) InsertAppointmentEvent(ctx context.Context, arg InsertAppointm
 }
 
 const insertCustomer = `-- name: InsertCustomer :exec
-INSERT INTO customers (id, business_id, full_name, phone, email, user_id, created_by, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO customers (id, business_id, full_name, phone, email, user_id, created_by, created_at, updated_at, created_via)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 `
 
 type InsertCustomerParams struct {
@@ -959,9 +990,10 @@ type InsertCustomerParams struct {
 	Phone      string
 	Email      *string
 	UserID     *uuid.UUID
-	CreatedBy  uuid.UUID
+	CreatedBy  *uuid.UUID
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
+	CreatedVia string
 }
 
 func (q *Queries) InsertCustomer(ctx context.Context, arg InsertCustomerParams) error {
@@ -975,12 +1007,13 @@ func (q *Queries) InsertCustomer(ctx context.Context, arg InsertCustomerParams) 
 		arg.CreatedBy,
 		arg.CreatedAt,
 		arg.UpdatedAt,
+		arg.CreatedVia,
 	)
 	return err
 }
 
 const listCustomers = `-- name: ListCustomers :many
-SELECT id, business_id, full_name, phone, email, user_id, created_by, created_at, updated_at FROM customers
+SELECT id, business_id, full_name, phone, email, user_id, created_by, created_at, updated_at, created_via FROM customers
 WHERE business_id = $1
   AND ($2::text = '' OR lower(full_name) LIKE '%' || lower($2::text) || '%' ESCAPE '\' OR phone LIKE '%' || $2::text || '%' ESCAPE '\')
 ORDER BY lower(full_name), id
@@ -1014,6 +1047,7 @@ func (q *Queries) ListCustomers(ctx context.Context, arg ListCustomersParams) ([
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.CreatedVia,
 		); err != nil {
 			return nil, err
 		}
@@ -1026,7 +1060,7 @@ func (q *Queries) ListCustomers(ctx context.Context, arg ListCustomersParams) ([
 }
 
 const lockAppointment = `-- name: LockAppointment :one
-SELECT id, business_id, professional_id, service_id, customer_user_id, customer_name, customer_phone, start_at, end_at, buffer_minutes, occupied_until, status, service_name, duration_minutes, price_minor, currency, version, created_by, created_at, updated_at, customer_id, cancelled_at, cancel_reason, cancelled_by, customer_reschedules, list_price_minor, discount_percent FROM appointments WHERE id = $1 FOR UPDATE
+SELECT id, business_id, professional_id, service_id, customer_user_id, customer_name, customer_phone, start_at, end_at, buffer_minutes, occupied_until, status, service_name, duration_minutes, price_minor, currency, version, created_by, created_at, updated_at, customer_id, cancelled_at, cancel_reason, cancelled_by, customer_reschedules, list_price_minor, discount_percent, created_via FROM appointments WHERE id = $1 FOR UPDATE
 `
 
 // Serializes the changes of one appointment (T6.6).
@@ -1061,6 +1095,7 @@ func (q *Queries) LockAppointment(ctx context.Context, id uuid.UUID) (Appointmen
 		&i.CustomerReschedules,
 		&i.ListPriceMinor,
 		&i.DiscountPercent,
+		&i.CreatedVia,
 	)
 	return i, err
 }
@@ -1073,6 +1108,21 @@ SELECT pg_advisory_xact_lock(hashtextextended('booking-customer:' || ($1::uuid):
 // appointments holds under concurrent requests).
 func (q *Queries) LockCustomerBookings(ctx context.Context, userID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, lockCustomerBookings, userID)
+	return err
+}
+
+const lockPhoneBookings = `-- name: LockPhoneBookings :exec
+SELECT pg_advisory_xact_lock(hashtextextended('booking-phone:' || ($1::uuid)::text || ':' || $2::text, 0))
+`
+
+type LockPhoneBookingsParams struct {
+	BusinessID uuid.UUID
+	Phone      string
+}
+
+// Serializes the bookings of the WhatsApp assistant for one mobile in one business (BOT3).
+func (q *Queries) LockPhoneBookings(ctx context.Context, arg LockPhoneBookingsParams) error {
+	_, err := q.db.Exec(ctx, lockPhoneBookings, arg.BusinessID, arg.Phone)
 	return err
 }
 

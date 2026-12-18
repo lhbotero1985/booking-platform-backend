@@ -670,3 +670,104 @@ func TestWhatsAppEvolutionConfig(t *testing.T) {
 		t.Errorf("auto meta: %v", err)
 	}
 }
+
+func TestAssistantConfig(t *testing.T) {
+	key, token := strings.Repeat("k", 40), strings.Repeat("a", 40)
+	qa := func(extra map[string]string) map[string]string {
+		m := map[string]string{"APP_ENV": "qa", "PUBLIC_APP_URL": "https://app.example.com", "PUBLIC_API_URL": "https://api.example.com", "SMTP_TLS": "starttls",
+			"EVOLUTION_API_URL": "http://evolution:8080", "EVOLUTION_API_KEY": key,
+			"ASSISTANT_ENABLED": "true", "ASSISTANT_ALLOWLIST": "+573001234567", "EVOLUTION_ASSISTANT_WEBHOOK_TOKEN": token}
+		for k, v := range extra {
+			m[k] = v
+		}
+		return m
+	}
+	// Off by default; nothing else is required then.
+	cfg, err := Load(envFrom(map[string]string{"APP_ENV": "development"}))
+	if err != nil || cfg.Assistant.Enabled || cfg.Assistant.MaxInstances != 5 ||
+		cfg.Assistant.WebhookURL != "http://booka-api:8080/webhooks/evolution/assistant" || cfg.Assistant.AnthropicAPIKey != "" ||
+		cfg.Assistant.Model != "claude-opus-5-5" || cfg.Assistant.Effort != "low" || cfg.Assistant.MaxMessagesPerHour != 30 ||
+		cfg.Assistant.OpenAIAPIKey != "" || cfg.Assistant.TranscribeModel != "gpt-transcribe" ||
+		cfg.Assistant.Provider != AssistantProviderEvolution {
+		t.Fatalf("defaults: %+v %v", cfg.Assistant, err)
+	}
+	aiKey, voiceKey := "sk-ant-"+strings.Repeat("x", 40), "sk-proj-"+strings.Repeat("v", 40)
+	cfg, err = Load(envFrom(qa(map[string]string{"ASSISTANT_MAX_INSTANCES": "12", "ANTHROPIC_API_KEY": aiKey,
+		"ASSISTANT_MODEL": "claude-sonnet-5-5", "ASSISTANT_EFFORT": "medium", "ASSISTANT_MAX_MESSAGES_PER_HOUR": "10",
+		"OPENAI_API_KEY": voiceKey, "ASSISTANT_TRANSCRIBE_MODEL": "gpt-4o-transcribe"})))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a := cfg.Assistant; !a.Enabled || a.MaxInstances != 12 || a.WebhookToken != token || len(a.Allowlist) != 1 ||
+		a.AnthropicAPIKey != aiKey || a.Model != "claude-sonnet-5-5" || a.Effort != "medium" || a.MaxMessagesPerHour != 10 ||
+		a.OpenAIAPIKey != voiceKey || a.TranscribeModel != "gpt-4o-transcribe" {
+		t.Errorf("%+v", a)
+	}
+	// BOT7 (ADR-0041): Meta with its token and webhook secret; the case does not matter.
+	cfg, err = Load(envFrom(qa(map[string]string{"ASSISTANT_PROVIDER": "Meta", "WHATSAPP_ACCESS_TOKEN": "EAAsecretTOKEN1234567890abc",
+		"WHATSAPP_PHONE_NUMBER_ID": "1065403522", "WHATSAPP_APP_SECRET": strings.Repeat("a", 32),
+		"WHATSAPP_WEBHOOK_VERIFY_TOKEN": strings.Repeat("v", 20), "WHATSAPP_ALLOWLIST": "+573001234567"})))
+	if err != nil || cfg.Assistant.Provider != AssistantProviderMeta {
+		t.Errorf("meta: %q %v", cfg.Assistant.Provider, err)
+	}
+	// BOT7 M4: Embedded Signup with the app, its configuration, the app secret and the key.
+	tokenKey := "q83vEjRWeJq83vEjRWeJq83vEjRWeJq83vEjRWeJq8w="
+	cfg, err = Load(envFrom(qa(map[string]string{"META_APP_ID": "1198691366441065", "META_EMBEDDED_SIGNUP_CONFIG_ID": "900000000000001",
+		"ASSISTANT_META_TOKEN_KEY": tokenKey, "WHATSAPP_APP_SECRET": strings.Repeat("a", 32), "WHATSAPP_WEBHOOK_VERIFY_TOKEN": strings.Repeat("v", 20)})))
+	if err != nil || cfg.Assistant.MetaAppID != "1198691366441065" || cfg.Assistant.MetaSignupConfigID != "900000000000001" ||
+		len(cfg.Assistant.MetaTokenKey) != 32 {
+		t.Errorf("signup: %+v %v", cfg.Assistant, err)
+	}
+	// The worker only needs the key.
+	if cfg, err := Load(envFrom(qa(map[string]string{"ASSISTANT_META_TOKEN_KEY": tokenKey}))); err != nil || len(cfg.Assistant.MetaTokenKey) != 32 {
+		t.Errorf("key only: %v", err)
+	}
+	// In production the allowlist is optional.
+	if _, err := Load(envFrom(qa(map[string]string{"APP_ENV": "production", "ASSISTANT_ALLOWLIST": ""}))); err != nil &&
+		strings.Contains(err.Error(), "ASSISTANT_ALLOWLIST") {
+		t.Errorf("production allowlist: %v", err)
+	}
+	cases := []struct {
+		extra map[string]string
+		want  string
+	}{
+		{map[string]string{"ASSISTANT_ALLOWLIST": ""}, "ASSISTANT_ALLOWLIST: is required in qa"},
+		{map[string]string{"EVOLUTION_ASSISTANT_WEBHOOK_TOKEN": ""}, "EVOLUTION_ASSISTANT_WEBHOOK_TOKEN: is required"},
+		{map[string]string{"EVOLUTION_ASSISTANT_WEBHOOK_TOKEN": "short secret!"}, "EVOLUTION_ASSISTANT_WEBHOOK_TOKEN: must be"},
+		{map[string]string{"EVOLUTION_WEBHOOK_TOKEN": token}, "must differ from EVOLUTION_WEBHOOK_TOKEN"},
+		{map[string]string{"EVOLUTION_API_KEY": ""}, "EVOLUTION_API_KEY"},
+		{map[string]string{"EVOLUTION_API_URL": "ftp://evolution"}, "EVOLUTION_API_URL"},
+		{map[string]string{"EVOLUTION_ASSISTANT_WEBHOOK_URL": "api:8080"}, "EVOLUTION_ASSISTANT_WEBHOOK_URL"},
+		{map[string]string{"ASSISTANT_MAX_INSTANCES": "501"}, "ASSISTANT_MAX_INSTANCES"},
+		{map[string]string{"ASSISTANT_ENABLED": "maybe"}, "ASSISTANT_ENABLED"},
+		{map[string]string{"ANTHROPIC_API_KEY": "short secret!"}, "ANTHROPIC_API_KEY: must be"},
+		{map[string]string{"ASSISTANT_MODEL": "gpt-5"}, "ASSISTANT_MODEL"},
+		{map[string]string{"ASSISTANT_EFFORT": "max"}, "ASSISTANT_EFFORT"},
+		{map[string]string{"ASSISTANT_MAX_MESSAGES_PER_HOUR": "0"}, "ASSISTANT_MAX_MESSAGES_PER_HOUR"},
+		{map[string]string{"OPENAI_API_KEY": "short secret!"}, "OPENAI_API_KEY: must"},
+		{map[string]string{"OPENAI_API_KEY": "short-secret-but-long-enough-xxxxxxxx"}, "OPENAI_API_KEY: must"},
+		{map[string]string{"ASSISTANT_TRANSCRIBE_MODEL": "claude-opus-5-5"}, "ASSISTANT_TRANSCRIBE_MODEL"},
+		{map[string]string{"ASSISTANT_PROVIDER": "twilio"}, "ASSISTANT_PROVIDER: must be evolution or meta"},
+		{map[string]string{"ASSISTANT_PROVIDER": "meta"}, "WHATSAPP_ACCESS_TOKEN: is required when ASSISTANT_PROVIDER is meta"},
+		{map[string]string{"ASSISTANT_PROVIDER": "meta", "WHATSAPP_ACCESS_TOKEN": "EAAsecretTOKEN1234567890abc",
+			"WHATSAPP_PHONE_NUMBER_ID": "1065403522"}, "WHATSAPP_APP_SECRET: is required when ASSISTANT_PROVIDER is meta"},
+		{map[string]string{"ASSISTANT_META_TOKEN_KEY": "short secret!"}, "ASSISTANT_META_TOKEN_KEY: must be 32 bytes"},
+		{map[string]string{"ASSISTANT_META_TOKEN_KEY": "QUFBQUFBQUE="}, "ASSISTANT_META_TOKEN_KEY: must be 32 bytes"},
+		{map[string]string{"META_APP_ID": "1198691366441065"}, "META_EMBEDDED_SIGNUP_CONFIG_ID: must be"},
+		{map[string]string{"META_EMBEDDED_SIGNUP_CONFIG_ID": "900000000000001"}, "META_APP_ID: must be"},
+		{map[string]string{"META_APP_ID": "booka", "META_EMBEDDED_SIGNUP_CONFIG_ID": "900000000000001"}, "META_APP_ID: must be"},
+		{map[string]string{"META_APP_ID": "1198691366441065", "META_EMBEDDED_SIGNUP_CONFIG_ID": "900000000000001"},
+			"ASSISTANT_META_TOKEN_KEY: is required with META_APP_ID"},
+		{map[string]string{"META_APP_ID": "1198691366441065", "META_EMBEDDED_SIGNUP_CONFIG_ID": "900000000000001"},
+			"WHATSAPP_APP_SECRET: is required with META_APP_ID"},
+	}
+	for _, c := range cases {
+		_, err := Load(envFrom(qa(c.extra)))
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%v: got %v, want %q", c.extra, err, c.want)
+		}
+		if err != nil && strings.Contains(err.Error(), "short secret") {
+			t.Errorf("secret echoed: %v", err)
+		}
+	}
+}

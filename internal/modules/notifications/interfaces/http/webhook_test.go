@@ -159,3 +159,41 @@ func TestWebhookReceive(t *testing.T) {
 		t.Errorf("not configured: %d", code)
 	}
 }
+
+type numbers struct {
+	got map[string]string
+	err error
+}
+
+func (n *numbers) ReceiveMeta(_ context.Context, phoneNumberID string, body []byte) error {
+	n.got[phoneNumberID] = string(body)
+	return n.err
+}
+
+// BOT7 (ADR-0041 §3): one webhook for the Meta app. Booka's number (or a change without number)
+// goes to the notifications; the other numbers to the assistant, after the signature is checked.
+func TestWebhookRoutesByNumber(t *testing.T) {
+	nums := &numbers{got: map[string]string{}}
+	srv, rec := server(t, WebhookConfig{AppSecret: secret, VerifyToken: verify, BookaNumberID: "106540352242922", Numbers: nums})
+	body := `{"object":"whatsapp_business_account","entry":[{"id":"W","changes":[
+	 {"field":"messages","value":{"metadata":{"phone_number_id":"106540352242922"},"messages":[{"id":"wamid.B","from":"573001234567","type":"button","button":{"payload":"tok"}}]}},
+	 {"field":"messages","value":{"metadata":{"phone_number_id":"100000000000001"},"messages":[{"id":"wamid.A","from":"573001234567","type":"text","text":{"body":"hola"}}]}}]}]}`
+	if code, _ := do(t, http.MethodPost, srv.URL+"/webhooks/whatsapp", body, map[string]string{"X-Hub-Signature-256": "sha256=00"}); code != http.StatusUnauthorized || len(nums.got) != 0 || len(rec.items) != 0 {
+		t.Fatalf("unsigned: %d %v", code, nums.got)
+	}
+	if code, _ := do(t, http.MethodPost, srv.URL+"/webhooks/whatsapp", body, map[string]string{"X-Hub-Signature-256": sign(body)}); code != http.StatusOK {
+		t.Fatalf("status %d", code)
+	}
+	if len(rec.items) != 1 || len(rec.items[0]) != 1 || rec.items[0][0].Payload != "tok" {
+		t.Fatalf("notifications got %+v", rec.items)
+	}
+	a := nums.got["100000000000001"]
+	if len(nums.got) != 1 || !strings.Contains(a, "wamid.A") || strings.Contains(a, "wamid.B") {
+		t.Fatalf("assistant got %v", nums.got)
+	}
+	// The assistant failing makes Meta retry the delivery.
+	nums.err = errors.New("db down")
+	if code, _ := do(t, http.MethodPost, srv.URL+"/webhooks/whatsapp", body, map[string]string{"X-Hub-Signature-256": sign(body)}); code != http.StatusInternalServerError {
+		t.Fatalf("failure: %d", code)
+	}
+}

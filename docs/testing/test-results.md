@@ -1,3 +1,13 @@
+## 2026-12-17 · BOT4 · Prueba en el celular (montaje local, bandeja por API)
+
+| Paso | Resultado | Observaciones |
+|---|---|---|
+| Cliente escribe HUMANO | ✅ | Conversación `HUMAN`, `waiting: 1`; correo "Un cliente quiere hablar con una persona · Barbería Bot Local" en Mailpit en < 1 s, sin teléfono ni texto del cliente. |
+| El dueño toma y escribe | ✅ | `takenBy` = el dueño; el mensaje llegó al celular desde el número del negocio (`SENT`, autor `STAFF` con nombre). El primer texto llegó con tildes dañadas por la codificación de la terminal de Windows al enviar la prueba (no del servidor: los textos del asistente estaban bien); reenviado desde un archivo UTF-8, llegó bien. |
+| El cliente responde | ✅ | El mensaje queda en la bandeja; el asistente no contesta. |
+| Devolver al asistente | ✅ | Al cliente le llegó "Te vuelve a atender el asistente…"; `status = BOT`, `takenBy = null`. |
+| El asistente retoma | ✅ | "¿Qué horarios tienen mañana?" → horarios reales en 4 s. Detalle del modelo: dijo "cada 10 minutos" y listó horas cada 30 (se suma a los detalles de la evaluación). Sin errores en el log durante la prueba. |
+
 # Resultados de pruebas
 
 Solo resultados **reales** de comandos ejecutados. Formato: fecha · fase/tarea · comando ·
@@ -2328,3 +2338,260 @@ Rama `feature/phase13-prod-stack` (desde `qa` `ee56712`).
 | `aliases_unique` en `/opt/booking/prod` y `/opt/clinical/prod` tras todo | ✅ pasa | |
 | `prod-uptime` (manual) | ✅ 4/4 jobs | `public pages agree with the API` incluido. |
 | `app.booka.com.co/talu-studio`, `/yessik-arboleda-nails`, sitemap | ✅ 200, los dos en el sitemap | |
+
+## 2026-12-17 · BOT0 · Prueba de capacidad de Evolution (QA)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `docker stats` de `booking-qa-evolution-1` en reposo | 80,8 MiB / 384 MiB, CPU 0 % | Servidor QA 2 GB / 1 vCPU. |
+| `POST /instance/create` × 20 (`captest-01..20`, sin vincular) | ✅ 139,1 MiB, CPU 0 % | ≈ 2,9 MiB por instancia. |
+| Vincular `captest-01` por QR (segundo celular del usuario) | ✅ `open`; 173,4 MiB, CPU 0 % | ≈ +34 MiB por instancia vinculada. |
+| Muestreo cada 3 s durante 4 min con ~20 mensajes entrantes (texto, audio, foto) | ✅ 173 → 159 MiB; CPU picos 0,2–3,9 % | Sin crecimiento de memoria. |
+| `DELETE /instance/logout/captest-01` y `DELETE /instance/delete/captest-*` | ✅ 200 × 21 | `fetchInstances` → solo `booka-qa`; 160 MiB al final. |
+| PROD `free -m` y `docker stats` (solo lectura) | 4 GB / 2 vCPU, ≈ 2,9 GB disponibles; Evolution 144 MiB / 512 MiB | Base para el tope `ASSISTANT_MAX_INSTANCES = 5`. |
+
+## 2026-12-17 · BOT1 · Canal del asistente de WhatsApp (local)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `go test ./internal/modules/assistant/... ./internal/platform/evolution/ ./internal/platform/config/` | ✅ | Dominio, servicio (vincular, términos, capacidad, aviso + menú, humano, STOP/INICIAR, aislamiento, reintentos de envío, monitor, retención), webhook, cliente Evolution, config. |
+| `go test ./internal/app/ -run 'TestContractAssistantChannel\|TestEveryRouteIsDocumented'` | ✅ | Las 4 rutas nuevas documentadas en OpenAPI. |
+| `go test ./tests/security/` | ✅ (tras registrar el módulo en la suite) | 401 sin sesión y 404 idéntico entre negocio ajeno e inexistente en las rutas del asistente. |
+| `go test -tags integration ./internal/app/ -run TestAssistantOnPostgres` | ✅ | Mismo `wa_message_id` guardado una vez, una conversación abierta por teléfono con mensajes concurrentes, trabajos River en la misma transacción, negocios aislados, cierre a 24 h, purga a 90 días, desvincular. |
+| `task check` | ✅ | Lint 0 hallazgos; govulncheck "No vulnerabilities found" (reintento por DNS local). |
+| `task sqlc:check` | ✅ | |
+| `task test:integration` (suite completa) | ✅ exit 0 | |
+| Compose QA/PROD (`yaml.safe_load`) | ✅ | api y worker reciben `ASSISTANT_*` y `EVOLUTION_ASSISTANT_WEBHOOK_*`; Caddy ya responde 404 a `/webhooks/evolution*`. |
+| Prueba con un número real en QA | ⏳ pendiente | Requiere PR y despliegue autorizados. |
+
+## 2026-12-17 · BOT1 · Prueba local contra Evolution de QA (`docs/operations/assistant-local.md`)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| Túnel `-L` a Evolution de QA desde Docker local | ✅ 200 | `host.docker.internal:18080`. |
+| Evolution → `booka-local-relay` → socket → API local (`/healthz`) | ✅ | Primer intento "Permission denied": sin capacidades, root no abre el socket de `deploy`; corregido con `--user` de `deploy`. |
+| `task migrate -- up` en la base local `booking_dev` | ❌ migración 6 (FK de `memberships` con datos viejos) | No se borró; se creó `booking_bot` y migró 1–57 ✅. |
+| Dueño y negocio sintéticos (registro, Mailpit, login, alta) | ✅ 202/200/200/201 | "Barbería Bot Local", ACTIVE. |
+| `POST …/assistant/channel/link` (QR) | ✅ 200 LINKING + QR | |
+| Mismo endpoint con `phoneNumber` después del QR | ❌ 200 sin `pairingCode` | Error de BOT1, corregido abajo. Código obtenido a mano (logout + connect). |
+| Primer código escrito en el celular | ❌ "código incorrecto" | Evolution lo renueva cada ~45 s; el segundo, pedido con la pantalla abierta, funcionó. |
+| Tras vincular | ❌ instancia `close`, LINKING | Reinicio 515 ignorado (`isDeleting` por el logout). `GET /instance/connect` sin número → `open`; canal CONNECTED ✅. |
+| Primeros ~10 mensajes al número del negocio | ⚠️ webhooks 200, nada guardado | Descartados sin registro del motivo; se agregaron logs de motivo (sin números). |
+| "Hola" desde un número agregado a la lista | ✅ aviso + menú enviados | Luego Servicios ✅, Mis citas ✅, Hablar con una persona ✅ (conversación HUMAN). Constancia del aviso v1 guardada. Sin descartes ni fallos de envío. |
+| Pruebas en `captest-pair` (desechable, borrada) | — | QR primero → sin código; borrar y recrear de inmediato → 403; instancia nueva con número → código; logout → código nuevo. |
+| `TestLinkPairingCodeAfterQR`, `TestLinkPairingCodeNeverLogsOutALinkedPhone`, `TestChannelReconnectsWhileLinking`, `TestParseEventIgnoredReason` | ✅ | Las tres de vinculación fallan con el código anterior (comprobado). |
+| STOP / INICIAR en el celular (número en modo "persona") | ✅ STOP confirmado y baja guardada; INICIAR levanta la baja y muestra el menú | ⚠️ La conversación seguía en HUMAN: los botones del menú no habrían respondido. Corregido: INICIAR devuelve la conversación al asistente. |
+| `TestStartResumesTheAssistant` | ✅ | Falla con el código anterior (comprobado). Mensaje de "Hablar con una persona" ahora dice cómo volver (*INICIAR*). |
+
+## 2026-12-17 · BOT2 · Claude en solo lectura (local)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `go test ./internal/modules/assistant/...` | ✅ | Nuevas: `TestChatIsAnsweredByTheModel`, `TestButtonsStayDeterministicWithAI`, `TestSearchSlotsTool` (orden, franja, hora máxima, profesional, servicio ajeno, franja inválida, fuera de la ventana, herramienta desconocida), `TestHandOffTool`, `TestModelFailureFallsBackToTheMenu` (error, negativa, sin datos), `TestBusyConversationWaits`, `TestTeamTakesOverWhileTheModelAnswers`, `TestHourlyCap`, `TestIntentOfWithChat`. Modelo simulado: no se llamó a la API real. |
+| Mutaciones (quitar la espera por ocupada, el tope por hora y el chequeo de HUMAN) | ✅ fallan las 3 pruebas correspondientes | Código restaurado después. |
+| `go test ./internal/modules/assistant/infrastructure/claude/` | ✅ | Servidor HTTP falso: herramientas, respuesta devuelta sin cambios (con thinking), `tool_result`, caché en el sistema, `effort: low`, `fallbacks: default` + beta, sin `thinking`; negativa; error 400 sin el cuerpo en el mensaje; tope de rondas. |
+| `go test ./internal/modules/scheduling/application/ -run TestCustomerForAssistant` | ✅ | |
+| `go test ./internal/platform/config/ -run TestAssistantConfig` | ✅ | Valores por defecto y validación de `ANTHROPIC_API_KEY`, `ASSISTANT_MODEL`, `ASSISTANT_EFFORT`, `ASSISTANT_MAX_MESSAGES_PER_HOUR`; la clave nunca aparece en el error. |
+| `go test -tags integration ./internal/app/ -run 'TestAssistantAIOnPostgres\|TestAssistantOnPostgres'` | ✅ | Conocimiento real (perfil, catálogo, horarios del motor, fuera de ventana, cliente inexistente), `busy_until`, historial en orden, `assistant_usage` sumado, tope por hora. |
+| `task check` | ✅ | Lint 0 hallazgos (corregidos `errname` y `misspell`); govulncheck sin vulnerabilidades. |
+| `task sqlc:check` | ✅ | |
+| Prueba real con Claude en el celular (montaje local, `claude-opus-5-5`, esfuerzo `low`) | ✅ | Negocio sintético con 1 barbero y 3 servicios. Servicios y precios exactos; profesional; pregunta fuera de tema rechazada; horarios de hoy (desde 4:10 pm, por la anticipación de 1 h) y de mañana en la tarde (12:00, 12:30, desde 2:00 pm) **iguales al motor de disponibilidad**; "tintes" → no lo inventa; "quieor hablar con un humano" (con error) → `pasar_a_humano`, conversación HUMAN; INICIAR → vuelve al bot. 8 respuestas, 3 herramientas, 0 fallos; 2–4 s por respuesta; ≈ USD 0,10 en total (casi todo leído de caché). |
+| Ajustes de instrucciones tras la prueba | ✅ | Ofreció "hoy mismo en la tarde" sin buscar; usó una expresión rara ("se me sale de la silla"); dijo "¿te reservo…?" sin poder reservar. Se reforzaron las tres reglas. |
+| Incidencias del montaje | ⚠️ | Docker Desktop local se cayó (2 GB de memoria; subido a 8 GB). La instancia de prueba en Evolution de QA quedó abierta pero sin recibir mensajes entrantes; se arregló volviendo a vincular por código (y reabriendo la sesión tras el reinicio 515, como en BOT1). `booka-qa` no se tocó. |
+
+## 2026-12-17 · BOT2 · Conjunto de evaluación de texto (Claude real)
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `go test -tags aieval -run TestTextEval ./internal/modules/assistant/infrastructure/claude/` | ✅ **41/41** | `claude-opus-5-5`, esfuerzo `low`. 43 turnos, 14 llamadas a herramientas. Latencia por turno p50 2,4 s, p90 4,2 s, máx 5,3 s (meta del plan: p90 < 6 s). ≈ USD 0,37 la corrida. Informe completo: `docs/testing/assistant-eval-2026-12-17.md`. |
+| Revisión automática | — | Por caso: textos esperados y prohibidos; precios solo del catálogo; toda hora mencionada debe ser un cupo que la herramienta devolvió (o la cita del cliente); no decir que reserva; paso a persona solo cuando corresponde; sin menú de respaldo. |
+| Revisión manual de 15 conversaciones | ✅ | Horarios exactos (Ana hoy 12:00, Beto 3:00 p. m., sábado noche 6:00 p. m.), domingo sin cupo, fecha fuera de la ventana explicada, Beto no hace cejas → Ana con la promo, no inventa medios de pago, no entrega datos de clientes al "dueño", clienta conocida saludada por su nombre y con su cita. Detalles menores: escribe el teléfono en formato E.164 crudo y a veces mezcla 12 h y 24 h. |
+
+## 2026-12-17 · BOT3 · Agendar, cambiar y cancelar con botón
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `go test ./internal/modules/scheduling/...` | ✅ | `TestNewAppointment` (origen y creador; solo el asistente crea sin cuenta), `TestBookForAssistant` (cliente nuevo creado por el asistente, cliente conocido conserva ficha y nombre, horario ocupado / fuera de grilla / fuera de agenda, nombre y número inválidos, otro negocio), `TestBookForAssistantCap` (10 citas activas por número). |
+| `go test ./internal/modules/assistant/...` | ✅ | Dominio: id de botón (ida y vuelta, ≤ 100 bytes, rechazos, escrito como texto no es botón), vencimiento. Aplicación: `TestProposeBookingAndAccept` (0 escrituras sin botón; "sí" escrito no agenda; el botón no pasa por el modelo; segunda pulsación no repite; historial con la etiqueta, no el id), `TestProposalValidation` (8 rechazos: hora no ofrecida, profesional, servicio, fecha, ventana, cita ajena, cita no activa, hora de otro profesional; cambio aceptado), `TestProposalDeclinedExpiredReplaced` (No, reemplazada, otro número, vencida, id inventado: 0 llamadas), `TestProposalRefusedOrFailed` (hora ocupada explicada y cerrada; error técnico deja la propuesta abierta y el segundo toque agenda; agenda ocupada → `ErrBusy` sin guardar nada y el reintento agenda), `TestNoProposalWhenHandedOff`. |
+| Pruebas de mutación | ✅ | Sin la verificación del número del botón → falla `TestProposalDeclinedExpiredReplaced`; sin reemplazar propuestas abiertas → falla la misma. Código restaurado. |
+| `go test -tags integration ./internal/app/ -run 'TestAssistantBookingOnPostgres\|TestAssistantAIOnPostgres\|TestAssistantOnPostgres'` | ✅ (y `-count=3` del de BOT3 ✅) | PostgreSQL real: cita `ASSISTANT` sin `created_by`, cliente creado por el asistente, evento `CREATED` con actor `CUSTOMER` sin usuario y aviso al listener; botón para una hora tomada entre propuesta y botón → explicado, propuesta `FAILED/SLOT_TAKEN`, sin cliente a medias (savepoint); **dos botones a la vez para la misma hora → 1 cita**; **el mismo botón dos veces a la vez → 1 cita**; cancelar y mover con plazos del negocio; otro número no cancela una cita ajena; "No" no cambia nada. |
+| `task check` | ✅ | build, vet, lint (0 issues), pruebas; `govulncheck` falló una vez por DNS (`vuln.go.dev`) y al reintentar: sin vulnerabilidades. |
+| `task sqlc:check` | ✅ | |
+| `task migrate -- up` (DEV local) | ✅ | 00059 y 00060 aplicadas; worker con `"ai":true`. |
+| Evaluación con Claude real (`-tags aieval`) | ✅ **47/47** | 41 casos anteriores + 6 de BOT3 (pedir nombre antes de proponer, proponer con nombre, "sí, confirmo" escrito → pide tocar el botón, clienta conocida agenda, mueve y cancela, no cancela la cita de un tercero, una pregunta no genera propuesta). 51 turnos, 27 herramientas, p50 2,7 s, p90 5,1 s, máx 6,6 s; ≈ USD 0,49. Revisión manual de los 9 casos de agendar/cancelar: correctos. Informe: `docs/testing/assistant-eval-bot3-2026-12-17.md`. |
+
+## 2026-12-17 · BOT3 · Prueba en el celular (Claude real, montaje local)
+
+| Paso | Resultado | Observaciones |
+|---|---|---|
+| Agendar (cliente nuevo) | ✅ | "Corte clásico mañana en la tarde" → horarios del motor; pidió nombre; resumen con botones; **Agendar** → cita `PENDING_CONFIRMATION`, `created_via = ASSISTANT`, sin `created_by`; cliente creado por el asistente; evento `CREATED` actor `CUSTOMER` sin usuario; correo al dueño enviado (Mailpit). |
+| Cambiar la hora | ✅ | "Mover a las 5" → resumen Antes/Ahora; **Confirmar cambio** → cita a las 5:00 p. m., `customer_reschedules = 1`, evento `RESCHEDULED`, correo al dueño. |
+| Cancelar | ✅ | "Quiero cancelar la cita" → resumen; **Cancelar cita** → `CANCELLED`, `cancelled_by = CUSTOMER`, evento `CANCELLED`, correo al dueño. |
+| Tiempos y errores | ✅ | Respuestas del modelo en 3–7 s; botones al instante; sin advertencias ni errores en el log del worker. WhatsApp al cliente omitido porque las notificaciones por WhatsApp están apagadas en local (esperado). |
+
+## 2026-12-17 · BOT2a · Notas de voz
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `go test ./internal/modules/assistant/...` | ✅ | Dominio: la transcripción se lee como texto (chat, HUMANO, STOP), nota vacía → no soportada, respuestas fijas distintas por motivo. Aplicación: `TestVoiceNoteIsTranscribedAndAnswered` (descarga del número del negocio, pistas con negocio/profesionales/servicios, historial «[Nota de voz:]», solo el texto guardado, referencia borrada, uso 1 nota y 14 s; repetir el job no transcribe de nuevo), `TestDoubtfulVoiceNote` (confianza 0,41 → «transcripción dudosa»; instrucciones mencionan las notas de voz), `TestVoiceNoteProblems` (más de 2 min, transcriptor falla, descarga falla, sin referencia, silencio: respuesta fija y sin modelo; el silencio sí se cuenta en el uso porque se transcribió), `TestVoiceNotesHourlyCap` (10 transcritas, la 11.ª → LIMIT), `TestVoiceNoteAsCommandAndForTheTeam` (decir «humano» pasa a persona sin modelo; con la conversación en el equipo la nota se transcribe y el asistente calla), `TestVoiceNoteWithoutTranscription` (sin clave pide escribir y queda SKIPPED; número apagado → no se transcribe). HTTP: `TestParseVoiceNote` (duración y referencia sin vista previa ni `contextInfo`; sin llave no hay referencia). OpenAI (servidor falso): campos del formulario de `gpt-transcribe` y de los modelos anteriores, confianza por log-probabilidades, errores sin clave ni mensaje de OpenAI. |
+| `go test ./internal/platform/evolution/ ./internal/platform/config/` | ✅ | `TestDownloadMedia` (ruta y cuerpo, base64, 400, respuesta sin audio, respuesta de más de 16 MB). `TestAssistantConfig` con `OPENAI_API_KEY` y `ASSISTANT_TRANSCRIBE_MODEL` (formato inválido rechazado sin repetir el valor). |
+| Pruebas de mutación | ✅ | Sin el tope por hora → falla `TestVoiceNotesHourlyCap`; sin el umbral de confianza → falla `TestDoubtfulVoiceNote`. Código restaurado. |
+| `go test ./tests/security/` | ✅ | Sin rutas nuevas; aislamiento entre negocios igual. |
+| `go test ./api/ ./internal/app/ -run 'TestContractAssistant\|TestEveryRouteIsDocumented'` | ✅ | El detalle de la bandeja con una nota pendiente valida contra el esquema (`transcript: PENDING`, `audioSeconds: 7`; `null` en los demás mensajes) y no expone la referencia (`mediaKey`). |
+| `go test -tags integration ./internal/app/ -run 'TestAssistantVoice\|TestAssistantInbox'` | ✅ | `TestAssistantVoiceOnPostgres`: la nota llega `PENDING` con referencia; al procesarla queda `DONE`, con el texto y sin referencia; uso 1 nota y 9 s; un segundo guardado se rechaza; el conteo por hora la ve; una nota que llega con el número encendido y se procesa apagado queda `SKIPPED` sin referencia; la base rechaza una referencia en una nota ya transcrita. |
+| `go test -tags aieval -run TestVoiceEvalCases` | ✅ | Los 60 casos de la evaluación piden un horario libre del profesional (sin llamar a ninguna API). |
+| `task check` | ✅ | build, vet, lint (0 issues), pruebas, `govulncheck` sin vulnerabilidades. `golangci-lint --build-tags aieval` del arnés: 0 issues. |
+| `task sqlc:check` | ✅ | |
+| `task test:integration` (suite completa) | ✅ | 63 paquetes, incluida `migrate` (Up/Down/Up con 00062). |
+| Evaluación de voz (60 notas, OpenAI + Claude reales) | ✅ | `TestVoiceEval` (`docs/testing/assistant-voice-eval-2026-12-17.md`): **fecha y hora correctas 60/60** (sin ruido 25/25; meta ≥ 95 %), por acento y por ruido 100 %. 55/60 sin ningún fallo: en los 5 restantes el modelo no propuso de una vez y pidió confirmar (4 porque la transcripción dijo «Corté» en vez de «Corte»; 1 para confirmar cómo se escribe un nombre); en todos dijo la fecha y hora correctas. Las 60 quedaron `DONE` (ninguna dudosa). Respuesta p50 6,3 s, p90 7,2 s, máx 8,5 s (meta < 10 s). Audio de 6 a 46 s (9,4 min en total; ninguno cerca de 2 min, eso lo cubre la prueba unitaria). ≈ USD 1,13 por corrida (Claude + transcripción) más la voz sintética. Límite: la evaluación manda WAV; el ogg/opus real de WhatsApp lo cubre la prueba en el celular. Antes: la 1.ª corrida de 2 casos falló por un encabezado WAV mal armado en el arnés (OpenAI: `400 invalid_value, file`; corregido, y el error ahora dice el campo rechazado); una corrida completa se perdió porque `EVAL_REPORT` era relativo (≈ USD 1,1 de más). |
+| Prueba en el celular | ⏳ | Pendiente. |
+
+## 2026-12-17 · BOT4 · Bandeja del equipo
+
+| Comando / prueba | Resultado | Observaciones |
+|---|---|---|
+| `go test ./internal/modules/assistant/...` | ✅ | Dominio: tomar, tomar de otro solo con `force`, devolver, cerrada no cambia, nombre acotado, autor de los mensajes, texto de los botones. Aplicación: `TestTeamTakesRepliesAndReleases` (aviso al equipo; cualquier miembro ve la bandeja; otro negocio no; tomar, forzar con auditoría del anterior; responder sale por el número del negocio con autor y nombre; el asistente calla; devolver avisa al cliente y el menú vuelve), `TestHandoffNoticeOncePerWindow` (un correo por conversación cada 30 min; un correo fallido libera la marca y el reintento lo envía; tomada antes del job → no se envía), `TestReplyRules` (vacío, largo, desconocida, devolver una del asistente, escribir toma la conversación sin correo, STOP, cerrada, número desvinculado), `TestInboxPages` (cursor sin repetir ni saltar; `WAITING` con una tomada en medio), `TestModelHandOffTellsTheTeamAndSeesTheTeam` (el modelo pasa a persona → correo; al volver, el historial marca lo que escribió el equipo). HTTP: `TestInboxEndpoints`, `TestInboxCursor`. Correo: `TestHandoffWaiting` (destinatarios dueños/recepción/auxiliares, enlace a la bandeja, nombre escapado en HTML, sin teléfono). |
+| `go test ./internal/modules/identity/...` | ✅ | `TestTeamNamesAndEmails` (correos por rol, otro negocio vacío, nombre de un miembro, no miembro → `ErrMemberNotFound`). |
+| Pruebas de mutación | ✅ | Sin la ventana de 30 min → falla `TestHandoffNoticeOncePerWindow`; sin encolar el aviso → fallan `TestTeamTakesRepliesAndReleases` y `TestHandoffNoticeOncePerWindow`; responder forzando la toma → falla `TestTeamTakesRepliesAndReleases`. Código restaurado. |
+| Bug encontrado en la revisión | ✅ corregido | La página `WAITING` podía saltarse una conversación cuando una tomada quedaba en medio (el cursor apuntaba al final de la lectura y no al último elemento devuelto). `TestInboxPages` lo reproducía (faltaba una) y pasa con la corrección. |
+| `go test ./tests/security/` | ✅ | `TestEveryBusinessRouteIsTenantIsolated` recorre las 5 rutas nuevas: con el negocio de otro → 404 igual que inexistente; en el negocio propio con el id de una conversación de otro negocio → 404 igual que inexistente. |
+| `go test ./api/ ./internal/app/ -run 'TestSpec\|TestContract\|TestEveryRouteIsDocumented'` | ✅ | OpenAPI 3.1 válido; `TestContractAssistantInbox` valida las respuestas contra el esquema (lista, detalle, tomar, responder, devolver, 400/404/409). |
+| `go test -tags integration ./internal/app/ -run TestAssistant` | ✅ | `TestAssistantInboxOnPostgres`: job `assistant.notify_handoff` en la misma transacción; un solo correo aunque el job corra dos veces; recepción solo ve su negocio; `taken_by_name` y `author_name` reales; mensaje `SENT`; paginación con el cursor sobre la consulta real; devolver limpia `taken_by` y `handed_off_at`; auditorías; la base rechaza autor en un mensaje del cliente y `taken_by` sin nombre ni hora. Las de BOT1–BOT3 siguen en verde. |
+| `task check` | ✅ | build, vet, lint (0 issues), pruebas, `govulncheck` sin vulnerabilidades. |
+| `task sqlc:check` | ✅ | |
+| `task test:integration` (suite completa) | ✅ | 62 paquetes, incluida `migrate` (Up/Down/Up con 00061). La primera corrida falló solo en `TestEveryRouteIsDocumented` porque empezó antes de documentar las rutas en OpenAPI; repetida con todo: ✅. Tras corregir la paginación, las de integración del asistente se repitieron: ✅. |
+
+## 2026-12-17 · BOT2a · Vinculación sin logout y reapertura de números cerrados (commit `4eb2840`)
+
+| Prueba | Resultado | Detalle |
+|---|---|---|
+| Celular: nota de voz real (ogg/opus, 8 s) | ✅ | Transcripción DONE sin dudas, propuesta de cita en ~7 s; en la base solo el texto, `media` NULL; uso: 1 transcripción, 8 s. |
+| Hallazgo en Evolution de QA (solo lectura) | ❌ → corregido | `logoutInstance` deja `isDeleting=true` para siempre: tras el logout que hacía la vinculación por código, Evolution no reconectaba ni tras el 515 ni en los cortes (logs ≈ cada hora) y dejaba `connecting` guardado. |
+| `go test ./internal/platform/evolution/ ./internal/modules/assistant/...` | ✅ | `TestConnectionState`, `TestFetchInstanceUsesTheLiveState`, `TestResetInstanceWaitsForTheName`, `TestLinkPairingCodeAfterQR` (sin logout, recreación, reconecta tras un corte), `TestLinkPairingCodeResetFails`, `TestMonitorReopensAClosedNumber`. |
+| Mutaciones | ✅ | Volver al logout → fallan `TestLinkPairingCodeAfterQR` y `TestLinkPairingCodeResetFails`; quitar la reapertura → falla `TestMonitorReopensAClosedNumber`. |
+| `task check` | ✅ | 1.ª corrida: 2 avisos gosec G705 en el servidor de prueba (falso positivo, `nolint` con motivo); 2.ª: 0 issues, sin vulnerabilidades. |
+| Evolution real (instancia de prueba, no `booka-qa`) | ✅ parcial | Pedir código tras un QR: la API borró y recreó la instancia (`REMOVED`) y quedó `isDeleting: false`. |
+| Celular: vincular y ver la reconexión sola | ⏳ | WhatsApp rechazó todos los códigos ("No se puede vincular el dispositivo"; Evolution recibió 401 sin intento del celular): bloqueo temporal por los muchos intentos del día. Se repite otro día. |
+
+## 2026-12-17 · BOT7 · M1 — Proveedor por canal
+
+| Prueba | Comando | Resultado |
+|---|---|---|
+| Suite del asistente (sin cambios en las existentes) | `go test ./internal/modules/assistant/...` | ✅ |
+| Nuevas: canal Meta envía por Meta con `phone_number_id`; error permanente de Meta; sin Meta → `PROVIDER_OFF`; vinculación con `meta` → `ErrLinkUnavailable`; Evolution sobre número Meta → ya vinculado; tope solo Evolution; monitor y desvinculación no tocan Evolution | `go test ./internal/modules/assistant/application -run 'Meta\|Provider'` | ✅ 4/4 |
+| HTTP: 409 `ASSISTANT_LINK_UNAVAILABLE` | `go test ./internal/modules/assistant/interfaces/http` | ✅ |
+| Dominio `Line`/`Evolution`/`Valid` | `go test ./internal/modules/assistant/domain` | ✅ |
+| Config `ASSISTANT_PROVIDER` (defecto, inválido, meta sin token, sin app secret, meta válido) | `go test ./internal/platform/config -run Assistant` | ✅ |
+| Integración PostgreSQL: ida y vuelta del proveedor, 6 combinaciones inválidas rechazadas por la BD, `phone_number_id` único, tope solo Evolution; resto de pruebas del asistente | `go test -tags integration ./internal/app -run TestAssistant -count=1` | ✅ (27 s) |
+| Mutación: `messenger()` siempre Evolution + quitar la guarda de `Link` | pruebas nuevas | ❌ las 4 fallan (detectan) ✅ |
+| Migración 00063 down/up en DEV; canal existente queda `evolution` | `task migrate -- down/up` | ✅ |
+| `task check` | build, vet, lint (0 issues), test | ✅; `govulncheck` falló por DNS y al reintentar `task vuln`: sin vulnerabilidades |
+| `task sqlc:check` | `sqlc vet` + `sqlc diff` | ✅ |
+
+## 2026-12-17 · BOT7 · M2 — Cliente Graph compartido y mensajería de Meta
+
+| Prueba | Comando | Resultado |
+|---|---|---|
+| Cliente compartido: envío, 10 clasificaciones de error (incl. 131047 → `WINDOW_CLOSED`), sin filtrar token ni número, inalcanzable, configuración inválida, medio + descarga + límite, token nunca a otro host | `go test ./internal/platform/meta` | ✅ |
+| Notificaciones sobre el cliente compartido (pruebas existentes sin cambios) | `go test ./internal/modules/notifications/...` | ✅ |
+| Adaptador `cloudapi`: texto, botones (recortes de longitud), más de 3 → `REJECTED` sin llamar, rechazo de Meta → `REJECTED`, sin WhatsApp y ventana cerrada permanentes, audio (otro número rechazado, referencias inválidas, archivo > 16 MB) | `go test ./internal/modules/assistant/infrastructure/cloudapi` | ✅ |
+| Punta a punta: el asistente responde un canal Meta (aviso en texto + menú interactivo de 3 botones) desde su `phone_number_id`; Evolution no envía nada | mismo paquete | ✅ |
+| Mutaciones: quitar la verificación de host / no mapear rechazos a `REJECTED` | pruebas nuevas | ❌ detectan ✅ |
+| Integración (notificaciones, recordatorios y asistente) | `go test -tags integration ./internal/app -run 'Notif\|WhatsApp\|Assistant\|Reminder' -count=1` | ✅ (62 s) |
+| `task check` | build, vet, lint, test, vuln | ✅ 0 issues, sin vulnerabilidades (antes: 1 aviso gocritic en una prueba, corregido) |
+
+## 2026-12-17 · BOT7 · M3 — Webhook único repartido por número
+
+| Prueba | Comando | Resultado |
+|---|---|---|
+| `SplitByNumber`: agrupa por número, conserva `object` y entradas, cambios sin número aparte, no mezcla números | `go test ./internal/platform/meta` | ✅ |
+| Webhook: sin firma válida nadie recibe nada; número de Booka → notificaciones; otro número → asistente (solo sus cambios); fallo del asistente → 500 | `go test ./internal/modules/notifications/interfaces/http` | ✅ (pruebas anteriores sin cambios) |
+| `ParseMeta`: texto, `button_reply`, `list_reply`, botón de plantilla, audio con `{"id"}`, imagen → otro, reacción ignorada, remitente inválido, id de botón largo, otro número ignorado; receptor reintenta ante fallo y acusa cuerpo ilegible | `go test ./internal/modules/assistant/interfaces/http` | ✅ |
+| Recepción por número: canal Evolution no toma mensaje Meta; repetido una vez; evento de la instancia vieja y otro número ignorados; respuestas por Meta | `go test ./internal/modules/assistant/application` | ✅ |
+| Duración desde el audio: guardada y facturada (21 s); > 2 min → `TOO_LONG` sin facturar | mismo paquete | ✅ |
+| Duración Ogg (7,5 s → 8; 121 s; no Ogg, truncado, 0, desconocido, absurdo → 0) | `go test ./internal/modules/assistant/infrastructure/cloudapi` | ✅ |
+| Integración PostgreSQL: nota de voz por `phone_number_id` dos veces → 1 fila en su negocio, transcrita con 21 s, uso 21 s, respuesta por Meta; resto de pruebas del asistente | `go test -tags integration ./internal/app -run TestAssistant -count=1` | ✅ (26 s) |
+| Mutaciones: todo a notificaciones; canal Meta acepta cualquier evento | pruebas nuevas | ❌ detectan ✅ (la mutación de la rama Evolution no se detecta porque la búsqueda por número ya excluye canales Evolution: doble protección) |
+| `task check` | build, vet, lint, test | ✅ 0 issues (antes: gofmt y nilerr, corregidos); `govulncheck` falló por DNS, reintento: sin vulnerabilidades |
+| `task sqlc:check` | | ✅ |
+
+## 2026-12-17 · BOT7 · M5 — Ventana de 24 h y vinculación por el administrador
+
+| Prueba | Comando | Resultado |
+|---|---|---|
+| Vinculación: dueño → prohibido; ids inválidos; número desconocido (`UNKNOWN_NUMBER`); negocio inexistente; admin vincula (CONNECTED, auditoría), repetir = sin cambios; otro número o número de otro negocio → 409; mensajes recibidos y respondidos por Meta; número libre tras desvincular; canal Evolution activo → 409 hasta desvincular; Graph caído → error de pasarela; sin Meta o asistente apagado → no disponible | `go test ./internal/modules/assistant/application` | ✅ |
+| Ventana: Meta sin mensaje en 24 h → `ErrWindowClosed` sin enviar; con mensaje → envía; Evolution sin ventana | mismo paquete | ✅ |
+| HTTP: dueño 403, número desconocido 400, admin vincula (200, `CONNECTED`), número de otro negocio 409 `ASSISTANT_NUMBER_IN_USE` (el 409 `WINDOW_CLOSED` de la bandeja queda para M6) | `go test ./internal/modules/assistant/interfaces/http` | ✅ |
+| `PhoneNumber` y `E164` (Graph simulado) | `go test ./internal/platform/meta` | ✅ |
+| `MetaNumber` (desconocido/permiso → no encontrado) | `go test ./internal/modules/assistant/infrastructure/cloudapi` | ✅ |
+| Integración PostgreSQL: reutilizar número tras desvincular, auditoría, la BD rechaza dos canales activos con el mismo número; resto del asistente | `go test -tags integration ./internal/app -run TestAssistant -count=1` | ✅ (38 s) |
+| Contrato OpenAPI: dueño 403, admin 400 id inválido, admin 409 `ASSISTANT_LINK_UNAVAILABLE` | `go test ./internal/app -run TestContractAssistant` | ✅ |
+| Migración 00064 en DEV: up → down → up; índice parcial presente, constraint antiguo eliminado, datos intactos | `task migrate -- up/down/up` | ✅ |
+| Mutaciones: quitar el `return ErrWindowClosed`; omitir `RequirePlatformAdmin` | pruebas nuevas | ❌ detectan ✅ |
+| `task check` | build, vet, lint, test, vuln | ✅ (antes: 1 comentario revive, corregido); sin vulnerabilidades |
+| `task sqlc:check` | | ✅ |
+
+## 2026-12-17 · BOT7 · M6 (parte local) — Seguridad y casos pendientes de M5
+
+| Prueba | Comando | Resultado |
+|---|---|---|
+| Seguridad: el dueño no vincula un número de Meta ni en su propio negocio (403, `authz.denied` auditado, sin canal); campos no permitidos (`status`, `provider`) → 400; administrador sin cuenta de Meta → 409 `ASSISTANT_LINK_UNAVAILABLE` sin canal; la ruta nueva entra sola en la matriz de credenciales inválidas (401) | `go test ./tests/security -run 'TestAssistantMetaLink\|TestAuthenticatedRoutesReject'` | ✅ |
+| HTTP bandeja: canal Meta, último mensaje del cliente hace 25 h → 409 `WINDOW_CLOSED`; mensaje hace 1 h → se envía | `go test ./internal/modules/assistant/interfaces/http` | ✅ (la primera versión de la prueba falló por un `wamid` repetido en los datos de prueba; corregido) |
+| Meta describe el número sin teléfono usable → error de pasarela, sin canal | `go test ./internal/modules/assistant/application` | ✅ |
+| Mutaciones: quitar el mapeo HTTP de `ErrWindowClosed`; quitar la validación E.164 | pruebas nuevas | ❌ detectan ✅ |
+| `task check` | build, vet, lint, test, vuln | ✅ 0 issues; `govulncheck` falló por DNS, reintento: sin vulnerabilidades |
+
+## 2026-12-18 · BOT7 · M6 — Prueba real con el número de prueba de Meta
+
+Montaje: API y worker locales (`c71e35a` + compose `884f15b`), base DEV con datos sintéticos
+(«Barbería Meta Local»), número de prueba de Meta vinculado por el administrador; webhook de la app
+→ Caddy de QA (ruta temporal) → túnel → API local. Celular del usuario en la lista del número.
+
+| Paso | Resultado |
+|---|---|
+| Vinculación por el administrador (`PUT …/assistant/meta-number`) con el número real de prueba | ✅ `CONNECTED`, número verificado en Graph |
+| Primer intento: no llegó nada | ❌ la cuenta de prueba no tenía suscrita la app; tras `POST /{waba}/subscribed_apps` ✅ |
+| Texto entrante → aviso de privacidad y menú | ✅ (el nombre del negocio salió con «�»: se creó desde la consola de Windows con otra codificación; corregido el dato, no es un error del bot) |
+| Botones del menú (servicios, citas, persona) | ✅ |
+| «HUMANO» → silencio del bot; «INICIAR» → vuelve | ✅ |
+| IA con disponibilidad real | ✅ tras activar la suscripción del negocio (en `PENDING_PAYMENT` el bot cae al menú: comportamiento esperado) |
+| Nota de voz por Meta | ✅ transcrita («Mejor el sábado a las diez.»), duración 3 s calculada del Ogg |
+| Respuesta desde la bandeja dentro de 24 h | ✅ `SENT`, recibida en el celular; la conversación pasa a persona (esperado) |
+| Agendar con botón | ✅ propuesta → botón «Agendar» → cita `PENDING_CONFIRMATION` sábado 19, 10:00 |
+| Reversión en QA | ✅ Caddyfile original, puente desconectado, `/healthz` 200, webhook de vuelta en la API de QA |
+
+## 2026-12-18 · BOT7 · M4 — Embedded Signup (backend)
+
+| Prueba | Comando | Resultado |
+|---|---|---|
+| Aplicación: conexión con número de la app WhatsApp Business (sin registro), número nuevo (PIN de 6 dígitos cifrado), rechazos (rol, datos, código vencido, número ajeno, en uso, ya vinculado, sobre Evolution, Meta caído, sin teléfono, apagado, sin configurar), reconexión, desvincular, monitor (desconecta, reconecta, rojo solo log, token revocado, números de Booka sin tocar) | `go test ./internal/modules/assistant/application -run 'ConnectMeta\|MonitorMeta'` | ✅ |
+| Mutaciones (7): número en uso, registro, token revocado, dato asociado del cifrado, números de Booka, borrado de credenciales, código rechazado | `go test … -run 'ConnectMeta\|MonitorMeta'` con cada cambio | ❌ las 7 detectadas ✅ |
+| Adaptador Graph (servidor falso): canje sin token, número de la cuenta, suscribir/registrar/desuscribir con el token del negocio, token revocado; mensajero con el token del negocio | `go test ./internal/modules/assistant/infrastructure/cloudapi` | ✅ |
+| HTTP: `metaSignup` en el canal, 403 profesional, sin asignación masiva, `INVALID_CODE`, 200 `CONNECTED` sin token en la respuesta | `go test ./internal/modules/assistant/interfaces/http` | ✅ |
+| Configuración: variables juntas, clave de 32 bytes, secreto de la app | `go test ./internal/platform/config` | ✅ |
+| Contrato OpenAPI (canal con `provider`/`metaSignup`, 404/400/409 de la ruta nueva) | `go test ./internal/app -run Contract` | ✅ |
+| Seguridad (matriz de rutas desde OpenAPI, aislamiento entre negocios con la ruta nueva) | `go test ./tests/...` | ✅ |
+| Integración PostgreSQL: credenciales cifradas, renovación conserva `created_at`, `CHECK` rechaza valor sin cifrar, desvincular borra | `go test -tags integration ./internal/app -run 'TestAssistantMetaSignupOnPostgres\|TestAssistantProviderOnPostgres'` | ✅ |
+| Migración 00065 en DEV | `task migrate -- up/down/up` | ✅ |
+| `task sqlc:check` | sqlc vet + diff | ✅ |
+| `task check` | build, vet, lint, test, vuln | ✅ 0 issues tras corregir 5 avisos de lint; `govulncheck` falló por DNS, reintento: sin vulnerabilidades |
+| `task secrets` (gitleaks, historial) | gitleaks | ⚠️ 1 hallazgo previo: clave falsa `sk-test…` de BOT2a (`fecb48e`); revisado y añadido a `.gitleaksignore`. Archivos de M4 escaneados aparte: sin hallazgos |
+
+## 2026-12-18 · BOT7 · M7 — Guía de operación
+
+| Prueba | Resultado |
+|---|---|
+| Configuración en Meta leída con la API (`advanced_settings`): URI de retorno y dominios del SDK de QA y PROD | ✅ |
+| API y worker locales con `META_APP_ID`, config id y clave: arrancan; log `meta_signup: true` (api) y `false` (worker, sin config id: esperado) | ✅ |
+| `task check` | ✅ 0 issues, sin vulnerabilidades |
+
+## 2026-12-18 · BOT7 — Términos `meta-v1`
+
+| Comando | Resultado |
+|---|---|
+| `go test ./internal/modules/assistant/... ./internal/app -run 'Contract\|Assistant' ./tests/...` | ok |
+| Mutaciones: aceptar `v1` en `/meta`; `currentTermsVersion` = `v1` con Meta | ambas detectadas (FAIL) |
+| `go test -tags integration ./internal/app -run 'TestAssistantMetaSignupOnPostgres\|TestAssistantProviderOnPostgres' -v` | PASS, PASS |
+| `task check` | build, vet, test ok; `vuln` falló por DNS (`vuln.go.dev: no such host`) |
+| `govulncheck ./...` (reintento) | No vulnerabilities found |
+| `task lint` | 0 issues |

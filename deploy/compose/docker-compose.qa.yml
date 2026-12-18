@@ -196,9 +196,29 @@ services:
       # WhatsApp webhook (T7.5): only the API receives it.
       WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:-}
       WHATSAPP_WEBHOOK_VERIFY_TOKEN: ${WHATSAPP_WEBHOOK_VERIFY_TOKEN:-}
+      # BOT7 (ADR-0041): the webhook tells Booka's number from the businesses' ones, and the
+      # platform admin's Meta link checks the number in Graph: the API needs both too.
+      WHATSAPP_ACCESS_TOKEN: ${WHATSAPP_ACCESS_TOKEN:-}
+      WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
       # W2 (ADR-0038): the answers to Evolution's reply buttons (internal webhook; empty: off).
       EVOLUTION_WEBHOOK_TOKEN: ${EVOLUTION_WEBHOOK_TOKEN:-}
       EVOLUTION_INSTANCE: ${EVOLUTION_INSTANCE:-booka-qa}
+      # WhatsApp assistant (BOT1, ADR-0039/0040): the owner links the business's number from the
+      # API (QR or code) and the customers' messages come back to its internal webhook. Off
+      # unless ASSISTANT_ENABLED=true; outside PROD only ASSISTANT_ALLOWLIST numbers are served.
+      EVOLUTION_API_URL: http://evolution:8080
+      EVOLUTION_API_KEY: ${EVOLUTION_API_KEY:-}
+      ASSISTANT_ENABLED: ${ASSISTANT_ENABLED:-false}
+      ASSISTANT_ALLOWLIST: ${ASSISTANT_ALLOWLIST:-}
+      ASSISTANT_MAX_INSTANCES: ${ASSISTANT_MAX_INSTANCES:-5}
+      ASSISTANT_PROVIDER: ${ASSISTANT_PROVIDER:-evolution}
+      # BOT7 M4 (ADR-0041): the owners connect their own number with Meta's Embedded Signup.
+      # Empty: off. The key (secret, never in Git) seals the businesses' tokens.
+      META_APP_ID: ${META_APP_ID:-}
+      META_EMBEDDED_SIGNUP_CONFIG_ID: ${META_EMBEDDED_SIGNUP_CONFIG_ID:-}
+      ASSISTANT_META_TOKEN_KEY: ${ASSISTANT_META_TOKEN_KEY:-}
+      EVOLUTION_ASSISTANT_WEBHOOK_TOKEN: ${EVOLUTION_ASSISTANT_WEBHOOK_TOKEN:-}
+      EVOLUTION_ASSISTANT_WEBHOOK_URL: http://booka-api:8080/webhooks/evolution/assistant
       # Booka Clinical QA (medical-qa, ADR-0034): the key that signs its tokens (published in
       # /.well-known/jwks.json) and the public key of its access log anchors. Empty: off.
       CLINICAL_TOKEN_KEY_ID: ${CLINICAL_TOKEN_KEY_ID:-}
@@ -247,6 +267,25 @@ services:
       EVOLUTION_BUTTONS: ${EVOLUTION_BUTTONS:-false}
       EVOLUTION_WEBHOOK_TOKEN: ${EVOLUTION_WEBHOOK_TOKEN:-}
       EVOLUTION_WEBHOOK_URL: http://booka-api:8080/webhooks/evolution
+      # WhatsApp assistant (BOT1): replies, channel monitor and 90-day retention.
+      ASSISTANT_ENABLED: ${ASSISTANT_ENABLED:-false}
+      ASSISTANT_ALLOWLIST: ${ASSISTANT_ALLOWLIST:-}
+      ASSISTANT_MAX_INSTANCES: ${ASSISTANT_MAX_INSTANCES:-5}
+      EVOLUTION_ASSISTANT_WEBHOOK_TOKEN: ${EVOLUTION_ASSISTANT_WEBHOOK_TOKEN:-}
+      EVOLUTION_ASSISTANT_WEBHOOK_URL: http://booka-api:8080/webhooks/evolution/assistant
+      # BOT2: with ANTHROPIC_API_KEY Claude answers the free text (only the worker uses it).
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ASSISTANT_MODEL: ${ASSISTANT_MODEL:-claude-opus-5-5}
+      ASSISTANT_EFFORT: ${ASSISTANT_EFFORT:-low}
+      # BOT2a: with OPENAI_API_KEY the voice notes are transcribed (only the worker uses it).
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ASSISTANT_TRANSCRIBE_MODEL: ${ASSISTANT_TRANSCRIBE_MODEL:-gpt-transcribe}
+      # BOT7 (ADR-0041): provider of the new numbers (evolution or meta).
+      ASSISTANT_PROVIDER: ${ASSISTANT_PROVIDER:-evolution}
+      # BOT7 M4: the numbers the businesses connected send and are checked with their own
+      # token, sealed with this key (the same as the API's).
+      ASSISTANT_META_TOKEN_KEY: ${ASSISTANT_META_TOKEN_KEY:-}
+      ASSISTANT_MAX_MESSAGES_PER_HOUR: ${ASSISTANT_MAX_MESSAGES_PER_HOUR:-30}
       ARGON2_MAX_CONCURRENT: "1"
       GOMEMLIMIT: 110MiB
       # The deletion of a business whose retention ended removes its images (ADR-0025).

@@ -172,3 +172,19 @@ sql:
         emit_empty_slices: true
         emit_pointers_for_null_types: true
         omit_unused_structs: true
+
+  # WhatsApp assistant module (BOT1, ADR-0039/0040): numbers of the businesses, conversations,
+  # messages and contacts.
+  - name: assistant
+    engine: postgresql
+    schema: db/migrations
+    queries: db/queries/assistant
+    gen:
+      go:
+        package: sqlcgen
+        out: internal/modules/assistant/infrastructure/sqlcgen
+        sql_package: pgx/v5
+        emit_interface: true
+        emit_empty_slices: true
+        emit_pointers_for_null_types: true
+        omit_unused_structs: true

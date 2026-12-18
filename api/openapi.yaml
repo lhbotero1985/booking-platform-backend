@@ -39,6 +39,10 @@ tags:
     description: Service categories and services of a business (T5.5).
   - name: Notifications
     description: Messages to customers about their appointments (WhatsApp, push; Phase 7).
+  - name: Assistant
+    description: |
+      WhatsApp assistant of the business (BOT1, ADR-0039/0040): the owner links the business's own
+      number and the assistant answers its customers there (a menu for now; AI from BOT2).
   - name: Operations
     description: Liveness and readiness probes. Public, no authentication.
   - name: Auth
@@ -355,6 +359,11 @@ paths:
         quick-reply buttons of the reminder (T7.5). Only bodies signed by Meta are accepted:
         X-Hub-Signature-256 = "sha256=" + HMAC-SHA256(App Secret, raw body). Each item is
         processed once, asynchronously; the answer is immediate. 404 when not configured.
+        The only webhook of the Meta app (BOT7, ADR-0041): the changes are routed by
+        value.metadata.phone_number_id; Booka's number (or a change without one) is handled as
+        above, a business's number goes to its WhatsApp assistant (customers' messages, stored
+        once per WhatsApp id) and an unknown number is ignored. A failure answers 500 so Meta
+        delivers again.
       security: []
       parameters:
         - name: X-Hub-Signature-256
@@ -1092,6 +1101,471 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+
+  /api/v1/business/{businessId}/assistant/channel:
+    parameters:
+      - name: businessId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Assistant]
+      operationId: getAssistantChannel
+      summary: The business's WhatsApp number for the assistant (staff)
+      description: |
+        `UNLINKED` until the owner links a number. While `LINKING`, each call also asks the gateway,
+        so the page sees `CONNECTED` as soon as the phone is linked (poll every few seconds while
+        the QR is shown). `available` is false while the platform's assistant is off.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The number.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AssistantChannel" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [Assistant]
+      operationId: setAssistantEnabled
+      summary: Switch the assistant on or off without unlinking the number (OWNER)
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AssistantChannelPatch" }
+      responses:
+        "200":
+          description: The number with the switch stored.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AssistantChannel" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+    delete:
+      tags: [Assistant]
+      operationId: unlinkAssistantChannel
+      summary: Unlink the business's WhatsApp number (OWNER)
+      description: The phone is logged out and its connection deleted; the assistant stops answering.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "204":
+          description: Unlinked.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/v1/business/{businessId}/assistant/channel/link:
+    parameters:
+      - name: businessId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Assistant]
+      operationId: linkAssistantChannel
+      summary: Start linking the business's WhatsApp number (OWNER)
+      description: |
+        The owner accepts the terms (`currentTermsVersion`, text in assistant-plan.md §8) and gets a
+        QR to scan in WhatsApp → Linked devices (it expires in about 40 seconds: call again for a
+        new one). With `phoneNumber` it gets instead an 8-character code to type in WhatsApp →
+        Linked devices → Link with phone number; WhatsApp replaces it about every 45 seconds, so
+        the panel shows it right away and asks for a new one when it expires (the same applies
+        after a QR: asking for a code then starts the session again for the number). Calling
+        again while `LINKING` or `DISCONNECTED` restarts the link. While linking, the panel polls
+        `GET …/assistant/channel` every few seconds until `CONNECTED`: that call also reopens
+        the session if WhatsApp's restart right after the pairing left it closed.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AssistantLinkRequest" }
+      responses:
+        "200":
+          description: What the owner needs to link the phone.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AssistantLinkResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "502":
+          description: The WhatsApp gateway did not answer (`WHATSAPP_GATEWAY_UNAVAILABLE`); try again.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+
+  /api/v1/business/{businessId}/assistant/channel/meta:
+    parameters:
+      - name: businessId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Assistant]
+      operationId: connectAssistantMetaNumber
+      summary: Connect the business's own number with Meta's Embedded Signup (OWNER)
+      description: |
+        BOT7 M4 (ADR-0041 §4): when `GET …/assistant/channel` returns `metaSignup`, the panel
+        opens Meta's Embedded Signup (`FB.login` with `metaSignup.configId`) and sends here the
+        `code` Meta gave it and the `wabaId`/`phoneNumberId` of the `WA_EMBEDDED_SIGNUP` message.
+        Booka exchanges the code for the business's token (stored encrypted), subscribes to the
+        account's webhooks and, for a new number, registers it on the Cloud API with a random
+        PIN (stored encrypted); a number of the WhatsApp Business app (coexistence) is not
+        registered again. It serves at once (`CONNECTED`); audited (`assistant.meta_connected`).
+        Connecting the same number again renews its token. 400: `code` `INVALID_CODE` (missing,
+        expired or used: open Embedded Signup again), `wabaId`/`phoneNumberId` `INVALID_ID`,
+        `phoneNumberId` `UNKNOWN_NUMBER` (not in that account), `acceptTerms`
+        `TERMS_NOT_ACCEPTED`, `termsVersion` `TERMS_VERSION_OUTDATED`. 409:
+        `ASSISTANT_ALREADY_LINKED` (another number, or one linked with a QR: unlink it first),
+        `ASSISTANT_NUMBER_IN_USE`, `ASSISTANT_DISABLED`, or `ASSISTANT_LINK_UNAVAILABLE`
+        (Embedded Signup is not configured).
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AssistantMetaConnectRequest" }
+      responses:
+        "200":
+          description: The business's channel, connected.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AssistantChannel" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "502":
+          description: Meta did not answer (`WHATSAPP_GATEWAY_UNAVAILABLE`); try again.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+
+  /api/v1/admin/businesses/{businessId}/assistant/meta-number:
+    parameters:
+      - name: businessId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      tags: [Assistant]
+      operationId: linkAssistantMetaNumber
+      summary: Link a number of Booka's Meta account to a business (PLATFORM_ADMIN)
+      description: |
+        BOT7 (ADR-0041 §5): Booka's team links a number of its WhatsApp Business Account, served
+        by Meta's Cloud API, until businesses connect their own numbers (Embedded Signup). Meta is
+        asked for the number (`phoneNumberId`: the id, not the phone); it serves at once
+        (`CONNECTED`). The administrator accepts the terms on the business's behalf; audited
+        (`assistant.meta_linked`). Linking the same number again changes nothing. 400:
+        `phoneNumberId`/`wabaId` `INVALID_ID`, or `phoneNumberId` `UNKNOWN_NUMBER` (Meta does
+        not know it or Booka's token cannot use it). 409: `ASSISTANT_ALREADY_LINKED` (the
+        business has another number: unlink it first), `ASSISTANT_NUMBER_IN_USE` (it serves
+        another business), `ASSISTANT_DISABLED`, or `ASSISTANT_LINK_UNAVAILABLE` (Meta is not
+        configured). With a Meta number the inbox answers only within 24 hours of the customer's
+        last message (`WINDOW_CLOSED`).
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AssistantMetaNumberRequest" }
+      responses:
+        "200":
+          description: The business's channel, connected.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AssistantChannel" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "502":
+          description: Meta did not answer (`WHATSAPP_GATEWAY_UNAVAILABLE`); try again.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+  /api/v1/business/{businessId}/assistant/conversations:
+    parameters:
+      - name: businessId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Assistant]
+      operationId: listAssistantConversations
+      summary: The team's inbox of the WhatsApp assistant (any member)
+      description: |
+        BOT4. The business's conversations, the most recent first. `waiting` counts the
+        conversations passed to a person that no one took yet (the portal's badge; poll every
+        15–30 seconds while the page is open). The email to the team links to
+        `/b/{businessId}/whatsapp` in the businesses' web.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: "`OPEN` (default: with the assistant or the team), `WAITING`, `HUMAN`, `CLOSED` or `ALL` (`INVALID_STATUS`)."
+          schema:
+            type: string
+            enum: [OPEN, WAITING, HUMAN, CLOSED, ALL]
+        - name: cursor
+          in: query
+          required: false
+          description: The `nextCursor` of the previous page (`INVALID_CURSOR`).
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 30
+      responses:
+        "200":
+          description: A page of the inbox.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AssistantInboxPage" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/business/{businessId}/assistant/conversations/{conversationId}:
+    parameters:
+      - name: businessId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Assistant]
+      operationId: getAssistantConversation
+      summary: A conversation of the inbox with its last 200 messages, oldest first (any member)
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The conversation.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AssistantConversationDetail" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/business/{businessId}/assistant/conversations/{conversationId}/take:
+    parameters:
+      - name: businessId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Assistant]
+      operationId: takeAssistantConversation
+      summary: Take a conversation (any member)
+      description: |
+        The caller answers it from now on and the assistant stays silent; a conversation of the
+        assistant passes to the team. One another member took answers 409 `CONVERSATION_TAKEN`
+        unless `force` is true (ask first). A closed one answers 409 `CONVERSATION_CLOSED`.
+        Audited (`assistant.conversation_taken`). The body is optional.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AssistantTakeRequest" }
+      responses:
+        "200":
+          description: The conversation, taken by the caller.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AssistantConversation" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+
+  /api/v1/business/{businessId}/assistant/conversations/{conversationId}/messages:
+    parameters:
+      - name: businessId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Assistant]
+      operationId: replyAssistantConversation
+      summary: Write to the customer from the business's number (any member)
+      description: |
+        The text goes out from the business's WhatsApp (status `PENDING` until sent) and is
+        recorded with the caller's name. Writing takes the conversation when no one took it. 409:
+        `CONVERSATION_TAKEN` (another member answers it), `CONVERSATION_CLOSED`,
+        `CUSTOMER_OPTED_OUT` (the customer wrote STOP), `ASSISTANT_NOT_LINKED`,
+        `ASSISTANT_DISABLED` or `WINDOW_CLOSED` (a number served by Meta answers only within 24
+        hours of the customer's last message; BOT7). 400: `text` `REQUIRED` or `TOO_LONG` (2000 characters).
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AssistantReplyRequest" }
+      responses:
+        "201":
+          description: The message, queued to be sent.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AssistantMessage" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+
+  /api/v1/business/{businessId}/assistant/conversations/{conversationId}/release:
+    parameters:
+      - name: businessId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: conversationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Assistant]
+      operationId: releaseAssistantConversation
+      summary: Give a conversation back to the assistant (any member)
+      description: |
+        The customer is told the assistant answers again (unless they wrote STOP). A
+        conversation of the assistant answers 409 `CONVERSATION_NOT_TAKEN`; a closed one,
+        `CONVERSATION_CLOSED`. Audited (`assistant.conversation_released`).
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The conversation, with the assistant.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AssistantConversation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
 
   /api/v1/admin/businesses/{id}/whatsapp-limit:
     parameters:
@@ -10942,6 +11416,209 @@ components:
         whatsapp: { type: boolean }
         email: { type: boolean }
         reminders: { type: boolean, description: Reminders before the appointment, on each wanted channel. }
+    AssistantChannel:
+      type: object
+      additionalProperties: false
+      required: [status, phone, enabled, linkedAt, termsVersion, termsAcceptedAt, currentTermsVersion, available, provider, metaSignup]
+      properties:
+        status:
+          type: string
+          enum: [UNLINKED, LINKING, CONNECTED, DISCONNECTED]
+          description: DISCONNECTED means the phone dropped; the owner links it again.
+        phone: { type: [string, "null"], description: The linked number (E.164). }
+        enabled: { type: boolean, description: The owner's switch. }
+        linkedAt: { type: [string, "null"], format: date-time }
+        termsVersion: { type: [string, "null"], description: The terms the owner accepted. }
+        termsAcceptedAt: { type: [string, "null"], format: date-time }
+        currentTermsVersion:
+          type: string
+          description: The version to accept when linking (`meta-v1` when the new numbers are served by Meta, `v1` for the QR; texts in assistant-plan.md §8).
+        available: { type: boolean, description: The platform's assistant is on. }
+        provider:
+          type: [string, "null"]
+          enum: [evolution, meta, null]
+          description: Who serves the linked number (a QR session or Meta's Cloud API); null when unlinked.
+        metaSignup:
+          oneOf:
+            - type: "null"
+            - $ref: "#/components/schemas/AssistantMetaSignup"
+          description: Set when the owner connects the number with Meta's Embedded Signup instead of a QR.
+    AssistantMetaSignup:
+      type: object
+      additionalProperties: false
+      required: [appId, configId]
+      properties:
+        appId: { type: string, description: Booka's Meta app (FB.init appId). }
+        configId: { type: string, description: The Embedded Signup configuration (FB.login config_id). }
+    AssistantMetaConnectRequest:
+      type: object
+      additionalProperties: false
+      required: [code, wabaId, phoneNumberId, acceptTerms, termsVersion]
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 2048
+          description: The code FB.login returned (response_type code); valid once, for 5 minutes (send it right away).
+        wabaId:
+          type: string
+          pattern: "^[0-9]{1,30}$"
+          description: waba_id of the WA_EMBEDDED_SIGNUP message.
+        phoneNumberId:
+          type: string
+          pattern: "^[0-9]{1,30}$"
+          description: phone_number_id of the WA_EMBEDDED_SIGNUP message.
+        acceptTerms: { type: boolean, description: "Must be true (`TERMS_NOT_ACCEPTED`)." }
+        termsVersion: { type: string, description: "currentTermsVersion, `meta-v1` (`TERMS_VERSION_OUTDATED`)." }
+    AssistantChannelPatch:
+      type: object
+      additionalProperties: false
+      required: [enabled]
+      properties:
+        enabled: { type: boolean }
+    AssistantMetaNumberRequest:
+      type: object
+      additionalProperties: false
+      required: [phoneNumberId]
+      properties:
+        phoneNumberId:
+          type: string
+          pattern: "^[0-9]{1,30}$"
+          description: The phone number id of Meta (WhatsApp Manager), not the phone.
+        wabaId:
+          type: string
+          pattern: "^[0-9]{1,30}$"
+          description: The WhatsApp Business Account of the number (optional).
+    AssistantLinkRequest:
+      type: object
+      additionalProperties: false
+      required: [acceptTerms, termsVersion]
+      properties:
+        acceptTerms: { type: boolean, description: "Must be true (`TERMS_NOT_ACCEPTED`)." }
+        termsVersion: { type: string, description: "currentTermsVersion (`TERMS_VERSION_OUTDATED`)." }
+        phoneNumber:
+          type: string
+          description: "Optional, E.164 (`INVALID_PHONE`): also get an 8-character pairing code."
+    AssistantLinkResponse:
+      type: object
+      additionalProperties: false
+      required: [channel, qrCode, pairingCode]
+      properties:
+        channel: { $ref: "#/components/schemas/AssistantChannel" }
+        qrCode: { type: [string, "null"], description: "PNG as a data URL (data:image/png;base64,…)." }
+        pairingCode: { type: [string, "null"], description: Only when phoneNumber was sent. }
+    AssistantConversation:
+      type: object
+      additionalProperties: false
+      required: [id, customerPhone, status, waiting, takenBy, handedOffAt, openedAt, lastMessageAt, closedAt]
+      properties:
+        id: { type: string, format: uuid }
+        customerPhone: { type: string, description: The customer's WhatsApp number (E.164). }
+        status:
+          type: string
+          enum: [BOT, HUMAN, CLOSED]
+          description: BOT, the assistant answers; HUMAN, the team; CLOSED, idle 24 h (read only).
+        waiting: { type: boolean, description: HUMAN and no one took it. }
+        takenBy:
+          oneOf:
+            - type: "null"
+            - $ref: "#/components/schemas/AssistantTakenBy"
+        handedOffAt: { type: [string, "null"], format: date-time }
+        openedAt: { type: string, format: date-time }
+        lastMessageAt: { type: string, format: date-time }
+        closedAt: { type: [string, "null"], format: date-time }
+        lastMessage:
+          type: object
+          additionalProperties: false
+          description: Only in the list.
+          required: [author, kind, text, at]
+          properties:
+            author: { type: string, enum: [CUSTOMER, ASSISTANT, STAFF] }
+            kind: { type: string, description: "TEXT, BUTTON, AUDIO, OTHER, NOTICE, MENU or PROPOSAL." }
+            text: { type: string, description: Up to 140 characters; a button shows its label. }
+            at: { type: string, format: date-time }
+    AssistantTakenBy:
+      type: object
+      additionalProperties: false
+      description: The member who answers the conversation.
+      required: [userId, name, at]
+      properties:
+        userId: { type: string, format: uuid }
+        name: { type: string, description: The member's name when they took it. }
+        at: { type: string, format: date-time }
+    AssistantInboxPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor, waiting]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/AssistantConversation" }
+        nextCursor: { type: [string, "null"], description: null on the last page. }
+        waiting: { type: integer, minimum: 0, description: All the conversations of the business no one took. }
+    AssistantMessage:
+      type: object
+      additionalProperties: false
+      required: [id, direction, author, authorName, kind, text, buttons, status, createdAt, sentAt, transcript, audioSeconds]
+      properties:
+        id: { type: string, format: uuid }
+        direction: { type: string, enum: [IN, OUT] }
+        author: { type: string, enum: [CUSTOMER, ASSISTANT, STAFF] }
+        authorName: { type: [string, "null"], description: The member who wrote it (STAFF). }
+        kind:
+          type: string
+          description: "TEXT, BUTTON (a button the customer pressed; text is its label), AUDIO (a voice note; text is its transcript, empty when it could not be heard), OTHER (no text), NOTICE, MENU or PROPOSAL."
+        text: { type: string }
+        buttons:
+          type: array
+          items: { type: string }
+          description: The labels of the buttons the message carried (outbound).
+        status:
+          type: string
+          enum: [RECEIVED, PROCESSED, PENDING, SENT, FAILED]
+        createdAt: { type: string, format: date-time }
+        sentAt: { type: [string, "null"], format: date-time }
+        transcript:
+          type: [string, "null"]
+          enum: [PENDING, DONE, DOUBTFUL, TOO_LONG, LIMIT, FAILED, SKIPPED, null]
+          description: >-
+            Only for AUDIO: PENDING (being transcribed), DONE, DOUBTFUL (low confidence; read with care), TOO_LONG
+            (over 2 minutes), LIMIT (too many voice notes in an hour), FAILED (could not be heard) or SKIPPED (not
+            transcribed). The audio itself is never stored.
+        audioSeconds: { type: [integer, "null"], minimum: 0, description: Only for AUDIO, its length. }
+    AssistantConversationDetail:
+      type: object
+      additionalProperties: false
+      description: AssistantConversation (without lastMessage) with optedOut and the messages.
+      required: [id, customerPhone, status, waiting, takenBy, handedOffAt, openedAt, lastMessageAt, closedAt, optedOut, messages]
+      properties:
+        id: { type: string, format: uuid }
+        customerPhone: { type: string }
+        status: { type: string, enum: [BOT, HUMAN, CLOSED] }
+        waiting: { type: boolean }
+        takenBy:
+          oneOf:
+            - type: "null"
+            - $ref: "#/components/schemas/AssistantTakenBy"
+        handedOffAt: { type: [string, "null"], format: date-time }
+        openedAt: { type: string, format: date-time }
+        lastMessageAt: { type: string, format: date-time }
+        closedAt: { type: [string, "null"], format: date-time }
+        optedOut: { type: boolean, description: The customer wrote STOP; no one can write to them. }
+        messages:
+          type: array
+          items: { $ref: "#/components/schemas/AssistantMessage" }
+    AssistantTakeRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        force: { type: boolean, description: Take it from the member who has it. }
+    AssistantReplyRequest:
+      type: object
+      additionalProperties: false
+      required: [text]
+      properties:
+        text: { type: string, maxLength: 2000 }
     ProfessionalNotificationPreferences:
       type: object
       additionalProperties: false
@@ -11613,7 +12290,11 @@ components:
         (`INVALID_TRANSITION`, `TOO_EARLY`, `APPOINTMENT_STARTED`, `CUTOFF_PASSED`,
         `RESCHEDULE_LIMIT_REACHED`, `APPOINTMENT_CHANGED`), or the appointment cannot be reviewed
         (`NOT_REVIEWABLE`: not COMPLETED; `REVIEW_WINDOW_CLOSED`: more than 30 days after it), or an absence or weekly schedule would break active appointments
-        (`AGENDA_CONFLICTS`, listed in `conflicts`).
+        (`AGENDA_CONFLICTS`, listed in `conflicts`), or the WhatsApp assistant is off
+        (`ASSISTANT_DISABLED`), its number is linked already (`ASSISTANT_ALREADY_LINKED`) or not linked
+        (`ASSISTANT_NOT_LINKED`), or the server has no room for another number
+        (`ASSISTANT_CAPACITY_REACHED`), or the numbers are linked by Booka's team, not by their
+        owner (`ASSISTANT_LINK_UNAVAILABLE`, ADR-0041).
       headers:
         X-Request-ID:
           $ref: "#/components/headers/XRequestID"

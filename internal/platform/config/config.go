@@ -15,6 +15,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/lhbotero1985/booking-platform-backend/internal/platform/secretbox"
 )
 
 // Env identifies the deployment environment.
@@ -154,6 +156,12 @@ const (
 	WhatsAppProviderSimulated = "simulated"
 )
 
+// Providers of the WhatsApp assistant's new numbers (ASSISTANT_PROVIDER, ADR-0041).
+const (
+	AssistantProviderEvolution = "evolution"
+	AssistantProviderMeta      = "meta"
+)
+
 // WhatsAppConfigured reports whether the Meta credentials are present.
 func (n Notifications) WhatsAppConfigured() bool { return n.WhatsAppAccessToken != "" }
 
@@ -181,6 +189,8 @@ type Config struct {
 	RateLimit RateLimit
 	// Notifications switches WhatsApp and push.
 	Notifications Notifications
+	// Assistant is the WhatsApp assistant of the businesses (ADR-0039, ADR-0040).
+	Assistant Assistant
 	// AppDownloadURL is where GET /app redirects (store page of the app, P40); empty shows a
 	// "coming soon" page.
 	AppDownloadURL string
@@ -201,6 +211,45 @@ type Config struct {
 	Payments Payments
 	// ClinicalToken signs the tokens of Booka Clínica (ADR-0034).
 	ClinicalToken ClinicalToken
+}
+
+// Assistant configures the WhatsApp assistant (BOT1). It uses the Evolution API server of
+// Notifications (EVOLUTION_API_URL and EVOLUTION_API_KEY), one instance per business.
+type Assistant struct {
+	// Enabled is the platform's switch (ASSISTANT_ENABLED, default off).
+	Enabled bool
+	// Allowlist (E.164) are the only numbers the assistant answers; required outside production.
+	Allowlist []string
+	// MaxInstances caps the linked numbers (ASSISTANT_MAX_INSTANCES; capacity test of BOT0: 5).
+	MaxInstances int
+	// WebhookToken authenticates Evolution's calls to the assistant's webhook (API: verifies it;
+	// both processes configure it in each instance, pointing at WebhookURL). Secret: never logged.
+	WebhookToken string
+	WebhookURL   string
+	// BOT2 (ADR-0040): with AnthropicAPIKey (ANTHROPIC_API_KEY; secret, never logged) the free text
+	// is answered by Claude (Model, ASSISTANT_MODEL; Effort, ASSISTANT_EFFORT). Without a key the
+	// assistant keeps the menu of BOT1. MaxMessagesPerHour (ASSISTANT_MAX_MESSAGES_PER_HOUR) caps
+	// what one number gets answered by the model per hour.
+	AnthropicAPIKey    string
+	Model              string
+	Effort             string
+	MaxMessagesPerHour int
+	// BOT2a: with OpenAIAPIKey (OPENAI_API_KEY; secret, never logged) the worker transcribes voice
+	// notes with TranscribeModel (ASSISTANT_TRANSCRIBE_MODEL, default gpt-transcribe). Without a
+	// key the customer is asked to write instead.
+	OpenAIAPIKey    string
+	TranscribeModel string
+	// BOT7 (ADR-0041): Provider links the new numbers (ASSISTANT_PROVIDER: evolution, the
+	// default, or meta: the WhatsApp Cloud API with the WHATSAPP_* settings of Notifications).
+	// Each number keeps the provider it was linked with.
+	Provider string
+	// BOT7 M4: with MetaAppID (META_APP_ID) and MetaSignupConfigID
+	// (META_EMBEDDED_SIGNUP_CONFIG_ID), public values, the owners connect their own number with
+	// Meta's Embedded Signup; MetaTokenKey (ASSISTANT_META_TOKEN_KEY, 32 bytes in base64; secret,
+	// never logged) seals their business tokens. The API and the worker need the same key.
+	MetaAppID          string
+	MetaSignupConfigID string
+	MetaTokenKey       []byte
 }
 
 // ClinicalToken configures the Ed25519 key that signs the tokens of Booka Clínica (ADR-0034).
@@ -344,6 +393,32 @@ func Load(getenv func(string) string) (Config, error) {
 			EvolutionWebhookURL:        p.str("EVOLUTION_WEBHOOK_URL", "http://booka-api:8080/webhooks/evolution"),
 		},
 	}
+	cfg.Assistant = Assistant{
+		Enabled:      p.boolean("ASSISTANT_ENABLED", false),
+		Allowlist:    p.phones("ASSISTANT_ALLOWLIST"),
+		MaxInstances: int(p.intRange("ASSISTANT_MAX_INSTANCES", 5, 0, 500)),
+		WebhookToken: strings.TrimSpace(p.getenv("EVOLUTION_ASSISTANT_WEBHOOK_TOKEN")),
+		WebhookURL:   p.str("EVOLUTION_ASSISTANT_WEBHOOK_URL", "http://booka-api:8080/webhooks/evolution/assistant"),
+
+		AnthropicAPIKey:    strings.TrimSpace(p.getenv("ANTHROPIC_API_KEY")),
+		Model:              p.str("ASSISTANT_MODEL", "claude-opus-5-5"),
+		Effort:             p.str("ASSISTANT_EFFORT", "low"),
+		MaxMessagesPerHour: int(p.intRange("ASSISTANT_MAX_MESSAGES_PER_HOUR", 30, 1, 500)),
+
+		OpenAIAPIKey:    strings.TrimSpace(p.getenv("OPENAI_API_KEY")),
+		TranscribeModel: p.str("ASSISTANT_TRANSCRIBE_MODEL", "gpt-transcribe"),
+		Provider:        strings.ToLower(p.str("ASSISTANT_PROVIDER", AssistantProviderEvolution)),
+
+		MetaAppID:          strings.TrimSpace(p.getenv("META_APP_ID")),
+		MetaSignupConfigID: strings.TrimSpace(p.getenv("META_EMBEDDED_SIGNUP_CONFIG_ID")),
+	}
+	if k := strings.TrimSpace(p.getenv("ASSISTANT_META_TOKEN_KEY")); k != "" {
+		key, err := secretbox.ParseKey(k)
+		if err != nil {
+			p.fail("ASSISTANT_META_TOKEN_KEY", "must be 32 bytes in base64 (openssl rand -base64 32)")
+		}
+		cfg.Assistant.MetaTokenKey = key
+	}
 	if cfg.Database.MigratorURL == "" {
 		cfg.Database.MigratorURL = cfg.Database.URL
 	}
@@ -364,6 +439,7 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 	p.validateWhatsApp(cfg.Env, cfg.Notifications)
 	p.validateWebhook(cfg.Notifications)
+	p.validateAssistant(cfg.Env, cfg.Assistant, cfg.Notifications)
 	if u := cfg.AppDownloadURL; u != "" {
 		if pu, err := url.Parse(u); err != nil || pu.Scheme != "https" || pu.Host == "" {
 			p.fail("APP_DOWNLOAD_URL", "must be an absolute https URL")
@@ -773,6 +849,93 @@ func (p *parser) validateEvolution(env Env, n Notifications) {
 	if u, err := url.Parse(n.EvolutionWebhookURL); err != nil || u.Host == "" || u.RawQuery != "" || u.User != nil ||
 		(u.Scheme != "http" && u.Scheme != "https") {
 		p.fail("EVOLUTION_WEBHOOK_URL", "must be an http(s) URL, e.g. http://booka-api:8080/webhooks/evolution")
+	}
+}
+
+// validateAssistant checks the WhatsApp assistant's settings (BOT1); values are never echoed.
+var (
+	anthropicKey  = regexp.MustCompile(`^[A-Za-z0-9_-]{20,300}$`)
+	modelName     = regexp.MustCompile(`^claude-[a-z0-9-]{1,60}$`)
+	openAIKey     = regexp.MustCompile(`^sk-[A-Za-z0-9_-]{20,300}$`)
+	transcriber   = regexp.MustCompile(`^(gpt|whisper)-[a-z0-9.-]{1,60}$`)
+	metaNumericID = regexp.MustCompile(`^[0-9]{1,30}$`)
+)
+
+func (p *parser) validateAssistant(env Env, a Assistant, n Notifications) {
+	if a.WebhookToken != "" && !evolutionKey.MatchString(a.WebhookToken) {
+		p.fail("EVOLUTION_ASSISTANT_WEBHOOK_TOKEN", "must be 32-200 letters, digits, - or _")
+	}
+	if a.AnthropicAPIKey != "" && !anthropicKey.MatchString(a.AnthropicAPIKey) {
+		p.fail("ANTHROPIC_API_KEY", "must be 20-300 letters, digits, - or _")
+	}
+	if a.OpenAIAPIKey != "" && !openAIKey.MatchString(a.OpenAIAPIKey) {
+		p.fail("OPENAI_API_KEY", "must start with sk- and have 20-300 letters, digits, - or _")
+	}
+	if !transcriber.MatchString(a.TranscribeModel) {
+		p.fail("ASSISTANT_TRANSCRIBE_MODEL", "must be an OpenAI transcription model id, e.g. gpt-transcribe")
+	}
+	if !modelName.MatchString(a.Model) {
+		p.fail("ASSISTANT_MODEL", "must be a Claude model id, e.g. claude-opus-5-5")
+	}
+	switch a.Effort {
+	case "low", "medium", "high":
+	default:
+		p.fail("ASSISTANT_EFFORT", "must be low, medium or high")
+	}
+	switch a.Provider {
+	case AssistantProviderEvolution, AssistantProviderMeta:
+	default:
+		p.fail("ASSISTANT_PROVIDER", "must be evolution or meta")
+	}
+	if a.MetaAppID != "" || a.MetaSignupConfigID != "" {
+		// Embedded Signup (BOT7 M4): the code is exchanged with the app secret and the business
+		// tokens are sealed with the key.
+		if !metaNumericID.MatchString(a.MetaAppID) {
+			p.fail("META_APP_ID", "must be the numeric app id (required with META_EMBEDDED_SIGNUP_CONFIG_ID)")
+		}
+		if !metaNumericID.MatchString(a.MetaSignupConfigID) {
+			p.fail("META_EMBEDDED_SIGNUP_CONFIG_ID", "must be the numeric configuration id (required with META_APP_ID)")
+		}
+		if len(a.MetaTokenKey) == 0 {
+			p.fail("ASSISTANT_META_TOKEN_KEY", "is required with META_APP_ID")
+		}
+		if n.WhatsAppAppSecret == "" {
+			p.fail("WHATSAPP_APP_SECRET", "is required with META_APP_ID (the signup code is exchanged with it)")
+		}
+	}
+	if !a.Enabled {
+		return
+	}
+	if a.Provider == AssistantProviderMeta {
+		// Meta's numbers are sent with the access token and report back through the signed
+		// webhook of Meta (ADR-0041 §3). The Evolution settings below are still required: the
+		// numbers linked before keep their instances.
+		if !n.WhatsAppConfigured() {
+			p.fail("WHATSAPP_ACCESS_TOKEN", "is required when ASSISTANT_PROVIDER is meta")
+		}
+		if n.WhatsAppAppSecret == "" {
+			p.fail("WHATSAPP_APP_SECRET", "is required when ASSISTANT_PROVIDER is meta (the customers' messages come back through Meta's webhook)")
+		}
+	}
+	if u, err := url.Parse(n.EvolutionAPIURL); err != nil || u.Host == "" || u.Path != "" || u.RawQuery != "" || u.User != nil ||
+		(u.Scheme != "http" && u.Scheme != "https") {
+		p.fail("EVOLUTION_API_URL", "must be an http(s) origin when ASSISTANT_ENABLED is true, e.g. http://evolution:8080")
+	}
+	if !evolutionKey.MatchString(n.EvolutionAPIKey) {
+		p.fail("EVOLUTION_API_KEY", "must be 32-200 letters, digits, - or _ when ASSISTANT_ENABLED is true")
+	}
+	if a.WebhookToken == "" {
+		p.fail("EVOLUTION_ASSISTANT_WEBHOOK_TOKEN", "is required when ASSISTANT_ENABLED is true (the customers' messages come back through it)")
+	}
+	if a.WebhookToken != "" && a.WebhookToken == n.EvolutionWebhookToken {
+		p.fail("EVOLUTION_ASSISTANT_WEBHOOK_TOKEN", "must differ from EVOLUTION_WEBHOOK_TOKEN")
+	}
+	if u, err := url.Parse(a.WebhookURL); err != nil || u.Host == "" || u.RawQuery != "" || u.User != nil ||
+		(u.Scheme != "http" && u.Scheme != "https") {
+		p.fail("EVOLUTION_ASSISTANT_WEBHOOK_URL", "must be an http(s) URL, e.g. http://booka-api:8080/webhooks/evolution/assistant")
+	}
+	if env != EnvProduction && len(a.Allowlist) == 0 {
+		p.fail("ASSISTANT_ALLOWLIST", fmt.Sprintf("is required in %s when ASSISTANT_ENABLED is true", env))
 	}
 }
 

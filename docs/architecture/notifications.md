@@ -108,7 +108,8 @@ El cliente puede desactivar recordatorios por canal. Las notificaciones transacc
 
 ## 8. WhatsApp Cloud API (T7.2)
 
-- **Cliente** `infrastructure/whatsapp`: `POST {WHATSAPP_API_BASE_URL}/{WHATSAPP_GRAPH_VERSION}/{WHATSAPP_PHONE_NUMBER_ID}/messages`
+- **Cliente** `infrastructure/whatsapp` (desde BOT7 M2 usa el cliente Graph compartido
+  `internal/platform/meta`, ADR-0041 §4; el error 131047 se llama ahora `WINDOW_CLOSED`): `POST {WHATSAPP_API_BASE_URL}/{WHATSAPP_GRAPH_VERSION}/{WHATSAPP_PHONE_NUMBER_ID}/messages`
   con `Authorization: Bearer <token>`, cuerpo de plantilla (`messaging_product: whatsapp`, número sin
   `+`), respuesta → `messages[0].id` (wamid) como `provider_message_id`. Timeout 15 s.
 - **Plantillas en el código** (`templates.go`): en T7.2 todos los tipos enviaban `hello_world`

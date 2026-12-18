@@ -154,7 +154,9 @@ Solo con autorización del usuario y después de validar en QA. Diferencias:
 - **Teléfono desvinculado** (log del worker: `whatsapp phone not linked: scan the QR again`): los
   mensajes esperan y se reintentan (8 intentos con backoff). Repetir el paso 4.
 - **El celular se queda en "Iniciando sesión" o dice "código incorrecto":** no pedir otro código con
-  `logout` en medio. Tras emparejar, WhatsApp cierra la conexión (`stream errored out`, 515) y
+  `logout` en medio (tras un logout, Evolution 2.4.0-rc2 no vuelve a reconectar esa instancia hasta
+  borrarla o reiniciar Evolution; el asistente por negocio ya no lo hace, ver BOT2a en
+  `docs/plan/decisions.md`). Tras emparejar, WhatsApp cierra la conexión (`stream errored out`, 515) y
   Evolution debe reconectarse; si la instancia se marcó como cerrada, lo omite ("Instance is being
   deleted/ended") y la sesión queda inválida (401). Arreglo: borrar la instancia
   (`DELETE /instance/delete/<instancia>`), crearla de nuevo (paso 3), limpiar los dispositivos

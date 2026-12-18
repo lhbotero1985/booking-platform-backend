@@ -268,7 +268,7 @@ func TestExclusionConstraintIsTheSafetyNet(t *testing.T) {
 	mk := func(start time.Time, buffer time.Duration, status scheddomain.Status) scheddomain.Appointment {
 		a, err := scheddomain.NewAppointment(uuid.Must(uuid.NewV7()), w.biz, w.pro,
 			scheddomain.ServiceSnapshot{ServiceID: w.svc, Name: "Corte", DurationMinutes: 40, PriceMinor: 2_500_000, Currency: "COP"},
-			scheddomain.Customer{Name: "Directo", Phone: "+573001234567"}, start, buffer, w.owner.UserID, time.Now())
+			scheddomain.Customer{Name: "Directo", Phone: "+573001234567"}, start, buffer, w.owner.UserID, scheddomain.ViaStaff, time.Now())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -418,7 +418,7 @@ func TestAgendaOnPostgres(t *testing.T) {
 	// A past appointment of Ana (seeded below the engine).
 	past, _ := scheddomain.NewAppointment(uuid.Must(uuid.NewV7()), w.biz, w.pro,
 		scheddomain.ServiceSnapshot{ServiceID: w.svc, Name: "Corte", DurationMinutes: 40, PriceMinor: 2_500_000, Currency: "COP"},
-		scheddomain.Customer{UserID: ana.UserID, Name: "Ana", Phone: "+573001234567"}, time.Date(2030, 2, 5, 14, 0, 0, 0, time.UTC), 0, ana.UserID, time.Now())
+		scheddomain.Customer{UserID: ana.UserID, Name: "Ana", Phone: "+573001234567"}, time.Date(2030, 2, 5, 14, 0, 0, 0, time.UTC), 0, ana.UserID, scheddomain.ViaApp, time.Now())
 	past.Status = scheddomain.StatusCompleted
 	if err := schedpg.NewStore(w.pool).WithinTx(ctx, func(ctx context.Context, tx schedapp.Tx) error { return tx.InsertAppointment(ctx, past) }); err != nil {
 		t.Fatal(err)

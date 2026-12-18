@@ -4,6 +4,8 @@ Decisiones relevantes no arquitectónicas (las arquitectónicas tienen ADR en `d
 
 | Fecha | Decisión | Motivo | Estado |
 |---|---|---|---|
+| 2026-12-17 | Asistente de WhatsApp (BOT0): número de WhatsApp por negocio; incluido en los planes con topes; modelo de IA elegido en el piloto; ciclo del agente en el worker Go (API de Mensajes); conversaciones 90 días y audio sin guardar; cualquier miembro del equipo atiende; transcripción con API externa; audios hasta 2 min; solo texto; recordatorios desde el número de Booka; sin WhatsApp vinculado no hay asistente | Decisiones del usuario | ADR-0039 y ADR-0040 (aceptados 2026-12-17) |
+| 2026-12-17 | Asistente (revisión de BOT0): reserva por WhatsApp sin iniciar sesión; reconoce al cliente existente (nombre e historial); con profesional pedido busca con él, sin preferencia sugiere la cita más cercana que cumpla lo pedido; cita sin confirmar (P64); topes provisionales (P65); demo incluida (P66); transcripción con OpenAI `gpt-4o-mini-transcribe`, elegido por Claude a pedido del usuario | Decisiones del usuario | ADR-0039, `assistant-plan.md` |
 | 2026-12-17 | En la red compartida de PROD (`booking-prod_default`) la API de Booka se nombra **solo** `booka-api` (Caddy, Evolution, webs; la CI lo verifica); la API clínica se llama `clinical-api`; los dos `deploy.sh` hacen rollback si un alias apunta a dos contenedores (salvo `web`); `prod-uptime` comprueba cada 15 min que un negocio real de la API tenga su página y esté en el sitemap y que la landing muestre los planes | Incidente del 2026-12-17: `api` resolvía a las dos APIs y las páginas públicas respondieron 404 con `/healthz` en verde. Decisión del usuario: las cuatro medidas | Runbook PROD; backend clínico `feature/prod-service-clinical-api` |
 | 2026-12-15 | Los botones de WhatsApp (Meta y Evolution) siguen la regla de los enlaces del correo: **confirmar gasta solo su botón**, cancelar gasta todos y pasado el límite de cancelación no se gasta nada. Cambia la regla de T7.5 ("se gastan los dos códigos"). | Decisión del usuario tras la prueba de W2 en QA: después de confirmar, "Cambiar hora" del mismo mensaje respondía "ya no es válido" | En `feature/whatsapp-confirm-keeps-buttons` |
 | 2026-12-15 | W2, botones de respuesta con Evolution (ADR-0038):<br>• Evolution **2.4.0-rc2** (versión preliminar) en QA y PROD, con su licencia gratuita activada por el usuario (cuenta de Evolution Foundation) y la telemetría de licencia que no se puede apagar.<br>• **3 botones de respuesta**: Confirmar, Cambiar hora, Cancelar (`EVOLUTION_BUTTONS`). El máximo de la 2.4 es 2 botones con enlace o 3 de respuesta, sin mezclarlos.<br>• Decisiones técnicas: el id del botón es el código de un solo uso de los enlaces; las respuestas llegan a un webhook interno de la API (`/webhooks/evolution`, secreto en cabecera, bloqueado en Caddy) y siguen la lógica de los botones de Meta (Confirmar/Cancelar gastan todos los botones); Cambiar hora responde con el enlace de reagendar y no gasta nada; si Evolution rechaza los botones, el aviso sale con enlaces. | Decisión del usuario tras la prueba en QA (la 2.3.8 descartaba los botones; con la 2.4 llegaron y la respuesta volvió) | En `feature/whatsapp-evolution-buttons` |
@@ -338,3 +340,297 @@ la API oficial de Meta (negocio "Booka" ya verificado) queda para después: por 
 Evolution. **Aplicación:** `qa → main` (PR #158) y `release-prod` de `d158456`; base `evolution`
 en el clúster administrado; `.env` de PROD con secretos propios; `WHATSAPP_ENABLED` de QA
 configurable desde su `.env`. Runbook `docs/operations/whatsapp-evolution.md`.
+
+## 2026-12-17 · BOT1 — Decisiones de implementación (Claude, dentro del plan aprobado)
+
+- **`assistant_contacts` en lugar de `assistant_optouts`:** una fila por (negocio, teléfono) guarda
+  la baja (STOP) y la prueba del aviso de privacidad (versión y fecha); la baja se levanta con
+  INICIAR sin borrar la prueba del aviso.
+- **No se refactoriza el cliente de Evolution de `notifications`:** el asistente usa un cliente
+  nuevo en `internal/platform/evolution`; los recordatorios en PROD quedan intactos. Unificarlos
+  queda para cuando el asistente esté estable.
+- **Menú sin datos en BOT1:** Servicios y Mis citas responden con enlaces (página pública del
+  negocio y app); consultar datos y reservar llega con la IA (BOT2+).
+- **Un trabajo por mensaje y envíos en orden:** `assistant.process` (único por mensaje, serializado
+  por el bloqueo de la conversación) y `assistant.send` (bloqueo consultivo por conversación).
+  River no permite «único mientras corre» por conversación sin perder mensajes.
+- **Webhook interno con secreto propio** (`EVOLUTION_ASSISTANT_WEBHOOK_TOKEN`, distinto del de los
+  recordatorios); Caddy ya responde 404 a `/webhooks/evolution*` desde internet.
+
+## 2026-12-17 · BOT1 — Vinculación por código y reconexión (Claude, tras la prueba local)
+
+- Si al pedir el código Evolution no lo da (la instancia quedó atada a un QR), la API cierra esa
+  sesión y la inicia otra vez para el número; antes consulta el estado y **nunca** cierra la sesión
+  de un número ya vinculado (lo registra como conectado). Recrear la instancia se descartó: el
+  borrado de Evolution es asíncrono.
+- Mientras el canal está en LINKING, `GET …/assistant/channel` reabre la sesión guardada si
+  Evolution la dejó cerrada (reinicio 515 tras vincular). Solo ahí, cuando el dueño está vinculando:
+  el monitor no lo hace, para no reiniciar QR de vinculaciones abandonadas.
+- El webhook y el servicio registran en debug el motivo de cada mensaje descartado (sin números).
+- **INICIAR devuelve la conversación al asistente** aunque el cliente haya pedido una persona
+  (además de levantar la baja): es un pedido explícito del bot, y sin esto el menú que muestra no
+  respondería. El mensaje de "Hablar con una persona" lo dice. Probado en el celular del usuario.
+
+## 2026-12-17 · BOT2 — Claude en solo lectura (Claude, dentro del plan aprobado)
+
+- **Datos del negocio en el contexto, no en herramientas:** perfil, catálogo (con precio del día y
+  quién hace cada servicio) y el cliente que escribe (próximas y últimas 5 citas) van en el
+  mensaje de sistema, cacheado. El plan preveía `info_negocio`, `listar_servicios`,
+  `listar_profesionales`, `historial_cliente` y `mis_citas` como herramientas; cada herramienta
+  es una ida y vuelta más al modelo, y la meta es p90 < 6 s. Solo quedan `buscar_horarios`
+  (necesita parámetros) y `pasar_a_humano`. Tope de 60 servicios en el contexto.
+- **Turno en tres pasos:** (1) transacción corta: marca los mensajes, decide y, si hace falta el
+  modelo, marca la conversación ocupada (`busy_until`, 90 s) y guarda el aviso; (2) el modelo, fuera
+  de toda transacción, con 60 s de tope; (3) transacción corta: guarda la respuesta (o el menú si
+  el modelo falla o se niega), libera la conversación, aplica el paso a persona y suma el uso. Un
+  turno que encuentra la conversación ocupada se reintenta a los 3 s (`JobSnooze`). Motivo: el
+  worker tiene 4 conexiones y 5 trabajos del asistente; sostener una transacción durante la
+  llamada al modelo podía agotarlas. Si el equipo tomó la conversación mientras el modelo
+  respondía, la respuesta no se envía.
+- **Determinista con IA:** botones, STOP/INICIAR, "humano/persona/asesor" y "menú" no pasan por
+  el modelo; el resto del texto (también 1/2/3) sí. Las notas de voz siguen sin soporte (BOT2a).
+- **Tope por número:** 30 mensajes por hora (`ASSISTANT_MAX_MESSAGES_PER_HOUR`); pasado el tope el
+  modelo no responde (silencio, para no alimentar un bucle con otro bot) y se registra en el log.
+- **Modelo:** `claude-opus-5-5` por defecto (`ASSISTANT_MODEL`), esfuerzo `low` (`ASSISTANT_EFFORT`),
+  respaldo del servidor ante negativas (`fallbacks: default`). El piloto elige el modelo midiendo
+  (decisión 3 del plan). La clave (`ANTHROPIC_API_KEY`) solo la usa el worker; sin clave, el
+  asistente sigue con el menú de BOT1.
+- **Uso por negocio y mes** en `assistant_usage` (respuestas, fallos, herramientas y tokens), para
+  los topes de BOT5.
+
+## 2026-12-17 · BOT3 — Agendar, cambiar y cancelar con botón (Claude, dentro del plan aprobado)
+
+- **Nada se escribe sin el botón del cliente.** El modelo tiene tres herramientas nuevas
+  (`proponer_cita`, `proponer_cancelacion`, `proponer_cambio`) que **no escriben en la agenda**:
+  validan la propuesta (servicio y profesional del catálogo, hora ofrecida ahora por el motor, cita
+  próxima del mismo número y en estado pendiente o confirmada, nombre si el cliente es nuevo) y la
+  dejan para el final del turno. El servidor la guarda (`assistant_proposals`) y envía, después
+  del texto del modelo, un resumen generado por el servidor (no por el modelo) con dos botones.
+- **El botón lo atiende el servidor, sin el modelo**, en la transacción del turno: comprueba número,
+  negocio, vigencia y uso único (bloqueo de la fila); ejecuta el cambio en un **savepoint** con el
+  contrato de `scheduling`, que se une a esa transacción (`db.ContextWithTx`); marca la propuesta
+  usada y responde. Una regla que lo impide (hora ocupada, plazo vencido, tope de citas, límite de
+  cambios, cita ya no activa) se explica y cierra la propuesta; un error técnico deja la propuesta
+  abierta para volver a tocar el botón; la agenda ocupada (`ErrBusy`) reintenta el turno. El
+  savepoint deja la transacción usable tras un error de PostgreSQL, para guardar la respuesta.
+- **Id del botón = id de la propuesta** (`prop:<uuid>:yes|no`), sin código secreto aparte. ADR-0038
+  usa un código secreto porque sus enlaces viajan por correo y pueden reenviarse; aquí la respuesta
+  al botón llega por el webhook autenticado y desde el número del cliente, y el servidor exige que
+  sea el número de la propuesta. Guardar un hash no protegería nada: los botones enviados quedan
+  en `assistant_messages`.
+- **Una propuesta abierta por conversación:** la nueva reemplaza la anterior (`REPLACED`). Vence a
+  los 30 minutos o al inicio de la cita, lo que ocurra primero.
+- **Origen de citas y clientes (`created_via`):** `appointments.created_by` y
+  `customers.created_by` pasan a admitir `NULL`; columna `created_via` (`APP`, `STAFF`,
+  `ASSISTANT`) con `created_by` obligatorio salvo `ASSISTANT` (migración 00059, con backfill).
+  **Cambio frente al texto de ADR-0039 §4:** la historia de la cita registra el actor `CUSTOMER`
+  sin usuario (el cliente tocó el botón), como los botones de los recordatorios (T7.5), y no un
+  actor nuevo `ASSISTANT`: el frontend y las notificaciones ya entienden `CUSTOMER`; el origen queda
+  en `created_via`.
+- **Reglas del cliente, contadas por número:** `BookForAssistant` (scheduling) usa la política
+  pública, la hora ofrecida bajo el bloqueo de la agenda (ADR-0004) y el tope de 10 citas activas
+  por negocio, contado por número y serializado con un bloqueo por negocio y número. Cliente nuevo:
+  se crea con el nombre que dio en el chat; cliente conocido: se usa su ficha y su nombre (gana
+  sobre el que pase el modelo). Cancelar y cambiar usan `CancelAsCustomer` / `RescheduleAsCustomer`
+  (plazos y límite de cambios del negocio) tras comprobar que la cita es del número.
+- **Notificaciones:** el worker usa un solo servicio de `scheduling` completo para el asistente,
+  enlazado a notificaciones: una cita del asistente avisa como una reserva desde la app.
+- **Límite conocido:** si Evolution rechaza los botones, la propuesta llega como texto sin botones
+  y no se puede aceptar escribiendo (a propósito: solo el botón confirma); el cliente puede pedir
+  una persona. Con Evolution 2.4 los botones funcionan (BOT1).
+
+## 2026-12-17 · BOT2a — Notas de voz (aprobado por el usuario: «arranca BOT2a con OpenAI»)
+
+- **Claude no recibe audio:** la API de Mensajes acepta texto, imágenes y PDF, no audio. Se necesita
+  un paso de voz a texto; el usuario aprobó OpenAI (decisión 12).
+- **Modelo de transcripción: `gpt-transcribe`** (USD 0,0045/min), no `gpt-4o-mini-transcribe`
+  (USD 0,003/min) como decía el plan. OpenAI marcó `gpt-4o-mini-transcribe` como obsoleto
+  (apagado el 2027-02-26); su reemplazo es `gpt-transcribe`, que además recibe pistas de
+  vocabulario (`keywords[]`). Configurable con `ASSISTANT_TRANSCRIBE_MODEL`: con los modelos
+  anteriores se manda el idioma y los nombres en el `prompt`.
+- **Pistas:** el nombre del negocio, de sus profesionales y de sus servicios (máx. 60) van como
+  `keywords[]`; idioma `es`. Los nombres propios son lo que más falla sin pistas.
+- **Dónde y cuándo:** en el worker, antes del turno y **fuera de la transacción** (como el modelo).
+  El webhook guarda la duración y la **referencia** para descargar el audio (la dirección cifrada
+  de WhatsApp, su llave y su tipo; nunca el audio ni su vista previa). El worker la pide a Evolution
+  (`POST /chat/getBase64FromMediaMessage`, con el mensaje completo: Evolution no guarda mensajes,
+  `DATABASE_SAVE_DATA_NEW_MESSAGE=false`), la manda a OpenAI y la descarta: el audio vive solo en
+  memoria. La referencia se borra al transcribir o al procesar el mensaje.
+- **Se guarda solo el texto** (`body`) y cómo fue (`transcript_state`): `DONE`, `DOUBTFUL`
+  (confianza baja), `TOO_LONG` (> 2 min, decisión 8), `LIMIT` (> 10 por hora por número, §9),
+  `FAILED` (no se pudo descargar ni escuchar, o era silencio) o `SKIPPED` (sin transcriptor, o el
+  asistente o el número apagados). Una nota se transcribe una sola vez aunque el job se repita.
+- **Confianza baja:** media geométrica de las probabilidades de los tokens (`include[]=logprobs`)
+  menor a 0,6 → `DOUBTFUL`. El modelo la recibe marcada «transcripción dudosa» y confirma servicio,
+  día y hora antes de proponer. Igual nada se agenda sin el botón del cliente (BOT3).
+- **La transcripción se lee como texto:** sirve para hablar con el modelo y también para los
+  comandos (decir «humano» o «stop» funciona). Sin transcripción, el cliente recibe una respuesta
+  fija según el motivo (más de 2 minutos, demasiadas notas, no se escuchó, o no hay notas de voz).
+- **El equipo ve la transcripción** en la bandeja (`text`, `transcript`, `audioSeconds`), también
+  cuando la conversación ya la atiende una persona.
+- **Uso:** `assistant_usage.transcriptions` y `audio_seconds` por mes (para los topes de BOT6).
+- **Sin `OPENAI_API_KEY`** el asistente sigue igual y pide escribir. Solo el worker usa la clave.
+
+## 2026-12-17 · BOT4 — Bandeja del equipo (pasar a una persona; dentro del plan aprobado)
+
+- **Cualquier miembro atiende** (decisión 6): la bandeja la usan todos los roles del negocio
+  (`OWNER`, `PROFESSIONAL`, `RECEPTION`, `ASSISTANT`). Ver, tomar, escribir y devolver. Quien no
+  es miembro recibe 404 (como el resto de rutas del negocio).
+- **Tomar:** la conversación queda a nombre del miembro (`taken_by`, `taken_by_name`, `taken_at`)
+  y el asistente no responde. Tomar una del asistente la pasa al equipo. Tomar la de otro miembro
+  pide `force` (409 `CONVERSATION_TAKEN` sin él), para no pisarse sin querer; queda auditado con el
+  miembro anterior.
+- **Escribir:** sale por el número del negocio y se guarda con el nombre del miembro
+  (`assistant_messages.author_user_id`, `author_name`). Escribir sin haber tomado la conversación
+  la toma (si nadie la tenía). No se escribe a quien mandó STOP (409 `CUSTOMER_OPTED_OUT`), a una
+  conversación cerrada ni sin número conectado. Máximo 2 000 caracteres.
+- **El nombre se guarda como estaba** al tomar o escribir (no se busca después): la conversación
+  se borra a los 90 días y el registro "quién escribió qué" no cambia si el miembro se va.
+- **Devolver al asistente:** cualquier miembro; al cliente se le avisa ("Te vuelve a atender el
+  asistente…"), salvo que haya mandado STOP. INICIAR del cliente también devuelve la conversación
+  y borra quién la tenía.
+- **Aviso al equipo por correo** cuando el cliente pide una persona (botón, HUMANO o el modelo con
+  `pasar_a_humano`): a los roles que ven toda la agenda (`OWNER`, `RECEPTION`, `ASSISTANT`). Los
+  profesionales no reciben correo (lo ven en la bandeja): un correo por cada chat del negocio sería
+  ruido para ellos. **Uno por conversación cada 30 minutos** (un cliente que va y viene entre el
+  asistente y una persona no llena el correo); si alguien ya la tomó, no se envía. Job de River
+  `assistant.notify_handoff` en la misma transacción del cambio; el correo no lleva teléfono ni
+  texto del cliente, solo el enlace a la bandeja `/b/{negocio}/whatsapp` (ruta que creará el
+  frontend).
+- **El modelo distingue lo que escribió el equipo:** en su historial esos mensajes van marcados
+  "[Nombre, del equipo del negocio, le escribió:]" para que no los tome como propios al volver.
+  Sin cambio en las instrucciones (no hizo falta correr la evaluación).
+- **Lista de la bandeja:** de la más reciente a la más antigua, con cursor; filtros `OPEN`
+  (defecto), `WAITING`, `HUMAN`, `CLOSED`, `ALL`; `waiting` cuenta las que nadie tomó (la insignia
+  del portal; el portal consulta cada 15–30 s). Sin nombre del cliente en la lista por ahora (sería
+  una consulta más a `scheduling`); se puede agregar después.
+- **Nuevo contrato de identity `Team`** (`MemberName`, `MemberEmails` por roles), sin
+  autorización: lo usan casos de uso que ya autorizaron.
+
+## 2026-12-17 · BOT2a — Vinculación sin logout y reconexión del monitor (aprobado: «Sí, implementa los dos cambios»)
+
+Hallazgo de la prueba en el celular: el teléfono decía "vinculado" y no llegaban mensajes. En el
+código de Evolution (2.4.0-rc2, leído en el contenedor de QA sin cambiarlo), `logoutInstance` pone
+`isDeleting = true` y nunca lo vuelve a `false`. Desde entonces, cada vez que WhatsApp cierra la
+conexión (el reinicio 515 justo después de vincular y los cortes normales, que en los logs de QA
+aparecieron más o menos cada hora), Evolution **no reconecta** y además **no actualiza su base**:
+`fetchInstances` sigue diciendo `connecting`, así que la API y el monitor no se enteraban.
+
+- **Reemplaza la decisión de BOT1** («cierra esa sesión y la inicia otra vez»): si Evolution no da
+  el código, la API **borra la instancia y la crea de nuevo** (objeto nuevo, sin la marca), vuelve
+  a poner el webhook y pide el código. Nunca hace logout para vincular. El borrado asíncrono (403
+  "already in use", la razón para descartarlo en BOT1) se resuelve reintentando la creación cada
+  0,5 s hasta 30 veces. Un número ya vinculado sigue sin tocarse.
+- **Estado en vivo:** el adaptador lee `GET /instance/connectionState` (memoria de Evolution) además
+  de `fetchInstances` (número guardado). Lo usan la vinculación, la reconexión al consultar el
+  canal en LINKING y el monitor.
+- **El monitor reabre la sesión guardada** (`connect` sin número, no pide código) de un canal
+  CONNECTED cuya instancia está cerrada; el canal pasa a DISCONNECTED y el evento `open` de
+  Evolution lo vuelve a CONNECTED. Solo una vez: si sigue cerrado, el siguiente ciclo no lo reabre
+  (si el celular desvinculó Booka, la instancia solo mostraría QR). Una desconexión que avisó el
+  webhook (el celular cerró la sesión) nunca se reabre.
+- **El monitor pasa de 15 a 5 minutos** (`MonitorInterval`): con cortes cada hora, 15 minutos sin
+  asistente era mucho. Es una consulta por canal activo.
+
+## 2026-12-17 · BOT7 M0 — Asistente con Meta y Evolution por parámetro (pedido y recomendaciones aceptadas por el usuario)
+
+- El usuario pidió el asistente también con la API oficial de Meta, **Evolution funcionando igual**
+  y un **parámetro** que elija cuál. Aceptó: `ASSISTANT_PROVIDER` para las vinculaciones nuevas con
+  el proveedor guardado por canal (cambiarlo no desconecta a nadie); número propio de cada negocio
+  en Meta, con *coexistence*; el mismo asistente para los dos. Detalle en ADR-0041 (propuesto).
+- **Revisión de la cuenta de Meta (solo lectura, autorizada):** negocio verificado, app con
+  WhatsApp y webhook, en modo desarrollo, sin acceso avanzado; no era Tech Provider. Las 6
+  plantillas aprobadas estaban solo en la cuenta de prueba de Meta.
+- **El usuario pasó la app a Tech Provider** (irreversible; recomendado en el chat: Booka atiende a
+  otros negocios y la app no estaba publicada) y **envió la revisión** con
+  `whatsapp_business_messaging`, `whatsapp_business_management` y `public_profile`
+  (`business_management` se quitó por no usarse). Facebook Login: "No" (el Embedded Signup se
+  construye tras la aprobación). Encargados declarados: DigitalOcean, Anthropic, OpenAI y Resend
+  (Estados Unidos); responsable en Colombia.
+- Plan: parte A (M1–M3, M5–M7) sin esperar a Meta; M4 (Embedded Signup) después de la aprobación.
+
+## 2026-12-17 · BOT7 M1 — Proveedor por canal (aprobado: «Sí, apruebo, arranca con M1»)
+
+- `Gateway` se separa en `Linker` (Evolution) y `Messenger` (por proveedor); el canal guarda su
+  proveedor y el servicio elige por canal. Evolution sin cambios de comportamiento.
+- Canal Meta sin mensajería de Meta configurada: sus respuestas fallan con `PROVIDER_OFF` en lugar
+  de intentar Evolution.
+- `ASSISTANT_PROVIDER=meta` hoy impide la vinculación por el dueño (409
+  `ASSISTANT_LINK_UNAVAILABLE`); el administrador vinculará en M5 y el negocio con Embedded Signup
+  en M4.
+- Con `meta` se sigue exigiendo la configuración de Evolution del asistente (canales viejos); se
+  revisa en M7.
+
+## 2026-12-17 · BOT7 M2 — Cliente Graph compartido y mensajería de Meta (aprobado: «Si arranca con M2»)
+
+- El cliente de la Graph API se mueve a `internal/platform/meta` y lo usan notificaciones y el
+  asistente; no se duplica.
+- El token de Meta solo se envía a la Graph API y a hosts de medios de Meta (protección contra
+  filtrado del token por una URL de medio manipulada).
+- Menús de más de 3 opciones van como texto con números (WhatsApp admite 3 botones de respuesta).
+- El audio se pide con `phone_number_id`: Meta rechaza un medio de otro número (aislamiento entre
+  negocios).
+
+## 2026-12-17 · BOT7 M3 — Webhook único de Meta repartido por número (aprobado: «Arranca con M3»)
+
+- Se conserva la ruta y el manejador de notificaciones (firma y verificación sin cambios) y se
+  agrega el reparto por `phone_number_id`; no se crea un segundo webhook (Meta permite una URL por
+  app).
+- Un cuerpo firmado pero ilegible para el asistente se acusa (200) y se registra, sin reintentos.
+- La duración de las notas de Meta se calcula del archivo Ogg; si no se puede leer queda en 0 (sin
+  límite previo, como una nota de Evolution sin duración).
+
+## 2026-12-17 · BOT7 M5 — Ventana de 24 h y vinculación por el administrador (aprobado: «Arranca con M5»)
+
+- La ventana se calcula con los mensajes guardados del cliente (sin consultar a Meta); Meta
+  igual rechaza con 131047 (`WINDOW_CLOSED`) si el cálculo se desfasara.
+- La vinculación por administrador no depende de `ASSISTANT_PROVIDER`: sirve para conectar
+  números de la cuenta de Booka mientras Embedded Signup (M4) espera la aprobación de Meta.
+- Los términos del asistente quedan aceptados por el administrador que vincula (auditado).
+- Unicidad de `phone_number_id` solo entre canales activos (migración 00064) para poder
+  reutilizar un número tras desvincularlo.
+
+## 2026-12-18 · BOT7 M6 — Prueba real con Meta sin desplegar la rama
+
+- La prueba se hizo con la API local: el usuario autorizó una ruta temporal
+  `/webhooks/whatsapp` en el Caddy de QA hacia el túnel, revertida al terminar (copia en
+  `/home/deploy/Caddyfile.bot7-backup`). Se mantiene un solo PR a `qa` con el bot completo.
+- La app `booking-platform` quedó suscrita a la cuenta de prueba de Meta (necesario para recibir
+  sus eventos; inofensivo para QA y PROD).
+- Meta aprobó la revisión de la app (2026-12-18): `whatsapp_business_messaging`,
+  `whatsapp_business_management` y `public_profile`. M4 queda desbloqueado (pendiente: publicar la
+  app y aprobar el inicio de M4).
+
+## 2026-12-18 · BOT7 M4 — Embedded Signup (aprobado: «Sí, apruebo con las dos opciones, arranca M4»)
+
+- Se aceptan las dos opciones: números de la app WhatsApp Business (*coexistence*, no se
+  registran) y números nuevos (registro con PIN aleatorio de 6 dígitos guardado cifrado).
+- **Cambio frente a ADR-0041 §4:** la calidad roja del número solo se registra; no desconecta el
+  canal (el número sigue entregando y cortarlo dejaría sin respuesta a los clientes).
+- No se sincronizan historial ni contactos de la app (`smb_app_data`): el asistente no los usa.
+- `account_update` (PARTNER_REMOVED) no se procesa; el monitor detecta el token revocado.
+- El `worker` solo recibe `ASSISTANT_META_TOKEN_KEY`; el App Secret queda solo en la `api`.
+- Las comprobaciones de "ya vinculado" y "número en uso" se hacen antes de canjear el código
+  (un código sirve una vez) y de nuevo, con bloqueo, al guardar.
+
+## 2026-12-18 · BOT7 — Riesgo aceptado: no se rota el App Secret de Meta
+
+- El App Secret de la app `booking-platform` quedó expuesto en el chat de la sesión de trabajo
+  (máquina local del usuario). El usuario decidió **no restablecerlo** («omite eso del secret yo
+  confío en ti y nadie entra a este PC»). Riesgo aceptado por el usuario.
+- Mitigación disponible en cualquier momento: restablecerlo en Meta (Configuración básica) y
+  actualizar `WHATSAPP_APP_SECRET` en QA/PROD (`docs/operations/whatsapp-meta.md` §7). Se
+  recomienda hacerlo antes de abrir el asistente a negocios reales en PROD.
+- Se abre PR #169 (BOT0–BOT7) a `qa`; el PR #168 se cierra como reemplazado.
+
+## 2026-12-18 · BOT7 — Términos `meta-v1` para números conectados con Meta (aprobado: «sí, haz la versión de términos para Meta»)
+
+- Los términos `v1` hablan de Evolution (conexión no oficial). Con `ASSISTANT_PROVIDER=meta`,
+  `currentTermsVersion` es `meta-v1`: los mismos siete puntos con el punto 1 "Conexión oficial"
+  (texto en `assistant-plan.md` §8).
+- `POST …/assistant/channel/meta` exige `meta-v1` (`v1` → `TERMS_VERSION_OUTDATED`); la
+  vinculación por administrador registra `meta-v1`; el QR (`…/link`) sigue con `v1`.
+- Sin migración: `terms_version` admite hasta 20 caracteres. Los canales ya vinculados conservan
+  la versión que aceptaron.
+- El portal nunca construyó el panel con QR: el frontend arranca el panel desde cero solo con Meta
+  (`docs/plan/assistant-frontend-prompt.md`).

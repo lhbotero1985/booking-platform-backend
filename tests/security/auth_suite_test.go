@@ -20,6 +20,9 @@ import (
 	avapp "github.com/lhbotero1985/booking-platform-backend/internal/modules/appversions/application"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/appversions/application/appversionstest"
 	appversionshttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/appversions/interfaces/http"
+	assistantapp "github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/application"
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/application/assistanttest"
+	assistanthttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/interfaces/http"
 	bizapp "github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/application"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/application/biztest"
 	businesseshttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/interfaces/http"
@@ -70,6 +73,8 @@ type authHarness struct {
 	// T7.10: the notifications module and its in-memory store (messages and tokens).
 	notif  *notifapp.Service
 	outbox *notiftest.Store
+	// BOT4: the WhatsApp assistant's in-memory store (its conversations).
+	assist *assistanttest.Store
 }
 
 func startAuth(t *testing.T) authHarness {
@@ -120,6 +125,11 @@ func startAuth(t *testing.T) authHarness {
 	if err != nil {
 		t.Fatal(err)
 	}
+	h.assist = assistanttest.NewStore()
+	assistant := assistantapp.NewService(assistantapp.Deps{
+		Store: h.assist, Gateway: assistanttest.NewGateway(), Businesses: assistanttest.Businesses{}, Authz: h.svc, Team: h.svc, Clock: h.clock,
+		Logger: logger, Config: assistantapp.Config{Enabled: true, MaxInstances: 5, PublicAppURL: "https://app.example.test"},
+	})
 	h.srv = httptest.NewServer(app.NewHTTPHandler(cfg, logger, app.Deps{Media: mediaStore.Handler(), AppVersionGate: versions.Gate, Modules: []app.RouteRegistrar{
 		idh, clinicalTokens, geographyhttp.New(geo, logger, idh.RequireAuth), versions, businesseshttp.New(biz, logger, idh.RequireAuth, nil).WithRatings(sched),
 		subscriptionshttp.New(subs, logger, idh.RequireAuth),
@@ -130,6 +140,7 @@ func startAuth(t *testing.T) authHarness {
 		notificationshttp.New(notif, logger, idh.RequireAuth),
 		notificationshttp.NewWebhook(notif, notificationshttp.WebhookConfig{AppSecret: testWebhookSecret, VerifyToken: testWebhookVerifyToken}, logger),
 		notificationshttp.NewLinks(notif, notificationshttp.LinksConfig{}, nil, logger),
+		assistanthttp.New(assistant, logger, idh.RequireAuth),
 	}}))
 	t.Cleanup(h.srv.Close)
 	return h

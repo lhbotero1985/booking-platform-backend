@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -104,6 +105,43 @@ func (s *Service) OwnerEmails(ctx context.Context, businessID uuid.UUID) ([]stri
 		}
 		for _, m := range ms {
 			if m.Role == contract.RoleOwner && m.Email != "" {
+				out = append(out, m.Email)
+			}
+		}
+		return nil
+	})
+	return out, err
+}
+
+// MemberName implements contract.Team.
+func (s *Service) MemberName(ctx context.Context, businessID, userID uuid.UUID) (string, error) {
+	name := ""
+	err := s.store.WithinTx(ctx, func(tx Tx) error {
+		ms, err := tx.ActiveMembers(ctx, businessID)
+		if err != nil {
+			return err
+		}
+		for _, m := range ms {
+			if m.UserID == userID {
+				name = m.FullName
+				return nil
+			}
+		}
+		return contract.ErrMemberNotFound
+	})
+	return name, err
+}
+
+// MemberEmails implements contract.Team.
+func (s *Service) MemberEmails(ctx context.Context, businessID uuid.UUID, roles ...contract.Role) ([]string, error) {
+	var out []string
+	err := s.store.WithinTx(ctx, func(tx Tx) error {
+		ms, err := tx.ActiveMembers(ctx, businessID)
+		if err != nil {
+			return err
+		}
+		for _, m := range ms {
+			if slices.Contains(roles, m.Role) && m.Email != "" && !slices.Contains(out, m.Email) {
 				out = append(out, m.Email)
 			}
 		}

@@ -200,7 +200,7 @@ func (s *Service) newCustomer(businessID uuid.UUID, p identity.Principal, in Cus
 	now := s.d.Clock.Now()
 	return domain.BusinessCustomer{
 		ID: uuid.Must(uuid.NewV7()), BusinessID: businessID, FullName: name, Phone: phone, Email: email,
-		CreatedBy: p.UserID, CreatedAt: now, UpdatedAt: now,
+		CreatedBy: p.UserID, CreatedVia: domain.ViaStaff, CreatedAt: now, UpdatedAt: now,
 	}, nil
 }
 
@@ -245,7 +245,7 @@ func customerForBooking(ctx context.Context, tx Tx, businessID uuid.UUID, c iden
 	case errors.Is(err, ErrCustomerNotFound):
 		rec := domain.BusinessCustomer{
 			ID: uuid.Must(uuid.NewV7()), BusinessID: businessID, FullName: c.FullName, Phone: c.Phone,
-			Email: strings.ToLower(c.Email), UserID: c.UserID, CreatedBy: c.UserID, CreatedAt: now, UpdatedAt: now,
+			Email: strings.ToLower(c.Email), UserID: c.UserID, CreatedBy: c.UserID, CreatedVia: domain.ViaApp, CreatedAt: now, UpdatedAt: now,
 		}
 		if err := tx.InsertCustomer(ctx, rec); err != nil {
 			return uuid.Nil, err
