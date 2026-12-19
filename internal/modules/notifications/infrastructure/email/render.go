@@ -65,7 +65,8 @@ func copyOf(kind domain.Kind, role domain.Role, c domain.Content) (texts, bool) 
 		case domain.KindRescheduled:
 			return texts{"Cita reprogramada: " + c.CustomerName + ", " + short, "Un cliente cambió la hora de su cita",
 				"Hola " + pro + ", " + c.CustomerName + " movió su cita contigo. Ahora es:"}, true
-		case domain.KindCreatedByBusiness, domain.KindCancelled, domain.KindReassigned, domain.KindReminder, domain.KindReviewRequest:
+		case domain.KindCreatedByBusiness, domain.KindCancelled, domain.KindReassigned, domain.KindReminder, domain.KindReviewRequest,
+			domain.KindLoyaltyReward:
 			// The staff's own changes and the reminders are not told to the professional.
 		}
 		return texts{}, false
@@ -95,6 +96,9 @@ func copyOf(kind domain.Kind, role domain.Role, c domain.Content) (texts, bool) 
 	case domain.KindReviewRequest: // approved by the user on 2026-11-28 (P45)
 		return texts{"¿Cómo te fue en " + b + "?", "Cuéntanos cómo te fue",
 			"Hola " + cust + ", gracias por tu visita. Califica a " + b + " y a quien te atendió: tu opinión ayuda a otros clientes y al negocio."}, true //nolint:misspell // Spanish
+	case domain.KindLoyaltyReward: // FID-5, draft pending the user's approval (P81)
+		return texts{"¡Ganaste un servicio gratis en " + b + "!", "¡Ganaste un servicio gratis!",
+			"Hola " + cust + ", con esta visita completaste tu tarjeta de sellos de " + b + ". Tu próximo servicio es gratis: al agendar, elige «Usar mi premio»."}, true //nolint:misspell // Spanish
 	}
 	return texts{}, false
 }
@@ -145,6 +149,16 @@ func reviewButton(appointmentID string, cfg Config) []button {
 	return []button{{"Calificar", u, "Calificar tu cita", stylePrimary}}
 }
 
+// rewardButton is the loyalty reward's link to the business's page, where the customer books
+// the free service, or nil without the client web or the slug.
+func rewardButton(slug string, cfg Config) []button {
+	if cfg.BusinessPageBaseURL == "" || slug == "" {
+		return nil
+	}
+	u := strings.TrimRight(cfg.BusinessPageBaseURL, "/") + "/" + url.PathEscape(slug)
+	return []button{{"Reservar mi servicio gratis", u, "Reservar tu servicio gratis", stylePrimary}}
+}
+
 // Render builds the email of a message. false when the kind has no email for that recipient.
 func Render(m application.Outgoing, cfg Config) (Rendered, bool, error) {
 	c := m.Content
@@ -162,6 +176,12 @@ func Render(m application.Outgoing, cfg Config) (Rendered, bool, error) {
 		v.Buttons, v.ButtonsNote = reviewButton(m.AppointmentID.String(), cfg), "Inicia sesión con tu cuenta de Booka para calificar. Tienes 30 días."
 		if v.Buttons == nil {
 			v.Intro += " Puedes hacerlo en «Mis citas» de la app durante los próximos 30 días."
+		}
+	}
+	if m.Kind == domain.KindLoyaltyReward {
+		v.Buttons, v.ButtonsNote = rewardButton(c.BusinessSlug, cfg), "Inicia sesión con tu cuenta de Booka para usar tu premio."
+		if v.Buttons == nil {
+			v.Intro += " Puedes hacerlo desde la app de Booka."
 		}
 	}
 	if s, ok := statuses[c.Status]; ok {
@@ -186,7 +206,8 @@ func Render(m application.Outgoing, cfg Config) (Rendered, bool, error) {
 			v.PhoneURL = htmltemplate.URL("tel:+" + digits) //nolint:gosec // only digits after the scheme
 			v.WhatsAppURL = "https://wa.me/" + digits
 		}
-		if m.Kind != domain.KindCancelled && m.Kind != domain.KindCancelledByCustomer && m.Kind != domain.KindReviewRequest {
+		if m.Kind != domain.KindCancelled && m.Kind != domain.KindCancelledByCustomer && m.Kind != domain.KindReviewRequest &&
+			m.Kind != domain.KindLoyaltyReward {
 			v.Policy = policy(c)
 		}
 	}

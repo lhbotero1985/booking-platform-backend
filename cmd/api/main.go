@@ -155,6 +155,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	app.LinkNotifications(schedulingSvc, notificationsSvc)
 	loyaltySvc := app.NewLoyaltyService(pool, identitySvc, catalogSvc, schedulingSvc, businessesSvc)
 	app.LinkLoyalty(schedulingSvc, loyaltySvc)               // FID-2: completed appointments add stamps
+	app.LinkLoyaltyNotices(loyaltySvc, notificationsSvc)     // FID-5: the customer hears of each reward
 	notificationsSvc.SetPlanFeatures(subscriptionsSvc)       // the WhatsApp cap of each plan (phase PG)
 	app.LinkPause(businessesSvc, identitySvc, schedulingSvc) // after LinkNotifications: the cancellations tell the customers
 	app.LinkAccountDeactivation(identitySvc, schedulingSvc, professionalsSvc, businessesSvc)

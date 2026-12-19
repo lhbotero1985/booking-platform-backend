@@ -14,6 +14,7 @@ import (
 
 	catalog "github.com/lhbotero1985/booking-platform-backend/internal/modules/catalog/contract"
 	identity "github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/contract"
+	loyalty "github.com/lhbotero1985/booking-platform-backend/internal/modules/loyalty/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/loyalty/domain"
 	scheduling "github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/audit"
@@ -88,7 +89,13 @@ type Service struct {
 	customers  scheduling.CustomerDirectory
 	businesses Businesses
 	clock      clock.Clock
+	// rewards hears of the rewards completed appointments earn (FID-5); nil: nobody.
+	rewards loyalty.RewardListener
 }
+
+// SetRewardListener links who is told of each reward a completed appointment earns (FID-5: the
+// notifications). Wiring only, before serving.
+func (s *Service) SetRewardListener(l loyalty.RewardListener) { s.rewards = l }
 
 // Deps are the persistence and the contracts of other modules the use cases need.
 type Deps struct {

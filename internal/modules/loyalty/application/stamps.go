@@ -78,7 +78,10 @@ func (s *Service) AppointmentEventRecorded(ctx context.Context, e scheduling.App
 		if n == 0 {
 			return nil
 		}
-		return tx.InsertRewards(ctx, e.BusinessID, e.CustomerID, n, now)
+		if err := tx.InsertRewards(ctx, e.BusinessID, e.CustomerID, n, now); err != nil || s.rewards == nil {
+			return err
+		}
+		return s.rewards.LoyaltyRewardEarned(ctx, e)
 	})
 }
 

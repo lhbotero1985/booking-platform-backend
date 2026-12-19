@@ -1,3 +1,16 @@
+## 2026-12-19 · FID-5 — Aviso de premio (`feature/loyalty-plan`)
+
+- Unitarias ✅: `TestPlanLoyaltyReward` (WhatsApp + correo con teléfono, solo correo sin él, nada si no
+  es COMPLETED), `TestStaleLoyaltyReward`, `TestLoyaltyRewardNotice` (una vez por evento; Booka Gratis
+  → WhatsApp `MONTHLY_LIMIT_REACHED` y correo enviado; correos apagados → `CUSTOMER_OPTED_OUT`),
+  `TestRenderLoyaltyReward`, `TestTextLoyaltyReward`, `TestTemplates` (incluye `premio_fidelidad`),
+  `TestRewardNotices` (solo la cita que llena la tarjeta; el error del oyente falla el cambio).
+- Integración ✅: `TestLoyaltyNoticesOnPostgres` (la restricción de tipos admite el nuevo; 2 mensajes con
+  su job; el WhatsApp se envía con el slug), junto con `TestLoyaltyRewardsOnPostgres` y
+  `TestNotificationsOnPostgres`.
+- `task check` ✅ (lint 0 issues tras marcar «completaste» como español para misspell; sin
+  vulnerabilidades).
+
 ## 2026-12-19 · FID-4 — Vista del cliente y del negocio (`feature/loyalty-plan`)
 
 - Unitarias ✅: `TestMyCards` (sin registros / sin programa / pausado oculto si la tarjeta está vacía y

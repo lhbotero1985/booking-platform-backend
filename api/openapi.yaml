@@ -12352,8 +12352,8 @@ components:
                 format: uuid
               kind:
                 type: string
-                enum: [APPOINTMENT_CREATED, APPOINTMENT_CREATED_BY_BUSINESS, APPOINTMENT_CANCELLED, APPOINTMENT_CANCELLED_BY_CUSTOMER, APPOINTMENT_RESCHEDULED, APPOINTMENT_REASSIGNED, APPOINTMENT_REMINDER]
-                description: APPOINTMENT_CANCELLED is canceled by the business; APPOINTMENT_CANCELLED_BY_CUSTOMER (T7.6) only by email.
+                enum: [APPOINTMENT_CREATED, APPOINTMENT_CREATED_BY_BUSINESS, APPOINTMENT_CANCELLED, APPOINTMENT_CANCELLED_BY_CUSTOMER, APPOINTMENT_RESCHEDULED, APPOINTMENT_REASSIGNED, APPOINTMENT_REMINDER, APPOINTMENT_REVIEW_REQUEST, LOYALTY_REWARD_EARNED]
+                description: APPOINTMENT_CANCELLED is canceled by the business; APPOINTMENT_CANCELLED_BY_CUSTOMER (T7.6) only by email; APPOINTMENT_REVIEW_REQUEST (email) asks to review a completed appointment; LOYALTY_REWARD_EARNED (FID-5) tells the customer the completed appointment earned a free service.
               channel:
                 type: string
                 enum: [WHATSAPP, PUSH, EMAIL]

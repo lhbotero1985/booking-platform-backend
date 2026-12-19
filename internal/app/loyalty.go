@@ -5,6 +5,7 @@ import (
 
 	catalog "github.com/lhbotero1985/booking-platform-backend/internal/modules/catalog/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/loyalty/application"
+	loyaltycontract "github.com/lhbotero1985/booking-platform-backend/internal/modules/loyalty/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/loyalty/infrastructure/postgres"
 	scheduling "github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/clock"
@@ -34,4 +35,13 @@ func LinkLoyalty(sched interface {
 }) {
 	sched.AddEventListener(loyalty)
 	sched.SetLoyaltyRewards(loyalty)
+}
+
+// LinkLoyaltyNotices makes every reward a completed appointment earns tell the customer by
+// WhatsApp and email (FID-5), in the appointment's transaction. Wiring only, before serving.
+func LinkLoyaltyNotices(loyalty interface {
+	SetRewardListener(loyaltycontract.RewardListener)
+}, notices loyaltycontract.RewardListener,
+) {
+	loyalty.SetRewardListener(notices)
 }

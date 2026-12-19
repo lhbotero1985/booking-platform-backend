@@ -54,7 +54,7 @@ func NewNotificationsService(cfg config.Config, pool *pgxpool.Pool, jobs postgre
 			domain.ChannelWhatsApp: wa,
 			domain.ChannelEmail: email.New(mailer, email.Config{
 				AppDownloadURL: cfg.AppDownloadURL, LinksBaseURL: cfg.PublicAPIURL, RescheduleURL: cfg.AppointmentRescheduleURL,
-				ReviewURL: cfg.AppointmentReviewURL,
+				ReviewURL: cfg.AppointmentReviewURL, BusinessPageBaseURL: cfg.PublicAppURL,
 			}),
 		},
 		// Evolution API: its messages carry the single-use codes, as links (W1) or reply buttons (W2).
@@ -137,7 +137,7 @@ func WhatsAppSender(c config.Config, logger *slog.Logger) WhatsAppDelivery {
 		return evolution.New(evolution.Config{
 			BaseURL: cfg.EvolutionAPIURL, APIKey: cfg.EvolutionAPIKey, Instance: cfg.EvolutionInstance,
 			Interval: cfg.EvolutionSendInterval, LinksBaseURL: c.PublicAPIURL, RescheduleURL: c.AppointmentRescheduleURL,
-			Buttons: cfg.EvolutionButtons,
+			Buttons: cfg.EvolutionButtons, BusinessPageBaseURL: c.PublicAppURL,
 		})
 	case config.WhatsAppProviderSimulated:
 		logger.Info("whatsapp sender", slog.String("provider", "simulated"), slog.Bool("enabled", cfg.WhatsAppEnabled))

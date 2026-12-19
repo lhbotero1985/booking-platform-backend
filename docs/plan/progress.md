@@ -2960,3 +2960,24 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   por negocio cubre las rutas nuevas), integración (`TestLoyaltyCardsOnPostgres`); `task check` ✅.
 - **Sigue:** probar todo en DEV (migraciones 00071–00075 arriba, abajo y arriba; recorrido de los
   endpoints) y pedir autorización para el PR a `qa`. Después, FID-5 a FID-7 (P81 pendiente).
+
+## 2026-12-19 · FID-5 — Aviso «Ganaste un servicio gratis»
+
+- **Estado:** ✅ en `feature/loyalty-plan` (usuario: «sigue con FID-5, FID-6 y FID-7 en la misma rama»).
+- **Hecho:**
+  - Tipo de mensaje `LOYALTY_REWARD_EARNED` (migración 00076): WhatsApp (si la cita tiene teléfono)
+    y correo al cliente, encolados en la transacción de la cita que llena la tarjeta.
+  - Contrato nuevo `internal/modules/loyalty/contract` (`RewardListener`); `notifications` lo
+    implementa (`LoyaltyRewardEarned`) y `app.LinkLoyaltyNotices` lo conecta en API y worker.
+  - Cuenta para el tope de WhatsApp del plan (Booka Gratis: solo correo); respeta las preferencias;
+    se omite si la cita ya no está completada al enviarlo.
+  - Correo con botón «Reservar mi servicio gratis» → `PUBLIC_APP_URL/{slug}`; plantilla Meta
+    `premio_fidelidad` ({{1}} nombre, {{2}} negocio); texto de Evolution con el enlace.
+  - OpenAPI: el `kind` de los mensajes de una cita ahora lista `APPOINTMENT_REVIEW_REQUEST` (faltaba)
+    y `LOYALTY_REWARD_EARNED`.
+- **Pruebas:** unitarias (`TestPlanLoyaltyReward`, `TestStaleLoyaltyReward`, `TestLoyaltyRewardNotice`,
+  `TestRenderLoyaltyReward`, `TestTextLoyaltyReward`, `TestTemplates`, `TestRewardNotices`),
+  integración (`TestLoyaltyNoticesOnPostgres`); `task check` ✅.
+- **Riesgo:** con `WHATSAPP_PROVIDER=meta`, hasta que Meta apruebe `premio_fidelidad` el WhatsApp del
+  aviso queda `FAILED` (el correo sale). P81 pendiente del usuario.
+- **Sigue:** FID-6 (asistente) y FID-7 (métricas).

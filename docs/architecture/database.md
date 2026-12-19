@@ -291,6 +291,11 @@ appointments.loyalty_reward boolean NOT NULL DEFAULT false
 -- precio del servicio para mostrar el ahorro y medir el programa).
 ```
 
+Aviso de premio de fidelización (00076, FID-5):
+```sql
+-- notification_messages.kind admite LOYALTY_REWARD_EARNED (WhatsApp y correo al cliente).
+```
+
 Tarjetas de un cliente en todos sus negocios (00075, FID-4):
 ```sql
 customers_user_idx ON customers (user_id) WHERE user_id IS NOT NULL
