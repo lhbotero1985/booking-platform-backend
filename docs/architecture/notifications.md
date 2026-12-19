@@ -291,7 +291,7 @@ sale de inmediato**.
     registrada como atendida. Con ella completaste los sellos de tu tarjeta en este negocio y tu
     cuenta tiene 1 premio disponible. Lo verás con la opción «Usar mi premio» la próxima vez que
     agendes allí.» Sin «gratis», exclamaciones ni invitación a reservar (lo que Meta toma como
-    marketing). Creada el 2026-12-19 (id 4405465903078151, en revisión de Meta).
+    marketing). Creada el 2026-12-19 (id 4405465903078151); **Meta la aprobó como UTILITY** el mismo día.
   - Hasta que Meta apruebe `tarjeta_sellos_completa`, con `WHATSAPP_PROVIDER=meta` el WhatsApp del
     aviso falla (`FAILED`) y el correo sale igual.
   Los premios por ajuste manual o por bajar los sellos requeridos
