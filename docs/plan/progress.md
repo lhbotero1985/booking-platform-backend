@@ -3027,3 +3027,12 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - **Sigue:** PR único `feature/loyalty-plan` → `qa` (requiere autorización).
 - **Plantilla Meta:** `premio_fidelidad` creada en la cuenta real de Booka a pedido del usuario
   (2026-12-19; UTILITY, `es`, texto P81), en revisión de Meta.
+
+## 2026-12-19 · FID — PR #178 a `qa` y despliegue en QA
+
+- **Estado:** ✅ con autorización del usuario. CI 8/8 en verde (el primer intento falló por
+  falsos positivos de gitleaks; ver `test-results.md`). Merge commit a `qa`; `release-qa`
+  (run 50520146443) ✅: imagen, despliegue y poda.
+- **Verificado por SSH:** api y worker arriba con la imagen nueva, `/healthz` → `0a9316c`,
+  migraciones hasta la 77, sin errores en el worker.
+- **Sigue:** probar en QA el asistente con premio; WhatsApp del aviso cuando Meta apruebe la plantilla.
