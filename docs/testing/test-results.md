@@ -2607,6 +2607,15 @@ salud del despliegue solo mira el `api`, así que no hubo rollback. Corrección:
 |---|---|
 | `task check` (build, vet, lint 0 issues, test; vuln ok tras reintento por DNS) y `go test ./internal/platform/config/` (nuevo caso: configuración del `worker` con Meta carga; `CheckAPI` la rechaza sin App Secret; sin asistente no) | ok |
 
+## 2026-12-18 · BOT7 — App de Meta separada para QA (P74)
+
+- App `booking-platform-qa` creada y vinculada a Booka, caso de uso WhatsApp, configuración de Embedded Signup (solo Cloud API, token sin vencimiento) y dominio del portal de QA.
+- `.env` de QA: secreto de la app, token de usuario del sistema, `META_APP_ID`, `META_EMBEDDED_SIGNUP_CONFIG_ID` y token de verificación nuevos (respaldo previo en el servidor). Número y cuenta de prueba sin cambios.
+- `docker compose up -d api worker`: ambos arriba; api con `provider:meta`, `meta:true`, `meta_signup:true`; worker "worker started" (versión `002ea99`).
+- Graph API con el token nuevo sobre el número de prueba: HTTP 200 (calidad GREEN).
+- GET de verificación del webhook con el token nuevo: HTTP 200. Suscripción de la app (`whatsapp_business_account`: `messages`, `account_update`) aceptada por Meta, que verifica la URL.
+- App de QA suscrita a la cuenta de prueba: OK.
+- Pendiente: mensaje real de ida y vuelta (requiere agregar el teléfono del probador como destinatario en la página de pruebas de la app de QA).
 ## 2026-12-18 · BOT7 — El número de notificaciones de Booka no sirve a un asistente
 
 - Hallazgo en QA: el número de prueba era a la vez el de notificaciones (`WHATSAPP_PHONE_NUMBER_ID`) y el vinculado a un negocio. El webhook deja en notificaciones los mensajes de ese número, así que el asistente nunca los recibió (0 conversaciones) aunque el canal estaba `CONNECTED`.
