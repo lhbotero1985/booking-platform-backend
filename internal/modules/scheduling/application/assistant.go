@@ -102,6 +102,10 @@ func (s *Service) BookForAssistant(ctx context.Context, in AssistantBookingInput
 	if err != nil {
 		return domain.Appointment{}, err
 	}
+	limit, err := s.onlineCap(ctx, pol.BusinessID)
+	if err != nil {
+		return domain.Appointment{}, err
+	}
 	var out domain.Appointment
 	err = s.d.Store.WithinTx(ctx, func(ctx context.Context, tx Tx) error {
 		if err := tx.SetBookingTimeouts(ctx); err != nil {
@@ -117,6 +121,9 @@ func (s *Service) BookForAssistant(ctx context.Context, in AssistantBookingInput
 		}
 		if active >= MaxActiveAppointmentsPerBusiness {
 			return ErrTooManyActiveAppointments
+		}
+		if err := checkOnlineCap(ctx, tx, pol.BusinessID, limit, loc, now); err != nil {
+			return err
 		}
 		if err := s.d.Professionals.LockAgenda(ctx, pol.BusinessID, in.ProfessionalID); err != nil {
 			return mapNotFound(err)

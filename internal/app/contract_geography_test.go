@@ -63,6 +63,7 @@ type geoEnv struct {
 	assistGW *assistanttest.Gateway
 	assist   *assistantapp.Service
 	versions *appversionstest.Store
+	sched    *schedtest.Store
 }
 
 // newGeoServer wires identity (authentication, authorizer) and geography like cmd/api does.
@@ -90,9 +91,11 @@ func newGeoServer(t *testing.T) geoEnv {
 	profs := profapp.NewService(proftest.NewStore(), e.identity, clk)
 	cat := catapp.NewService(catalogtest.NewStore(), e.identity, biz, profs, clk)
 	LinkPublicCatalog(biz, cat, profs, biz)
-	sched := schedapp.NewService(schedapp.Deps{Store: schedtest.NewStore(), Authz: e.identity, Businesses: biz, Catalog: cat, Professionals: profs, Bookable: profs, Customers: e.identity, Clock: clk,
+	e.sched = schedtest.NewStore()
+	sched := schedapp.NewService(schedapp.Deps{Store: e.sched, Authz: e.identity, Businesses: biz, Catalog: cat, Professionals: profs, Bookable: profs, Customers: e.identity, Clock: clk,
 		Schedules: profs, Currencies: biz, Memberships: e.identity, Admins: e.identity, Users: e.identity, ProfessionalCounts: profs})
 	LinkAgendaGuard(profs, sched)
+	sched.SetPlanFeatures(subs)                   // phase PG: the online appointments of each plan
 	e.identity.SetClinicalAppointments(sched)     // CL6
 	LinkPatientCustomers(e.identity, sched, subs) // PC-C17
 	LinkPlanLimits(subs, profs)
@@ -127,7 +130,7 @@ func newGeoServer(t *testing.T) geoEnv {
 	})
 	e.assist = assistant
 	e.modules = []RouteRegistrar{
-		idh, clinicalTokens, geographyhttp.New(geo, logger, idh.RequireAuth), versions, businesseshttp.New(biz, logger, idh.RequireAuth, nil).WithRatings(sched).WithDiscounts(cat).WithPlanFeatures(subs),
+		idh, clinicalTokens, geographyhttp.New(geo, logger, idh.RequireAuth), versions, businesseshttp.New(biz, logger, idh.RequireAuth, nil).WithRatings(sched).WithDiscounts(cat).WithPlanFeatures(subs).WithOnlineBookings(sched),
 		subscriptionshttp.New(subs, logger, idh.RequireAuth),
 		NewPaymentsHandler(cfg, subs, logger, idh.RequireAuth),
 		professionalshttp.New(profs, logger, idh.RequireAuth),

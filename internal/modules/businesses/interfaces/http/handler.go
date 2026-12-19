@@ -74,6 +74,7 @@ type Handler struct {
 	ratings       scheduling.Ratings
 	discounts     catalog.Discounts
 	features      subscriptions.PlanFeatures
+	online        OnlineBookings // phase PG, PG-B2: nil shows no usage and always accepts
 	types         TypesService
 }
 

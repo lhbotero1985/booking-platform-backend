@@ -278,7 +278,8 @@ linters:
               desc: la aplicación depende de puertos, no de su implementación
             - pkg: github.com/lhbotero1985/booking-platform-backend/internal/modules/catalog/interfaces
               desc: la aplicación no conoce el transporte
-        # Fronteras del módulo scheduling (T6.1).
+        # Fronteras del módulo scheduling (T6.1); en la fase PG (ADR-0042) lee el tope de citas en línea del
+        # plan por el contract de subscriptions.
         scheduling-module-boundary:
           list-mode: lax
           files:
@@ -289,6 +290,7 @@ linters:
             - github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/contract
             - github.com/lhbotero1985/booking-platform-backend/internal/modules/professionals/contract
             - github.com/lhbotero1985/booking-platform-backend/internal/modules/catalog/contract
+            - github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/contract
           deny:
             - pkg: github.com/lhbotero1985/booking-platform-backend/internal/modules
               desc: los módulos se comunican solo vía su paquete contract

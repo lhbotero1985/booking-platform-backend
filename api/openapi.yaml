@@ -3359,8 +3359,11 @@ paths:
         Errors: 404 (business, service or professional not bookable, indistinguishable), 400
         `DATE_OUTSIDE_BOOKING_WINDOW`, 409 `SLOT_UNAVAILABLE`, 409 `ACTIVE_APPOINTMENTS_LIMIT`
         (the account already holds 10 pending or confirmed upcoming appointments in the business,
-        or 30 in total; cancelling one frees a place), 422 `PHONE_REQUIRED`, 503 `AGENDA_BUSY`
-        (retry after `Retry-After`).
+        or 30 in total; cancelling one frees a place), 409 `PLAN_APPOINTMENT_LIMIT` (the
+        business's plan, Booka Gratis, took its online appointments of the month: 50 created from
+        the app or the assistant since the 1st in the business's time zone, cancelled ones
+        included; the public page shows `acceptingBookings: false`), 422 `PHONE_REQUIRED`, 503
+        `AGENDA_BUSY` (retry after `Retry-After`).
       security:
         - bearerAuth: []
         - sessionCookie: []
@@ -10083,7 +10086,7 @@ components:
       type: object
       additionalProperties: false
       required: [status, trialEndsAt, entitled, plan, maxProfessionals, billingPeriod, periodEnd, credit, currency, paymentMethod,
-                 cancelAtPeriodEnd]
+                 cancelAtPeriodEnd, usage]
       properties:
         status:
           description: |
@@ -10137,6 +10140,24 @@ components:
             The owner canceled the automatic renewal (ADR-0026): the plan ends at `periodEnd`
             and is not charged again ("Tu plan termina el …; no se renovará").
           type: boolean
+        usage:
+          description: What the business used of its plan this month (phase PG, ADR-0042); null where it is not computed.
+          oneOf:
+            - type: "null"
+            - type: object
+              additionalProperties: false
+              required: [onlineAppointments, monthlyAppointments]
+              properties:
+                onlineAppointments:
+                  description: |
+                    Appointments created from the app or the WhatsApp assistant since the 1st of
+                    the month in the business's time zone (any status; the staff's are not counted).
+                  type: integer
+                  minimum: 0
+                monthlyAppointments:
+                  description: The plan's cap of online appointments a month (Booka Gratis 50); null = unlimited.
+                  type: [integer, "null"]
+                  minimum: 1
 
     ManagedBusiness:
       type: object
@@ -10520,11 +10541,22 @@ components:
       description: The public page of one business; the fields of `PublicBusiness` plus what its plan adds.
       type: object
       additionalProperties: false
-      required: [id, name, slug, description, contactPhone, location, timeZone, currency, bookingPolicy, logoUrl, coverUrl, types, rating, distanceMeters, hasDiscount, poweredByBooka]
+      required: [id, name, slug, description, contactPhone, location, timeZone, currency, bookingPolicy, logoUrl, coverUrl, types, rating, distanceMeters, hasDiscount, poweredByBooka,
+                 acceptingBookings, bookingsClosedReason]
       properties:
         poweredByBooka:
           description: The page shows "Hecho con Booka" (the free plan).
           type: boolean
+        acceptingBookings:
+          description: |
+            False when the business takes no more online appointments this month (phase PG,
+            PG-B2): the page shows its services and contact but not the booking button; a booking
+            would answer 409 `PLAN_APPOINTMENT_LIMIT`.
+          type: boolean
+        bookingsClosedReason:
+          description: Why `acceptingBookings` is false (`PLAN_APPOINTMENT_LIMIT`); null while it is true.
+          type: [string, "null"]
+          enum: [PLAN_APPOINTMENT_LIMIT, null]
         distanceMeters:
           description: Meters from the point of a near search (`lat`, `lng`; ADR-0030); null otherwise.
           type: [integer, "null"]
@@ -12437,12 +12469,13 @@ components:
         professional profile in the business (`ALREADY_PROFESSIONAL`), the portfolio already has 10
         images (`PORTFOLIO_FULL`), the start time is not
         available (`SLOT_UNAVAILABLE`), the customer holds the maximum of upcoming appointments
-        (`ACTIVE_APPOINTMENTS_LIMIT`), or an appointment change is not allowed
+        (`ACTIVE_APPOINTMENTS_LIMIT`), the business took its plan's online appointments of the month
+        (`PLAN_APPOINTMENT_LIMIT`), or an appointment change is not allowed
         (`INVALID_TRANSITION`, `TOO_EARLY`, `APPOINTMENT_STARTED`, `CUTOFF_PASSED`,
         `RESCHEDULE_LIMIT_REACHED`, `APPOINTMENT_CHANGED`), or the appointment cannot be reviewed
         (`NOT_REVIEWABLE`: not COMPLETED; `REVIEW_WINDOW_CLOSED`: more than 30 days after it), or an absence or weekly schedule would break active appointments
         (`AGENDA_CONFLICTS`, listed in `conflicts`), or the WhatsApp assistant is off
-        (`ASSISTANT_DISABLED`), its number is linked already (`ASSISTANT_ALREADY_LINKED`) or not linked
+        (`ASSISTANT_DISABLED`) or not in the business's plan (`PLAN_FEATURE_UNAVAILABLE`), its number is linked already (`ASSISTANT_ALREADY_LINKED`) or not linked
         (`ASSISTANT_NOT_LINKED`), or the server has no room for another number
         (`ASSISTANT_CAPACITY_REACHED`), or the numbers are linked by Booka's team, not by their
         owner (`ASSISTANT_LINK_UNAVAILABLE`, ADR-0041).

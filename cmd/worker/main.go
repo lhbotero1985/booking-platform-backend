@@ -143,6 +143,7 @@ func run() error {
 	if cfg.Assistant.AnthropicAPIKey != "" {
 		sched := app.NewSchedulingService(pool, identitySvc, businessesSvc, catalogSvc, professionalsSvc)
 		app.LinkNotifications(sched, notificationsSvc)
+		sched.SetPlanFeatures(subscriptionsSvc) // the online appointments of each plan (phase PG)
 		knowledge = app.AssistantKnowledge{Businesses: businessesSvc, Offer: catalogSvc, Scheduling: sched}
 		booking = app.AssistantBooking{Scheduling: sched}
 	}

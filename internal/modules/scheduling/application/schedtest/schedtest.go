@@ -93,6 +93,18 @@ func (t *tx) LockCustomerBookings(context.Context, uuid.UUID) error { return nil
 
 func (t *tx) LockPhoneBookings(context.Context, uuid.UUID, string) error { return nil }
 
+func (t *tx) LockOnlineBookings(context.Context, uuid.UUID) error { return nil }
+
+func (t *tx) OnlineAppointmentsBetween(_ context.Context, businessID uuid.UUID, from, to time.Time) (int, error) {
+	n := 0
+	for _, a := range t.appts {
+		if a.BusinessID == businessID && a.CreatedVia != domain.ViaStaff && !a.CreatedAt.Before(from) && a.CreatedAt.Before(to) {
+			n++
+		}
+	}
+	return n, nil
+}
+
 func (t *tx) ActiveFutureAppointmentsOfPhone(_ context.Context, businessID uuid.UUID, phone string, now time.Time) (int, error) {
 	n := 0
 	for _, a := range t.appts {

@@ -132,6 +132,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		return err
 	}
 	schedulingSvc := app.NewSchedulingService(pool, identitySvc, businessesSvc, catalogSvc, professionalsSvc)
+	schedulingSvc.SetPlanFeatures(subscriptionsSvc) // the online appointments of each plan (phase PG)
 	app.LinkAgendaGuard(professionalsSvc, schedulingSvc)
 	app.LinkPlanLimits(subscriptionsSvc, professionalsSvc)
 	app.LinkSubscriptionMetrics(subscriptionsSvc, businessesSvc)
@@ -174,7 +175,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 			geographyhttp.New(geographySvc, logger, identityHandler.RequireAuth),
 			appVersionsHandler,
 			businesseshttp.New(businessesSvc, logger, identityHandler.RequireAuth, limiters.Auth).WithRatings(schedulingSvc).WithDiscounts(catalogSvc).
-				WithPlanFeatures(subscriptionsSvc),
+				WithPlanFeatures(subscriptionsSvc).WithOnlineBookings(schedulingSvc),
 			subscriptionshttp.New(subscriptionsSvc, logger, identityHandler.RequireAuth),
 			app.NewPaymentsHandler(cfg, subscriptionsSvc, logger, identityHandler.RequireAuth),
 			professionalshttp.New(professionalsSvc, logger, identityHandler.RequireAuth),

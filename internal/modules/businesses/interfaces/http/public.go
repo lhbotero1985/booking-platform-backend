@@ -83,12 +83,33 @@ func (h *Handler) WithPlanFeatures(f subscriptions.PlanFeatures) *Handler {
 	return h
 }
 
+// OnlineBookings counts the online appointments a business took this month against its plan's
+// cap (phase PG, PG-B2; the scheduling module). limit nil: unlimited.
+type OnlineBookings interface {
+	OnlineAppointmentsThisMonth(ctx context.Context, businessID uuid.UUID) (used int, limit *int, err error)
+}
+
+// WithOnlineBookings makes the public page tell whether the business takes more online
+// appointments this month, and its staff see how many it took (phase PG, PG-B2). Call once,
+// before serving.
+func (h *Handler) WithOnlineBookings(o OnlineBookings) *Handler {
+	h.online = o
+	return h
+}
+
+// ClosedPlanLimit is the reason a business takes no more online appointments: its plan's monthly cap.
+const ClosedPlanLimit = "PLAN_APPOINTMENT_LIMIT"
+
 // publicBusinessDetailDTO is the public page of one business: what the lists show plus what its
 // plan adds to the page.
 type publicBusinessDetailDTO struct {
 	publicBusinessDTO
 	// PoweredByBooka: the page shows "Hecho con Booka" (the free plan).
 	PoweredByBooka bool `json:"poweredByBooka"`
+	// AcceptingBookings is false when the business takes no more online appointments this month;
+	// BookingsClosedReason says why (PLAN_APPOINTMENT_LIMIT).
+	AcceptingBookings    bool    `json:"acceptingBookings"`
+	BookingsClosedReason *string `json:"bookingsClosedReason"`
 }
 
 // discountedAmong tells which businesses have a service on discount on their local day; without
@@ -264,6 +285,18 @@ func (h *Handler) publicDetail(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		dto.PoweredByBooka = f.PoweredByBooka
+	}
+	dto.AcceptingBookings = true
+	if h.online != nil {
+		used, limit, err := h.online.OnlineAppointmentsThisMonth(r.Context(), b.ID())
+		if err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		if limit != nil && used >= *limit {
+			reason := ClosedPlanLimit
+			dto.AcceptingBookings, dto.BookingsClosedReason = false, &reason
+		}
 	}
 	httpx.WriteJSON(w, http.StatusOK, dto)
 }
