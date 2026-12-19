@@ -39,6 +39,8 @@ type view struct {
 	Buttons         []button
 	ButtonsNote     string
 	ForProfessional bool
+	// Waitlist: the notice of a waitlist offer (LE-3), not about an appointment.
+	Waitlist bool
 }
 
 var statuses = map[string][3]string{ // label, text color, background
@@ -201,10 +203,12 @@ func Render(m application.Outgoing, cfg Config) (Rendered, bool, error) {
 		}
 	}
 	if m.Kind == domain.KindWaitlistSlot {
-		v.Buttons, v.ButtonsNote = waitlistButton(c, cfg), waitlistLeave
+		v.Waitlist = true
+		v.Buttons, v.ButtonsNote = waitlistButton(c, cfg), ""
 		if v.Buttons == nil {
-			v.Intro += " Puedes reservarlo desde la app de Booka. " + waitlistLeave
+			v.Intro += " Puedes reservarlo desde la app de Booka."
 		}
+		v.Intro += " " + waitlistLeave
 	}
 	if s, ok := statuses[c.Status]; ok {
 		v.Badge, v.BadgeColor, v.BadgeBackground = s[0], s[1], s[2]
@@ -332,7 +336,7 @@ var htmlTemplate = htmltemplate.Must(htmltemplate.New("email").Parse(`<!doctype 
 </table></td></tr>
 <tr><td align="center" style="padding:20px 12px;font-size:12px;line-height:1.6;color:#64748B;">
 Agendado con <b style="color:#7C3AED;">Booka</b>{{if .AppURL}} · <a href="{{.AppURL}}" style="color:#6D28D9;">Descarga la app</a>{{end}}<br>
-Recibes este correo por una cita en {{.BusinessName}}.
+{{if .Waitlist}}Recibes este correo porque estás en la lista de espera de {{.BusinessName}}.{{else}}Recibes este correo por una cita en {{.BusinessName}}.{{end}}
 </td></tr>
 </table>
 </td></tr></table>
@@ -364,5 +368,5 @@ WhatsApp: {{.WhatsAppURL}}
 {{end}}
 --
 Agendado con Booka{{if .AppURL}} · Descarga la app: {{.AppURL}}{{end}}
-Recibes este correo por una cita en {{.BusinessName}}.
+{{if .Waitlist}}Recibes este correo porque estás en la lista de espera de {{.BusinessName}}.{{else}}Recibes este correo por una cita en {{.BusinessName}}.{{end}}
 `))

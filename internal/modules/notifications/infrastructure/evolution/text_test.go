@@ -106,3 +106,22 @@ func TestTextValuesCleaned(t *testing.T) {
 		t.Errorf("bounded:\n%s", got)
 	}
 }
+
+// TestTextWaitlistSlot (LE-3): the notice of a freed time, its link and how to leave the list.
+func TestTextWaitlistSlot(t *testing.T) {
+	m := outgoing(domain.KindWaitlistSlot)
+	m.Content.BusinessSlug = "barberia-el-paisa"
+	got, ok := Text(m, Config{BusinessPageBaseURL: "https://app.booka.example/"})
+	if !ok {
+		t.Fatal("no text")
+	}
+	for _, w := range []string{"se liberó un horario que estabas esperando en *Barbería El Paisa*", "Servicio: ", "Con: ",
+		"Reserva aquí: https://app.booka.example/barberia-el-paisa", "salir de la lista de espera"} {
+		if !strings.Contains(got, w) {
+			t.Errorf("%q missing in\n%s", w, got)
+		}
+	}
+	if title, _, ok := ButtonsText(m, Config{}); !ok || title != "Se liberó un horario" {
+		t.Errorf("buttons title %q", title)
+	}
+}

@@ -20,6 +20,7 @@ import (
 	profpg "github.com/lhbotero1985/booking-platform-backend/internal/modules/professionals/infrastructure/postgres"
 	schedapp "github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/application"
 	schedpg "github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/infrastructure/postgres"
+	waitpg "github.com/lhbotero1985/booking-platform-backend/internal/modules/waitlist/infrastructure/postgres"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/clock"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/jobs"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/media"
@@ -81,7 +82,7 @@ func TestAccountDeletionOnPostgres(t *testing.T) {
 		PurgeBusiness(ctx context.Context, businessID uuid.UUID) error
 	}{notifpg.NewStore(w.pool, nil), schedpg.NewStore(w.pool), idpg.NewStore(w.pool, nil), bizpg.NewStore(w.pool)}, files: files})
 	w.identity.SetAccountPurger(accountPurger{pool: w.pool, identity: store, notif: notifpg.NewStore(w.pool, nil),
-		scheduling: schedpg.NewStore(w.pool), profs: profpg.NewStore(w.pool), businesses: bizpg.NewStore(w.pool), files: files, owned: subs,
+		scheduling: schedpg.NewStore(w.pool), profs: profpg.NewStore(w.pool), businesses: bizpg.NewStore(w.pool), waitlist: waitpg.NewStore(w.pool, nil), files: files, owned: subs,
 		logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 
 	// Ana, the barber and the solo owner asked 31 days ago; Bob asked yesterday.
