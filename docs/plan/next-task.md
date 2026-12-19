@@ -1,11 +1,11 @@
 # Siguiente tarea
 
-**Fase PG — Plan Booka Gratis** (`docs/plan/free-plan.md`, ADR-0042). **PG-B1 a PG-B6 hechas** en
-`feature/pg-b1-free-plan` (2026-12-18), con los topes por plan aprobados. Siguen: (1) el usuario
-revisa los textos de los correos (P77) y la regla del tercer negocio (P76); (2) PR a `qa` y
-despliegue en QA (requiere autorización); (3) el frontend empieza PG1 y confirma el contrato
-(P78); (4) en PROD, tras desplegar: `api admin convert-to-free` en seco y luego `--apply` solo con
-autorización (P79); (5) textos legales PG5 del frontend antes de PROD.
+**Fase PG — Plan Booka Gratis** (`docs/plan/free-plan.md`, ADR-0042). **Backend completo y en
+PROD** (`49fb39a`, 2026-12-19, junto con el asistente en Claude Haiku 5.5). Los dos negocios de PROD
+siguen en prueba hasta el 2026-12-22 y luego bajan solos a Gratis; `convert-to-free` no hace falta
+(0 negocios vencidos). Siguen: (1) el frontend hace PG1–PG4, los textos legales PG5 y confirma el
+contrato (P78); (2) prueba real del asistente con un número conectado por Embedded Signup;
+(3) PR a `qa` del prompt del frontend (`docs/plan/free-plan-frontend-prompt.md`) y de estas notas.
 
 ## Última tarea completada
 **2026-12-18 — PG-B4, PG-B2, PG-B3 y PG-B6 en `feature/pg-b1-free-plan`:** topes por plan
