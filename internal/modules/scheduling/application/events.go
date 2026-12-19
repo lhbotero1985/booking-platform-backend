@@ -12,23 +12,31 @@ import (
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/domain"
 )
 
-// SetEventListener tells l of every recorded change of an appointment, inside its transaction
-// (T7.1: the notifications module queues its messages there). Call once, before serving.
-func (s *Service) SetEventListener(l contract.EventListener) { s.events = l }
+// AddEventListener tells l of every recorded change of an appointment, inside its transaction
+// (T7.1: the notifications module queues its messages there; FID-2: the loyalty module adds the
+// stamps). Listeners are told in the order they were added. Call before serving.
+func (s *Service) AddEventListener(l contract.EventListener) { s.events = append(s.events, l) }
+
+// SetEventListener replaces every listener with l (tests that swap the listener).
+func (s *Service) SetEventListener(l contract.EventListener) { s.events = []contract.EventListener{l} }
 
 // record stores the event of a change and tells the listener, in the caller's transaction.
 func (s *Service) record(ctx context.Context, tx Tx, a domain.Appointment, e domain.Event) error {
 	if err := tx.InsertAppointmentEvent(ctx, a.BusinessID, a.ID, e); err != nil {
 		return err
 	}
-	if s.events == nil {
-		return nil
-	}
-	return s.events.AppointmentEventRecorded(ctx, contract.AppointmentEvent{
+	ev := contract.AppointmentEvent{
 		ID: e.ID, BusinessID: a.BusinessID, AppointmentID: a.ID, Type: string(e.Type), ActorRole: string(e.ActorRole), Status: string(e.Status),
 		ProfessionalID: e.ProfessionalID, Start: e.Start, CustomerPhone: a.Customer.Phone,
 		CustomerHasAccount: a.Customer.UserID != uuid.Nil, At: e.At,
-	})
+		CustomerID: a.Customer.CustomerID, ServiceID: a.Service.ServiceID,
+	}
+	for _, l := range s.events {
+		if err := l.AppointmentEventRecorded(ctx, ev); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // AppointmentState implements contract.Appointments.

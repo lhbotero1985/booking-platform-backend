@@ -153,6 +153,8 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		return err
 	}
 	app.LinkNotifications(schedulingSvc, notificationsSvc)
+	loyaltySvc := app.NewLoyaltyService(pool, identitySvc, catalogSvc)
+	app.LinkLoyalty(schedulingSvc, loyaltySvc)               // FID-2: completed appointments add stamps
 	notificationsSvc.SetPlanFeatures(subscriptionsSvc)       // the WhatsApp cap of each plan (phase PG)
 	app.LinkPause(businessesSvc, identitySvc, schedulingSvc) // after LinkNotifications: the cancellations tell the customers
 	app.LinkAccountDeactivation(identitySvc, schedulingSvc, professionalsSvc, businessesSvc)
@@ -183,7 +185,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 			professionalshttp.New(professionalsSvc, logger, identityHandler.RequireAuth),
 			cataloghttp.New(catalogSvc, logger, identityHandler.RequireAuth).WithRatings(schedulingSvc),
 			// FID-1 (ADR-0043): the loyalty program (stamp card) of each business.
-			loyaltyhttp.New(app.NewLoyaltyService(pool, identitySvc, catalogSvc), logger, identityHandler.RequireAuth),
+			loyaltyhttp.New(loyaltySvc, logger, identityHandler.RequireAuth),
 			schedulinghttp.New(schedulingSvc, logger, identityHandler.RequireAuth),
 			notificationshttp.New(notificationsSvc, logger, identityHandler.RequireAuth),
 			// T7.7: the links of the appointment emails (two taps), with the strict limit.

@@ -268,6 +268,29 @@ loyalty_program_services (business_id → loyalty_programs, kind 'EARN' | 'REWAR
 -- earn_all / reward_all = todos los servicios; si no, la lista (puede quedar vacía si se borran)
 ```
 
+Fidelización, sellos y premios (00072, FID-2, ADR-0043):
+```sql
+loyalty_cards (PK (business_id, customer_id) → customers ON DELETE CASCADE, stamps ≥ 0 (en curso),
+    total_stamps ≥ 0 (histórico), created_at, updated_at)
+loyalty_stamps (id, business_id, customer_id → loyalty_cards CASCADE, appointment_id NULL
+    → appointments CASCADE, delta ±1, reason, created_by → users, created_at)
+    -- CHECK: sello de cita = delta 1 sin motivo; ajuste manual = motivo 3–200 y autor
+    -- único parcial por appointment_id: una cita nunca sella dos veces
+loyalty_rewards (id, business_id, customer_id → loyalty_cards CASCADE, status
+    'AVAILABLE' | 'RESERVED' | 'REDEEMED', appointment_id → appointments ON DELETE CASCADE,
+    earned_at, redeemed_at, updated_at)
+    -- CHECK: AVAILABLE sin cita; RESERVED/REDEEMED con cita. Único parcial por appointment_id.
+    -- CASCADE hacia appointments porque la purga de un negocio borra las citas antes que los clientes.
+```
+
+Aviso diario de citas sin cerrar (00073, FID-2, P80):
+```sql
+staff_digests (PK (business_id, professional_id, local_date) → professionals CASCADE,
+    appointments > 0, sent_at)  -- un aviso por profesional y día local
+appointments_open_end_idx ON appointments (end_at) WHERE status IN
+    ('PENDING_CONFIRMATION', 'CONFIRMED', 'IN_PROGRESS')
+```
+
 Tipos de negocio (00031, ADR-0022):
 ```sql
 business_types(key text pk ^[a-z0-9]+(-[a-z0-9]+)*$ 2–40, name 2–60 (único sin mayúsculas),

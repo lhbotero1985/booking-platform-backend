@@ -11,11 +11,18 @@ import (
 )
 
 type Querier interface {
+	CardsReaching(ctx context.Context, arg CardsReachingParams) ([]uuid.UUID, error)
 	DeleteProgramServices(ctx context.Context, businessID uuid.UUID) error
+	// Loyalty cards, stamps and rewards (FID-2, ADR-0043). Always scoped by business.
+	EnsureCard(ctx context.Context, arg EnsureCardParams) error
+	InsertAppointmentStamp(ctx context.Context, arg InsertAppointmentStampParams) (int64, error)
 	InsertProgramServices(ctx context.Context, arg InsertProgramServicesParams) error
+	InsertReward(ctx context.Context, arg InsertRewardParams) error
+	LockCard(ctx context.Context, arg LockCardParams) (LoyaltyCard, error)
 	// Loyalty programs (FID-1, ADR-0043). Always scoped by business.
 	ProgramByBusiness(ctx context.Context, businessID uuid.UUID) (LoyaltyProgram, error)
 	ProgramServices(ctx context.Context, businessID uuid.UUID) ([]ProgramServicesRow, error)
+	UpdateCard(ctx context.Context, arg UpdateCardParams) error
 	UpsertProgram(ctx context.Context, arg UpsertProgramParams) error
 }
 

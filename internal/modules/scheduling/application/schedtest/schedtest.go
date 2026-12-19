@@ -6,6 +6,8 @@ package schedtest
 import (
 	"context"
 	"errors"
+	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -45,18 +47,22 @@ type Store struct {
 	Events       []Event
 	Reviews      map[uuid.UUID]domain.Review
 	keys         map[key]idem
+	// Digests are the daily notices recorded (FID-2): business, professional and local date.
+	Digests map[string]int
 }
 
 // NewStore returns an empty store.
 func NewStore() *Store {
-	return &Store{Appointments: map[uuid.UUID]domain.Appointment{}, Customers: map[uuid.UUID]domain.BusinessCustomer{}, Reviews: map[uuid.UUID]domain.Review{}, keys: map[key]idem{}}
+	return &Store{Appointments: map[uuid.UUID]domain.Appointment{}, Customers: map[uuid.UUID]domain.BusinessCustomer{}, Reviews: map[uuid.UUID]domain.Review{}, keys: map[key]idem{},
+		Digests: map[string]int{}}
 }
 
 // WithinTx implements application.Store: all-or-nothing on a copy, one transaction at a time.
 func (s *Store) WithinTx(ctx context.Context, fn func(ctx context.Context, tx application.Tx) error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	t := &tx{s: s, appts: map[uuid.UUID]domain.Appointment{}, customers: map[uuid.UUID]domain.BusinessCustomer{}, keys: map[key]idem{}, reviews: map[uuid.UUID]domain.Review{}}
+	t := &tx{s: s, appts: map[uuid.UUID]domain.Appointment{}, customers: map[uuid.UUID]domain.BusinessCustomer{}, keys: map[key]idem{}, reviews: map[uuid.UUID]domain.Review{},
+		digests: maps.Clone(s.Digests)}
 	for id, r := range s.Reviews {
 		t.reviews[id] = r
 	}
@@ -74,7 +80,7 @@ func (s *Store) WithinTx(ctx context.Context, fn func(ctx context.Context, tx ap
 	if err := fn(ctx, t); err != nil {
 		return err
 	}
-	s.Appointments, s.Customers, s.keys, s.Events, s.Reviews = t.appts, t.customers, t.keys, t.events, t.reviews
+	s.Appointments, s.Customers, s.keys, s.Events, s.Reviews, s.Digests = t.appts, t.customers, t.keys, t.events, t.reviews, t.digests
 	return nil
 }
 
@@ -85,6 +91,43 @@ type tx struct {
 	keys      map[key]idem
 	events    []Event
 	reviews   map[uuid.UUID]domain.Review
+	digests   map[string]int
+}
+
+// DigestKey is the key of Store.Digests.
+func DigestKey(businessID, professionalID uuid.UUID, day time.Time) string {
+	return fmt.Sprintf("%s/%s/%s", businessID, professionalID, day.Format(time.DateOnly))
+}
+
+func (t *tx) OpenAppointmentsEnded(_ context.Context, since, until time.Time) ([]application.OpenAppointment, error) {
+	var out []application.OpenAppointment
+	for _, a := range t.appts {
+		if a.Status.Occupies() && a.End.After(since) && !a.End.After(until) {
+			out = append(out, application.OpenAppointment{
+				ID: a.ID, BusinessID: a.BusinessID, ProfessionalID: a.ProfessionalID, Start: a.Start,
+				CustomerName: a.Customer.Name, ServiceName: a.Service.Name,
+			})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].BusinessID != out[j].BusinessID {
+			return out[i].BusinessID.String() < out[j].BusinessID.String()
+		}
+		if out[i].ProfessionalID != out[j].ProfessionalID {
+			return out[i].ProfessionalID.String() < out[j].ProfessionalID.String()
+		}
+		return out[i].Start.Before(out[j].Start)
+	})
+	return out, nil
+}
+
+func (t *tx) InsertStaffDigest(_ context.Context, businessID, professionalID uuid.UUID, day time.Time, appointments int, _ time.Time) (bool, error) {
+	k := DigestKey(businessID, professionalID, day)
+	if _, ok := t.digests[k]; ok {
+		return false, nil
+	}
+	t.digests[k] = appointments
+	return true, nil
 }
 
 func (t *tx) SetBookingTimeouts(context.Context) error { return nil }

@@ -2903,3 +2903,22 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - **Pruebas:** unitarias (dominio y aplicación), contrato, suite de seguridad, integración con
   PostgreSQL (`TestLoyaltyProgramOnPostgres`); `task check` ✅ (govulncheck al reintentar por DNS).
 - **Sigue:** FID-2 (sellos al completar la cita y aviso diario al profesional).
+
+## 2026-12-19 · FID-2 — Sellos al completar la cita y aviso diario de citas sin cerrar
+
+- **Estado:** ✅ en `feature/loyalty-plan` (se acumula con FID-1 para un solo PR a `qa`).
+- **Hecho:**
+  - Migración 00072: `loyalty_cards`, `loyalty_stamps` (único por cita) y `loyalty_rewards`.
+  - `scheduling` acepta varios oyentes de eventos (`AddEventListener`); el evento lleva cliente y
+    servicio. `loyalty` escucha `COMPLETED` dentro de la transacción de la cita: sello, y premio
+    al llegar a N. Si el dueño baja N, las tarjetas que ya lo alcanzan reciben su premio.
+  - Migración 00073 y job `scheduling.staff_digests` (cada 30 min): a las 20:00 hora del negocio,
+    correo al profesional (o a los dueños si no tiene cuenta) con las citas del día que terminaron
+    y siguen abiertas; registrado en `staff_digests`, uno por profesional y día; un correo fallido
+    se reintenta en la siguiente corrida de esa hora.
+- **Pruebas:** unitarias (`TestStampsOfCompletedAppointments`, `TestLowerStampsSettlesCards`,
+  `TestSendStaffDigests`, `TestSender`), integración (`TestLoyaltyStampsOnPostgres`,
+  `TestStaffDigestOnPostgres`) y suite de integración completa; `task check` ✅, `task sqlc:check` ✅.
+- **Limitación conocida:** las citas que terminan después de las 20:00 no entran en el aviso de
+  ese día.
+- **Sigue:** FID-3 (pedir el servicio gratis al reservar).

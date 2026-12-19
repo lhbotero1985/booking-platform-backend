@@ -34,6 +34,7 @@ type Store interface {
 // Tx is the persistence available inside a transaction.
 type Tx interface {
 	ActivityTx
+	DigestTx
 	// ActiveAppointments returns the agenda occupation of active appointments overlapping
 	// [from, to).
 	ActiveAppointments(ctx context.Context, businessID, professionalID uuid.UUID, from, to time.Time) ([]domain.Booked, error)
@@ -74,8 +75,10 @@ type Deps struct {
 // Service implements the scheduling use cases.
 type Service struct {
 	d      Deps
-	events contract.EventListener
+	events []contract.EventListener
 	plans  subscriptions.PlanFeatures // phase PG: the plan's caps (nil: none)
+	// digests sends the daily notice of the appointments left open (FID-2; nil: none).
+	digests DigestSender
 }
 
 // NewService builds the service.

@@ -1,3 +1,14 @@
+## 2026-12-19 · FID-2 — Sellos y aviso diario (`feature/loyalty-plan`)
+
+- Unitarias ✅: `TestCardAddStamp`/`Settle` (dominio), `TestStampsOfCompletedAppointments`,
+  `TestLowerStampsSettlesCards` (loyalty), `TestSendStaffDigests` (hora 20 local, solo citas del
+  día ya terminadas y abiertas, agrupadas por profesional, una vez por día, correo fallido sin
+  registrar), `TestSender` (al profesional; sin cuenta a los dueños; HTML escapado; negocio borrado).
+- Integración ✅: `TestLoyaltyStampsOnPostgres`, `TestStaffDigestOnPostgres`.
+- Suite de integración completa `go test -tags=integration -count=1 -p 4 ./...` ✅ (70 paquetes ok;
+  `internal/app` 368 s).
+- `task check` ✅ (lint 0 issues, sin vulnerabilidades); `task sqlc:check` ✅.
+
 ## 2026-12-19 · FID-1 — Programa de fidelización (`feature/loyalty-plan`)
 
 - `go test ./internal/modules/loyalty/...` ✅ (`TestValidateStamps`, `TestValidateServices`,

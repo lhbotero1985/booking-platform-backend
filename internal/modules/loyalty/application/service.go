@@ -70,6 +70,7 @@ type Tx interface {
 	// SaveProgram creates or replaces the program with its lists of services.
 	SaveProgram(ctx context.Context, p domain.Program) error
 	AppendAudit(ctx context.Context, e *audit.Entry) error
+	StampsTx
 }
 
 // Identity is what this module needs from the identity contract.
@@ -124,7 +125,8 @@ func (s *Service) GetProgram(ctx context.Context, p identity.Principal, business
 }
 
 // PutProgram creates or replaces the program of the business (OWNER); audited with the changed
-// fields. Stamps and rewards already earned are kept whatever changes (FID-2).
+// fields. Stamps and rewards already earned are kept whatever changes; a lower number of stamps
+// turns the cards that reach it into rewards (FID-2).
 func (s *Service) PutProgram(ctx context.Context, p identity.Principal, businessID uuid.UUID, in ProgramInput) (domain.Program, error) {
 	if _, err := s.identity.RequireBusinessRole(ctx, p, businessID, identity.RolesOwner...); err != nil {
 		return domain.Program{}, err
@@ -156,6 +158,12 @@ func (s *Service) PutProgram(ctx context.Context, p identity.Principal, business
 		prog.UpdatedAt = now
 		if err := tx.SaveProgram(ctx, prog); err != nil {
 			return err
+		}
+		// A lower number of stamps turns the cards that reach it into rewards at once.
+		if exists && prog.StampsRequired < old.StampsRequired {
+			if err := settleCards(ctx, tx, prog, now); err != nil {
+				return err
+			}
 		}
 		action := AuditProgramUpdated
 		if !exists {

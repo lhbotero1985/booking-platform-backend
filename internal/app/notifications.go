@@ -154,9 +154,9 @@ func WhatsAppSender(c config.Config, logger *slog.Logger) WhatsAppDelivery {
 // LinkNotifications makes every recorded change of an appointment queue its messages, in the
 // same transaction. Call once, before serving.
 func LinkNotifications(sched interface {
-	SetEventListener(scheduling.EventListener)
+	AddEventListener(scheduling.EventListener)
 }, l scheduling.EventListener) {
-	sched.SetEventListener(l)
+	sched.AddEventListener(l)
 }
 
 // NewSchedulingReader is the part of scheduling the worker needs: the current state of an

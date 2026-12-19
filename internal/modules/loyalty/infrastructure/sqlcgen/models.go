@@ -10,6 +10,15 @@ import (
 	"github.com/google/uuid"
 )
 
+type LoyaltyCard struct {
+	BusinessID  uuid.UUID
+	CustomerID  uuid.UUID
+	Stamps      int32
+	TotalStamps int32
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
 type LoyaltyProgram struct {
 	BusinessID     uuid.UUID
 	StampsRequired int16

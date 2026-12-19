@@ -391,7 +391,7 @@ linters:
             - pkg: github.com/lhbotero1985/booking-platform-backend/internal/modules/appversions/interfaces
               desc: la aplicación no conoce el transporte
         # Fronteras del módulo loyalty (FID-1, ADR-0043): se importa a sí mismo y los contract de
-        # identity (autorización) y catalog (los servicios de cada negocio).
+        # identity (autorización), catalog (los servicios de cada negocio) y scheduling (citas).
         loyalty-module-boundary:
           list-mode: lax
           files:
@@ -400,6 +400,8 @@ linters:
             - github.com/lhbotero1985/booking-platform-backend/internal/modules/loyalty
             - github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/contract
             - github.com/lhbotero1985/booking-platform-backend/internal/modules/catalog/contract
+            # FID-2: los sellos llegan por el EventListener de scheduling.
+            - github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/contract
           deny:
             - pkg: github.com/lhbotero1985/booking-platform-backend/internal/modules
               desc: los módulos se comunican solo vía su paquete contract
@@ -417,6 +419,8 @@ linters:
             - pkg: github.com/lhbotero1985/booking-platform-backend/internal/modules/identity
               desc: el dominio de loyalty no depende de otros módulos
             - pkg: github.com/lhbotero1985/booking-platform-backend/internal/modules/catalog
+              desc: el dominio de loyalty no depende de otros módulos
+            - pkg: github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling
               desc: el dominio de loyalty no depende de otros módulos
         loyalty-application-inward:
           list-mode: lax

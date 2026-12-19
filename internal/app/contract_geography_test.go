@@ -67,6 +67,7 @@ type geoEnv struct {
 	assist   *assistantapp.Service
 	versions *appversionstest.Store
 	sched    *schedtest.Store
+	loyalty  *loyaltytest.Store
 }
 
 // newGeoServer wires identity (authentication, authorizer) and geography like cmd/api does.
@@ -118,6 +119,9 @@ func newGeoServer(t *testing.T) geoEnv {
 	})
 	e.notif, e.outbox = notif, outbox
 	LinkNotifications(sched, notif)
+	e.loyalty = loyaltytest.NewStore()
+	loyalty := loyaltyapp.NewService(e.loyalty, e.identity, cat, clk)
+	LinkLoyalty(sched, loyalty)
 	LinkPause(biz, e.identity, sched)
 	LinkAccountDeactivation(e.identity, sched, profs, biz)
 	subs.SetPauses(biz)
@@ -139,7 +143,7 @@ func newGeoServer(t *testing.T) geoEnv {
 		NewPaymentsHandler(cfg, subs, logger, idh.RequireAuth),
 		professionalshttp.New(profs, logger, idh.RequireAuth),
 		cataloghttp.New(cat, logger, idh.RequireAuth).WithRatings(sched),
-		loyaltyhttp.New(loyaltyapp.NewService(loyaltytest.NewStore(), e.identity, cat, clk), logger, idh.RequireAuth),
+		loyaltyhttp.New(loyalty, logger, idh.RequireAuth),
 		schedulinghttp.New(sched, logger, idh.RequireAuth),
 		notificationshttp.New(notif, logger, idh.RequireAuth),
 		notificationshttp.NewWebhook(notif, notificationshttp.WebhookConfig{AppSecret: testWebhookSecret, VerifyToken: testWebhookVerifyToken}, logger),
