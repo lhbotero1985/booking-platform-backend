@@ -1,3 +1,12 @@
+## 2026-12-19 · PR #178 — gitleaks en CI
+
+- CI del PR #178: el job `secrets (gitleaks)` falló con 3 hallazgos `generic-api-key`. Eran falsos
+  positivos: llaves de idempotencia sintéticas («premio-agenda-000N») en
+  `loyalty_rewards_integration_test.go`, del commit `a546d15`. Los demás jobs pasaron: race, integración,
+  lint, trivy y govulncheck.
+- Arreglo: las llaves quedan como `premio-a/b/c`, y el commit viejo se agrega a `.gitleaksignore`.
+  `task secrets` → 309 commits, «no leaks found» ✅; `TestLoyaltyRewardsOnPostgres` ✅.
+
 ## 2026-12-19 · FID-0 a FID-7 — Prueba local en DEV (`feature/loyalty-plan`)
 
 - `task up` reconstruyó api y worker; `api migrate up` aplicó 00071–00077; 7 × `down` dejó la base en
