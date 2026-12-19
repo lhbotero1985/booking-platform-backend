@@ -329,3 +329,37 @@ func slicesSortByName(cards []MyCard) {
 		return strings.Compare(a.Business.ID.String(), b.Business.ID.String())
 	})
 }
+
+// ProgramOf returns the business's program, active or paused; false without one. Internal: no
+// principal (FID-6: the WhatsApp assistant explains the business's rule).
+func (s *Service) ProgramOf(ctx context.Context, businessID uuid.UUID) (domain.Program, bool, error) {
+	var (
+		prog domain.Program
+		ok   bool
+	)
+	err := s.store.WithinTx(ctx, func(ctx context.Context, tx Tx) (err error) {
+		prog, ok, err = tx.ProgramByBusiness(ctx, businessID)
+		return err
+	})
+	return prog, ok, err
+}
+
+// CardOf returns the card of a customer record of the business (empty when it has no stamps).
+// Internal: no principal (FID-6: the WhatsApp assistant, for the customer of the number that
+// writes; the caller found the record in that business).
+func (s *Service) CardOf(ctx context.Context, businessID, customerID uuid.UUID) (CardSummary, error) {
+	out := CardSummary{BusinessID: businessID, CustomerID: customerID}
+	err := s.store.WithinTx(ctx, func(ctx context.Context, tx Tx) error {
+		sums, err := tx.CardSummaries(ctx, []uuid.UUID{customerID})
+		if err != nil {
+			return err
+		}
+		for _, c := range sums {
+			if c.BusinessID == businessID {
+				out = c
+			}
+		}
+		return nil
+	})
+	return out, err
+}

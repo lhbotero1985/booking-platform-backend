@@ -2981,3 +2981,21 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - **Riesgo:** con `WHATSAPP_PROVIDER=meta`, hasta que Meta apruebe `premio_fidelidad` el WhatsApp del
   aviso queda `FAILED` (el correo sale). P81 pendiente del usuario.
 - **Sigue:** FID-6 (asistente) y FID-7 (métricas).
+
+## 2026-12-19 · FID-6 — Fidelización en el asistente de WhatsApp
+
+- **Estado:** ✅ en `feature/loyalty-plan`.
+- **Hecho:**
+  - Puerto opcional `Loyalty` del asistente (programa y tarjeta); adaptador `app.AssistantLoyalty`
+    sobre `loyalty.ProgramOf` / `CardOf` (lecturas internas sin principal); conectado en el worker.
+  - El contexto del negocio incluye la regla del programa (servicios que suman y que se dan
+    gratis, premios que no vencen, programa pausado); las instrucciones explican cuándo consultar
+    la tarjeta y ofrecer el premio.
+  - Herramienta `consultar_tarjeta` y `usar_premio` en `proponer_cita` (solo con programa). La
+    propuesta guarda el premio (migración 00077) y al tocar Agendar `BookForAssistant` reserva la
+    cita gratis y aparta el premio en la misma transacción; si ya no hay premio, `REWARD_UNAVAILABLE`.
+  - `scheduling.AssistantCustomer` y `assistant.Customer` llevan el id de la ficha del cliente.
+- **Pruebas:** unitarias (`TestLoyaltyInTheChat`, `TestLoyaltyRewardChecks`), integración
+  (`TestAssistantLoyaltyOnPostgres`, `TestAssistantBookingOnPostgres`); `task check` ✅.
+- **Nota:** cambiar las instrucciones invalida una vez la caché de prompt del modelo.
+- **Sigue:** FID-7 (métricas del dueño).

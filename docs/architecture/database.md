@@ -291,6 +291,12 @@ appointments.loyalty_reward boolean NOT NULL DEFAULT false
 -- precio del servicio para mostrar el ahorro y medir el programa).
 ```
 
+Premio en una propuesta del asistente (00077, FID-6):
+```sql
+assistant_proposals.use_loyalty_reward boolean NOT NULL DEFAULT false
+CHECK (NOT use_loyalty_reward OR kind = 'BOOK')
+```
+
 Aviso de premio de fidelización (00076, FID-5):
 ```sql
 -- notification_messages.kind admite LOYALTY_REWARD_EARNED (WhatsApp y correo al cliente).

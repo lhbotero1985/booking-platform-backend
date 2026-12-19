@@ -169,6 +169,9 @@ func run() error {
 	}
 	assistantSvc := app.NewAssistantService(cfg, pool, inserter, businessesSvc, identitySvc, knowledge, booking, handoffNotifier, logger)
 	assistantSvc.SetPlanFeatures(subscriptionsSvc) // the assistant messages of each plan (phase PG)
+	if knowledge != nil {
+		assistantSvc.SetLoyalty(app.AssistantLoyalty{Loyalty: loyaltySvc}) // FID-6: the stamp card in the chat
+	}
 	if err := assistantworker.Register(workers, assistantSvc); err != nil {
 		return err
 	}

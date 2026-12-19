@@ -1,8 +1,8 @@
 # Siguiente tarea
 
 **Fase FID — Fidelización de clientes** (`docs/plan/loyalty-plan.md`, ADR-0043 aceptado): FID-0,
-FID-1 a FID-5 y el prompt del frontend (`loyalty-frontend-prompt.md`) hechos en `feature/loyalty-plan`
-(2026-12-19). Sigue: FID-6 y FID-7; luego prueba local en DEV (migraciones 00071–00076+ y recorrido de
+FID-1 a FID-6 y el prompt del frontend (`loyalty-frontend-prompt.md`) hechos en `feature/loyalty-plan`
+(2026-12-19). Sigue: FID-7; luego prueba local en DEV (migraciones 00071–00077+ y recorrido de
 los endpoints) y el PR a `qa` con autorización. El usuario pidió acumular fases en la rama, probar todo en
 local (DEV) y hacer un solo PR a `qa` (requiere autorización). Pregunta: P81.
 

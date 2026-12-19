@@ -1,3 +1,15 @@
+## 2026-12-19 · FID-6 — Fidelización en el asistente (`feature/loyalty-plan`)
+
+- Unitarias ✅: `TestLoyaltyInTheChat` (sin puerto no hay sección ni herramienta; con programa: regla en
+  el contexto, `consultar_tarjeta` con sellos y servicios gratis, propuesta «gratis con tu premio» y el
+  botón reserva con `UseLoyaltyReward`; programa pausado), `TestLoyaltyRewardChecks` (servicio no
+  elegible, cliente nuevo, sin premios disponibles → error de herramienta; premio gastado al tocar el
+  botón → `REWARD_UNAVAILABLE` con su texto).
+- Integración ✅: `TestAssistantLoyaltyOnPostgres` (programa y tarjeta leídos de Postgres; la reserva
+  del asistente queda en precio 0 con `loyalty_reward` y aparta el premio; sin premio se rechaza sin
+  escribir la cita), `TestAssistantBookingOnPostgres`.
+- `task check` ✅ (lint 0 issues; govulncheck falló por DNS y pasó al reintentar); `task sqlc:check` ✅.
+
 ## 2026-12-19 · FID-5 — Aviso de premio (`feature/loyalty-plan`)
 
 - Unitarias ✅: `TestPlanLoyaltyReward` (WhatsApp + correo con teléfono, solo correo sin él, nada si no

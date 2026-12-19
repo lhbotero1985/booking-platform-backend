@@ -29,6 +29,9 @@ const (
 const (
 	ToolSearchSlots = "buscar_horarios"
 	ToolHandOff     = "pasar_a_humano"
+	// ToolLoyaltyCard reads the customer's stamp card (FID-6); offered when the business has a
+	// loyalty program.
+	ToolLoyaltyCard = "consultar_tarjeta"
 )
 
 // instructions are the same for every business (cached).
@@ -60,6 +63,12 @@ Agendar, cambiar o cancelar (con botón):
 - Si el cliente responde "sí" o "confirmo" por escrito, recuérdale tocar el botón del resumen; si cambió algo, haz una propuesta nueva (reemplaza la anterior). Si el resultado de un botón fue que el horario se ocupó, ofrece buscar otro.
 - Recuerda las políticas de cancelación y cambio del negocio cuando sea pertinente.
 
+Programa de fidelización (solo si aparece la sección "Programa de fidelización"):
+- Explica la regla del negocio tal como aparece: cuántos servicios atendidos dan uno gratis, qué servicios suman y cuáles se pueden pedir gratis.
+- Para saber cuántos sellos lleva el cliente o si tiene premios, usa consultar_tarjeta; nunca lo supongas ni prometas un premio sin verlo ahí.
+- Si el cliente tiene un premio disponible y quiere agendar un servicio que se da gratis, pregúntale si quiere usar su premio en esa cita; si acepta, pasa usar_premio=true en proponer_cita. Un premio por cita.
+- Los sellos se suman cuando la cita queda atendida. Si el cliente cree que le falta un sello, ofrece pasar con una persona del equipo.
+
 Pasar con una persona (pasar_a_humano): cuando el cliente lo pida, se queje, tenga un caso que no puedes resolver, o pida algo fuera de tu alcance. Después dile que una persona del equipo le responderá por aquí y que puede escribir *INICIAR* para volver contigo.
 
 Límites:
@@ -73,11 +82,23 @@ type turnState struct {
 	toolCalls int
 	// proposal is the last proposal of the turn (BOT3), stored with the answer.
 	proposal *domain.Proposal
+	// program is the business's loyalty program (FID-6); nil without one.
+	program *LoyaltyProgram
 }
 
-// tools are the tools of the model.
-func tools() []ToolSpec {
-	return append(baseTools(), proposalTools()...)
+// tools are the tools of the model; with a loyalty program, the card's tool and the reward's
+// option of a booking (FID-6).
+func tools(loyalty bool) []ToolSpec {
+	out := append(baseTools(), proposalTools(loyalty)...)
+	if loyalty {
+		out = append(out, ToolSpec{
+			Name: ToolLoyaltyCard,
+			Description: "Consulta la tarjeta de sellos del cliente que escribe en este negocio: sellos hacia el próximo premio, " +
+				"premios disponibles (servicio gratis) y apartados en una cita.",
+			Schema: map[string]any{"type": "object", "properties": map[string]any{}},
+		})
+	}
+	return out
 }
 
 func baseTools() []ToolSpec {
@@ -128,6 +149,12 @@ func (s *Service) executor(t modelTurn, prof BusinessProfile, cat Catalog, custo
 		case ToolHandOff:
 			st.handOff = true
 			return `{"ok":true,"nota":"El equipo fue avisado. Dile al cliente que una persona le responderá por aquí y que puede escribir *INICIAR* para volver contigo."}`, false
+		case ToolLoyaltyCard:
+			out, err := s.loyaltyCard(ctx, businessID, cat, customer, st.program)
+			if err != nil {
+				return jsonText(map[string]any{"error": err.Error()}), true
+			}
+			return jsonText(out), false
 		case ToolSearchSlots:
 			out, err := s.searchSlots(ctx, businessID, prof, cat, input)
 			if err != nil {
@@ -302,7 +329,7 @@ var statusNames = map[string]string{
 }
 
 // businessContext is the business's block of the system prompt (cached per business and day).
-func businessContext(prof BusinessProfile, cat Catalog, publicURL string) string {
+func businessContext(prof BusinessProfile, cat Catalog, publicURL string, program *LoyaltyProgram) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "## Negocio\nNombre: %s\n", prof.Name)
 	if prof.Address != "" {
@@ -351,7 +378,69 @@ func businessContext(prof BusinessProfile, cat Catalog, publicURL string) string
 		}
 		fmt.Fprintf(&b, "%s | %s | %s\n", p.ID, p.Name, strings.Join(byPro[p.ID], ", "))
 	}
+	b.WriteString(loyaltyContext(program, cat))
 	return b.String()
+}
+
+// loyaltyContext is the business's loyalty rule (FID-6); "" without a program.
+func loyaltyContext(p *LoyaltyProgram, cat Catalog) string {
+	if p == nil {
+		return ""
+	}
+	names := func(ids []uuid.UUID) string {
+		if ids == nil {
+			return "cualquier servicio"
+		}
+		var out []string
+		for _, id := range ids {
+			if svc := findService(cat, id.String()); svc != nil {
+				out = append(out, svc.Name)
+			}
+		}
+		if len(out) == 0 {
+			return "ninguno de los servicios publicados"
+		}
+		return strings.Join(out, ", ")
+	}
+	var b strings.Builder
+	b.WriteString("\n## Programa de fidelización\n")
+	fmt.Fprintf(&b, "Cada %d servicios atendidos de: %s, el cliente gana 1 servicio gratis.\n", p.StampsRequired, names(p.EarnServiceIDs))
+	fmt.Fprintf(&b, "Servicios que se pueden pedir gratis con un premio: %s.\n", names(p.RewardServiceIDs))
+	b.WriteString("Los premios no vencen. Al cancelar una cita con premio, o si el cliente no asiste, el premio se le devuelve.\n")
+	if !p.Active {
+		b.WriteString("El programa está pausado: por ahora no se suman sellos, pero los premios ya ganados se pueden usar.\n")
+	}
+	return b.String()
+}
+
+// loyaltyCard is the card of the customer who writes (FID-6).
+func (s *Service) loyaltyCard(ctx context.Context, businessID uuid.UUID, cat Catalog, customer *Customer, program *LoyaltyProgram) (map[string]any, error) {
+	if s.loyalty == nil || program == nil {
+		return nil, toolError("este negocio no tiene programa de fidelización")
+	}
+	if customer == nil || customer.ID == uuid.Nil {
+		return map[string]any{"sellos": 0, "sellos_para_premio": program.StampsRequired, "premios_disponibles": 0,
+			"nota": "Cliente nuevo: todavía no tiene sellos. Gana el primero cuando lo atiendan en un servicio que suma."}, nil
+	}
+	c, err := s.loyalty.Card(ctx, businessID, customer.ID)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]any{
+		"sellos": c.Stamps, "sellos_para_premio": program.StampsRequired, "premios_disponibles": c.Available,
+		"premios_apartados_en_citas": c.Reserved, "premios_usados": c.Redeemed,
+	}
+	if c.Available > 0 {
+		var free []string
+		for _, svc := range cat.Services {
+			if program.Rewards(svc.ID) {
+				free = append(free, svc.Name)
+			}
+		}
+		out["servicios_gratis"] = free
+		out["nota"] = "Si el cliente quiere usar su premio, propón la cita de uno de esos servicios con usar_premio=true."
+	}
+	return out, nil
 }
 
 // customerContext is the block of the customer who writes.

@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -62,6 +63,8 @@ type CatalogProfessional struct {
 
 // Customer is a known customer of the business.
 type Customer struct {
+	// ID is the business's customer record (FID-6: its loyalty card).
+	ID               uuid.UUID
 	Name             string
 	Upcoming, Recent []Visit
 }
@@ -71,4 +74,33 @@ type Visit struct {
 	ID, ServiceID, ProfessionalID uuid.UUID
 	Start                         time.Time
 	Service, Professional, Status string
+}
+
+// Loyalty reads the business's stamp card program and its customers' cards (FID-6, ADR-0043).
+// Optional: without it the model knows nothing of the program.
+type Loyalty interface {
+	// Program is the business's program, active or paused; false without one.
+	Program(ctx context.Context, businessID uuid.UUID) (LoyaltyProgram, bool, error)
+	// Card is the card of a customer record of the business (zero without stamps).
+	Card(ctx context.Context, businessID, customerID uuid.UUID) (LoyaltyCard, error)
+}
+
+// LoyaltyProgram is the business's rule: every StampsRequired completed services that earn, one
+// free service among those it gives. nil lists are every service. A paused program earns no
+// stamps but still honors the rewards already earned.
+type LoyaltyProgram struct {
+	StampsRequired                   int
+	EarnServiceIDs, RewardServiceIDs []uuid.UUID
+	Active                           bool
+}
+
+// Rewards tells whether the program gives that service for free.
+func (p LoyaltyProgram) Rewards(serviceID uuid.UUID) bool {
+	return p.RewardServiceIDs == nil || slices.Contains(p.RewardServiceIDs, serviceID)
+}
+
+// LoyaltyCard is a customer's card: stamps toward the next reward and rewards by status.
+type LoyaltyCard struct {
+	Stamps, TotalStamps           int
+	Available, Reserved, Redeemed int
 }
