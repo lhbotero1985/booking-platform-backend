@@ -181,11 +181,28 @@ func (s *Service) AppointmentEventRecorded(ctx context.Context, e scheduling.App
 	if err != nil {
 		return fmt.Errorf("notifications: reminder setting: %w", err)
 	}
-	msgs := domain.Plan(domain.Change{
+	msgs := domain.Plan(changeOf(e), rem, newMessageID)
+	return s.queue(ctx, msgs)
+}
+
+// LoyaltyRewardEarned implements loyalty's RewardListener (FID-5): it queues the notice of the
+// reward the completed appointment earned, in the appointment's transaction.
+func (s *Service) LoyaltyRewardEarned(ctx context.Context, e scheduling.AppointmentEvent) error {
+	return s.queue(ctx, domain.PlanLoyaltyReward(changeOf(e), newMessageID))
+}
+
+func newMessageID() uuid.UUID { return uuid.Must(uuid.NewV7()) }
+
+func changeOf(e scheduling.AppointmentEvent) domain.Change {
+	return domain.Change{
 		EventID: e.ID, BusinessID: e.BusinessID, AppointmentID: e.AppointmentID, ProfessionalID: e.ProfessionalID,
 		Type: e.Type, ActorRole: e.ActorRole, Status: e.Status, Start: e.Start, CustomerPhone: e.CustomerPhone,
 		CustomerHasAccount: e.CustomerHasAccount, At: e.At,
-	}, rem, func() uuid.UUID { return uuid.Must(uuid.NewV7()) })
+	}
+}
+
+// queue stores the messages and queues their delivery, in the transaction ctx carries.
+func (s *Service) queue(ctx context.Context, msgs []domain.Message) error {
 	if len(msgs) == 0 {
 		return nil
 	}
@@ -327,6 +344,7 @@ func contentOf(st scheduling.AppointmentState) domain.Content {
 		ProfessionalName: st.ProfessionalName, Start: st.Start, Location: loc, CancelReason: st.CancelReason,
 		Status: st.Status, BusinessAddress: st.BusinessAddress, BusinessPhone: st.BusinessPhone,
 		Latitude: st.BusinessLatitude, Longitude: st.BusinessLongitude, Reschedules: st.CustomerReschedules,
+		BusinessSlug: st.BusinessSlug,
 	}
 }
 

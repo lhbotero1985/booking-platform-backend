@@ -39,6 +39,9 @@ type Config struct {
 	// RescheduleURL, when set, is the frontend's reschedule page.
 	LinksBaseURL  string
 	RescheduleURL string
+	// BusinessPageBaseURL is the client web, whose page <base>/<slug> is a business's (FID-5: the
+	// loyalty reward's link); empty: no link.
+	BusinessPageBaseURL string
 	// Buttons sends the customer's actions as reply buttons (W2) instead of links in the text.
 	Buttons bool
 	// HTTPClient defaults to a client with a 20-second timeout.

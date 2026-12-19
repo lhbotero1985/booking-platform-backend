@@ -259,6 +259,62 @@ CREATE INDEX subscriptions_free_access_idx ON subscriptions (last_member_access_
     WHERE status = 'ACTIVE' AND plan_key = 'gratis'
 ```
 
+Fidelización, programa del negocio (00071, FID-1, ADR-0043):
+```sql
+loyalty_programs (business_id PK → businesses, stamps_required 2–50, earn_all, reward_all,
+    active, activated_at NULL salvo activo, created_at, updated_at)
+loyalty_program_services (business_id → loyalty_programs, kind 'EARN' | 'REWARD', service_id,
+    PK (business_id, kind, service_id), FK (business_id, service_id) → services ON DELETE CASCADE)
+-- earn_all / reward_all = todos los servicios; si no, la lista (puede quedar vacía si se borran)
+```
+
+Fidelización, sellos y premios (00072, FID-2, ADR-0043):
+```sql
+loyalty_cards (PK (business_id, customer_id) → customers ON DELETE CASCADE, stamps ≥ 0 (en curso),
+    total_stamps ≥ 0 (histórico), created_at, updated_at)
+loyalty_stamps (id, business_id, customer_id → loyalty_cards CASCADE, appointment_id NULL
+    → appointments CASCADE, delta ±1, reason, created_by → users, created_at)
+    -- CHECK: sello de cita = delta 1 sin motivo; ajuste manual = motivo 3–200 y autor
+    -- único parcial por appointment_id: una cita nunca sella dos veces
+loyalty_rewards (id, business_id, customer_id → loyalty_cards CASCADE, status
+    'AVAILABLE' | 'RESERVED' | 'REDEEMED', appointment_id → appointments ON DELETE CASCADE,
+    earned_at, redeemed_at, updated_at)
+    -- CHECK: AVAILABLE sin cita; RESERVED/REDEEMED con cita. Único parcial por appointment_id.
+    -- CASCADE hacia appointments porque la purga de un negocio borra las citas antes que los clientes.
+```
+
+Servicio gratis de un premio (00074, FID-3, ADR-0043):
+```sql
+appointments.loyalty_reward boolean NOT NULL DEFAULT false
+-- CHECK appointments_loyalty_reward_free: con premio, price_minor = 0 y discount_percent = 0;
+-- appointments_discount_valid admite list_price_minor > price_minor cuando es premio (guarda el
+-- precio del servicio para mostrar el ahorro y medir el programa).
+```
+
+Premio en una propuesta del asistente (00077, FID-6):
+```sql
+assistant_proposals.use_loyalty_reward boolean NOT NULL DEFAULT false
+CHECK (NOT use_loyalty_reward OR kind = 'BOOK')
+```
+
+Aviso de premio de fidelización (00076, FID-5):
+```sql
+-- notification_messages.kind admite LOYALTY_REWARD_EARNED (WhatsApp y correo al cliente).
+```
+
+Tarjetas de un cliente en todos sus negocios (00075, FID-4):
+```sql
+customers_user_idx ON customers (user_id) WHERE user_id IS NOT NULL
+```
+
+Aviso diario de citas sin cerrar (00073, FID-2, P80):
+```sql
+staff_digests (PK (business_id, professional_id, local_date) → professionals CASCADE,
+    appointments > 0, sent_at)  -- un aviso por profesional y día local
+appointments_open_end_idx ON appointments (end_at) WHERE status IN
+    ('PENDING_CONFIRMATION', 'CONFIRMED', 'IN_PROGRESS')
+```
+
 Tipos de negocio (00031, ADR-0022):
 ```sql
 business_types(key text pk ^[a-z0-9]+(-[a-z0-9]+)*$ 2–40, name 2–60 (único sin mayúsculas),

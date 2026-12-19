@@ -265,6 +265,32 @@ sale de inmediato**.
 - **Errores:** dirección mal formada o respuesta 5xx del servidor SMTP → `FAILED` sin reintento
   (`INVALID_EMAIL`, `SMTP_5xx`); lo demás se reintenta (`SMTP_ERROR`).
 
+- **Aviso de premio de fidelización (FID-5, ADR-0043):** cuando la cita completada llena la
+  tarjeta de sellos del negocio, loyalty llama a `LoyaltyRewardEarned` (contrato
+  `loyalty/contract.RewardListener`, dentro de la transacción de la cita) y se encolan
+  `LOYALTY_REWARD_EARNED` por WhatsApp (si la cita tiene teléfono) y por correo al cliente. El
+  WhatsApp cuenta para el tope del plan (Booka Gratis o tope agotado: solo correo) y ambos respetan
+  las preferencias del cliente; se omite (`CHANGED`) si al enviarlo la cita ya no está completada.
+  Correo: asunto «¡Ganaste un servicio gratis en {negocio}!», botón «Reservar mi servicio gratis»
+  hacia `PUBLIC_APP_URL/{slug}`. Meta: plantilla `premio_fidelidad` ({{1}} nombre, {{2}} negocio);
+  Evolution: texto con «Reserva aquí: PUBLIC_APP_URL/{slug}». **Textos aprobados por el usuario
+  el 2026-12-19 (P81):**
+  - Correo: título «¡Ganaste un servicio gratis!»; «Hola {nombre}, con esta visita completaste tu
+    tarjeta de sellos de {negocio}. Tu próximo servicio es gratis: al agendar, elige «Usar mi
+    premio».»; nota «Inicia sesión con tu cuenta de Booka para usar tu premio.» (sin la página del
+    cliente: «Puedes hacerlo desde la app de Booka.»).
+  - Plantilla Meta `premio_fidelidad` (categoría UTILITY, español): «¡Hola {{1}}! Completaste tu
+    tarjeta de sellos en {{2}} y ganaste un servicio gratis. Resérvalo en la app de Booka o en la
+    página de {{2}}: al agendar, elige «Usar mi premio».»
+  - Evolution: «¡Hola {nombre}! Completaste tu tarjeta de sellos en *{negocio}* y ganaste un
+    servicio gratis 🎉 / Resérvalo cuando quieras: al agendar, elige «Usar mi premio». / Reserva
+    aquí: {enlace}».
+  - Plantilla creada en la cuenta real de Booka el 2026-12-19 (UTILITY, `es`, en revisión de Meta).
+  - Hasta que Meta apruebe `premio_fidelidad`, con `WHATSAPP_PROVIDER=meta` el WhatsApp del aviso
+    falla (`FAILED`) y el correo sale igual.
+  Los premios por ajuste manual o por bajar los sellos requeridos
+  no se avisan.
+
 - **Invitación a calificar (2026-11-28, ADR-0021):** al quedar COMPLETED una cita de un cliente con
   cuenta sale un correo `APPOINTMENT_REVIEW_REQUEST` (sin WhatsApp ni aviso al barbero) con el
   botón «Calificar» hacia `APPOINTMENT_REVIEW_URL?appointmentId=…`; sin esa URL invita a calificar

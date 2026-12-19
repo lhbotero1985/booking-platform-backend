@@ -27,6 +27,8 @@ type BookingRequest struct {
 	BusinessID, ServiceID, ProfessionalID uuid.UUID
 	Phone, Name                           string
 	Start                                 time.Time
+	// UseLoyaltyReward books the free service of a loyalty reward (FID-6).
+	UseLoyaltyReward bool
 }
 
 // Errors of Booking the customer is told about; any other error is technical.
@@ -38,4 +40,6 @@ var (
 	ErrRescheduleLimit     = errors.New("assistant: reschedule limit reached")
 	ErrNotChangeable       = errors.New("assistant: the appointment no longer allows the change")
 	ErrInvalidName         = errors.New("assistant: invalid customer name")
+	// ErrRewardUnavailable: the customer has no loyalty reward left for that service (FID-6).
+	ErrRewardUnavailable = errors.New("assistant: loyalty reward unavailable")
 )

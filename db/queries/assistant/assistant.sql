@@ -196,9 +196,9 @@ UPDATE assistant_usage SET limit_notified_at = NULL WHERE business_id = $1 AND m
 -- Proposals (BOT3).
 -- name: InsertProposal :exec
 INSERT INTO assistant_proposals (id, business_id, conversation_id, customer_phone, kind, service_id, professional_id,
-    appointment_id, start_at, customer_name, summary, expires_at, created_at)
+    appointment_id, start_at, customer_name, summary, expires_at, created_at, use_loyalty_reward)
 VALUES (@id, @business_id, @conversation_id, @customer_phone, @kind, @service_id, @professional_id,
-    @appointment_id, @start_at, @customer_name, @summary, @expires_at, @created_at);
+    @appointment_id, @start_at, @customer_name, @summary, @expires_at, @created_at, @use_loyalty_reward);
 
 -- name: ProposalForUpdate :one
 SELECT * FROM assistant_proposals WHERE business_id = @business_id AND id = @id FOR UPDATE;

@@ -76,6 +76,8 @@ type Deps struct {
 	Notifier TeamNotifier
 	// Transcriber turns voice notes into text (BOT2a); nil asks the customer to write instead.
 	Transcriber Transcriber
+	// Loyalty reads the stamp card program and the customer's card (FID-6); nil: none.
+	Loyalty Loyalty
 }
 
 // Service implements the assistant use cases.
@@ -98,6 +100,8 @@ type Service struct {
 	notifier  TeamNotifier
 	// transcriber: nil when voice notes are not understood.
 	transcriber Transcriber
+	// loyalty: nil when the model knows nothing of the loyalty program (FID-6).
+	loyalty Loyalty
 	// plans: the assistant messages of each plan (phase PG); nil applies no caps.
 	plans subscriptions.PlanFeatures
 }
@@ -121,8 +125,12 @@ func NewService(d Deps) *Service {
 	}
 	return &Service{store: d.Store, gw: d.Gateway, meta: d.Meta, metaNums: d.MetaNumbers, signup: d.Signup, sealer: d.Sealer, biz: d.Businesses, authz: d.Authz, clock: d.Clock, logger: d.Logger, cfg: d.Config,
 		model: d.Model, knowledge: d.Knowledge, booking: d.Booking, team: d.Team, notifier: d.Notifier,
-		transcriber: d.Transcriber}
+		transcriber: d.Transcriber, loyalty: d.Loyalty}
 }
+
+// SetLoyalty lets the model explain the business's stamp card, read the customer's card and book
+// the free service of a reward (FID-6). Wiring only, before serving.
+func (s *Service) SetLoyalty(l Loyalty) { s.loyalty = l }
 
 // Field error codes (Problem.errors[].message).
 const (

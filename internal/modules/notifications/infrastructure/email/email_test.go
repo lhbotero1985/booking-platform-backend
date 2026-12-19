@@ -297,3 +297,37 @@ func TestRenderReviewRequest(t *testing.T) {
 		t.Error("review request to the professional")
 	}
 }
+
+// TestRenderLoyaltyReward (FID-5): the reward's notice links to the business's page.
+func TestRenderLoyaltyReward(t *testing.T) {
+	c := content()
+	c.Status, c.BusinessSlug = "COMPLETED", "barberia-el-paisa"
+	m := out(domain.KindLoyaltyReward, domain.RecipientCustomer, c)
+	r, ok, err := Render(m, Config{BusinessPageBaseURL: "https://app.booka.example/"})
+	if err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	h := html.UnescapeString(r.HTML)
+	if r.Subject != "¡Ganaste un servicio gratis en Barbería El Paisa!" {
+		t.Errorf("subject %q", r.Subject)
+	}
+	for _, want := range []string{"¡Ganaste un servicio gratis!", "Hola Laura,", "completaste tu tarjeta de sellos de Barbería El Paisa", //nolint:misspell // Spanish
+		"«Usar mi premio»", ">Reservar mi servicio gratis<", "https://app.booka.example/barberia-el-paisa"} {
+		if !strings.Contains(h, want) {
+			t.Errorf("html without %q", want)
+		}
+	}
+	if strings.Contains(h, "Políticas del negocio") || strings.Contains(h, "confirmas el cambio") {
+		t.Error("policies or the links' note in a reward notice")
+	}
+	if !strings.Contains(r.Text, "Reservar tu servicio gratis: https://app.booka.example/barberia-el-paisa") {
+		t.Errorf("text:\n%s", r.Text)
+	}
+	r, _, _ = Render(m, Config{})
+	if strings.Contains(r.HTML, "Reservar mi servicio gratis<") || !strings.Contains(html.UnescapeString(r.HTML), "desde la app de Booka") {
+		t.Error("without the client web")
+	}
+	if _, ok, _ := Render(out(domain.KindLoyaltyReward, domain.RecipientProfessional, c), Config{}); ok {
+		t.Error("reward notice to the professional")
+	}
+}

@@ -60,6 +60,16 @@ type ServiceSnapshot struct {
 	// without one; ADR-0032). A zero ListPriceMinor means PriceMinor (no discount).
 	ListPriceMinor  int64
 	DiscountPercent int
+	// LoyaltyReward marks the free service of a loyalty reward (FID-3): PriceMinor 0 and
+	// ListPriceMinor the service's price.
+	LoyaltyReward bool
+}
+
+// Free returns the snapshot as the free service of a loyalty reward (FID-3, ADR-0043): it costs
+// nothing and keeps the price before any discount.
+func (s ServiceSnapshot) Free() ServiceSnapshot {
+	s.ListPriceMinor, s.PriceMinor, s.DiscountPercent, s.LoyaltyReward = s.ListPrice(), 0, 0, true
+	return s
 }
 
 // ListPrice is the price before the discount.

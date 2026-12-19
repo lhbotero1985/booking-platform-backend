@@ -35,6 +35,9 @@ import (
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/application"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/application/apptest"
 	identityhttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/interfaces/http"
+	loyaltyapp "github.com/lhbotero1985/booking-platform-backend/internal/modules/loyalty/application"
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/loyalty/application/loyaltytest"
+	loyaltyhttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/loyalty/interfaces/http"
 	notifapp "github.com/lhbotero1985/booking-platform-backend/internal/modules/notifications/application"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/notifications/application/notiftest"
 	notificationshttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/notifications/interfaces/http"
@@ -136,6 +139,7 @@ func startAuth(t *testing.T) authHarness {
 		app.NewPaymentsHandler(cfg, subs, logger, idh.RequireAuth),
 		professionalshttp.New(profs, logger, idh.RequireAuth),
 		cataloghttp.New(cat, logger, idh.RequireAuth).WithRatings(sched),
+		loyaltyhttp.New(loyaltyapp.NewService(loyaltyapp.Deps{Store: loyaltytest.NewStore(), Identity: h.svc, Services: cat, Customers: sched, Businesses: biz, Clock: h.clock}), logger, idh.RequireAuth),
 		schedulinghttp.New(sched, logger, idh.RequireAuth),
 		notificationshttp.New(notif, logger, idh.RequireAuth),
 		notificationshttp.NewWebhook(notif, notificationshttp.WebhookConfig{AppSecret: testWebhookSecret, VerifyToken: testWebhookVerifyToken}, logger),
