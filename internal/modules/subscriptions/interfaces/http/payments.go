@@ -455,6 +455,9 @@ func (h *Payments) fail(w http.ResponseWriter, r *http.Request, err error) {
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeAlreadySubscribed, "the business already pays that plan and period; it renews automatically"))
 	case errors.Is(err, application.ErrPlanInactive):
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodePlanInactive, "the plan is not offered"))
+	case errors.Is(err, application.ErrPlanNotPurchasable):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodePlanNotPurchasable,
+			"the free plan is not bought; a business gets it when its demo or paid plan ends"))
 	case errors.Is(err, domain.ErrNotRenewing):
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeNotRenewing, "the subscription does not renew automatically"))
 	case errors.Is(err, domain.ErrNotResumable):

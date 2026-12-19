@@ -95,9 +95,12 @@ func (s *Service) canceled(ctx context.Context, tx Tx, sub domain.Subscription, 
 	}
 	notice := Notice{BusinessID: sub.BusinessID, Kind: NoticeRenewalCanceled}
 	e := s.subAudit(ctx, action, p, sub.BusinessID, now)
-	if out == domain.CancelExpired {
+	if out == domain.CancelExpired { // a PAST_DUE plan canceled: down to Booka Gratis (phase PG)
 		notice.Kind, notice.Date = NoticeExpired, now
-		e.Meta("expired", "true")
+		e.Meta("expired", "true").Meta("plan", domain.FreePlanKey)
+		if err := s.fitFree(ctx, tx, sub); err != nil {
+			return err
+		}
 	} else {
 		notice.Date = *sub.PeriodEnd
 		e.Meta("period_end", sub.PeriodEnd.Format(time.RFC3339))

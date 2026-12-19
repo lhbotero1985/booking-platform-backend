@@ -132,6 +132,53 @@ func (q *Queries) CountActiveProfessionals(ctx context.Context, businessID uuid.
 	return column_1, err
 }
 
+const deactivateProfessionalsBeyond = `-- name: DeactivateProfessionalsBeyond :many
+UPDATE professionals SET status = 'INACTIVE', updated_at = $1
+WHERE id IN (
+    SELECT p.id FROM professionals p
+    WHERE p.business_id = $2 AND p.status = 'ACTIVE'
+    ORDER BY coalesce(p.user_id = $3, false) DESC, p.created_at, p.id
+    OFFSET $4::int
+    FOR UPDATE
+)
+RETURNING id
+`
+
+type DeactivateProfessionalsBeyondParams struct {
+	UpdatedAt  time.Time
+	BusinessID uuid.UUID
+	OwnerID    uuid.UUID
+	Keep       int32
+}
+
+// Phase PG (PG-B3): a business that goes down to a plan with fewer professionals keeps ACTIVE
+// the profile of ownerID and then the oldest ones; the others become INACTIVE (their
+// appointments stay, to reassign). Returns the profiles made inactive.
+func (q *Queries) DeactivateProfessionalsBeyond(ctx context.Context, arg DeactivateProfessionalsBeyondParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, deactivateProfessionalsBeyond,
+		arg.UpdatedAt,
+		arg.BusinessID,
+		arg.OwnerID,
+		arg.Keep,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deactivateProfessionalsOfUser = `-- name: DeactivateProfessionalsOfUser :many
 UPDATE professionals SET status = 'INACTIVE', updated_at = $2
 WHERE user_id = $1 AND status = 'ACTIVE'

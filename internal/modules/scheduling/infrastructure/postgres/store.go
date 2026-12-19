@@ -53,6 +53,15 @@ func (t *txStore) ActiveFutureAppointmentsOfPhone(ctx context.Context, businessI
 	return int(n), err
 }
 
+func (t *txStore) LockOnlineBookings(ctx context.Context, businessID uuid.UUID) error {
+	return t.q.LockOnlineBookings(ctx, businessID)
+}
+
+func (t *txStore) OnlineAppointmentsBetween(ctx context.Context, businessID uuid.UUID, from, to time.Time) (int, error) {
+	n, err := t.q.OnlineAppointmentsBetween(ctx, sqlcgen.OnlineAppointmentsBetweenParams{BusinessID: businessID, FromAt: from, ToAt: to})
+	return int(n), err
+}
+
 func (t *txStore) ActiveFutureAppointmentsOf(ctx context.Context, userID, businessID uuid.UUID, now time.Time) (int, int, error) {
 	r, err := t.q.ActiveFutureAppointmentsOfCustomer(ctx, sqlcgen.ActiveFutureAppointmentsOfCustomerParams{
 		UserID: &userID, NowAt: now, BusinessID: businessID})

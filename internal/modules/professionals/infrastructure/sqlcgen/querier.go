@@ -18,6 +18,10 @@ type Querier interface {
 	BreaksOf(ctx context.Context, arg BreaksOfParams) ([]BreaksOfRow, error)
 	// The plans bound the ACTIVE profiles of a business (ADR-0023).
 	CountActiveProfessionals(ctx context.Context, businessID uuid.UUID) (int32, error)
+	// Phase PG (PG-B3): a business that goes down to a plan with fewer professionals keeps ACTIVE
+	// the profile of ownerID and then the oldest ones; the others become INACTIVE (their
+	// appointments stay, to reassign). Returns the profiles made inactive.
+	DeactivateProfessionalsBeyond(ctx context.Context, arg DeactivateProfessionalsBeyondParams) ([]uuid.UUID, error)
 	// The account deactivated itself (ADR-0029): every ACTIVE profile of it becomes INACTIVE (its
 	// appointments are to reassign; the OWNER reactivates it).
 	DeactivateProfessionalsOfUser(ctx context.Context, arg DeactivateProfessionalsOfUserParams) ([]DeactivateProfessionalsOfUserRow, error)

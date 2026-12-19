@@ -74,9 +74,15 @@ tags:
       The right to use the service, separate from the business status (ADR-0018). A business is
       visible and bookable only if its status is `ACTIVE` and its subscription is entitled
       (demo running, or paid). One demo per account (ADR-0023): the first business an account
-      owns gets the 7-day demo, the next ones start `PENDING_PAYMENT` (they can be set up but are
-      not visible until paid). Each business pays its own plan (`GET /plans`), which bounds its
-      ACTIVE professionals. Payments arrive in phase 11B; meanwhile `PLATFORM_ADMIN` may extend
+      owns gets the 7-day demo, the next ones start on Booka Gratis (`ACTIVE`, plan `gratis`,
+      visible with its limits; PG-B3). An ended demo or paid plan also goes down to Booka Gratis,
+      never to `EXPIRED`, and nothing is deleted; the professionals beyond the free plan become
+      inactive (the owner's profile, or the oldest, stays) without losing their appointments.
+      Legacy `PENDING_PAYMENT` and `EXPIRED` rows remain readable. A business on Booka Gratis that
+      no member enters for 6 months gets an email to its owners; at 12 months it is archived (not
+      entitled: out of the search and its page is 404) and nothing is deleted; any member signing
+      in brings it back at once (PG-B6). Each business pays its own
+      plan (`GET /plans`), which bounds its ACTIVE professionals. Payments arrive in phase 11B; meanwhile `PLATFORM_ADMIN` may extend
       demos, set the plan and activate a subscription as a courtesy.
   - name: Metrics
     description: |
@@ -1117,7 +1123,8 @@ paths:
       description: |
         `UNLINKED` until the owner links a number. While `LINKING`, each call also asks the gateway,
         so the page sees `CONNECTED` as soon as the phone is linked (poll every few seconds while
-        the QR is shown). `available` is false while the platform's assistant is off.
+        the QR is shown). `available` is false while the platform's assistant is off. `plan` is
+        what the business's plan gives the assistant this month (phase PG, ADR-0042).
       security:
         - bearerAuth: []
         - sessionCookie: []
@@ -1136,6 +1143,9 @@ paths:
       tags: [Assistant]
       operationId: setAssistantEnabled
       summary: Switch the assistant on or off without unlinking the number (OWNER)
+      description: |
+        409 `PLAN_FEATURE_UNAVAILABLE` when switching it on and the business's plan (Booka Gratis)
+        does not include the assistant.
       security:
         - bearerAuth: []
         - sessionCookie: []
@@ -1199,7 +1209,8 @@ paths:
         after a QR: asking for a code then starts the session again for the number). Calling
         again while `LINKING` or `DISCONNECTED` restarts the link. While linking, the panel polls
         `GET …/assistant/channel` every few seconds until `CONNECTED`: that call also reopens
-        the session if WhatsApp's restart right after the pairing left it closed.
+        the session if WhatsApp's restart right after the pairing left it closed. 409
+        `PLAN_FEATURE_UNAVAILABLE`: the business's plan (Booka Gratis) does not include the assistant.
       security:
         - bearerAuth: []
         - sessionCookie: []
@@ -1259,8 +1270,9 @@ paths:
         notifications number, which cannot serve an assistant), `acceptTerms`
         `TERMS_NOT_ACCEPTED`, `termsVersion` `TERMS_VERSION_OUTDATED`. 409:
         `ASSISTANT_ALREADY_LINKED` (another number, or one linked with a QR: unlink it first),
-        `ASSISTANT_NUMBER_IN_USE`, `ASSISTANT_DISABLED`, or `ASSISTANT_LINK_UNAVAILABLE`
-        (Embedded Signup is not configured).
+        `ASSISTANT_NUMBER_IN_USE`, `ASSISTANT_DISABLED`, `ASSISTANT_LINK_UNAVAILABLE`
+        (Embedded Signup is not configured) or `PLAN_FEATURE_UNAVAILABLE` (the business's plan,
+        Booka Gratis, does not include the assistant).
       security:
         - bearerAuth: []
         - sessionCookie: []
@@ -2751,9 +2763,10 @@ paths:
       description: |
         The authenticated (verified) account becomes OWNER of a new `ACTIVE` business with a
         7-day demo subscription; business, membership, subscription and audit entries are created
-        atomically. One demo per account: the next businesses are `PENDING_PAYMENT` until paid
-        (ADR-0023). Paid businesses have no limit, but while one is `PENDING_PAYMENT` another
-        one is 409 `UNPAID_BUSINESS_PENDING` (pay it first).
+        atomically. One demo per account: the next business starts on Booka Gratis (PG-B3,
+        audited `subscription.free_started`). Paid businesses have no limit, but while one of the
+        account's businesses (other than its demo business) is still on Booka Gratis or
+        `PENDING_PAYMENT`, another one is 409 `UNPAID_BUSINESS_PENDING` (move it to a paid plan first).
         With the optional `Idempotency-Key`, repeating the request returns the same business
         (201); the same key with a different body is 422 `IDEMPOTENCY_KEY_REUSED`. Strict
         per-client rate limit. `ALREADY_OWNER` is no longer returned.
@@ -2827,7 +2840,8 @@ paths:
       summary: A business customers can book, by slug (public)
       description: |
         404 when the business does not exist, is not `ACTIVE` or its demo/subscription is not
-        valid (indistinguishable).
+        valid (indistinguishable). `poweredByBooka`: its plan shows "Hecho con Booka" on the page
+        (the free plan, phase PG).
       security: []
       parameters:
         - name: slug
@@ -2844,7 +2858,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/PublicBusiness"
+                $ref: "#/components/schemas/PublicBusinessDetail"
         "404":
           $ref: "#/components/responses/NotFound"
 
@@ -3352,8 +3366,11 @@ paths:
         Errors: 404 (business, service or professional not bookable, indistinguishable), 400
         `DATE_OUTSIDE_BOOKING_WINDOW`, 409 `SLOT_UNAVAILABLE`, 409 `ACTIVE_APPOINTMENTS_LIMIT`
         (the account already holds 10 pending or confirmed upcoming appointments in the business,
-        or 30 in total; cancelling one frees a place), 422 `PHONE_REQUIRED`, 503 `AGENDA_BUSY`
-        (retry after `Retry-After`).
+        or 30 in total; cancelling one frees a place), 409 `PLAN_APPOINTMENT_LIMIT` (the
+        business's plan, Booka Gratis, took its online appointments of the month: 50 created from
+        the app or the assistant since the 1st in the business's time zone, cancelled ones
+        included; the public page shows `acceptingBookings: false`), 422 `PHONE_REQUIRED`, 503
+        `AGENDA_BUSY` (retry after `Retry-After`).
       security:
         - bearerAuth: []
         - sessionCookie: []
@@ -4747,7 +4764,12 @@ paths:
         The active plans in order. Each business pays its own plan, monthly or annual
         (`annualPrice`, 20% below twelve months); `maxProfessionals` bounds the ACTIVE
         professionals of the business (null: unlimited). Prices in minor units of `currency`
-        (COP: 2 990 000 = $ 29.900).
+        (COP: 2 990 000 = $ 29.900). Each plan also says what it includes (phase PG):
+        `monthlyAppointments` (online appointments per month, null: unlimited),
+        `whatsappMessages` (WhatsApp notices per month; 0: emails only), `assistantMessages`
+        (customer messages the assistant answers per month, a voice note one per started 30 s; 0: no
+        assistant) and `poweredByBooka`. "Booka Gratis" (`gratis`) has both
+        prices at 0: it is not bought (409 `PLAN_NOT_PURCHASABLE`).
       security: []
       responses:
         "200":
@@ -4774,8 +4796,8 @@ paths:
       summary: Pay a plan (OWNER)
       description: |
         Starts the payment of a plan and period for the business (ADR-0024). The plan must be
-        offered (409 `PLAN_INACTIVE`) and the ACTIVE professionals must fit in it (409
-        `PLAN_TOO_SMALL`); the plan and period already paid is 409 `ALREADY_SUBSCRIBED` (it
+        offered (409 `PLAN_INACTIVE`), not the free plan (409 `PLAN_NOT_PURCHASABLE`) and the
+        ACTIVE professionals must fit in it (409 `PLAN_TOO_SMALL`); the plan and period already paid is 409 `ALREADY_SUBSCRIBED` (it
         renews automatically). Paid during the demo, the period starts when the demo ends. During
         a paid period another plan or period applies at once with proration: the unused part of
         the period becomes credit and pays part of the new one (`creditApplied`). The response
@@ -4863,8 +4885,8 @@ paths:
       summary: Cancel the automatic renewal (OWNER)
       description: |
         Stops the automatic renewal (ADR-0026): the plan stays until `periodEnd` and is not charged
-        again; then the subscription is `EXPIRED` (not visible, 30-day retention with its notices). A
-        `PAST_DUE` subscription (its period over) expires at once. `cancelAtPeriodEnd` becomes true and
+        again; then the business goes down to Booka Gratis (PG-B3; still visible with the free
+        plan's limits, nothing is deleted). A `PAST_DUE` subscription (its period over) goes down at once. `cancelAtPeriodEnd` becomes true and
         the owners get an email with the end date. Repeating it changes nothing. Paying a plan through
         the gateway (checkout with a card) clears the cancellation; a change the credit pays does not. 409 `NOT_RENEWING` without a renewal (demo, pending payment,
         expired, courtesy without a paid period). Audited.
@@ -5761,8 +5783,10 @@ paths:
         Rename, change prices or the professionals limit, reorder, deactivate or reactivate. The
         key and the currency never change and a plan is never deleted. A new price applies to
         the next charges; a lower limit does not deactivate professionals, it only refuses new
-        ones; an inactive plan is no longer offered but its businesses keep it. 409
-        `ALREADY_EXISTS` for a name another plan has. Audited.
+        ones; an inactive plan is no longer offered but its businesses keep it. What the plan
+        includes (`monthlyAppointments`, `whatsappMessages`, `assistantMessages`,
+        `poweredByBooka`) is editable too. The prices of the free plan cannot change
+        (`INVALID_PRICE`). 409 `ALREADY_EXISTS` for a name another plan has. Audited.
       security:
         - bearerAuth: []
         - sessionCookie: []
@@ -5804,6 +5828,23 @@ paths:
                   minimum: 0
                   maximum: 1000
                 active:
+                  type: boolean
+                monthlyAppointments:
+                  description: Online appointments per month, 1–100000, or null for unlimited (`INVALID_MONTHLY_APPOINTMENTS`).
+                  type: [integer, "null"]
+                  minimum: 1
+                  maximum: 100000
+                whatsappMessages:
+                  description: WhatsApp notices per month, 0–100000; 0 = emails only (`INVALID_WHATSAPP_MESSAGES`).
+                  type: integer
+                  minimum: 0
+                  maximum: 100000
+                assistantMessages:
+                  description: Customer messages the assistant answers per month, 0–1000000; 0 = no assistant (`INVALID_ASSISTANT_MESSAGES`).
+                  type: integer
+                  minimum: 0
+                  maximum: 1000000
+                poweredByBooka:
                   type: boolean
       responses:
         "200":
@@ -5913,8 +5954,10 @@ paths:
       summary: Set the plan of a business (PLATFORM_ADMIN)
       description: |
         Until payments exist the administrator sets the plan; the status does not change. The
-        plan must be offered (409 `PLAN_INACTIVE`) and the business's ACTIVE professionals must
-        fit in it (409 `PLAN_TOO_SMALL`: deactivate professionals first). Audited.
+        plan must be offered (409 `PLAN_INACTIVE`), not the free plan (409
+        `PLAN_NOT_PURCHASABLE`: a business gets it when its demo or paid plan ends) and the
+        business's ACTIVE professionals must fit in it (409 `PLAN_TOO_SMALL`: deactivate
+        professionals first). Audited.
       security:
         - bearerAuth: []
         - sessionCookie: []
@@ -6005,8 +6048,8 @@ paths:
       summary: End a running demo now (PLATFORM_ADMIN)
       description: |
         PC-C16. The demo ends now: the business stops being entitled at once (not visible, no
-        bookings; Booka Clinical, when it was used, becomes `READ_ONLY`) and the hourly job marks
-        it `EXPIRED` with its notice, as any ended demo. For support, and to test a business
+        bookings; Booka Clinical, when it was used, becomes `READ_ONLY`) and the hourly job moves
+        it to Booka Gratis with its notice, as any ended demo (PG-B3). For support, and to test a business
         without entitlement in QA. `extend-trial` reopens it. Only a running demo
         (409 `NOT_TRIALING` otherwise). Audited (`subscription.trial_ended`).
       security:
@@ -8167,7 +8210,7 @@ components:
     SubscriptionsMetrics:
       type: object
       additionalProperties: false
-      required: [asOf, total, byStatus, upToDate, courtesy, trialsEndingSoon, cancelingAtPeriodEnd, inRetention, purgeSoon, byPlan, recurring]
+      required: [asOf, total, byStatus, upToDate, courtesy, free, trialsEndingSoon, cancelingAtPeriodEnd, inRetention, purgeSoon, byPlan, recurring]
       properties:
         asOf:
           type: string
@@ -8189,6 +8232,9 @@ components:
         upToDate:
           type: integer
         courtesy:
+          type: integer
+        free:
+          description: Businesses on Booka Gratis (ACTIVE, plan gratis). They pay nothing and add no revenue (PG-B3).
           type: integer
         trialsEndingSoon:
           type: integer
@@ -8229,7 +8275,7 @@ components:
       description: Live subscriptions (ACTIVE or PAST_DUE) of one plan.
       type: object
       additionalProperties: false
-      required: [plan, name, monthly, annual, courtesy]
+      required: [plan, name, monthly, annual, courtesy, free]
       properties:
         plan:
           type: string
@@ -8240,6 +8286,9 @@ components:
         annual:
           type: integer
         courtesy:
+          type: integer
+        free:
+          description: Subscriptions on the free plan (only the gratis row has them).
           type: integer
     RecurringRevenue:
       description: Recurring revenue of one currency, in minor units.
@@ -9959,7 +10008,8 @@ components:
     Plan:
       type: object
       additionalProperties: false
-      required: [key, name, maxProfessionals, monthlyPrice, annualPrice, currency]
+      required: [key, name, maxProfessionals, monthlyPrice, annualPrice, currency, monthlyAppointments,
+                 whatsappMessages, assistantMessages, poweredByBooka]
       properties:
         key:
           type: string
@@ -9973,17 +10023,30 @@ components:
           type: integer
           format: int64
         annualPrice:
-          description: Minor units of `currency` (20% below twelve months at launch).
+          description: Minor units of `currency` (20% below twelve months at launch; 0 with `monthlyPrice` 0 = the free plan).
           type: integer
           format: int64
         currency:
           type: string
           pattern: "^[A-Z]{3}$"
+        monthlyAppointments:
+          description: Online appointments per month (null = unlimited).
+          type: [integer, "null"]
+        whatsappMessages:
+          description: WhatsApp notices Booka sends for the business per month; past it they go by email only (0 = emails only).
+          type: integer
+        assistantMessages:
+          description: Customer messages the assistant answers per month, a voice note one per started 30 seconds (0 = no assistant).
+          type: integer
+        poweredByBooka:
+          description: The public page shows "Hecho con Booka".
+          type: boolean
 
     AdminPlan:
       type: object
       additionalProperties: false
-      required: [key, name, maxProfessionals, monthlyPrice, annualPrice, currency, sortOrder, active, createdAt, updatedAt]
+      required: [key, name, maxProfessionals, monthlyPrice, annualPrice, currency, sortOrder, active, createdAt, updatedAt,
+                 monthlyAppointments, whatsappMessages, assistantMessages, poweredByBooka]
       properties:
         key:
           type: string
@@ -10009,6 +10072,18 @@ components:
         updatedAt:
           type: string
           format: date-time
+        monthlyAppointments:
+          description: Online appointments per month (null = unlimited).
+          type: [integer, "null"]
+        whatsappMessages:
+          description: WhatsApp notices Booka sends for the business per month; past it they go by email only (0 = emails only).
+          type: integer
+        assistantMessages:
+          description: Customer messages the assistant answers per month, a voice note one per started 30 seconds (0 = no assistant).
+          type: integer
+        poweredByBooka:
+          description: The public page shows "Hecho con Booka".
+          type: boolean
 
     ExtendTrialRequest:
       type: object
@@ -10024,12 +10099,12 @@ components:
       type: object
       additionalProperties: false
       required: [status, trialEndsAt, entitled, plan, maxProfessionals, billingPeriod, periodEnd, credit, currency, paymentMethod,
-                 cancelAtPeriodEnd]
+                 cancelAtPeriodEnd, usage]
       properties:
         status:
           description: |
-            `PENDING_PAYMENT`: a business created after the account's demo; it can be set up but
-            is not visible until paid (ADR-0023).
+            `ACTIVE` with plan `gratis`: Booka Gratis (second business, ended demo or ended plan;
+            PG-B3). `PENDING_PAYMENT` and `EXPIRED`: legacy, from before Booka Gratis (ADR-0023).
           type: string
           enum: [TRIALING, PENDING_PAYMENT, ACTIVE, PAST_DUE, EXPIRED, CANCELED, ""]
         trialEndsAt:
@@ -10078,6 +10153,24 @@ components:
             The owner canceled the automatic renewal (ADR-0026): the plan ends at `periodEnd`
             and is not charged again ("Tu plan termina el …; no se renovará").
           type: boolean
+        usage:
+          description: What the business used of its plan this month (phase PG, ADR-0042); null where it is not computed.
+          oneOf:
+            - type: "null"
+            - type: object
+              additionalProperties: false
+              required: [onlineAppointments, monthlyAppointments]
+              properties:
+                onlineAppointments:
+                  description: |
+                    Appointments created from the app or the WhatsApp assistant since the 1st of
+                    the month in the business's time zone (any status; the staff's are not counted).
+                  type: integer
+                  minimum: 0
+                monthlyAppointments:
+                  description: The plan's cap of online appointments a month (Booka Gratis 50); null = unlimited.
+                  type: [integer, "null"]
+                  minimum: 1
 
     ManagedBusiness:
       type: object
@@ -10400,6 +10493,83 @@ components:
       additionalProperties: false
       required: [id, name, slug, description, contactPhone, location, timeZone, currency, bookingPolicy, logoUrl, coverUrl, types, rating, distanceMeters, hasDiscount]
       properties:
+        distanceMeters:
+          description: Meters from the point of a near search (`lat`, `lng`; ADR-0030); null otherwise.
+          type: [integer, "null"]
+        hasDiscount:
+          description: A bookable service is on discount today in the business ("Con descuento", ADR-0032).
+          type: boolean
+          minimum: 0
+        types:
+          description: Active types of the business, the main one first (none for a business created before 2026-11-28 until its owner picks them).
+          type: array
+          maxItems: 3
+          items:
+            $ref: "#/components/schemas/BusinessTypeRef"
+
+        rating:
+          description: From the customers' visible reviews.
+          $ref: "#/components/schemas/Rating"
+        logoUrl:
+          description: Public URL of the logo (512 px at most), null without one.
+          type: [string, "null"]
+        coverUrl:
+          description: Public URL of the cover (1600 px at most), null without one.
+          type: [string, "null"]
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        slug:
+          type: string
+        description:
+          type: string
+        contactPhone:
+          type: string
+        location:
+          $ref: "#/components/schemas/BusinessLocation"
+        timeZone:
+          type: string
+        currency:
+          type: string
+        bookingPolicy:
+          type: object
+          additionalProperties: false
+          required: [minLeadMinutes, maxAdvanceDays, cancellationCutoffHours, rescheduleCutoffHours, maxCustomerReschedules]
+          properties:
+            minLeadMinutes:
+              type: integer
+            maxAdvanceDays:
+              type: integer
+            cancellationCutoffHours:
+              type: integer
+            rescheduleCutoffHours:
+              type: integer
+            maxCustomerReschedules:
+              type: integer
+              description: Times the customer may move one appointment; 0 = no limit (T7.8).
+
+    PublicBusinessDetail:
+      description: The public page of one business; the fields of `PublicBusiness` plus what its plan adds.
+      type: object
+      additionalProperties: false
+      required: [id, name, slug, description, contactPhone, location, timeZone, currency, bookingPolicy, logoUrl, coverUrl, types, rating, distanceMeters, hasDiscount, poweredByBooka,
+                 acceptingBookings, bookingsClosedReason]
+      properties:
+        poweredByBooka:
+          description: The page shows "Hecho con Booka" (the free plan).
+          type: boolean
+        acceptingBookings:
+          description: |
+            False when the business takes no more online appointments this month (phase PG,
+            PG-B2): the page shows its services and contact but not the booking button; a booking
+            would answer 409 `PLAN_APPOINTMENT_LIMIT`.
+          type: boolean
+        bookingsClosedReason:
+          description: Why `acceptingBookings` is false (`PLAN_APPOINTMENT_LIMIT`); null while it is true.
+          type: [string, "null"]
+          enum: [PLAN_APPOINTMENT_LIMIT, null]
         distanceMeters:
           description: Meters from the point of a near search (`lat`, `lng`; ADR-0030); null otherwise.
           type: [integer, "null"]
@@ -11422,7 +11592,7 @@ components:
     AssistantChannel:
       type: object
       additionalProperties: false
-      required: [status, phone, enabled, linkedAt, termsVersion, termsAcceptedAt, currentTermsVersion, available, provider, metaSignup]
+      required: [status, phone, enabled, linkedAt, termsVersion, termsAcceptedAt, currentTermsVersion, available, provider, metaSignup, plan]
       properties:
         status:
           type: string
@@ -11446,6 +11616,29 @@ components:
             - type: "null"
             - $ref: "#/components/schemas/AssistantMetaSignup"
           description: Set when the owner connects the number with Meta's Embedded Signup instead of a QR.
+        plan:
+          oneOf:
+            - type: "null"
+            - $ref: "#/components/schemas/AssistantPlanUsage"
+          description: What the plan gives the assistant this month; null when plans do not apply.
+    AssistantPlanUsage:
+      type: object
+      additionalProperties: false
+      required: [included, monthlyMessages, usedMessages]
+      properties:
+        included:
+          type: boolean
+          description: |
+            False on Booka Gratis: the assistant does not answer and cannot be switched on or
+            linked (409 `PLAN_FEATURE_UNAVAILABLE`); the panel offers a better plan.
+        monthlyMessages:
+          type: integer
+          minimum: 0
+          description: |
+            Customer messages the assistant answers this month (a voice note counts one per
+            started 30 seconds). Past them, a customer who writes gets the booking link once a
+            day (or can ask for a person) and the owners get one email.
+        usedMessages: { type: integer, minimum: 0, description: Messages used this month (UTC months). }
     AssistantMetaSignup:
       type: object
       additionalProperties: false
@@ -12283,18 +12476,19 @@ components:
         division or city with active businesses cannot be deactivated (`IN_USE`), a business
         cannot be activated while its location is inactive (`LOCATION_INACTIVE`), the renewal
         cannot be canceled or resumed (`NOT_RENEWING`, `NOT_RESUMABLE`, `PAYMENT_METHOD_REQUIRED`), the account
-        has a business pending payment and must pay it before creating another (`UNPAID_BUSINESS_PENDING`), the subscription is not a demo
+        has a business on Booka Gratis or pending payment and must move it to a paid plan before creating another (`UNPAID_BUSINESS_PENDING`), the subscription is not a demo
         (`NOT_EXTENDABLE`), the account is already a member (`ALREADY_MEMBER`) or the change
         would leave the business without an OWNER (`LAST_OWNER`), or the account already has a
         professional profile in the business (`ALREADY_PROFESSIONAL`), the portfolio already has 10
         images (`PORTFOLIO_FULL`), the start time is not
         available (`SLOT_UNAVAILABLE`), the customer holds the maximum of upcoming appointments
-        (`ACTIVE_APPOINTMENTS_LIMIT`), or an appointment change is not allowed
+        (`ACTIVE_APPOINTMENTS_LIMIT`), the business took its plan's online appointments of the month
+        (`PLAN_APPOINTMENT_LIMIT`), or an appointment change is not allowed
         (`INVALID_TRANSITION`, `TOO_EARLY`, `APPOINTMENT_STARTED`, `CUTOFF_PASSED`,
         `RESCHEDULE_LIMIT_REACHED`, `APPOINTMENT_CHANGED`), or the appointment cannot be reviewed
         (`NOT_REVIEWABLE`: not COMPLETED; `REVIEW_WINDOW_CLOSED`: more than 30 days after it), or an absence or weekly schedule would break active appointments
         (`AGENDA_CONFLICTS`, listed in `conflicts`), or the WhatsApp assistant is off
-        (`ASSISTANT_DISABLED`), its number is linked already (`ASSISTANT_ALREADY_LINKED`) or not linked
+        (`ASSISTANT_DISABLED`) or not in the business's plan (`PLAN_FEATURE_UNAVAILABLE`), its number is linked already (`ASSISTANT_ALREADY_LINKED`) or not linked
         (`ASSISTANT_NOT_LINKED`), or the server has no room for another number
         (`ASSISTANT_CAPACITY_REACHED`), or the numbers are linked by Booka's team, not by their
         owner (`ASSISTANT_LINK_UNAVAILABLE`, ADR-0041).

@@ -2625,3 +2625,33 @@ el precio de cada modelo (`tokenCost`).
 | Voz, 60 audios, esfuerzo `low` | Fecha y hora **53/60 (88 %)**; sin fallos 31/60 | Ninguna propuesta con fecha u hora equivocada; los fallos son no proponer y volver a preguntar. ≈ USD 0,076 (Claude + transcripción). Informe: `assistant-voice-eval-haiku-2026-12-18.md`. |
 | Voz, 60 audios, esfuerzo `medium` | Fecha y hora **57/60 (95 %)**, sin ruido 25/25; sin fallos 39/60 | **voz-17:** dijo que a las 5:00 p. m. no había cupo (sí lo había) y propuso las 4:30 con botón; el cliente ve la hora antes de confirmar. ≈ USD 0,078. Informe: `assistant-voice-eval-haiku-medium-2026-12-18.md`. |
 | Referencia Opus 5.5 (`low`, 2026-12-17) | Texto 41/41 y 47/47; voz 60/60, sin fallos 55/60 | ≈ USD 0,49 texto y 1,13 voz por corrida. |
+
+## 2026-12-18 · PG-B1 + PG-B5 — Plan Booka Gratis
+
+| Comando | Resultado |
+|---|---|
+| `go test ./internal/modules/subscriptions/...` (nuevos: `TestPlanFeatures`, `TestPlanFeaturesAdmin`, Gratis en checkout) | ok |
+| `go test ./internal/app/` (contrato: planes con los campos nuevos, `PLAN_NOT_PURCHASABLE`, `TestContractPublicPoweredByBooka`) | ok |
+| `go test -tags integration -run TestPlansOnPostgres ./internal/app/` (00066, checks de la base, edición de Gratis) | ok |
+| `task test:integration` | ok (67 paquetes) |
+| `task migrate -- up / down / up / status` en DEV | 00066 aplicada, revertida y reaplicada |
+| `task sqlc:check` | ok |
+| `task check` | build, vet, lint 0 issues, test ok; `vuln` falló por DNS (`vuln.go.dev`) y pasó al reintentar `task vuln` |
+
+## 2026-12-18 · PG — Topes por plan, PG-B4, PG-B2, PG-B3, PG-B6
+
+| Comando | Resultado |
+|---|---|
+| `go test ./internal/modules/assistant/...` (PG-B4: silencio en Gratis, conteo y tope, aviso reintentado, sin planes sin topes) | ok |
+| `go test -tags integration -run 'TestAssistantAIOnPostgres\|TestPlansOnPostgres' ./internal/app/` | ok |
+| `go test -tags integration -run TestPlanAppointmentLimitUnderConcurrency ./internal/app/` (20 reservas simultáneas, tope 3 → 3 ok, 17 rechazadas; 3 corridas) | ok |
+| `go test ./internal/app/` (contrato: `PLAN_APPOINTMENT_LIMIT`, segundo negocio en Gratis, métricas con `free`) | ok |
+| `go test ./internal/modules/professionals/... ./internal/modules/subscriptions/... ./internal/modules/identity/...` (nuevos: `TestFitProfessionals`, `TestEndedDemoFitsProfessionals`, `TestConvertLegacyToFree`, `TestInactivityOfFreePlan`, `TestArchiveDate`, `TestMemberAccessReported`) | ok |
+| `go test -tags integration -run TestFreePlanOnPostgres ./internal/app/` — primera corrida **falló**: se conservaba al profesional más antiguo y no al dueño (`owner_id` no se leía de PostgreSQL). Corregido; segunda corrida | ok |
+| `go test -tags integration -run TestInactivityOnPostgres ./internal/app/` | ok |
+| `task test:integration` tras PG-B3 — 6 pruebas viejas esperaban `EXPIRED`/purga (billing, cancel, clinical ×2, metrics, self-service); 3 paquetes de notifications fallaron por falta de memoria del linker (máquina) | actualizadas; reejecutadas ok |
+| `go test -tags=integration -count=1 -p 4 ./...` (tras PG-B6) | ok (67 paquetes, 0 fallos) |
+| `task migrate -- up / down / up` en DEV | 00067–00070 aplicadas, revertidas y reaplicadas |
+| `api admin convert-to-free` (en seco) en DEV | 0 negocios |
+| `task sqlc:check` | ok |
+| `task check` (tras PG-B3 y tras PG-B6) | build, vet, lint 0 issues, test ok; `vuln` falló por DNS y pasó al reintentar |

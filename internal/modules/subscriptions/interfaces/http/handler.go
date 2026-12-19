@@ -30,6 +30,8 @@ const (
 	CodePlanTooSmall = "PLAN_TOO_SMALL"
 	// CodePlanInactive: the plan is no longer offered.
 	CodePlanInactive = "PLAN_INACTIVE"
+	// CodePlanNotPurchasable: the free plan is not bought nor assigned (phase PG).
+	CodePlanNotPurchasable = "PLAN_NOT_PURCHASABLE"
 	// CodeAlreadyExists: another plan has that name.
 	CodeAlreadyExists = "ALREADY_EXISTS"
 )
@@ -116,15 +118,19 @@ func ToDTO(s domain.Subscription, now time.Time) SubscriptionDTO {
 	return d
 }
 
-// PlanDTO is a plan as anyone sees it: prices in minor units of currency; maxProfessionals null
-// is unlimited.
+// PlanDTO is a plan as anyone sees it: prices in minor units of currency (both 0: the free
+// plan); maxProfessionals and monthlyAppointments null are unlimited.
 type PlanDTO struct {
-	Key              string `json:"key"`
-	Name             string `json:"name"`
-	MaxProfessionals *int   `json:"maxProfessionals"`
-	MonthlyPrice     int64  `json:"monthlyPrice"`
-	AnnualPrice      int64  `json:"annualPrice"`
-	Currency         string `json:"currency"`
+	Key                 string `json:"key"`
+	Name                string `json:"name"`
+	MaxProfessionals    *int   `json:"maxProfessionals"`
+	MonthlyPrice        int64  `json:"monthlyPrice"`
+	AnnualPrice         int64  `json:"annualPrice"`
+	Currency            string `json:"currency"`
+	MonthlyAppointments *int   `json:"monthlyAppointments"`
+	WhatsAppMessages    int    `json:"whatsappMessages"`
+	AssistantMessages   int    `json:"assistantMessages"`
+	PoweredByBooka      bool   `json:"poweredByBooka"`
 }
 
 // AdminPlanDTO adds what the administrator manages.
@@ -139,7 +145,9 @@ type AdminPlanDTO struct {
 func toPlanDTO(p domain.Plan) PlanDTO {
 	return PlanDTO{
 		Key: p.Key, Name: p.Name, MaxProfessionals: p.MaxProfessionals, MonthlyPrice: p.MonthlyPrice,
-		AnnualPrice: p.AnnualPrice, Currency: p.Currency,
+		AnnualPrice: p.AnnualPrice, Currency: p.Currency, MonthlyAppointments: p.MonthlyAppointments,
+		WhatsAppMessages: p.WhatsAppMessages, AssistantMessages: p.AssistantMessages,
+		PoweredByBooka: p.PoweredByBooka,
 	}
 }
 
@@ -186,6 +194,26 @@ type updatePlanRequest struct {
 	AnnualPrice      *int64          `json:"annualPrice"`
 	SortOrder        *int            `json:"sortOrder"`
 	Active           *bool           `json:"active"`
+	// MonthlyAppointments: absent keeps it, null makes the appointments unlimited.
+	MonthlyAppointments json.RawMessage `json:"monthlyAppointments"`
+	WhatsAppMessages    *int            `json:"whatsappMessages"`
+	AssistantMessages   *int            `json:"assistantMessages"`
+	PoweredByBooka      *bool           `json:"poweredByBooka"`
+}
+
+// nullableInt reads a field that may be absent (set false), null (set, nil) or an integer.
+func nullableInt(raw json.RawMessage) (set bool, n *int, ok bool) {
+	if raw == nil {
+		return false, nil, true
+	}
+	if string(raw) == "null" {
+		return true, nil, true
+	}
+	var v int
+	if err := json.Unmarshal(raw, &v); err != nil {
+		return true, nil, false
+	}
+	return true, &v, true
 }
 
 func (h *Handler) updatePlan(w http.ResponseWriter, r *http.Request) {
@@ -195,19 +223,20 @@ func (h *Handler) updatePlan(w http.ResponseWriter, r *http.Request) {
 	}
 	in := application.PlanPatch{
 		Name: req.Name, MonthlyPrice: req.MonthlyPrice, AnnualPrice: req.AnnualPrice, SortOrder: req.SortOrder, Active: req.Active,
+		WhatsAppMessages: req.WhatsAppMessages, AssistantMessages: req.AssistantMessages,
+		PoweredByBooka: req.PoweredByBooka,
 	}
-	if req.MaxProfessionals != nil {
-		in.SetMaxProfessionals = true
-		if string(req.MaxProfessionals) != "null" {
-			var n int
-			if err := json.Unmarshal(req.MaxProfessionals, &n); err != nil {
-				h.fail(w, r, &application.ValidationError{Fields: []application.FieldError{
-					{Field: "maxProfessionals", Code: application.CodeInvalidProfessionals},
-				}})
-				return
-			}
-			in.MaxProfessionals = &n
-		}
+	var verr application.ValidationError
+	var ok bool
+	if in.SetMaxProfessionals, in.MaxProfessionals, ok = nullableInt(req.MaxProfessionals); !ok {
+		verr.Fields = append(verr.Fields, application.FieldError{Field: "maxProfessionals", Code: application.CodeInvalidProfessionals})
+	}
+	if in.SetMonthlyAppointments, in.MonthlyAppointments, ok = nullableInt(req.MonthlyAppointments); !ok {
+		verr.Fields = append(verr.Fields, application.FieldError{Field: "monthlyAppointments", Code: application.CodeInvalidAppointments})
+	}
+	if len(verr.Fields) > 0 {
+		h.fail(w, r, &verr)
+		return
 	}
 	p, _ := contract.PrincipalFrom(r.Context())
 	plan, err := h.svc.UpdatePlan(r.Context(), p, r.PathValue("key"), in)
@@ -296,6 +325,9 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 			"to must not be before from; at most 60 months"))
 	case errors.Is(err, application.ErrPlanInactive):
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodePlanInactive, "the plan is not offered"))
+	case errors.Is(err, application.ErrPlanNotPurchasable):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodePlanNotPurchasable,
+			"the free plan is not bought; a business gets it when its demo or paid plan ends"))
 	case errors.Is(err, application.ErrPlanNameTaken):
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeAlreadyExists, "another plan has that name"))
 	case errors.Is(err, application.ErrNotFound), errors.Is(err, application.ErrPlanNotFound):

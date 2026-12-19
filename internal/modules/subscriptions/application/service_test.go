@@ -75,8 +75,12 @@ func TestTrialStartAndExpiry(t *testing.T) {
 	if n, err := svc.ExpireDueTrials(ctx); n != 1 || err != nil {
 		t.Fatalf("day 8 expired %d, %v", n, err)
 	}
-	if s, _ := st.Get(a); s.Status != domain.StatusExpired || s.ExpiredAt == nil {
+	// Phase PG (PG-B3): the ended demo goes down to Booka Gratis, visible.
+	if s, _ := st.Get(a); !s.OnFree() || s.ExpiredAt != nil || s.TrialEndsAt != nil {
 		t.Errorf("a = %+v", s)
+	}
+	if ok, _ := svc.Entitled(ctx, a); !ok {
+		t.Error("a business on Booka Gratis is visible")
 	}
 	if s, _ := st.Get(b); s.Status != domain.StatusTrialing {
 		t.Errorf("extended b = %+v", s)
@@ -131,7 +135,7 @@ func TestEndTrial(t *testing.T) {
 	if n, err := svc.ExpireDueTrials(ctx); n != 1 || err != nil {
 		t.Fatalf("expired %d, %v", n, err)
 	}
-	if s, _ := st.Get(id); s.Status != domain.StatusExpired {
+	if s, _ := st.Get(id); !s.OnFree() {
 		t.Errorf("after the job: %+v", s)
 	}
 	if _, err := svc.EndTrial(ctx, admin, id); !errors.Is(err, domain.ErrNotTrialing) {

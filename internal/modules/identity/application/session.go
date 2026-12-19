@@ -258,6 +258,9 @@ func (s *Service) Authenticate(ctx context.Context, rawToken string) (contract.P
 		}
 		return nil
 	})
+	if err == nil {
+		s.noteMemberAccess(ctx, p.UserID, now) // phase PG (PG-B6), after the commit
+	}
 	return p, err
 }
 

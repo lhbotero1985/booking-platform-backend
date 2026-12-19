@@ -43,6 +43,9 @@ type Service struct {
 	deactivation DeactivationEffects
 	// purger: what a deleted account leaves (ADR-0029 T3), see SetAccountPurger.
 	purger AccountPurger
+	// memberAccess hears the members entering Booka (phase PG, PG-B6), see SetMemberAccess.
+	memberAccess MemberAccess
+	accessSeen   accessSeen
 	// businesses describes the businesses of the memberships (P-1), see SetMembershipBusinesses.
 	businesses MembershipBusinesses
 	// clinicalSigner signs the tokens of Booka Clínica (ADR-0034); nil disables them.

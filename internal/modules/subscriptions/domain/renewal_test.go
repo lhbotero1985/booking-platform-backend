@@ -69,10 +69,12 @@ func TestRenewalFailures(t *testing.T) {
 			t.Fatalf("retry %d: expired = %v (%+v)", i, expired, s)
 		}
 	}
-	if s.Status != StatusExpired || s.ExpiredAt == nil || s.NextChargeAt != nil || s.Entitled(now) || s.RenewalDue(now.Add(48*time.Hour)) {
+	// Phase PG: down to Booka Gratis, visible, never charged again nor deleted.
+	if !s.OnFree() || s.ExpiredAt != nil || s.NextChargeAt != nil || s.Period != "" || !s.Entitled(now) || s.RenewalDue(now.Add(48*time.Hour)) ||
+		s.MetricStatus() != MetricFree || s.PaymentToken == "" {
 		t.Fatalf("after the retries = %+v", s)
 	}
-	if d := s.RetentionDeadline(); d == nil || !d.Equal(now.Add(RetentionPeriod)) {
+	if d := s.RetentionDeadline(); d != nil {
 		t.Errorf("retention deadline = %v", d)
 	}
 

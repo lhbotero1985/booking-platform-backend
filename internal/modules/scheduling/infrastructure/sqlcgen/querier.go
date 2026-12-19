@@ -88,10 +88,16 @@ type Querier interface {
 	// Serializes the bookings of one customer account until commit (phase 12, S3: the cap of active
 	// appointments holds under concurrent requests).
 	LockCustomerBookings(ctx context.Context, userID uuid.UUID) error
+	// Serializes the online bookings of a business whose plan caps them (phase PG, PG-B2: Booka
+	// Gratis); taken after the customer's lock and before the agenda's.
+	LockOnlineBookings(ctx context.Context, businessID uuid.UUID) error
 	// Serializes the bookings of the WhatsApp assistant for one mobile in one business (BOT3).
 	LockPhoneBookings(ctx context.Context, arg LockPhoneBookingsParams) error
 	LockReview(ctx context.Context, arg LockReviewParams) (AppointmentReview, error)
 	NewCustomersByPeriod(ctx context.Context, arg NewCustomersByPeriodParams) ([]NewCustomersByPeriodRow, error)
+	// Appointments of a business created online (app or assistant, any status) in [from, to): the
+	// plan's monthly cap (PG-B2). Cancelled ones count too: a slot taken and freed was still booked.
+	OnlineAppointmentsBetween(ctx context.Context, arg OnlineAppointmentsBetweenParams) (int32, error)
 	// Visible reviews of the professionals of a business.
 	ProfessionalRatings(ctx context.Context, businessID uuid.UUID) ([]ProfessionalRatingsRow, error)
 	PurgeAppointmentEvents(ctx context.Context, businessID uuid.UUID) error

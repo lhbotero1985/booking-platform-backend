@@ -73,3 +73,24 @@ func TestHandoffWaiting(t *testing.T) {
 		t.Fatal("a failed send must fail")
 	}
 }
+
+func TestAssistantLimitReached(t *testing.T) {
+	biz := uuid.MustParse("0193f3a4-7d2e-7c4b-9a51-2f0e8b6c1d10")
+	tm, m := &team{emails: []string{"owner@example.com"}}, &mailer{}
+	s := notice.Sender{Team: tm, Mailer: m, PortalURL: "https://app.example.test/"}
+	if err := s.AssistantLimitReached(context.Background(), biz, "Barbería Don Pepe", 250); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(tm.roles, identity.RolesOwner) {
+		t.Fatalf("recipients: %v", tm.roles)
+	}
+	url := "https://app.example.test/b/" + biz.String() + "/suscripcion"
+	if len(m.sent) != 1 || !strings.Contains(m.sent[0].subject, "Barbería Don Pepe") || !strings.Contains(m.sent[0].text, "250") ||
+		!strings.Contains(m.sent[0].text, url) || !strings.Contains(m.sent[0].html, url) {
+		t.Fatalf("sent: %+v", m.sent)
+	}
+	m.err = errors.New("smtp down")
+	if err := s.AssistantLimitReached(context.Background(), biz, "X", 1); err == nil {
+		t.Fatal("a failed send must fail")
+	}
+}

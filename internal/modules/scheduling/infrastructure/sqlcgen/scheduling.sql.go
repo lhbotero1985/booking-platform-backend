@@ -1111,6 +1111,17 @@ func (q *Queries) LockCustomerBookings(ctx context.Context, userID uuid.UUID) er
 	return err
 }
 
+const lockOnlineBookings = `-- name: LockOnlineBookings :exec
+SELECT pg_advisory_xact_lock(hashtextextended('booking-online:' || ($1::uuid)::text, 0))
+`
+
+// Serializes the online bookings of a business whose plan caps them (phase PG, PG-B2: Booka
+// Gratis); taken after the customer's lock and before the agenda's.
+func (q *Queries) LockOnlineBookings(ctx context.Context, businessID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockOnlineBookings, businessID)
+	return err
+}
+
 const lockPhoneBookings = `-- name: LockPhoneBookings :exec
 SELECT pg_advisory_xact_lock(hashtextextended('booking-phone:' || ($1::uuid)::text || ':' || $2::text, 0))
 `
@@ -1124,6 +1135,26 @@ type LockPhoneBookingsParams struct {
 func (q *Queries) LockPhoneBookings(ctx context.Context, arg LockPhoneBookingsParams) error {
 	_, err := q.db.Exec(ctx, lockPhoneBookings, arg.BusinessID, arg.Phone)
 	return err
+}
+
+const onlineAppointmentsBetween = `-- name: OnlineAppointmentsBetween :one
+SELECT count(*)::int FROM appointments
+WHERE business_id = $1 AND created_via <> 'STAFF' AND created_at >= $2 AND created_at < $3
+`
+
+type OnlineAppointmentsBetweenParams struct {
+	BusinessID uuid.UUID
+	FromAt     time.Time
+	ToAt       time.Time
+}
+
+// Appointments of a business created online (app or assistant, any status) in [from, to): the
+// plan's monthly cap (PG-B2). Cancelled ones count too: a slot taken and freed was still booked.
+func (q *Queries) OnlineAppointmentsBetween(ctx context.Context, arg OnlineAppointmentsBetweenParams) (int32, error) {
+	row := q.db.QueryRow(ctx, onlineAppointmentsBetween, arg.BusinessID, arg.FromAt, arg.ToAt)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const setBookingTimeouts = `-- name: SetBookingTimeouts :exec

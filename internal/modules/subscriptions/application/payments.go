@@ -151,6 +151,9 @@ func (s *Service) Checkout(ctx context.Context, p contract.Principal, businessID
 		if err != nil {
 			return err
 		}
+		if plan.Free() {
+			return ErrPlanNotPurchasable
+		}
 		if !plan.Active {
 			return ErrPlanInactive
 		}

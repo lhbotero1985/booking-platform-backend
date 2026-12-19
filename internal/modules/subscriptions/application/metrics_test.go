@@ -128,7 +128,8 @@ func TestGrowthMetrics(t *testing.T) {
 	}
 }
 
-func TestPurgeIsRecorded(t *testing.T) {
+// Phase PG (PG-B3): the billing run deletes nothing, even a business noticed before the phase.
+func TestBillingPurgesNothing(t *testing.T) {
 	f := newFixture(t)
 	f.svc.SetPurger(&purger{})
 	now := f.clock.Now()
@@ -138,7 +139,7 @@ func TestPurgeIsRecorded(t *testing.T) {
 	if err := f.svc.RunBilling(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if len(f.store.Purges) != 1 || f.store.Purges[0].From != "EXPIRED" || f.store.Purges[0].To != application.StatusPurged {
+	if len(f.store.Purges) != 0 {
 		t.Fatalf("%+v", f.store.Purges)
 	}
 }

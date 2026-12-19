@@ -59,6 +59,11 @@ type BookingTx interface {
 	// ActiveFutureAppointmentsOfPhone counts the pending or confirmed appointments of a mobile in
 	// a business that start after now.
 	ActiveFutureAppointmentsOfPhone(ctx context.Context, businessID uuid.UUID, phone string, now time.Time) (int, error)
+	// LockOnlineBookings serializes the online bookings of a business whose plan caps them (PG-B2).
+	LockOnlineBookings(ctx context.Context, businessID uuid.UUID) error
+	// OnlineAppointmentsBetween counts the business's appointments created online (app or
+	// assistant, any status) in [from, to).
+	OnlineAppointmentsBetween(ctx context.Context, businessID uuid.UUID, from, to time.Time) (int, error)
 	// ClaimIdempotencyKey inserts the key; false if it already existed (it waits for a
 	// concurrent transaction holding the same key to finish).
 	ClaimIdempotencyKey(ctx context.Context, userID uuid.UUID, key, fingerprint string, now time.Time) (bool, error)
@@ -96,7 +101,7 @@ func (in BookingInput) fingerprint() string {
 // email, mandatory phone). Repeating the request with the same Idempotency-Key returns the same
 // appointment. Errors: ErrNotFound (business, service or professional not bookable),
 // domain.ErrOutsideBookingWindow, ErrSlotUnavailable, ErrPhoneRequired, ErrIdempotencyKeyReused,
-// ErrInvalidIdempotencyKey, ErrTooManyActiveAppointments, ErrBusy.
+// ErrInvalidIdempotencyKey, ErrTooManyActiveAppointments, ErrPlanAppointmentLimit, ErrBusy.
 func (s *Service) Book(ctx context.Context, p identity.Principal, in BookingInput) (domain.Appointment, error) {
 	if !idempotencyKey.MatchString(in.IdempotencyKey) {
 		return domain.Appointment{}, ErrInvalidIdempotencyKey
@@ -116,6 +121,10 @@ func (s *Service) Book(ctx context.Context, p identity.Principal, in BookingInpu
 		return domain.Appointment{}, err
 	}
 	loc, err := location(pol)
+	if err != nil {
+		return domain.Appointment{}, err
+	}
+	limit, err := s.onlineCap(ctx, pol.BusinessID)
 	if err != nil {
 		return domain.Appointment{}, err
 	}
@@ -150,6 +159,9 @@ func (s *Service) Book(ctx context.Context, p identity.Principal, in BookingInpu
 		}
 		if total >= MaxActiveAppointments || inBusiness >= MaxActiveAppointmentsPerBusiness {
 			return ErrTooManyActiveAppointments
+		}
+		if err := checkOnlineCap(ctx, tx, pol.BusinessID, limit, loc, now); err != nil {
+			return err
 		}
 		// Serializes every write to this professional's agenda until commit (ADR-0004).
 		if err := s.d.Professionals.LockAgenda(ctx, pol.BusinessID, in.ProfessionalID); err != nil {
