@@ -77,7 +77,7 @@ DEV local (api/worker)                         Servidor QA (174.138.92.121)
 ## BOT2: Claude en el montaje local
 
 1. El usuario agrega `ANTHROPIC_API_KEY=…` a su `.env` local (nunca en Git ni en el chat). Opcional:
-   `ASSISTANT_MODEL` (por defecto `claude-opus-5-5`), `ASSISTANT_EFFORT` (`low`).
+   `ASSISTANT_MODEL` (por defecto `claude-haiku-5-5`), `ASSISTANT_EFFORT` (`medium`).
 2. `task migrate -- up` (migración 00058) y reconstruir: `docker compose … up -d --build api worker`.
 3. El log del worker debe decir `"whatsapp assistant" … "ai":true`. Sin clave dice `"ai":false` y el
    asistente sigue con el menú de BOT1.

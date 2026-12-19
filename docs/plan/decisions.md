@@ -677,3 +677,18 @@ aparecieron más o menos cada hora), Evolution **no reconecta** y además **no a
   no `entitled` (misma regla que ya oculta negocios de la búsqueda y su página).
 - **Comando único de PROD (B2):** `api admin convert-to-free`, en seco por defecto; `--apply` sin
   correos. No se ejecuta sin autorización.
+
+## 2026-12-18 · El asistente usa Claude Haiku 5.5 (usuario: «Cambia que el modelo sea Haiku 5.5»)
+
+- **Decisión:** `ASSISTANT_MODEL` por defecto `claude-haiku-5-5` y `ASSISTANT_EFFORT` `medium` (antes
+  `claude-opus-5-5` y `low`). QA y PROD no fijan el modelo en su `.env`: toman este valor.
+- **Por qué `medium`:** evaluación del 2026-12-18 (`docs/testing/assistant-*-haiku-*.md`): texto
+  140/141 (99,3 %) en `low`; voz 53/60 (88 %) en `low` y **57/60 (95 %)** en `medium`, la meta del
+  usuario. Costo por conversación muy inferior a Opus (≈ USD 0,011–0,015 por corrida de 47 casos
+  frente a 0,49).
+- **Riesgo conocido:** en voz-17 dijo que una hora no tenía cupo cuando sí lo había (propuso otra
+  hora; el cliente confirma antes de agendar). La guarda «solo horas reales» **no** está aprobada.
+- Haiku 5.5 no tiene respaldo del servidor ante negativas (`fallbacks`); una negativa responde con
+  el mensaje de respaldo del asistente, como hasta hoy.
+- Se vuelve a Opus sin código: `ASSISTANT_MODEL=claude-opus-5-5` y `ASSISTANT_EFFORT=low` en el `.env`.
+

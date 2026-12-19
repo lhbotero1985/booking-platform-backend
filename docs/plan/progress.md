@@ -2870,3 +2870,12 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - **DEV:** 00067–00070 aplicadas, revertidas y reaplicadas; `convert-to-free` en seco: 0 negocios.
 - **Pendiente:** textos de los correos (P77), regla del tercer negocio (P76), contrato con el
   frontend (P78), comando en PROD (P79). PR a `qa` con autorización.
+
+## 2026-12-18 · Asistente — Claude Haiku 5.5 por defecto
+
+- **Estado:** ✅ en `feature/assistant-haiku` (usuario: «Cambia que el modelo sea Haiku 5.5»).
+- **Hecho:** `ASSISTANT_MODEL` por defecto `claude-haiku-5-5` y `ASSISTANT_EFFORT` `medium` en
+  `config.go`, los compose de DEV/QA/PROD y `.env.example`; guía local y `decisions.md`. QA y PROD
+  no fijan el modelo en su `.env` (verificado por nombre), así que el despliegue lo aplica.
+- **Por qué `medium`:** es el único esfuerzo de Haiku que llegó a la meta de voz (57/60, 95 %).
+- **Sigue:** PR a `qa` y despliegue; verificar en QA el log del worker y una conversación real.
