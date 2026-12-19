@@ -26,6 +26,7 @@ var _ application.Booking = AssistantBooking{}
 func (b AssistantBooking) Book(ctx context.Context, r application.BookingRequest) (uuid.UUID, error) {
 	a, err := b.Scheduling.BookForAssistant(ctx, schedapp.AssistantBookingInput{
 		BusinessID: r.BusinessID, ServiceID: r.ServiceID, ProfessionalID: r.ProfessionalID, Phone: r.Phone, Name: r.Name, Start: r.Start,
+		UseLoyaltyReward: r.UseLoyaltyReward,
 	})
 	switch {
 	case err == nil:
@@ -37,6 +38,8 @@ func (b AssistantBooking) Book(ctx context.Context, r application.BookingRequest
 	case errors.Is(err, schedapp.ErrNotFound), errors.Is(err, scheddomain.ErrOutsideBookingWindow),
 		errors.Is(err, schedapp.ErrPlanAppointmentLimit):
 		return uuid.Nil, errors.Join(application.ErrNotBookable, err)
+	case errors.Is(err, schedapp.ErrLoyaltyRewardUnavailable), errors.Is(err, schedapp.ErrLoyaltyServiceNotEligible):
+		return uuid.Nil, errors.Join(application.ErrRewardUnavailable, err)
 	case errors.Is(err, schedapp.ErrInvalidCustomer):
 		return uuid.Nil, errors.Join(application.ErrInvalidName, err)
 	case errors.Is(err, schedapp.ErrBusy), errors.Is(err, schedapp.ErrCustomerPhoneTaken):

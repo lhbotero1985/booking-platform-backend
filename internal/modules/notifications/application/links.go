@@ -33,9 +33,11 @@ type LinkView struct {
 
 // emailActions are the links of an email to the customer about an active appointment: confirm
 // while pending, reschedule while the business's limit allows it (T7.8), cancel. None for the
-// review request (its link is the frontend's review page).
+// review request (its link is the frontend's review page) nor the loyalty reward's notice (its
+// link is the business's page).
 func emailActions(kind domain.Kind, role domain.Role, c domain.Content) []domain.Action {
-	if role != domain.RecipientCustomer || kind == domain.KindCancelled || kind == domain.KindCancelledByCustomer || kind == domain.KindReviewRequest {
+	if role != domain.RecipientCustomer || kind == domain.KindCancelled || kind == domain.KindCancelledByCustomer || kind == domain.KindReviewRequest ||
+		kind == domain.KindLoyaltyReward {
 		return nil
 	}
 	var out []domain.Action

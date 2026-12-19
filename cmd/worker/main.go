@@ -23,6 +23,7 @@ import (
 	businessesworker "github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/infrastructure/worker"
 	identityworker "github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/infrastructure/worker"
 	notificationsworker "github.com/lhbotero1985/booking-platform-backend/internal/modules/notifications/infrastructure/worker"
+	schedulingworker "github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/infrastructure/worker"
 	subscriptionsworker "github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/infrastructure/worker"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/buildinfo"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/config"
@@ -127,13 +128,26 @@ func run() error {
 	}
 	// A confirmation or cancellation from WhatsApp (T7.5) is recorded like any other change.
 	app.LinkNotifications(schedulingReader, notificationsSvc)
-	notificationsSvc.SetPlanFeatures(subscriptionsSvc) // the WhatsApp cap of each plan (phase PG)
+	loyaltySvc := app.NewLoyaltyService(pool, identitySvc, catalogSvc, schedulingReader, businessesSvc)
+	app.LinkLoyalty(schedulingReader, loyaltySvc)        // FID-2/FID-3: the loyalty cards follow every change
+	app.LinkLoyaltyNotices(loyaltySvc, notificationsSvc) // FID-5: the customer hears of each reward
+	notificationsSvc.SetPlanFeatures(subscriptionsSvc)   // the WhatsApp cap of each plan (phase PG)
 	if err := notificationsworker.Register(workers, notificationsSvc); err != nil {
 		return err
 	}
 	// Evolution API (W1): warn when the phone is no longer linked.
 	app.StartWhatsAppMonitor(ctx, cfg, logger)
+	// FID-2 (P80): the daily notice of the appointments left open, at 20:00 of each business.
+	digestSender, err := app.NewStaffDigestSender(cfg, identitySvc, professionalsSvc, businessesSvc)
+	if err != nil {
+		return err
+	}
+	schedulingReader.SetDigestSender(digestSender)
+	if err := schedulingworker.Register(workers, schedulingReader, logger); err != nil {
+		return err
+	}
 	periodic := append(append(subscriptionsworker.PeriodicJobs(), businessesworker.PeriodicJobs()...), identityworker.PeriodicJobs()...)
+	periodic = append(periodic, schedulingworker.PeriodicJobs()...)
 	// The WhatsApp assistant (BOT1): its turns, replies, the check of the numbers and the retention.
 	// With ANTHROPIC_API_KEY its model (BOT2) reads the public catalog and availability and the
 	// customer who writes, and the customer's buttons book, cancel and reschedule (BOT3); only then
@@ -143,6 +157,7 @@ func run() error {
 	if cfg.Assistant.AnthropicAPIKey != "" {
 		sched := app.NewSchedulingService(pool, identitySvc, businessesSvc, catalogSvc, professionalsSvc)
 		app.LinkNotifications(sched, notificationsSvc)
+		app.LinkLoyalty(sched, loyaltySvc)
 		sched.SetPlanFeatures(subscriptionsSvc) // the online appointments of each plan (phase PG)
 		knowledge = app.AssistantKnowledge{Businesses: businessesSvc, Offer: catalogSvc, Scheduling: sched}
 		booking = app.AssistantBooking{Scheduling: sched}
@@ -154,6 +169,9 @@ func run() error {
 	}
 	assistantSvc := app.NewAssistantService(cfg, pool, inserter, businessesSvc, identitySvc, knowledge, booking, handoffNotifier, logger)
 	assistantSvc.SetPlanFeatures(subscriptionsSvc) // the assistant messages of each plan (phase PG)
+	if knowledge != nil {
+		assistantSvc.SetLoyalty(app.AssistantLoyalty{Loyalty: loyaltySvc}) // FID-6: the stamp card in the chat
+	}
 	if err := assistantworker.Register(workers, assistantSvc); err != nil {
 		return err
 	}

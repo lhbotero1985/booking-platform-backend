@@ -30,6 +30,8 @@ type ManualInput struct {
 	// PENDING_CONFIRMATION.
 	Confirmed      bool
 	IdempotencyKey string
+	// UseLoyaltyReward books it for free with a reward of the customer (FID-3).
+	UseLoyaltyReward bool
 }
 
 func (in ManualInput) fingerprint(businessID uuid.UUID) string {
@@ -41,7 +43,7 @@ func (in ManualInput) fingerprint(businessID uuid.UUID) string {
 	if in.Customer != nil {
 		who = in.Customer.FullName + "|" + in.Customer.Phone + "|" + in.Customer.Email
 	}
-	return BookingInput{BusinessID: businessID, ServiceID: in.ServiceID, ProfessionalID: in.ProfessionalID, Start: in.Start}.fingerprint() +
+	return BookingInput{BusinessID: businessID, ServiceID: in.ServiceID, ProfessionalID: in.ProfessionalID, Start: in.Start, UseLoyaltyReward: in.UseLoyaltyReward}.fingerprint() +
 		"|" + who + "|" + confirmed
 }
 
@@ -161,8 +163,8 @@ func (s *Service) BookManual(ctx context.Context, p identity.Principal, business
 			return ErrSlotUnavailable
 		}
 		a, err := domain.NewAppointment(uuid.Must(uuid.NewV7()), businessID, in.ProfessionalID,
-			domain.ServiceSnapshot{ServiceID: in.ServiceID, Name: svc.Name, DurationMinutes: svc.DurationMinutes, PriceMinor: svc.PriceMinor, Currency: svc.Currency,
-				ListPriceMinor: svc.ListPriceMinor, DiscountPercent: svc.DiscountPercent},
+			snapshotFor(domain.ServiceSnapshot{ServiceID: in.ServiceID, Name: svc.Name, DurationMinutes: svc.DurationMinutes, PriceMinor: svc.PriceMinor, Currency: svc.Currency,
+				ListPriceMinor: svc.ListPriceMinor, DiscountPercent: svc.DiscountPercent}, in.UseLoyaltyReward),
 			domain.Customer{CustomerID: customer.ID, UserID: customer.UserID, Name: customer.FullName, Phone: customer.Phone},
 			in.Start, time.Duration(pol.BufferMinutes)*time.Minute, p.UserID, domain.ViaStaff, now)
 		if err != nil {
@@ -172,6 +174,9 @@ func (s *Service) BookManual(ctx context.Context, p identity.Principal, business
 			a.Status = domain.StatusConfirmed
 		}
 		if err := tx.InsertAppointment(ctx, a); err != nil {
+			return err
+		}
+		if err := s.reserveReward(ctx, a); err != nil {
 			return err
 		}
 		if err := s.record(ctx, tx, a, createdEvent(a, p.UserID, domain.ActorBusiness, now)); err != nil {

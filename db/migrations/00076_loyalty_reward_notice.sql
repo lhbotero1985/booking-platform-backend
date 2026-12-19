@@ -1,0 +1,17 @@
+-- FID-5 (ADR-0043): aviso al cliente de que ganó un servicio gratis (WhatsApp y correo).
+-- +goose Up
+ALTER TABLE notification_messages
+    DROP CONSTRAINT notification_messages_kind_valid,
+    ADD CONSTRAINT notification_messages_kind_valid CHECK (kind IN
+        ('APPOINTMENT_CREATED', 'APPOINTMENT_CREATED_BY_BUSINESS', 'APPOINTMENT_CANCELLED',
+         'APPOINTMENT_CANCELLED_BY_CUSTOMER', 'APPOINTMENT_RESCHEDULED', 'APPOINTMENT_REASSIGNED',
+         'APPOINTMENT_REMINDER', 'APPOINTMENT_REVIEW_REQUEST', 'LOYALTY_REWARD_EARNED'));
+
+-- +goose Down
+DELETE FROM notification_messages WHERE kind = 'LOYALTY_REWARD_EARNED';
+ALTER TABLE notification_messages
+    DROP CONSTRAINT notification_messages_kind_valid,
+    ADD CONSTRAINT notification_messages_kind_valid CHECK (kind IN
+        ('APPOINTMENT_CREATED', 'APPOINTMENT_CREATED_BY_BUSINESS', 'APPOINTMENT_CANCELLED',
+         'APPOINTMENT_CANCELLED_BY_CUSTOMER', 'APPOINTMENT_RESCHEDULED', 'APPOINTMENT_REASSIGNED',
+         'APPOINTMENT_REMINDER', 'APPOINTMENT_REVIEW_REQUEST'));

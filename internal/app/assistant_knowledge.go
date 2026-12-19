@@ -153,5 +153,5 @@ func (k AssistantKnowledge) Customer(ctx context.Context, businessID uuid.UUID, 
 		}
 		return out
 	}
-	return application.Customer{Name: c.Name, Upcoming: visits(c.Upcoming), Recent: visits(c.Recent)}, nil
+	return application.Customer{ID: c.ID, Name: c.Name, Upcoming: visits(c.Upcoming), Recent: visits(c.Recent)}, nil
 }

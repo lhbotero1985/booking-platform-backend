@@ -62,6 +62,13 @@ var templates = map[domain.Kind]Template{
 	domain.KindReassigned: {Name: "cita_cambio_barbero", Language: spanish, Params: func(c domain.Content) []string {
 		return []string{c.CustomerName, c.ServiceName, c.BusinessName, c.WhenES(), c.ProfessionalName}
 	}},
+	// FID-5: the reward's notice, worded as an update of the completed appointment so that Meta
+	// keeps it as UTILITY (premio_fidelidad was approved as MARKETING). Hola {{1}}, tu cita de {{2}}
+	// en {{3}} del {{4}} quedó registrada como atendida. … tu cuenta tiene 1 premio disponible. …
+	// Full text in notifications.md (aviso de premio de fidelización).
+	domain.KindLoyaltyReward: {Name: "tarjeta_sellos_completa", Language: spanish, Params: func(c domain.Content) []string {
+		return []string{c.CustomerName, c.ServiceName, c.BusinessName, c.WhenES()}
+	}},
 }
 
 func templateFor(k domain.Kind) (Template, bool) {

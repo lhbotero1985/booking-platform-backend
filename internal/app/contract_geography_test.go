@@ -30,6 +30,9 @@ import (
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/application"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/application/apptest"
 	identityhttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/interfaces/http"
+	loyaltyapp "github.com/lhbotero1985/booking-platform-backend/internal/modules/loyalty/application"
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/loyalty/application/loyaltytest"
+	loyaltyhttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/loyalty/interfaces/http"
 	notifapp "github.com/lhbotero1985/booking-platform-backend/internal/modules/notifications/application"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/notifications/application/notiftest"
 	notificationshttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/notifications/interfaces/http"
@@ -64,6 +67,7 @@ type geoEnv struct {
 	assist   *assistantapp.Service
 	versions *appversionstest.Store
 	sched    *schedtest.Store
+	loyalty  *loyaltytest.Store
 }
 
 // newGeoServer wires identity (authentication, authorizer) and geography like cmd/api does.
@@ -115,6 +119,9 @@ func newGeoServer(t *testing.T) geoEnv {
 	})
 	e.notif, e.outbox = notif, outbox
 	LinkNotifications(sched, notif)
+	e.loyalty = loyaltytest.NewStore()
+	loyalty := loyaltyapp.NewService(loyaltyapp.Deps{Store: e.loyalty, Identity: e.identity, Services: cat, Customers: sched, Businesses: biz, Clock: clk})
+	LinkLoyalty(sched, loyalty)
 	LinkPause(biz, e.identity, sched)
 	LinkAccountDeactivation(e.identity, sched, profs, biz)
 	subs.SetPauses(biz)
@@ -136,6 +143,7 @@ func newGeoServer(t *testing.T) geoEnv {
 		NewPaymentsHandler(cfg, subs, logger, idh.RequireAuth),
 		professionalshttp.New(profs, logger, idh.RequireAuth),
 		cataloghttp.New(cat, logger, idh.RequireAuth).WithRatings(sched),
+		loyaltyhttp.New(loyalty, logger, idh.RequireAuth),
 		schedulinghttp.New(sched, logger, idh.RequireAuth),
 		notificationshttp.New(notif, logger, idh.RequireAuth),
 		notificationshttp.NewWebhook(notif, notificationshttp.WebhookConfig{AppSecret: testWebhookSecret, VerifyToken: testWebhookVerifyToken}, logger),

@@ -32,6 +32,10 @@ const (
 	CodeActiveAppointmentsLimit = "ACTIVE_APPOINTMENTS_LIMIT"
 	// CodePlanAppointmentLimit: the business used its plan's online appointments this month (PG-B2).
 	CodePlanAppointmentLimit = "PLAN_APPOINTMENT_LIMIT"
+	// CodeLoyaltyRewardUnavailable: the customer has no loyalty reward available (FID-3).
+	CodeLoyaltyRewardUnavailable = "LOYALTY_REWARD_UNAVAILABLE"
+	// CodeLoyaltyServiceNotEligible: the loyalty program does not give that service for free.
+	CodeLoyaltyServiceNotEligible = "LOYALTY_SERVICE_NOT_ELIGIBLE"
 )
 
 // Service is the subset of the application used by these handlers.
@@ -159,6 +163,8 @@ type bookRequest struct {
 	ServiceID      uuid.UUID `json:"serviceId"`
 	ProfessionalID uuid.UUID `json:"professionalId"`
 	StartAt        time.Time `json:"startAt"`
+	// UseLoyaltyReward books the service for free with a loyalty reward (FID-3).
+	UseLoyaltyReward bool `json:"useLoyaltyReward"`
 }
 
 // appointmentDTO is an appointment as its customer sees it.
@@ -171,14 +177,16 @@ type appointmentDTO struct {
 	DurationMinutes int       `json:"durationMinutes"`
 	PriceMinor      int64     `json:"priceMinor"`
 	// ListPriceMinor before the discount and its DiscountPercent (0 without one; ADR-0032).
-	ListPriceMinor  int64     `json:"listPriceMinor"`
-	DiscountPercent int       `json:"discountPercent"`
-	Currency        string    `json:"currency"`
-	StartAt         time.Time `json:"startAt"`
-	EndAt           time.Time `json:"endAt"`
-	Status          string    `json:"status"`
-	CustomerName    string    `json:"customerName"`
-	Version         int       `json:"version"`
+	ListPriceMinor  int64 `json:"listPriceMinor"`
+	DiscountPercent int   `json:"discountPercent"`
+	// LoyaltyReward: the free service of a loyalty reward (FID-3; PriceMinor 0).
+	LoyaltyReward bool      `json:"loyaltyReward"`
+	Currency      string    `json:"currency"`
+	StartAt       time.Time `json:"startAt"`
+	EndAt         time.Time `json:"endAt"`
+	Status        string    `json:"status"`
+	CustomerName  string    `json:"customerName"`
+	Version       int       `json:"version"`
 	// CustomerReschedules: times the customer moved it (T7.8; the business's
 	// maxCustomerReschedules limits them).
 	CustomerReschedules int        `json:"customerReschedules"`
@@ -191,7 +199,7 @@ type appointmentDTO struct {
 func toAppointmentDTO(a domain.Appointment) appointmentDTO {
 	out := appointmentDTO{
 		ID: a.ID, BusinessID: a.BusinessID, ProfessionalID: a.ProfessionalID, ServiceID: a.Service.ServiceID,
-		ServiceName: a.Service.Name, DurationMinutes: a.Service.DurationMinutes, PriceMinor: a.Service.PriceMinor, ListPriceMinor: a.Service.ListPrice(), DiscountPercent: a.Service.DiscountPercent,
+		ServiceName: a.Service.Name, DurationMinutes: a.Service.DurationMinutes, PriceMinor: a.Service.PriceMinor, ListPriceMinor: a.Service.ListPrice(), DiscountPercent: a.Service.DiscountPercent, LoyaltyReward: a.Service.LoyaltyReward,
 		Currency: a.Service.Currency, StartAt: a.Start, EndAt: a.End, Status: string(a.Status),
 		CustomerName: a.Customer.Name, Version: a.Version, CustomerReschedules: a.CustomerReschedules, CancelReason: optional(a.CancelReason),
 		CancelledBy: optional(string(a.CancelledBy)), CreatedAt: a.CreatedAt,
@@ -232,7 +240,7 @@ func (h *Handler) book(w http.ResponseWriter, r *http.Request) {
 	p, _ := contract.PrincipalFrom(r.Context())
 	a, err := h.svc.Book(r.Context(), p, application.BookingInput{
 		BusinessID: req.BusinessID, ServiceID: req.ServiceID, ProfessionalID: req.ProfessionalID,
-		Start: req.StartAt, IdempotencyKey: r.Header.Get("Idempotency-Key"),
+		Start: req.StartAt, IdempotencyKey: r.Header.Get("Idempotency-Key"), UseLoyaltyReward: req.UseLoyaltyReward,
 	})
 	if err != nil {
 		h.fail(w, r, err)
@@ -279,6 +287,12 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, application.ErrPlanAppointmentLimit):
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodePlanAppointmentLimit,
 			"the business is not taking more online appointments this month; contact it directly"))
+	case errors.Is(err, application.ErrLoyaltyRewardUnavailable):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeLoyaltyRewardUnavailable,
+			"the customer has no loyalty reward available in this business"))
+	case errors.Is(err, application.ErrLoyaltyServiceNotEligible):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeLoyaltyServiceNotEligible,
+			"the business's loyalty program does not give this service for free"))
 	case errors.Is(err, application.ErrPhoneRequired):
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusUnprocessableEntity, CodePhoneRequired, "set your mobile number (PUT /api/v1/me/phone) before booking"))
 	case errors.Is(err, application.ErrIdempotencyKeyReused):

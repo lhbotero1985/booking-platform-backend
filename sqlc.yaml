@@ -131,6 +131,20 @@ sql:
         emit_empty_slices: true
         emit_pointers_for_null_types: true
         omit_unused_structs: true
+  # Loyalty module (FID-1, ADR-0043): stamp card of each business.
+  - name: loyalty
+    engine: postgresql
+    schema: db/migrations
+    queries: db/queries/loyalty
+    gen:
+      go:
+        package: sqlcgen
+        out: internal/modules/loyalty/infrastructure/sqlcgen
+        sql_package: pgx/v5
+        emit_interface: true
+        emit_empty_slices: true
+        emit_pointers_for_null_types: true
+        omit_unused_structs: true
   - name: scheduling
     engine: postgresql
     schema: db/migrations

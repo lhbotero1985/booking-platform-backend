@@ -67,6 +67,8 @@ type Querier interface {
 	// PC-C17: the customer records of any business with this email (lower case), for the patient
 	// token of Booka Clinical.
 	CustomersByEmail(ctx context.Context, arg CustomersByEmailParams) ([]CustomersByEmailRow, error)
+	// FID-4: the customer records linked to an account, in every business (its loyalty cards).
+	CustomersOfAccount(ctx context.Context, arg CustomersOfAccountParams) ([]CustomersOfAccountRow, error)
 	DeleteReview(ctx context.Context, arg DeleteReviewParams) error
 	// The businesses whose first real booking (the first appointment booked that was not canceled,
 	// by the customer or by the business) was booked in the range (task M3).
@@ -80,6 +82,7 @@ type Querier interface {
 	InsertCustomer(ctx context.Context, arg InsertCustomerParams) error
 	// Reviews of appointments (2026-11-28). Every read of business data filters by business_id.
 	InsertReview(ctx context.Context, arg InsertReviewParams) error
+	InsertStaffDigest(ctx context.Context, arg InsertStaffDigestParams) (int64, error)
 	// Customers of a business, optionally filtered by name (case-insensitive, contains) or phone
 	// (contains), by name.
 	ListCustomers(ctx context.Context, arg ListCustomersParams) ([]Customer, error)
@@ -98,6 +101,8 @@ type Querier interface {
 	// Appointments of a business created online (app or assistant, any status) in [from, to): the
 	// plan's monthly cap (PG-B2). Cancelled ones count too: a slot taken and freed was still booked.
 	OnlineAppointmentsBetween(ctx context.Context, arg OnlineAppointmentsBetweenParams) (int32, error)
+	// Daily notice of the appointments left open (FID-2, P80).
+	OpenAppointmentsEnded(ctx context.Context, arg OpenAppointmentsEndedParams) ([]OpenAppointmentsEndedRow, error)
 	// Visible reviews of the professionals of a business.
 	ProfessionalRatings(ctx context.Context, businessID uuid.UUID) ([]ProfessionalRatingsRow, error)
 	PurgeAppointmentEvents(ctx context.Context, businessID uuid.UUID) error
