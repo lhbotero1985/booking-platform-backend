@@ -73,7 +73,7 @@ func TestLoyaltyRewardsOnPostgres(t *testing.T) {
 		defer wg.Done()
 		a, err := w.sched.BookManual(ctx, w.owner, w.biz, schedapp.ManualInput{
 			ProfessionalID: w.pro, ServiceID: w.svc, CustomerID: customer, Start: next(10), Confirmed: true,
-			IdempotencyKey: "premio-agenda-0001", UseLoyaltyReward: true,
+			IdempotencyKey: "premio-a", UseLoyaltyReward: true,
 		})
 		ids[1], errs[1] = a.ID, err
 	}()
@@ -119,7 +119,7 @@ func TestLoyaltyRewardsOnPostgres(t *testing.T) {
 	}
 	again, err := w.sched.BookManual(ctx, w.owner, w.biz, schedapp.ManualInput{
 		ProfessionalID: w.pro, ServiceID: w.svc, CustomerID: customer, Start: next(11), Confirmed: true,
-		IdempotencyKey: "premio-agenda-0002", UseLoyaltyReward: true,
+		IdempotencyKey: "premio-b", UseLoyaltyReward: true,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -143,7 +143,7 @@ func TestLoyaltyRewardsOnPostgres(t *testing.T) {
 	// Nothing left: the next free booking is refused.
 	_, err = w.sched.BookManual(ctx, w.owner, w.biz, schedapp.ManualInput{
 		ProfessionalID: w.pro, ServiceID: w.svc, CustomerID: customer, Start: time.Date(2030, 3, 19, 9, 0, 0, 0, w.bogota), Confirmed: true,
-		IdempotencyKey: "premio-agenda-0003", UseLoyaltyReward: true,
+		IdempotencyKey: "premio-c", UseLoyaltyReward: true,
 	})
 	if !errors.Is(err, schedapp.ErrLoyaltyRewardUnavailable) {
 		t.Errorf("no reward left: %v", err)
