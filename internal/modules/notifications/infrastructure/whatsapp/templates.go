@@ -69,6 +69,12 @@ var templates = map[domain.Kind]Template{
 	domain.KindLoyaltyReward: {Name: "tarjeta_sellos_completa", Language: spanish, Params: func(c domain.Content) []string {
 		return []string{c.CustomerName, c.ServiceName, c.BusinessName, c.WhenES()}
 	}},
+	// LE-3 (ADR-0044) — Hola {{1}}, se liberó el horario que esperabas en {{2}}: {{3}}, {{4}},
+	// con {{5}}. … Si ya no lo necesitas, sal de la lista de espera en la app. Full text in
+	// notifications.md (aviso de la lista de espera).
+	domain.KindWaitlistSlot: {Name: "horario_disponible", Language: spanish, Params: func(c domain.Content) []string {
+		return []string{c.CustomerName, c.BusinessName, c.ServiceName, c.WhenES(), orDefault(c.ProfessionalName, "-")}
+	}},
 }
 
 func templateFor(k domain.Kind) (Template, bool) {

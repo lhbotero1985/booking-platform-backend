@@ -66,7 +66,7 @@ func copyOf(kind domain.Kind, role domain.Role, c domain.Content) (texts, bool) 
 			return texts{"Cita reprogramada: " + c.CustomerName + ", " + short, "Un cliente cambió la hora de su cita",
 				"Hola " + pro + ", " + c.CustomerName + " movió su cita contigo. Ahora es:"}, true
 		case domain.KindCreatedByBusiness, domain.KindCancelled, domain.KindReassigned, domain.KindReminder, domain.KindReviewRequest,
-			domain.KindLoyaltyReward:
+			domain.KindLoyaltyReward, domain.KindWaitlistSlot:
 			// The staff's own changes and the reminders are not told to the professional.
 		}
 		return texts{}, false
@@ -99,6 +99,9 @@ func copyOf(kind domain.Kind, role domain.Role, c domain.Content) (texts, bool) 
 	case domain.KindLoyaltyReward: // FID-5, approved by the user on 2026-12-19 (P81)
 		return texts{"¡Ganaste un servicio gratis en " + b + "!", "¡Ganaste un servicio gratis!",
 			"Hola " + cust + ", con esta visita completaste tu tarjeta de sellos de " + b + ". Tu próximo servicio es gratis: al agendar, elige «Usar mi premio»."}, true //nolint:misspell // Spanish
+	case domain.KindWaitlistSlot: // LE-3 (ADR-0044)
+		return texts{"Se liberó un horario en " + b, "Se liberó un horario",
+			"Hola " + cust + ", se liberó un horario que estabas esperando en " + b + ". También avisamos a otras personas de la lista de espera: si te sirve, resérvalo pronto."}, true
 	}
 	return texts{}, false
 }
@@ -151,13 +154,26 @@ func reviewButton(appointmentID string, cfg Config) []button {
 
 // rewardButton is the loyalty reward's link to the business's page, where the customer books
 // the free service, or nil without the client web or the slug.
-func rewardButton(slug string, cfg Config) []button {
-	if cfg.BusinessPageBaseURL == "" || slug == "" {
+func rewardButton(c domain.Content, cfg Config) []button {
+	u := c.BookingPage(cfg.BusinessPageBaseURL)
+	if u == "" {
 		return nil
 	}
-	u := strings.TrimRight(cfg.BusinessPageBaseURL, "/") + "/" + url.PathEscape(slug)
 	return []button{{"Reservar mi servicio gratis", u, "Reservar tu servicio gratis", stylePrimary}}
 }
+
+// waitlistButton is the waitlist offer's link to the business's page with the service, the
+// professional and the day preselected (LE-3), or nil without the client web or the slug.
+func waitlistButton(c domain.Content, cfg Config) []button {
+	u := c.BookingPage(cfg.BusinessPageBaseURL)
+	if u == "" {
+		return nil
+	}
+	return []button{{"Reservar este horario", u, "Reservar este horario", stylePrimary}}
+}
+
+// waitlistLeave tells how to leave the waitlist (D9).
+const waitlistLeave = "Si ya no lo necesitas, puedes salir de la lista de espera desde la app de Booka."
 
 // Render builds the email of a message. false when the kind has no email for that recipient.
 func Render(m application.Outgoing, cfg Config) (Rendered, bool, error) {
@@ -179,9 +195,15 @@ func Render(m application.Outgoing, cfg Config) (Rendered, bool, error) {
 		}
 	}
 	if m.Kind == domain.KindLoyaltyReward {
-		v.Buttons, v.ButtonsNote = rewardButton(c.BusinessSlug, cfg), "Inicia sesión con tu cuenta de Booka para usar tu premio."
+		v.Buttons, v.ButtonsNote = rewardButton(c, cfg), "Inicia sesión con tu cuenta de Booka para usar tu premio."
 		if v.Buttons == nil {
 			v.Intro += " Puedes hacerlo desde la app de Booka."
+		}
+	}
+	if m.Kind == domain.KindWaitlistSlot {
+		v.Buttons, v.ButtonsNote = waitlistButton(c, cfg), waitlistLeave
+		if v.Buttons == nil {
+			v.Intro += " Puedes reservarlo desde la app de Booka. " + waitlistLeave
 		}
 	}
 	if s, ok := statuses[c.Status]; ok {
@@ -207,7 +229,7 @@ func Render(m application.Outgoing, cfg Config) (Rendered, bool, error) {
 			v.WhatsAppURL = "https://wa.me/" + digits
 		}
 		if m.Kind != domain.KindCancelled && m.Kind != domain.KindCancelledByCustomer && m.Kind != domain.KindReviewRequest &&
-			m.Kind != domain.KindLoyaltyReward {
+			m.Kind != domain.KindLoyaltyReward && m.Kind != domain.KindWaitlistSlot {
 			v.Policy = policy(c)
 		}
 	}

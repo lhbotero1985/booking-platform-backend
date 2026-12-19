@@ -53,6 +53,9 @@ type AppointmentEvent struct {
 	// CustomerID is the business's customer (uuid.Nil for old appointments without one);
 	// ServiceID the booked service (FID-2, loyalty stamps).
 	CustomerID, ServiceID uuid.UUID
+	// CustomerUserID is the customer's account (uuid.Nil without one): the waitlist (ADR-0044)
+	// closes the entries of a customer who booked.
+	CustomerUserID uuid.UUID
 }
 
 // EventListener is told of every recorded change of an appointment, inside the same transaction

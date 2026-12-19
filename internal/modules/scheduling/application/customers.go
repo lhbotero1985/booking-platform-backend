@@ -312,4 +312,20 @@ func (s *Service) CustomerExists(ctx context.Context, businessID, customerID uui
 	return err == nil, err
 }
 
+// CustomerContact implements contract.CustomerDirectory (ADR-0044).
+func (s *Service) CustomerContact(ctx context.Context, businessID, customerID uuid.UUID) (contract.CustomerContact, error) {
+	var c domain.BusinessCustomer
+	err := s.d.Store.WithinTx(ctx, func(ctx context.Context, tx Tx) (err error) {
+		c, err = tx.CustomerByID(ctx, businessID, customerID)
+		return err
+	})
+	if errors.Is(err, ErrCustomerNotFound) {
+		return contract.CustomerContact{}, contract.ErrCustomerNotFound
+	}
+	if err != nil {
+		return contract.CustomerContact{}, err
+	}
+	return contract.CustomerContact{UserID: c.UserID, Name: c.FullName, Phone: c.Phone, Email: c.Email}, nil
+}
+
 var _ contract.CustomerDirectory = (*Service)(nil)

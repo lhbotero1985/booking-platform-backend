@@ -25,6 +25,7 @@ import (
 	notificationsworker "github.com/lhbotero1985/booking-platform-backend/internal/modules/notifications/infrastructure/worker"
 	schedulingworker "github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/infrastructure/worker"
 	subscriptionsworker "github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/infrastructure/worker"
+	waitlistworker "github.com/lhbotero1985/booking-platform-backend/internal/modules/waitlist/infrastructure/worker"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/buildinfo"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/config"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/db"
@@ -152,13 +153,24 @@ func run() error {
 	// With ANTHROPIC_API_KEY its model (BOT2) reads the public catalog and availability and the
 	// customer who writes, and the customer's buttons book, cancel and reschedule (BOT3); only then
 	// the worker builds the full scheduling service, whose changes notify like any other.
+	// The full scheduling service also gives the waitlist the public availability (LE-2).
+	sched := app.NewSchedulingService(pool, identitySvc, businessesSvc, catalogSvc, professionalsSvc)
+	app.LinkNotifications(sched, notificationsSvc)
+	app.LinkLoyalty(sched, loyaltySvc)
+	sched.SetPlanFeatures(subscriptionsSvc) // the online appointments of each plan (phase PG)
+	// LE (ADR-0044): the waitlist offers the freed times and tells the customers.
+	waitlistSvc := app.NewWaitlistService(pool, inserter, identitySvc, schedulingReader,
+		app.WaitlistAvailability{Businesses: businessesSvc, Offer: catalogSvc, Scheduling: sched})
+	app.LinkWaitlist(schedulingReader, waitlistSvc)
+	app.LinkWaitlist(sched, waitlistSvc)
+	app.LinkWaitlistNotices(waitlistSvc, notificationsSvc)
+	if err := waitlistworker.Register(workers, waitlistSvc, logger); err != nil {
+		return err
+	}
+	periodic = append(periodic, waitlistworker.PeriodicJobs()...)
 	var knowledge assistantapp.Knowledge
 	var booking assistantapp.Booking
 	if cfg.Assistant.AnthropicAPIKey != "" {
-		sched := app.NewSchedulingService(pool, identitySvc, businessesSvc, catalogSvc, professionalsSvc)
-		app.LinkNotifications(sched, notificationsSvc)
-		app.LinkLoyalty(sched, loyaltySvc)
-		sched.SetPlanFeatures(subscriptionsSvc) // the online appointments of each plan (phase PG)
 		knowledge = app.AssistantKnowledge{Businesses: businessesSvc, Offer: catalogSvc, Scheduling: sched}
 		booking = app.AssistantBooking{Scheduling: sched}
 	}

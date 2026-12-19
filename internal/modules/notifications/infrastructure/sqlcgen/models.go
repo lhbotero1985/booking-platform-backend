@@ -25,8 +25,8 @@ type AppointmentActionToken struct {
 type NotificationMessage struct {
 	ID                uuid.UUID
 	BusinessID        uuid.UUID
-	AppointmentID     uuid.UUID
-	EventID           uuid.UUID
+	AppointmentID     *uuid.UUID
+	EventID           *uuid.UUID
 	Kind              string
 	Channel           string
 	RecipientRole     string
@@ -42,4 +42,5 @@ type NotificationMessage struct {
 	UpdatedAt         time.Time
 	SentAt            *time.Time
 	SendAt            time.Time
+	WaitlistOfferID   *uuid.UUID
 }

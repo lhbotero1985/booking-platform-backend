@@ -70,7 +70,7 @@ func (s *Store) FinishAttempt(ctx context.Context, m domain.Message, attempted b
 
 // AppointmentMessages implements application.Store.
 func (s *Store) AppointmentMessages(ctx context.Context, businessID, appointmentID uuid.UUID) ([]domain.Message, error) {
-	rows, err := sqlcgen.New(s.pool).AppointmentMessages(ctx, sqlcgen.AppointmentMessagesParams{BusinessID: businessID, AppointmentID: appointmentID})
+	rows, err := sqlcgen.New(s.pool).AppointmentMessages(ctx, sqlcgen.AppointmentMessagesParams{BusinessID: businessID, AppointmentID: &appointmentID})
 	if err != nil {
 		return nil, err
 	}
@@ -88,8 +88,16 @@ type txStore struct {
 }
 
 func (t *txStore) InsertMessage(ctx context.Context, m domain.Message) (bool, error) {
+	if m.WaitlistOfferID != uuid.Nil {
+		ids, err := t.q.InsertWaitlistMessage(ctx, sqlcgen.InsertWaitlistMessageParams{
+			ID: m.ID, BusinessID: m.BusinessID, WaitlistOfferID: &m.WaitlistOfferID, Kind: string(m.Kind),
+			Channel: string(m.Channel), RecipientRole: string(m.RecipientRole), Recipient: m.Recipient,
+			ProfessionalID: m.ProfessionalID, StartAt: m.Start, SendAt: m.SendAt, CreatedAt: m.CreatedAt,
+		})
+		return len(ids) == 1, err
+	}
 	ids, err := t.q.InsertMessage(ctx, sqlcgen.InsertMessageParams{
-		ID: m.ID, BusinessID: m.BusinessID, AppointmentID: m.AppointmentID, EventID: m.EventID, Kind: string(m.Kind),
+		ID: m.ID, BusinessID: m.BusinessID, AppointmentID: &m.AppointmentID, EventID: &m.EventID, Kind: string(m.Kind),
 		Channel: string(m.Channel), RecipientRole: string(m.RecipientRole), Recipient: m.Recipient,
 		ProfessionalID: m.ProfessionalID, StartAt: m.Start, SendAt: m.SendAt, CreatedAt: m.CreatedAt,
 	})
@@ -104,7 +112,8 @@ func (t *txStore) EnqueueSend(ctx context.Context, messageID uuid.UUID, at time.
 
 func toMessage(r sqlcgen.NotificationMessage) domain.Message {
 	m := domain.Message{
-		ID: r.ID, BusinessID: r.BusinessID, AppointmentID: r.AppointmentID, EventID: r.EventID, Kind: domain.Kind(r.Kind),
+		ID: r.ID, BusinessID: r.BusinessID, AppointmentID: deref(r.AppointmentID), EventID: deref(r.EventID),
+		WaitlistOfferID: deref(r.WaitlistOfferID), Kind: domain.Kind(r.Kind),
 		Channel: domain.Channel(r.Channel), RecipientRole: domain.Role(r.RecipientRole), Recipient: r.Recipient,
 		ProfessionalID: r.ProfessionalID, Start: r.StartAt.UTC(), Status: domain.Status(r.Status), Attempts: int(r.Attempts),
 		SendAt:    r.SendAt.UTC(),
@@ -123,6 +132,13 @@ func toMessage(r sqlcgen.NotificationMessage) domain.Message {
 		m.SentAt = r.SentAt.UTC()
 	}
 	return m
+}
+
+func deref(id *uuid.UUID) uuid.UUID {
+	if id == nil {
+		return uuid.Nil
+	}
+	return *id
 }
 
 func text(s string) *string {
