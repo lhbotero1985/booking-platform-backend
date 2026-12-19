@@ -417,6 +417,5 @@ activo, en cola River (`subscriptions.notice`):
 | `INACTIVE` | 6 meses sin que un miembro entre (Booka Gratis); dice la fecha del archivo (PG-B6) |
 
 `DELETION_WARNING` ya no se envía: desde la fase PG nada se borra por vencimiento. Los textos de
-`EXPIRED` e `INACTIVE` son una propuesta pendiente de revisión del usuario (P77 en
-`pending-questions.md`).
+`EXPIRED` e `INACTIVE` los aprobó el usuario el 2026-12-18 (P77 en `pending-questions.md`).
 
