@@ -107,7 +107,7 @@ func (s *Service) RunBilling(ctx context.Context) error {
 			errs = append(errs, fmt.Errorf("renew %s: %w", id, err))
 		}
 	}
-	errs = append(errs, s.trialNotices(ctx))
+	errs = append(errs, s.trialNotices(ctx), s.inactivity(ctx))
 	return errors.Join(errs...)
 }
 

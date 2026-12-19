@@ -63,6 +63,7 @@ type Tx interface {
 	MetricsTx
 	AcquisitionTx
 	ClinicalTx
+	InactivityTx
 }
 
 // Authorizer is the part of the identity contract these use cases need.

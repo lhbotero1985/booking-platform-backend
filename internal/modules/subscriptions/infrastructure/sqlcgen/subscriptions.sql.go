@@ -12,6 +12,67 @@ import (
 	"github.com/google/uuid"
 )
 
+const archiveInactive = `-- name: ArchiveInactive :execrows
+UPDATE subscriptions SET archived_at = $1::timestamptz
+WHERE business_id = $2 AND status = 'ACTIVE' AND plan_key = 'gratis' AND archived_at IS NULL
+  AND inactivity_notice_at <= $3::timestamptz AND last_member_access_at <= $4
+`
+
+type ArchiveInactiveParams struct {
+	At            time.Time
+	BusinessID    uuid.UUID
+	NoticedBefore time.Time
+	Before        time.Time
+}
+
+func (q *Queries) ArchiveInactive(ctx context.Context, arg ArchiveInactiveParams) (int64, error) {
+	result, err := q.db.Exec(ctx, archiveInactive,
+		arg.At,
+		arg.BusinessID,
+		arg.NoticedBefore,
+		arg.Before,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const archivesDue = `-- name: ArchivesDue :many
+SELECT business_id FROM subscriptions
+WHERE status = 'ACTIVE' AND plan_key = 'gratis' AND archived_at IS NULL
+  AND inactivity_notice_at <= $1::timestamptz AND last_member_access_at <= $2
+ORDER BY last_member_access_at
+LIMIT $3
+`
+
+type ArchivesDueParams struct {
+	NoticedBefore time.Time
+	Before        time.Time
+	MaxRows       int32
+}
+
+// PG-B6: noticed businesses on Booka Gratis no member entered since @before.
+func (q *Queries) ArchivesDue(ctx context.Context, arg ArchivesDueParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, archivesDue, arg.NoticedBefore, arg.Before, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var business_id uuid.UUID
+		if err := rows.Scan(&business_id); err != nil {
+			return nil, err
+		}
+		items = append(items, business_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deletionNoticesDue = `-- name: DeletionNoticesDue :many
 SELECT business_id FROM subscriptions
 WHERE deletion_notice_at IS NULL
@@ -125,6 +186,40 @@ func (q *Queries) ExpireDueTrials(ctx context.Context, arg ExpireDueTrialsParams
 	return items, nil
 }
 
+const inactivityNoticesDue = `-- name: InactivityNoticesDue :many
+SELECT business_id FROM subscriptions
+WHERE status = 'ACTIVE' AND plan_key = 'gratis' AND archived_at IS NULL AND inactivity_notice_at IS NULL
+  AND last_member_access_at <= $1
+ORDER BY last_member_access_at
+LIMIT $2
+`
+
+type InactivityNoticesDueParams struct {
+	Before  time.Time
+	MaxRows int32
+}
+
+// PG-B6: businesses on Booka Gratis no member entered since @before, not noticed yet.
+func (q *Queries) InactivityNoticesDue(ctx context.Context, arg InactivityNoticesDueParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, inactivityNoticesDue, arg.Before, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var business_id uuid.UUID
+		if err := rows.Scan(&business_id); err != nil {
+			return nil, err
+		}
+		items = append(items, business_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertPayment = `-- name: InsertPayment :exec
 
 INSERT INTO payments (id, business_id, reference, kind, plan_key, billing_period, price_minor, credit_applied_minor,
@@ -214,8 +309,9 @@ func (q *Queries) InsertPaymentEvent(ctx context.Context, arg InsertPaymentEvent
 
 const insertSubscription = `-- name: InsertSubscription :exec
 
-INSERT INTO subscriptions (business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, owner_id, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)
+INSERT INTO subscriptions (business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, owner_id, created_at, updated_at,
+    last_member_access_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $8)
 `
 
 type InsertSubscriptionParams struct {
@@ -325,6 +421,27 @@ SELECT pg_advisory_xact_lock(hashtextextended('subscriptions.trial:' || $1::uuid
 func (q *Queries) LockOwnerTrial(ctx context.Context, ownerID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, lockOwnerTrial, ownerID)
 	return err
+}
+
+const markInactivityNotice = `-- name: MarkInactivityNotice :one
+UPDATE subscriptions SET inactivity_notice_at = $1::timestamptz
+WHERE business_id = $2 AND status = 'ACTIVE' AND plan_key = 'gratis' AND archived_at IS NULL
+  AND inactivity_notice_at IS NULL AND last_member_access_at <= $3
+RETURNING last_member_access_at
+`
+
+type MarkInactivityNoticeParams struct {
+	At         time.Time
+	BusinessID uuid.UUID
+	Before     time.Time
+}
+
+// PG-B6: records the notice if the business still qualifies; returns its last member access.
+func (q *Queries) MarkInactivityNotice(ctx context.Context, arg MarkInactivityNoticeParams) (time.Time, error) {
+	row := q.db.QueryRow(ctx, markInactivityNotice, arg.At, arg.BusinessID, arg.Before)
+	var last_member_access_at time.Time
+	err := row.Scan(&last_member_access_at)
+	return last_member_access_at, err
 }
 
 const ownerHadTrial = `-- name: OwnerHadTrial :one
@@ -656,7 +773,8 @@ func (q *Queries) PurgesDue(ctx context.Context, arg PurgesDueParams) ([]uuid.UU
 const subscriptionByBusiness = `-- name: SubscriptionByBusiness :one
 SELECT business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, billing_period, period_start,
     period_end, period_amount_minor, credit_minor, payment_token, payment_method_label, renewal_failures, next_charge_at,
-    trial_notice_at, deletion_notice_at, cancel_at_period_end, created_at, updated_at, owner_id
+    trial_notice_at, deletion_notice_at, cancel_at_period_end, created_at, updated_at, owner_id,
+    last_member_access_at, inactivity_notice_at, archived_at
 FROM subscriptions
 WHERE business_id = $1
 `
@@ -683,6 +801,9 @@ type SubscriptionByBusinessRow struct {
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
 	OwnerID            *uuid.UUID
+	LastMemberAccessAt time.Time
+	InactivityNoticeAt *time.Time
+	ArchivedAt         *time.Time
 }
 
 func (q *Queries) SubscriptionByBusiness(ctx context.Context, businessID uuid.UUID) (SubscriptionByBusinessRow, error) {
@@ -710,6 +831,9 @@ func (q *Queries) SubscriptionByBusiness(ctx context.Context, businessID uuid.UU
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.OwnerID,
+		&i.LastMemberAccessAt,
+		&i.InactivityNoticeAt,
+		&i.ArchivedAt,
 	)
 	return i, err
 }
@@ -717,7 +841,8 @@ func (q *Queries) SubscriptionByBusiness(ctx context.Context, businessID uuid.UU
 const subscriptionByBusinessForUpdate = `-- name: SubscriptionByBusinessForUpdate :one
 SELECT business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, billing_period, period_start,
     period_end, period_amount_minor, credit_minor, payment_token, payment_method_label, renewal_failures, next_charge_at,
-    trial_notice_at, deletion_notice_at, cancel_at_period_end, created_at, updated_at, owner_id
+    trial_notice_at, deletion_notice_at, cancel_at_period_end, created_at, updated_at, owner_id,
+    last_member_access_at, inactivity_notice_at, archived_at
 FROM subscriptions
 WHERE business_id = $1
 FOR UPDATE
@@ -745,6 +870,9 @@ type SubscriptionByBusinessForUpdateRow struct {
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
 	OwnerID            *uuid.UUID
+	LastMemberAccessAt time.Time
+	InactivityNoticeAt *time.Time
+	ArchivedAt         *time.Time
 }
 
 func (q *Queries) SubscriptionByBusinessForUpdate(ctx context.Context, businessID uuid.UUID) (SubscriptionByBusinessForUpdateRow, error) {
@@ -772,6 +900,9 @@ func (q *Queries) SubscriptionByBusinessForUpdate(ctx context.Context, businessI
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.OwnerID,
+		&i.LastMemberAccessAt,
+		&i.InactivityNoticeAt,
+		&i.ArchivedAt,
 	)
 	return i, err
 }
@@ -779,7 +910,8 @@ func (q *Queries) SubscriptionByBusinessForUpdate(ctx context.Context, businessI
 const subscriptionsOf = `-- name: SubscriptionsOf :many
 SELECT business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, billing_period, period_start,
     period_end, period_amount_minor, credit_minor, payment_token, payment_method_label, renewal_failures, next_charge_at,
-    trial_notice_at, deletion_notice_at, cancel_at_period_end, created_at, updated_at, owner_id
+    trial_notice_at, deletion_notice_at, cancel_at_period_end, created_at, updated_at, owner_id,
+    last_member_access_at, inactivity_notice_at, archived_at
 FROM subscriptions
 WHERE business_id = ANY($1::uuid[])
 `
@@ -806,6 +938,9 @@ type SubscriptionsOfRow struct {
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
 	OwnerID            *uuid.UUID
+	LastMemberAccessAt time.Time
+	InactivityNoticeAt *time.Time
+	ArchivedAt         *time.Time
 }
 
 func (q *Queries) SubscriptionsOf(ctx context.Context, businessIds []uuid.UUID) ([]SubscriptionsOfRow, error) {
@@ -839,7 +974,58 @@ func (q *Queries) SubscriptionsOf(ctx context.Context, businessIds []uuid.UUID) 
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.OwnerID,
+			&i.LastMemberAccessAt,
+			&i.InactivityNoticeAt,
+			&i.ArchivedAt,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const touchMemberAccess = `-- name: TouchMemberAccess :many
+WITH prev AS (
+    SELECT p.business_id, p.archived_at FROM subscriptions p
+    WHERE p.business_id = ANY($2::uuid[])
+      AND (p.last_member_access_at < $3::timestamptz
+           OR p.inactivity_notice_at IS NOT NULL OR p.archived_at IS NOT NULL)
+    FOR UPDATE
+)
+UPDATE subscriptions s
+SET last_member_access_at = $1::timestamptz, inactivity_notice_at = NULL, archived_at = NULL
+FROM prev
+WHERE s.business_id = prev.business_id
+RETURNING s.business_id, (prev.archived_at IS NOT NULL)::bool AS was_archived
+`
+
+type TouchMemberAccessParams struct {
+	At          time.Time
+	BusinessIds []uuid.UUID
+	StaleBefore time.Time
+}
+
+type TouchMemberAccessRow struct {
+	BusinessID  uuid.UUID
+	WasArchived bool
+}
+
+// PG-B6: a member entered Booka: the inactivity count starts again and an archived business comes
+// back. At most one write an hour per business. Returns the businesses that were archived.
+func (q *Queries) TouchMemberAccess(ctx context.Context, arg TouchMemberAccessParams) ([]TouchMemberAccessRow, error) {
+	rows, err := q.db.Query(ctx, touchMemberAccess, arg.At, arg.BusinessIds, arg.StaleBefore)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TouchMemberAccessRow{}
+	for rows.Next() {
+		var i TouchMemberAccessRow
+		if err := rows.Scan(&i.BusinessID, &i.WasArchived); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

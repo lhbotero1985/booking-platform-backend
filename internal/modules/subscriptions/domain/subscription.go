@@ -61,6 +61,12 @@ type Subscription struct {
 	// OwnerID is the account that created the business (self-service or by the administrator);
 	// only written when the subscription is opened.
 	OwnerID *uuid.UUID
+	// Inactivity of Booka Gratis (phase PG, PG-B6): the last time a member entered Booka, the
+	// notice sent after 6 months without it and the archive after 12 (read-only here: written by
+	// their own statements). An archived business is not entitled.
+	LastMemberAccessAt *time.Time
+	InactivityNoticeAt *time.Time
+	ArchivedAt         *time.Time
 	// The paid period (ADR-0024): "" and nil without one. PeriodAmount is its full price (the base
 	// of the proration of a change); Credit the balance in favor of the business.
 	Period       Period
@@ -143,6 +149,9 @@ func NewPendingPayment(businessID, ownerID uuid.UUID, now time.Time) Subscriptio
 // Entitled reports whether the business may be visible and take bookings at now. A demo whose
 // end has passed is not entitled even before the hourly job marks it EXPIRED.
 func (s Subscription) Entitled(now time.Time) bool {
+	if s.ArchivedAt != nil { // phase PG: archived for inactivity
+		return false
+	}
 	switch s.Status {
 	case StatusActive, StatusPastDue:
 		return true
@@ -202,4 +211,30 @@ func (s *Subscription) SetPlan(key string, now time.Time) bool {
 	}
 	s.PlanKey, s.UpdatedAt = key, now
 	return true
+}
+
+// Inactivity of Booka Gratis (phase PG, PG-B6, decision D10).
+const (
+	// InactivityNoticeMonths without a member entering Booka bring the notice to the owners.
+	InactivityNoticeMonths = 6
+	// ArchiveMonths without a member entering Booka archive the business, ArchiveNoticeLead after
+	// the notice at least.
+	ArchiveMonths     = 12
+	ArchiveNoticeLead = 30 * 24 * time.Hour
+)
+
+// InactivityCutoffs returns, for a run at now, the last member access that brings the notice,
+// the one that archives, and the latest notice an archive needs.
+func InactivityCutoffs(now time.Time) (notice, archive, noticedBefore time.Time) {
+	return now.AddDate(0, -InactivityNoticeMonths, 0), now.AddDate(0, -ArchiveMonths, 0), now.Add(-ArchiveNoticeLead)
+}
+
+// ArchiveDate is when a business whose last member access was lastAccess, noticed at noticedAt,
+// will be archived if nobody enters.
+func ArchiveDate(lastAccess, noticedAt time.Time) time.Time {
+	at := lastAccess.AddDate(0, ArchiveMonths, 0)
+	if earliest := noticedAt.Add(ArchiveNoticeLead); at.Before(earliest) {
+		return earliest
+	}
+	return at
 }

@@ -122,6 +122,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	geographySvc := app.NewGeographyService(pool, identitySvc)
 	appVersionsHandler := appversionshttp.New(app.NewAppVersionsService(pool, identitySvc), logger, identityHandler.RequireAuth)
 	subscriptionsSvc := app.NewSubscriptionsService(pool, identitySvc)
+	identitySvc.SetMemberAccess(subscriptionsSvc) // phase PG (PG-B6): inactivity of Booka Gratis
 	businessesSvc := app.NewBusinessesService(pool, identitySvc, geographySvc, subscriptionsSvc)
 	professionalsSvc := app.NewProfessionalsService(pool, identitySvc)
 	catalogSvc := app.NewCatalogService(pool, identitySvc, businessesSvc, professionalsSvc)

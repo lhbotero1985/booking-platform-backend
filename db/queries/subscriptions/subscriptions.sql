@@ -1,20 +1,23 @@
 -- Subscriptions module (T4.3b, ADR-0018). One row per business.
 
 -- name: InsertSubscription :exec
-INSERT INTO subscriptions (business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, owner_id, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8);
+INSERT INTO subscriptions (business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, owner_id, created_at, updated_at,
+    last_member_access_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $8);
 
 -- name: SubscriptionByBusiness :one
 SELECT business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, billing_period, period_start,
     period_end, period_amount_minor, credit_minor, payment_token, payment_method_label, renewal_failures, next_charge_at,
-    trial_notice_at, deletion_notice_at, cancel_at_period_end, created_at, updated_at, owner_id
+    trial_notice_at, deletion_notice_at, cancel_at_period_end, created_at, updated_at, owner_id,
+    last_member_access_at, inactivity_notice_at, archived_at
 FROM subscriptions
 WHERE business_id = $1;
 
 -- name: SubscriptionByBusinessForUpdate :one
 SELECT business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, billing_period, period_start,
     period_end, period_amount_minor, credit_minor, payment_token, payment_method_label, renewal_failures, next_charge_at,
-    trial_notice_at, deletion_notice_at, cancel_at_period_end, created_at, updated_at, owner_id
+    trial_notice_at, deletion_notice_at, cancel_at_period_end, created_at, updated_at, owner_id,
+    last_member_access_at, inactivity_notice_at, archived_at
 FROM subscriptions
 WHERE business_id = $1
 FOR UPDATE;
@@ -52,7 +55,8 @@ RETURNING s.business_id;
 -- name: SubscriptionsOf :many
 SELECT business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, billing_period, period_start,
     period_end, period_amount_minor, credit_minor, payment_token, payment_method_label, renewal_failures, next_charge_at,
-    trial_notice_at, deletion_notice_at, cancel_at_period_end, created_at, updated_at, owner_id
+    trial_notice_at, deletion_notice_at, cancel_at_period_end, created_at, updated_at, owner_id,
+    last_member_access_at, inactivity_notice_at, archived_at
 FROM subscriptions
 WHERE business_id = ANY(sqlc.arg(business_ids)::uuid[]);
 
@@ -201,3 +205,47 @@ LIMIT sqlc.arg(max_rows);
 -- Phase PG (PG-B3): the businesses left EXPIRED or PENDING_PAYMENT from before Booka Gratis (the
 -- one-off conversion command).
 SELECT business_id FROM subscriptions WHERE status IN ('EXPIRED', 'PENDING_PAYMENT') ORDER BY business_id;
+
+-- name: InactivityNoticesDue :many
+-- PG-B6: businesses on Booka Gratis no member entered since @before, not noticed yet.
+SELECT business_id FROM subscriptions
+WHERE status = 'ACTIVE' AND plan_key = 'gratis' AND archived_at IS NULL AND inactivity_notice_at IS NULL
+  AND last_member_access_at <= @before
+ORDER BY last_member_access_at
+LIMIT @max_rows;
+
+-- name: MarkInactivityNotice :one
+-- PG-B6: records the notice if the business still qualifies; returns its last member access.
+UPDATE subscriptions SET inactivity_notice_at = sqlc.arg(at)::timestamptz
+WHERE business_id = @business_id AND status = 'ACTIVE' AND plan_key = 'gratis' AND archived_at IS NULL
+  AND inactivity_notice_at IS NULL AND last_member_access_at <= @before
+RETURNING last_member_access_at;
+
+-- name: ArchivesDue :many
+-- PG-B6: noticed businesses on Booka Gratis no member entered since @before.
+SELECT business_id FROM subscriptions
+WHERE status = 'ACTIVE' AND plan_key = 'gratis' AND archived_at IS NULL
+  AND inactivity_notice_at <= sqlc.arg(noticed_before)::timestamptz AND last_member_access_at <= @before
+ORDER BY last_member_access_at
+LIMIT @max_rows;
+
+-- name: ArchiveInactive :execrows
+UPDATE subscriptions SET archived_at = sqlc.arg(at)::timestamptz
+WHERE business_id = @business_id AND status = 'ACTIVE' AND plan_key = 'gratis' AND archived_at IS NULL
+  AND inactivity_notice_at <= sqlc.arg(noticed_before)::timestamptz AND last_member_access_at <= @before;
+
+-- name: TouchMemberAccess :many
+-- PG-B6: a member entered Booka: the inactivity count starts again and an archived business comes
+-- back. At most one write an hour per business. Returns the businesses that were archived.
+WITH prev AS (
+    SELECT p.business_id, p.archived_at FROM subscriptions p
+    WHERE p.business_id = ANY(sqlc.arg(business_ids)::uuid[])
+      AND (p.last_member_access_at < sqlc.arg(stale_before)::timestamptz
+           OR p.inactivity_notice_at IS NOT NULL OR p.archived_at IS NOT NULL)
+    FOR UPDATE
+)
+UPDATE subscriptions s
+SET last_member_access_at = sqlc.arg(at)::timestamptz, inactivity_notice_at = NULL, archived_at = NULL
+FROM prev
+WHERE s.business_id = prev.business_id
+RETURNING s.business_id, (prev.archived_at IS NOT NULL)::bool AS was_archived;

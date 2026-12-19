@@ -78,7 +78,10 @@ tags:
       visible with its limits; PG-B3). An ended demo or paid plan also goes down to Booka Gratis,
       never to `EXPIRED`, and nothing is deleted; the professionals beyond the free plan become
       inactive (the owner's profile, or the oldest, stays) without losing their appointments.
-      Legacy `PENDING_PAYMENT` and `EXPIRED` rows remain readable. Each business pays its own
+      Legacy `PENDING_PAYMENT` and `EXPIRED` rows remain readable. A business on Booka Gratis that
+      no member enters for 6 months gets an email to its owners; at 12 months it is archived (not
+      entitled: out of the search and its page is 404) and nothing is deleted; any member signing
+      in brings it back at once (PG-B6). Each business pays its own
       plan (`GET /plans`), which bounds its ACTIVE professionals. Payments arrive in phase 11B; meanwhile `PLATFORM_ADMIN` may extend
       demos, set the plan and activate a subscription as a courtesy.
   - name: Metrics

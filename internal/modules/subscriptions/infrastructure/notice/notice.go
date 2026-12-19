@@ -1,5 +1,5 @@
 // Package notice sends the subscription notices to the owners of a business by email (ADR-0025):
-// demo ending, charge failed, expired and deletion ahead.
+// demo ending, charge failed, down to Booka Gratis, renewal canceled and inactivity.
 package notice
 
 import (
@@ -82,6 +82,15 @@ func Build(kind string, b Business, date time.Time) (Message, error) {
 			Body: "Tu plan de " + n + " sigue activo hasta el " + d + " y no se te volverá a cobrar. Después tu negocio pasará a " +
 				"Booka Gratis. Si cambias de opinión, puedes reanudar la renovación desde el portal antes de esa fecha.",
 			Button: "Ver mi suscripción",
+		}, nil
+	case application.NoticeInactive: // phase PG (PG-B6): 6 months without a member entering
+		return Message{
+			Subject: n + " lleva 6 meses sin actividad en Booka",
+			Title:   "Tu negocio lleva 6 meses sin actividad",
+			Body: "Hace 6 meses nadie de " + n + " entra a Booka. Si nadie entra antes del " + d + ", el negocio se " +
+				"archivará: dejará de aparecer en la búsqueda y su página no estará disponible. No se borra nada: basta con " +
+				"entrar a Booka para que vuelva a estar visible.",
+			Button: "Entrar a Booka",
 		}, nil
 	case application.NoticeDeletionWarning:
 		return Message{

@@ -99,6 +99,7 @@ func newGeoServer(t *testing.T) geoEnv {
 	e.identity.SetClinicalAppointments(sched)     // CL6
 	LinkPatientCustomers(e.identity, sched, subs) // PC-C17
 	LinkPlanLimits(subs, profs)
+	e.identity.SetMemberAccess(subs) // phase PG (PG-B6)
 	LinkSubscriptionMetrics(subs, biz)
 	subs.SetClinicalProfiles(biz)
 	e.identity.SetClinicalBusinesses(biz)

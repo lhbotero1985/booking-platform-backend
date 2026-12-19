@@ -112,7 +112,8 @@ func toDomain(r sqlcgen.SubscriptionByBusinessRow) (domain.Subscription, error) 
 		PlanKey: deref(r.PlanKey), PaymentToken: deref(r.PaymentToken), PaymentMethodLabel: deref(r.PaymentMethodLabel),
 		RenewalFailures: int(r.RenewalFailures), NextChargeAt: r.NextChargeAt, TrialNoticeAt: r.TrialNoticeAt,
 		DeletionNoticeAt: r.DeletionNoticeAt, CancelAtPeriodEnd: r.CancelAtPeriodEnd, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
-		OwnerID: r.OwnerID,
+		OwnerID: r.OwnerID, LastMemberAccessAt: &r.LastMemberAccessAt, InactivityNoticeAt: r.InactivityNoticeAt,
+		ArchivedAt: r.ArchivedAt,
 	}
 	if r.BillingPeriod != nil {
 		if sub.Period, err = domain.ParsePeriod(*r.BillingPeriod); err != nil {
@@ -263,6 +264,41 @@ func (t *txStore) ExpireDueTrials(ctx context.Context, now time.Time, limit int)
 
 func (t *txStore) LegacyEndedSubscriptions(ctx context.Context) ([]uuid.UUID, error) {
 	return t.q.LegacyEndedSubscriptions(ctx)
+}
+
+func (t *txStore) InactivityNoticesDue(ctx context.Context, before time.Time, limit int) ([]uuid.UUID, error) {
+	return t.q.InactivityNoticesDue(ctx, sqlcgen.InactivityNoticesDueParams{Before: before, MaxRows: int32(limit)}) //nolint:gosec // small constant
+}
+
+func (t *txStore) MarkInactivityNotice(ctx context.Context, businessID uuid.UUID, at, before time.Time) (time.Time, bool, error) {
+	last, err := t.q.MarkInactivityNotice(ctx, sqlcgen.MarkInactivityNoticeParams{At: at, BusinessID: businessID, Before: before})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return time.Time{}, false, nil
+	}
+	return last, err == nil, err
+}
+
+func (t *txStore) ArchivesDue(ctx context.Context, before, noticedBefore time.Time, limit int) ([]uuid.UUID, error) {
+	return t.q.ArchivesDue(ctx, sqlcgen.ArchivesDueParams{NoticedBefore: noticedBefore, Before: before, MaxRows: int32(limit)}) //nolint:gosec // small constant
+}
+
+func (t *txStore) ArchiveInactive(ctx context.Context, businessID uuid.UUID, at, before, noticedBefore time.Time) (bool, error) {
+	n, err := t.q.ArchiveInactive(ctx, sqlcgen.ArchiveInactiveParams{At: at, BusinessID: businessID, NoticedBefore: noticedBefore, Before: before})
+	return n == 1, err
+}
+
+func (t *txStore) TouchMemberAccess(ctx context.Context, businessIDs []uuid.UUID, at, staleBefore time.Time) ([]uuid.UUID, error) {
+	rows, err := t.q.TouchMemberAccess(ctx, sqlcgen.TouchMemberAccessParams{At: at, BusinessIds: businessIDs, StaleBefore: staleBefore})
+	if err != nil {
+		return nil, err
+	}
+	var unarchived []uuid.UUID
+	for _, r := range rows {
+		if r.WasArchived {
+			unarchived = append(unarchived, r.BusinessID)
+		}
+	}
+	return unarchived, nil
 }
 
 func (t *txStore) AppendAudit(ctx context.Context, e *audit.Entry) error {

@@ -15,6 +15,9 @@ type Querier interface {
 	AllSubscriptions(ctx context.Context) ([]AllSubscriptionsRow, error)
 	// The approved payments decided before an instant, per business in order (the MRR series).
 	ApprovedLedgerBefore(ctx context.Context, endAt time.Time) ([]ApprovedLedgerBeforeRow, error)
+	ArchiveInactive(ctx context.Context, arg ArchiveInactiveParams) (int64, error)
+	// PG-B6: noticed businesses on Booka Gratis no member entered since @before.
+	ArchivesDue(ctx context.Context, arg ArchivesDueParams) ([]uuid.UUID, error)
 	// The businesses of the list that ever had the product (kept by the retention).
 	ClinicalBusinessesAmong(ctx context.Context, businessIds []uuid.UUID) ([]uuid.UUID, error)
 	// Booka Clínica product (C1.5, ADR-0034). Rows are never deleted.
@@ -34,6 +37,8 @@ type Querier interface {
 	FirstPaymentsByChannel(ctx context.Context, arg FirstPaymentsByChannelParams) ([]FirstPaymentsByChannelRow, error)
 	// Businesses whose first approved payment fell in the range (they became paying customers).
 	FirstPaymentsByPeriod(ctx context.Context, arg FirstPaymentsByPeriodParams) ([]FirstPaymentsByPeriodRow, error)
+	// PG-B6: businesses on Booka Gratis no member entered since @before, not noticed yet.
+	InactivityNoticesDue(ctx context.Context, arg InactivityNoticesDueParams) ([]uuid.UUID, error)
 	// The acquisition of businesses (task M3, ADR-0028): the channel of each business and the spend
 	// per month, channel and currency, which give the CAC. Also the history the MRR series reads.
 	InsertAcquisition(ctx context.Context, arg InsertAcquisitionParams) error
@@ -61,6 +66,8 @@ type Querier interface {
 	// The first real use of Booka Clinical included in the subscription (CL3): the row exists from then
 	// on (retention), marked included. Idempotent: 0 rows when it already was.
 	MarkClinicalIncluded(ctx context.Context, arg MarkClinicalIncludedParams) (int64, error)
+	// PG-B6: records the notice if the business still qualifies; returns its last member access.
+	MarkInactivityNotice(ctx context.Context, arg MarkInactivityNoticeParams) (time.Time, error)
 	// The businesses registered in the range per channel (UNKNOWN: created before 00039 or without
 	// answering).
 	NewBusinessesByChannel(ctx context.Context, arg NewBusinessesByChannelParams) ([]NewBusinessesByChannelRow, error)
@@ -90,6 +97,9 @@ type Querier interface {
 	SubscriptionByBusiness(ctx context.Context, businessID uuid.UUID) (SubscriptionByBusinessRow, error)
 	SubscriptionByBusinessForUpdate(ctx context.Context, businessID uuid.UUID) (SubscriptionByBusinessForUpdateRow, error)
 	SubscriptionsOf(ctx context.Context, businessIds []uuid.UUID) ([]SubscriptionsOfRow, error)
+	// PG-B6: a member entered Booka: the inactivity count starts again and an archived business comes
+	// back. At most one write an hour per business. Returns the businesses that were archived.
+	TouchMemberAccess(ctx context.Context, arg TouchMemberAccessParams) ([]TouchMemberAccessRow, error)
 	// The demos started in the range and how many of those businesses ever paid.
 	TrialCohortsByPeriod(ctx context.Context, arg TrialCohortsByPeriodParams) ([]TrialCohortsByPeriodRow, error)
 	TrialsEndingBy(ctx context.Context, arg TrialsEndingByParams) ([]uuid.UUID, error)

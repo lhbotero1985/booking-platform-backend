@@ -17,7 +17,8 @@ VALUES (@id, @business_id, @from_status, @to_status, @occurred_at);
 -- name: AllSubscriptions :many
 SELECT business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, billing_period, period_start,
     period_end, period_amount_minor, credit_minor, payment_token, payment_method_label, renewal_failures, next_charge_at,
-    trial_notice_at, deletion_notice_at, cancel_at_period_end, created_at, updated_at, owner_id
+    trial_notice_at, deletion_notice_at, cancel_at_period_end, created_at, updated_at, owner_id,
+    last_member_access_at, inactivity_notice_at, archived_at
 FROM subscriptions;
 
 -- name: LedgerByPeriod :many
