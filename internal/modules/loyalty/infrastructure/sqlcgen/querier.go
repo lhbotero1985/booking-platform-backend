@@ -22,6 +22,11 @@ type Querier interface {
 	// Loyalty programs (FID-1, ADR-0043). Always scoped by business.
 	ProgramByBusiness(ctx context.Context, businessID uuid.UUID) (LoyaltyProgram, error)
 	ProgramServices(ctx context.Context, businessID uuid.UUID) ([]ProgramServicesRow, error)
+	RedeemReward(ctx context.Context, arg RedeemRewardParams) (int64, error)
+	ReleaseReward(ctx context.Context, arg ReleaseRewardParams) (int64, error)
+	// The oldest available reward of the customer goes to the free appointment (FID-3); the card is
+	// already locked by the caller.
+	ReserveReward(ctx context.Context, arg ReserveRewardParams) (int64, error)
 	UpdateCard(ctx context.Context, arg UpdateCardParams) error
 	UpsertProgram(ctx context.Context, arg UpsertProgramParams) error
 }

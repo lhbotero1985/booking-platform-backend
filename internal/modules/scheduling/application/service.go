@@ -77,6 +77,8 @@ type Service struct {
 	d      Deps
 	events []contract.EventListener
 	plans  subscriptions.PlanFeatures // phase PG: the plan's caps (nil: none)
+	// rewards reserves the loyalty rewards of free appointments (FID-3; nil: not offered).
+	rewards contract.LoyaltyRewards
 	// digests sends the daily notice of the appointments left open (FID-2; nil: none).
 	digests DigestSender
 }

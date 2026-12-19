@@ -1,3 +1,15 @@
+## 2026-12-19 · FID-3 — Servicio gratis al reservar (`feature/loyalty-plan`)
+
+- Unitarias ✅: `TestRewardLifecycle` (sin programa / servicio no elegible / sin premio, apartar,
+  devolver al cancelar y con «No asistió», gastar al completar sin sello, programa pausado),
+  `TestBookWithLoyaltyReward` (sin enlace, premio rechazado deshace la reserva, precio 0 con
+  precio de lista, la llave de idempotencia distingue el premio), `TestServiceSnapshotFree`.
+- Contrato ✅: reserva manual con `useLoyaltyReward` sin programa → 409 `LOYALTY_SERVICE_NOT_ELIGIBLE`.
+- Integración ✅: `TestLoyaltyRewardsOnPostgres` (cliente y agenda piden el único premio a la vez:
+  gana una, la otra 409 y se deshace; `-count=3` estable).
+- Suite de integración completa ✅ (70 paquetes ok). `task check` ✅ (lint 0 issues; govulncheck
+  falló por DNS y pasó al reintentar); `task sqlc:check` ✅.
+
 ## 2026-12-19 · FID-2 — Sellos y aviso diario (`feature/loyalty-plan`)
 
 - Unitarias ✅: `TestCardAddStamp`/`Settle` (dominio), `TestStampsOfCompletedAppointments`,

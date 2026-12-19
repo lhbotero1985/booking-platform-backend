@@ -30,3 +30,25 @@ SELECT customer_id
 FROM loyalty_cards
 WHERE business_id = $1 AND stamps >= sqlc.arg(required)::integer
 ORDER BY customer_id;
+
+-- name: ReserveReward :execrows
+-- The oldest available reward of the customer goes to the free appointment (FID-3); the card is
+-- already locked by the caller.
+UPDATE loyalty_rewards
+SET status = 'RESERVED', appointment_id = sqlc.arg(appointment_id)::uuid, updated_at = sqlc.arg(now)::timestamptz
+WHERE id = (
+    SELECT r.id FROM loyalty_rewards r
+    WHERE r.business_id = sqlc.arg(business_id) AND r.customer_id = sqlc.arg(customer_id) AND r.status = 'AVAILABLE'
+    ORDER BY r.earned_at, r.id
+    LIMIT 1
+    FOR UPDATE);
+
+-- name: RedeemReward :execrows
+UPDATE loyalty_rewards
+SET status = 'REDEEMED', redeemed_at = sqlc.arg(now)::timestamptz, updated_at = sqlc.arg(now)::timestamptz
+WHERE business_id = sqlc.arg(business_id) AND appointment_id = sqlc.arg(appointment_id)::uuid AND status = 'RESERVED';
+
+-- name: ReleaseReward :execrows
+UPDATE loyalty_rewards
+SET status = 'AVAILABLE', appointment_id = NULL, updated_at = sqlc.arg(now)::timestamptz
+WHERE business_id = sqlc.arg(business_id) AND appointment_id = sqlc.arg(appointment_id)::uuid AND status = 'RESERVED';

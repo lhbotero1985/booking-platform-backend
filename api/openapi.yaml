@@ -3371,8 +3371,14 @@ paths:
         or 30 in total; cancelling one frees a place), 409 `PLAN_APPOINTMENT_LIMIT` (the
         business's plan, Booka Gratis, took its online appointments of the month: 50 created from
         the app or the assistant since the 1st in the business's time zone, cancelled ones
-        included; the public page shows `acceptingBookings: false`), 422 `PHONE_REQUIRED`, 503
-        `AGENDA_BUSY` (retry after `Retry-After`).
+        included; the public page shows `acceptingBookings: false`), 409
+        `LOYALTY_REWARD_UNAVAILABLE` / `LOYALTY_SERVICE_NOT_ELIGIBLE` (with `useLoyaltyReward`),
+        422 `PHONE_REQUIRED`, 503 `AGENDA_BUSY` (retry after `Retry-After`).
+
+        With `useLoyaltyReward: true` (FID-3, ADR-0043) the service is free: the customer's oldest
+        available reward of the business's loyalty program is reserved for the appointment, which
+        costs 0 (`loyaltyReward: true`, `listPriceMinor` the service's price). Completing it spends
+        the reward (and earns no stamp); canceling it or a no-show returns it.
       security:
         - bearerAuth: []
         - sessionCookie: []
@@ -3406,6 +3412,10 @@ paths:
                   type: string
                   format: date-time
                   description: A `startAt` returned by the availability.
+                useLoyaltyReward:
+                  type: boolean
+                  default: false
+                  description: Book the service for free with a loyalty reward (FID-3).
       responses:
         "201":
           description: The appointment (also on an idempotent replay).
@@ -3687,6 +3697,10 @@ paths:
                 confirmed:
                   type: boolean
                   default: true
+                useLoyaltyReward:
+                  type: boolean
+                  default: false
+                  description: Book it for free with a loyalty reward of the customer (FID-3).
       responses:
         "201":
           description: The appointment (also on an idempotent replay).
@@ -11343,7 +11357,7 @@ components:
       type: object
       additionalProperties: false
       required: [id, professionalId, professionalName, professionalPhotoUrl, serviceId, serviceName,
-                 durationMinutes, priceMinor, listPriceMinor, discountPercent, currency, startAt, endAt, startLocal, status, customer,
+                 durationMinutes, priceMinor, listPriceMinor, discountPercent, loyaltyReward, currency, startAt, endAt, startLocal, status, customer,
                  needsReassignment, createdAt]
       properties:
         id:
@@ -11380,6 +11394,9 @@ components:
           type: integer
           minimum: 0
           maximum: 90
+        loyaltyReward:
+          description: The free service of a loyalty reward (FID-3); then priceMinor is 0 and listPriceMinor the service's price.
+          type: boolean
         currency:
           type: string
         startAt:
@@ -11421,7 +11438,7 @@ components:
       type: object
       additionalProperties: false
       required: [id, professionalId, professionalName, professionalPhotoUrl, serviceId, serviceName,
-                 durationMinutes, priceMinor, listPriceMinor, discountPercent, currency, startAt, endAt, startLocal, status, customer,
+                 durationMinutes, priceMinor, listPriceMinor, discountPercent, loyaltyReward, currency, startAt, endAt, startLocal, status, customer,
                  needsReassignment, createdAt, timeZone, version, customerReschedules, cancelledAt, cancelReason,
                  cancelledBy]
       properties:
@@ -11459,6 +11476,9 @@ components:
           type: integer
           minimum: 0
           maximum: 90
+        loyaltyReward:
+          description: The free service of a loyalty reward (FID-3); then priceMinor is 0 and listPriceMinor the service's price.
+          type: boolean
         currency:
           type: string
         startAt:
@@ -11515,7 +11535,7 @@ components:
     MyAppointment:
       type: object
       additionalProperties: false
-      required: [id, business, professional, serviceId, serviceName, durationMinutes, priceMinor, listPriceMinor, discountPercent, currency,
+      required: [id, business, professional, serviceId, serviceName, durationMinutes, priceMinor, listPriceMinor, discountPercent, loyaltyReward, currency,
                  startAt, endAt, startLocal, status, customerReschedules, createdAt, review, reviewableUntil]
       properties:
         review:
@@ -11584,6 +11604,9 @@ components:
           type: integer
           minimum: 0
           maximum: 90
+        loyaltyReward:
+          description: The free service of a loyalty reward (FID-3); then priceMinor is 0 and listPriceMinor the service's price.
+          type: boolean
         currency:
           type: string
         startAt:
@@ -11655,7 +11678,7 @@ components:
     Appointment:
       type: object
       additionalProperties: false
-      required: [id, businessId, professionalId, serviceId, serviceName, durationMinutes, priceMinor, listPriceMinor, discountPercent,
+      required: [id, businessId, professionalId, serviceId, serviceName, durationMinutes, priceMinor, listPriceMinor, discountPercent, loyaltyReward,
                  currency, startAt, endAt, status, customerName, version, customerReschedules,
                  cancelledAt, cancelReason, cancelledBy, createdAt]
       properties:
@@ -11689,6 +11712,9 @@ components:
           type: integer
           minimum: 0
           maximum: 90
+        loyaltyReward:
+          description: The free service of a loyalty reward (FID-3); then priceMinor is 0 and listPriceMinor the service's price.
+          type: boolean
         currency:
           type: string
           pattern: "^[A-Z]{3}$"
@@ -12623,7 +12649,9 @@ components:
         images (`PORTFOLIO_FULL`), the start time is not
         available (`SLOT_UNAVAILABLE`), the customer holds the maximum of upcoming appointments
         (`ACTIVE_APPOINTMENTS_LIMIT`), the business took its plan's online appointments of the month
-        (`PLAN_APPOINTMENT_LIMIT`), or an appointment change is not allowed
+        (`PLAN_APPOINTMENT_LIMIT`), the customer has no loyalty reward available
+        (`LOYALTY_REWARD_UNAVAILABLE`) or the loyalty program does not give that service for free
+        (`LOYALTY_SERVICE_NOT_ELIGIBLE`), or an appointment change is not allowed
         (`INVALID_TRANSITION`, `TOO_EARLY`, `APPOINTMENT_STARTED`, `CUTOFF_PASSED`,
         `RESCHEDULE_LIMIT_REACHED`, `APPOINTMENT_CHANGED`), or the appointment cannot be reviewed
         (`NOT_REVIEWABLE`: not COMPLETED; `REVIEW_WINDOW_CLOSED`: more than 30 days after it), or an absence or weekly schedule would break active appointments

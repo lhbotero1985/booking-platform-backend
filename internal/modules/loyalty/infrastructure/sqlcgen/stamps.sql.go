@@ -139,6 +139,79 @@ func (q *Queries) LockCard(ctx context.Context, arg LockCardParams) (LoyaltyCard
 	return i, err
 }
 
+const redeemReward = `-- name: RedeemReward :execrows
+UPDATE loyalty_rewards
+SET status = 'REDEEMED', redeemed_at = $1::timestamptz, updated_at = $1::timestamptz
+WHERE business_id = $2 AND appointment_id = $3::uuid AND status = 'RESERVED'
+`
+
+type RedeemRewardParams struct {
+	Now           time.Time
+	BusinessID    uuid.UUID
+	AppointmentID uuid.UUID
+}
+
+func (q *Queries) RedeemReward(ctx context.Context, arg RedeemRewardParams) (int64, error) {
+	result, err := q.db.Exec(ctx, redeemReward, arg.Now, arg.BusinessID, arg.AppointmentID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const releaseReward = `-- name: ReleaseReward :execrows
+UPDATE loyalty_rewards
+SET status = 'AVAILABLE', appointment_id = NULL, updated_at = $1::timestamptz
+WHERE business_id = $2 AND appointment_id = $3::uuid AND status = 'RESERVED'
+`
+
+type ReleaseRewardParams struct {
+	Now           time.Time
+	BusinessID    uuid.UUID
+	AppointmentID uuid.UUID
+}
+
+func (q *Queries) ReleaseReward(ctx context.Context, arg ReleaseRewardParams) (int64, error) {
+	result, err := q.db.Exec(ctx, releaseReward, arg.Now, arg.BusinessID, arg.AppointmentID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const reserveReward = `-- name: ReserveReward :execrows
+UPDATE loyalty_rewards
+SET status = 'RESERVED', appointment_id = $1::uuid, updated_at = $2::timestamptz
+WHERE id = (
+    SELECT r.id FROM loyalty_rewards r
+    WHERE r.business_id = $3 AND r.customer_id = $4 AND r.status = 'AVAILABLE'
+    ORDER BY r.earned_at, r.id
+    LIMIT 1
+    FOR UPDATE)
+`
+
+type ReserveRewardParams struct {
+	AppointmentID uuid.UUID
+	Now           time.Time
+	BusinessID    uuid.UUID
+	CustomerID    uuid.UUID
+}
+
+// The oldest available reward of the customer goes to the free appointment (FID-3); the card is
+// already locked by the caller.
+func (q *Queries) ReserveReward(ctx context.Context, arg ReserveRewardParams) (int64, error) {
+	result, err := q.db.Exec(ctx, reserveReward,
+		arg.AppointmentID,
+		arg.Now,
+		arg.BusinessID,
+		arg.CustomerID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const updateCard = `-- name: UpdateCard :exec
 UPDATE loyalty_cards
 SET stamps = $3, total_stamps = $4, updated_at = $5

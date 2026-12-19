@@ -7,7 +7,6 @@ package application
 
 import (
 	"context"
-
 	"time"
 
 	"github.com/google/uuid"
@@ -29,15 +28,36 @@ type StampsTx interface {
 	InsertRewards(ctx context.Context, businessID, customerID uuid.UUID, n int, now time.Time) error
 	// CardsReaching lists the customers whose card in progress has at least required stamps.
 	CardsReaching(ctx context.Context, businessID uuid.UUID, required int) ([]uuid.UUID, error)
+	// ReserveReward gives the customer's oldest AVAILABLE reward to the appointment (RESERVED);
+	// false when there is none.
+	ReserveReward(ctx context.Context, businessID, customerID, appointmentID uuid.UUID, now time.Time) (bool, error)
+	// RedeemReward spends the reward RESERVED for the appointment; false when it has none.
+	RedeemReward(ctx context.Context, businessID, appointmentID uuid.UUID, now time.Time) (bool, error)
+	// ReleaseReward returns the reward RESERVED for the appointment (AVAILABLE again), if any.
+	ReleaseReward(ctx context.Context, businessID, appointmentID uuid.UUID, now time.Time) error
 }
 
-// AppointmentEventRecorded implements scheduling.EventListener: a completed appointment adds a
-// stamp. Runs inside the appointment's transaction (ctx carries it).
+// AppointmentEventRecorded implements scheduling.EventListener. Runs inside the appointment's
+// transaction (ctx carries it): a completed appointment spends its reserved reward (a free
+// appointment earns no stamp) or adds a stamp; a canceled one or a no-show returns its reward
+// (D4).
 func (s *Service) AppointmentEventRecorded(ctx context.Context, e scheduling.AppointmentEvent) error {
-	if e.Type != scheduling.EventCompleted || e.CustomerID == uuid.Nil {
+	switch e.Type {
+	case scheduling.EventCancelled, scheduling.EventNoShow:
+		return s.store.WithinTx(ctx, func(ctx context.Context, tx Tx) error {
+			return tx.ReleaseReward(ctx, e.BusinessID, e.AppointmentID, s.clock.Now())
+		})
+	case scheduling.EventCompleted:
+	default:
 		return nil
 	}
 	return s.store.WithinTx(ctx, func(ctx context.Context, tx Tx) error {
+		if redeemed, err := tx.RedeemReward(ctx, e.BusinessID, e.AppointmentID, s.clock.Now()); err != nil || redeemed {
+			return err
+		}
+		if e.CustomerID == uuid.Nil {
+			return nil
+		}
 		prog, ok, err := tx.ProgramByBusiness(ctx, e.BusinessID)
 		if err != nil || !ok || !prog.Earns(e.ServiceID) {
 			return err
@@ -88,4 +108,36 @@ func settleCards(ctx context.Context, tx Tx, prog domain.Program, now time.Time)
 	return nil
 }
 
-var _ scheduling.EventListener = (*Service)(nil)
+// ReserveReward implements scheduling.LoyaltyRewards (FID-3): the free appointment just booked
+// takes the customer's oldest available reward, inside the booking's transaction. Errors:
+// scheduling.ErrLoyaltyServiceNotEligible (no program or the service is not given for free),
+// scheduling.ErrLoyaltyRewardUnavailable. A paused program still honors its rewards.
+func (s *Service) ReserveReward(ctx context.Context, businessID, customerID, serviceID, appointmentID uuid.UUID) error {
+	return s.store.WithinTx(ctx, func(ctx context.Context, tx Tx) error {
+		prog, ok, err := tx.ProgramByBusiness(ctx, businessID)
+		if err != nil {
+			return err
+		}
+		if !ok || !prog.Rewards(serviceID) {
+			return scheduling.ErrLoyaltyServiceNotEligible
+		}
+		now := s.clock.Now()
+		// The card's lock serializes two bookings of the same customer: one reward, one booking.
+		if _, err := tx.LockCard(ctx, businessID, customerID, now); err != nil {
+			return err
+		}
+		reserved, err := tx.ReserveReward(ctx, businessID, customerID, appointmentID, now)
+		if err != nil {
+			return err
+		}
+		if !reserved {
+			return scheduling.ErrLoyaltyRewardUnavailable
+		}
+		return nil
+	})
+}
+
+var (
+	_ scheduling.EventListener  = (*Service)(nil)
+	_ scheduling.LoyaltyRewards = (*Service)(nil)
+)

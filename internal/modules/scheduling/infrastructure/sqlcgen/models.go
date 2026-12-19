@@ -39,6 +39,7 @@ type Appointment struct {
 	ListPriceMinor      int64
 	DiscountPercent     int16
 	CreatedVia          string
+	LoyaltyReward       bool
 }
 
 type AppointmentEvent struct {

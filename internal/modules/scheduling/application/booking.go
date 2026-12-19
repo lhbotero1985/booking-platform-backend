@@ -89,11 +89,17 @@ type BookingInput struct {
 	BusinessID, ServiceID, ProfessionalID uuid.UUID
 	Start                                 time.Time
 	IdempotencyKey                        string
+	// UseLoyaltyReward books the service for free with a reward of the business's loyalty
+	// program (FID-3).
+	UseLoyaltyReward bool
 }
 
 func (in BookingInput) fingerprint() string {
 	sum := sha256.Sum256([]byte(in.BusinessID.String() + "|" + in.ServiceID.String() + "|" +
 		in.ProfessionalID.String() + "|" + in.Start.UTC().Format(time.RFC3339Nano)))
+	if in.UseLoyaltyReward {
+		return hex.EncodeToString(sum[:]) + "|reward"
+	}
 	return hex.EncodeToString(sum[:])
 }
 
@@ -184,14 +190,17 @@ func (s *Service) Book(ctx context.Context, p identity.Principal, in BookingInpu
 			return err
 		}
 		a, err := domain.NewAppointment(uuid.Must(uuid.NewV7()), pol.BusinessID, in.ProfessionalID,
-			domain.ServiceSnapshot{ServiceID: in.ServiceID, Name: svc.Name, DurationMinutes: svc.DurationMinutes, PriceMinor: svc.PriceMinor, Currency: svc.Currency,
-				ListPriceMinor: svc.ListPriceMinor, DiscountPercent: svc.DiscountPercent},
+			snapshotFor(domain.ServiceSnapshot{ServiceID: in.ServiceID, Name: svc.Name, DurationMinutes: svc.DurationMinutes, PriceMinor: svc.PriceMinor, Currency: svc.Currency,
+				ListPriceMinor: svc.ListPriceMinor, DiscountPercent: svc.DiscountPercent}, in.UseLoyaltyReward),
 			domain.Customer{CustomerID: record, UserID: p.UserID, Name: customer.FullName, Phone: customer.Phone},
 			in.Start, time.Duration(pol.BufferMinutes)*time.Minute, p.UserID, domain.ViaApp, now)
 		if err != nil {
 			return err
 		}
 		if err := tx.InsertAppointment(ctx, a); err != nil {
+			return err
+		}
+		if err := s.reserveReward(ctx, a); err != nil {
 			return err
 		}
 		if err := s.record(ctx, tx, a, createdEvent(a, p.UserID, domain.ActorCustomer, now)); err != nil {

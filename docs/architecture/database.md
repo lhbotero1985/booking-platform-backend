@@ -283,6 +283,14 @@ loyalty_rewards (id, business_id, customer_id → loyalty_cards CASCADE, status
     -- CASCADE hacia appointments porque la purga de un negocio borra las citas antes que los clientes.
 ```
 
+Servicio gratis de un premio (00074, FID-3, ADR-0043):
+```sql
+appointments.loyalty_reward boolean NOT NULL DEFAULT false
+-- CHECK appointments_loyalty_reward_free: con premio, price_minor = 0 y discount_percent = 0;
+-- appointments_discount_valid admite list_price_minor > price_minor cuando es premio (guarda el
+-- precio del servicio para mostrar el ahorro y medir el programa).
+```
+
 Aviso diario de citas sin cerrar (00073, FID-2, P80):
 ```sql
 staff_digests (PK (business_id, professional_id, local_date) → professionals CASCADE,

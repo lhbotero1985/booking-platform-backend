@@ -51,3 +51,18 @@ func (t *txStore) InsertRewards(ctx context.Context, businessID, customerID uuid
 func (t *txStore) CardsReaching(ctx context.Context, businessID uuid.UUID, required int) ([]uuid.UUID, error) {
 	return t.q.CardsReaching(ctx, sqlcgen.CardsReachingParams{BusinessID: businessID, Required: int32(required)}) //nolint:gosec // 2–50
 }
+
+func (t *txStore) ReserveReward(ctx context.Context, businessID, customerID, appointmentID uuid.UUID, now time.Time) (bool, error) {
+	n, err := t.q.ReserveReward(ctx, sqlcgen.ReserveRewardParams{BusinessID: businessID, CustomerID: customerID, AppointmentID: appointmentID, Now: now})
+	return n == 1, err
+}
+
+func (t *txStore) RedeemReward(ctx context.Context, businessID, appointmentID uuid.UUID, now time.Time) (bool, error) {
+	n, err := t.q.RedeemReward(ctx, sqlcgen.RedeemRewardParams{BusinessID: businessID, AppointmentID: appointmentID, Now: now})
+	return n == 1, err
+}
+
+func (t *txStore) ReleaseReward(ctx context.Context, businessID, appointmentID uuid.UUID, now time.Time) error {
+	_, err := t.q.ReleaseReward(ctx, sqlcgen.ReleaseRewardParams{BusinessID: businessID, AppointmentID: appointmentID, Now: now})
+	return err
+}

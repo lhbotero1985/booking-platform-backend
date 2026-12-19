@@ -104,6 +104,7 @@ func (t *txStore) InsertAppointment(ctx context.Context, a domain.Appointment) e
 		ListPriceMinor: a.Service.ListPrice(), DiscountPercent: int16(a.Service.DiscountPercent), //nolint:gosec // 0..90
 		CreatedBy: optional(a.CreatedBy), CreatedVia: string(a.CreatedVia), CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt,
 		CancelledAt: optionalTime(a.CancelledAt), CancelReason: optionalText(a.CancelReason), CancelledBy: optionalText(string(a.CancelledBy)),
+		LoyaltyReward: a.Service.LoyaltyReward,
 	})
 	if db.IsExclusionViolation(err) {
 		return errors.Join(application.ErrSlotUnavailable, err)
@@ -214,7 +215,7 @@ func toAppointment(r sqlcgen.Appointment) domain.Appointment {
 	return domain.Appointment{
 		ID: r.ID, BusinessID: r.BusinessID, ProfessionalID: r.ProfessionalID,
 		Service: domain.ServiceSnapshot{ServiceID: r.ServiceID, Name: r.ServiceName, DurationMinutes: int(r.DurationMinutes),
-			PriceMinor: r.PriceMinor, Currency: r.Currency, ListPriceMinor: r.ListPriceMinor, DiscountPercent: int(r.DiscountPercent)},
+			PriceMinor: r.PriceMinor, Currency: r.Currency, ListPriceMinor: r.ListPriceMinor, DiscountPercent: int(r.DiscountPercent), LoyaltyReward: r.LoyaltyReward},
 		Customer: domain.Customer{CustomerID: record, UserID: customer, Name: r.CustomerName, Phone: r.CustomerPhone},
 		Start:    r.StartAt.UTC(), End: r.EndAt.UTC(), Buffer: time.Duration(r.BufferMinutes) * time.Minute,
 		Status: domain.Status(r.Status), Version: int(r.Version), CreatedBy: deref(r.CreatedBy), CreatedVia: domain.CreatedVia(r.CreatedVia),

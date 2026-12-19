@@ -2922,3 +2922,22 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - **Limitación conocida:** las citas que terminan después de las 20:00 no entran en el aviso de
   ese día.
 - **Sigue:** FID-3 (pedir el servicio gratis al reservar).
+
+## 2026-12-19 · FID-3 — Pedir el servicio gratis al reservar
+
+- **Estado:** ✅ en `feature/loyalty-plan` (se acumula para el PR a `qa`).
+- **Hecho:**
+  - Migración 00074: `appointments.loyalty_reward`; la cita gratis cuesta 0 y guarda el precio de
+    lista.
+  - `useLoyaltyReward` en `POST /api/v1/appointments` (cliente) y en la reserva manual de la
+    agenda; respuesta `loyaltyReward` en las citas (cliente, agenda, detalle, mis citas).
+  - Contrato nuevo `scheduling.LoyaltyRewards`: `loyalty` aparta el premio más antiguo en la misma
+    transacción (409 `LOYALTY_REWARD_UNAVAILABLE` / `LOYALTY_SERVICE_NOT_ELIGIBLE`).
+  - Al completar se gasta y no suma sello; al cancelar o con «No asistió» se devuelve.
+    Reprogramar conserva el premio (es la misma cita).
+- **Pruebas:** unitarias (`TestRewardLifecycle`, `TestBookWithLoyaltyReward`,
+  `TestServiceSnapshotFree`), contrato (409 sin programa), integración
+  `TestLoyaltyRewardsOnPostgres` con la reserva del cliente y la de la agenda a la vez (gana una;
+  repetida 3 veces). `task check` ✅.
+- **Pendiente:** el asistente de WhatsApp aún no ofrece el premio (FID-6).
+- **Sigue:** FID-4 (vista del cliente, tarjeta en la ficha y ajuste manual, página pública).

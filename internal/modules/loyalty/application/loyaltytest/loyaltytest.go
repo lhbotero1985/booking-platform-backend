@@ -210,3 +210,32 @@ func (i *Identity) RequireBusinessRole(_ context.Context, p identity.Principal, 
 	}
 	return identity.CheckBusinessRole(ms, businessID, allowed...)
 }
+
+func (t *tx) ReserveReward(_ context.Context, businessID, customerID, appointmentID uuid.UUID, _ time.Time) (bool, error) {
+	for i, r := range t.data.rewards {
+		if r.BusinessID == businessID && r.CustomerID == customerID && r.Status == "AVAILABLE" {
+			t.data.rewards[i].Status, t.data.rewards[i].AppointmentID = "RESERVED", appointmentID
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (t *tx) RedeemReward(_ context.Context, businessID, appointmentID uuid.UUID, now time.Time) (bool, error) {
+	for i, r := range t.data.rewards {
+		if r.BusinessID == businessID && r.AppointmentID == appointmentID && r.Status == "RESERVED" {
+			t.data.rewards[i].Status, t.data.rewards[i].RedeemedAt = "REDEEMED", &now
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (t *tx) ReleaseReward(_ context.Context, businessID, appointmentID uuid.UUID, _ time.Time) error {
+	for i, r := range t.data.rewards {
+		if r.BusinessID == businessID && r.AppointmentID == appointmentID && r.Status == "RESERVED" {
+			t.data.rewards[i].Status, t.data.rewards[i].AppointmentID = "AVAILABLE", uuid.Nil
+		}
+	}
+	return nil
+}
