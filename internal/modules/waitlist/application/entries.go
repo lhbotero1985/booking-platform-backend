@@ -94,6 +94,34 @@ func (s *Service) StaffAdd(ctx context.Context, p identity.Principal, in JoinInp
 	return describe(entry, b, off, contact.Name, contact.Phone), nil
 }
 
+// JoinForAssistant puts a customer of the business on the waitlist from the WhatsApp assistant
+// (LE-5): the customer accepted its proposal with a button, from the number of the record. No
+// principal: the caller proved it. Same rules and errors as Join.
+func (s *Service) JoinForAssistant(ctx context.Context, in JoinInput) (View, error) {
+	if err := validateJoin(in); err != nil {
+		return View{}, err
+	}
+	if in.CustomerID == uuid.Nil {
+		return View{}, &ValidationError{Fields: []FieldError{{"customerId", CodeRequired}}}
+	}
+	contact, err := s.customers.CustomerContact(ctx, in.BusinessID, in.CustomerID)
+	if errors.Is(err, scheduling.ErrCustomerNotFound) {
+		return View{}, ErrNotFound
+	}
+	if err != nil {
+		return View{}, err
+	}
+	b, off, entry, err := s.prepare(ctx, in, domain.SourceAssistant)
+	if err != nil {
+		return View{}, err
+	}
+	entry.CustomerID, entry.UserID = in.CustomerID, contact.UserID
+	if err := s.insert(ctx, entry, nil); err != nil {
+		return View{}, err
+	}
+	return describe(entry, b, off, contact.Name, contact.Phone), nil
+}
+
 func validateJoin(in JoinInput) error {
 	var verr ValidationError
 	if in.BusinessID == uuid.Nil {

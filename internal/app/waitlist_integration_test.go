@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 
+	assistantapp "github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/application"
 	notifdomain "github.com/lhbotero1985/booking-platform-backend/internal/modules/notifications/domain"
 	schedapp "github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/application"
 	waitapp "github.com/lhbotero1985/booking-platform-backend/internal/modules/waitlist/application"
@@ -294,5 +295,45 @@ func TestWaitlistWavesOnPostgres(t *testing.T) {
 	w.clk.Advance(waitdomain.WaveWait)
 	if offered, err := w.wl.Match(ctx, w.biz); err != nil || offered != 1 {
 		t.Errorf("second wave: %d %v", offered, err)
+	}
+}
+
+// TestAssistantWaitlistOnPostgres (LE-5): the WhatsApp assistant's accepted proposal finds or
+// creates the number's customer and joins with source ASSISTANT; the waitlist's refusals become
+// the assistant's.
+func TestAssistantWaitlistOnPostgres(t *testing.T) {
+	ctx := t.Context()
+	w := newWaitWorld(t)
+	aw := AssistantWaitlist{Scheduling: w.sched, Waitlist: w.wl}
+	req := assistantapp.WaitlistRequest{BusinessID: w.biz, ServiceID: w.svc, Phone: "+573005550101", Name: "Laura Gómez",
+		Date: "2030-03-05", Window: "MORNING"}
+	if err := aw.Join(ctx, req); !errors.Is(err, assistantapp.ErrWaitlistSlotsAvailable) {
+		t.Fatalf("free day: %v", err)
+	}
+	ana := w.customer(t)
+	for i, h := range [][2]int{{9, 0}, {9, 40}, {10, 20}, {11, 0}} {
+		if _, err := w.sched.Book(ctx, ana, w.in(w.at(h[0], h[1]), "asis-ana-000"+string(rune('1'+i)))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	noName := req
+	noName.Phone, noName.Name = "+573005550102", ""
+	if err := aw.Join(ctx, noName); !errors.Is(err, assistantapp.ErrInvalidName) {
+		t.Errorf("new number without a name: %v", err)
+	}
+	if err := aw.Join(ctx, req); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, w.pool, `SELECT count(*) FROM waitlist_entries e JOIN customers c ON c.business_id = e.business_id AND c.id = e.customer_id
+		WHERE e.business_id = $1 AND e.source = 'ASSISTANT' AND e.user_id IS NULL AND c.full_name = 'Laura Gómez'`, w.biz); n != 1 {
+		t.Errorf("assistant entries %d", n)
+	}
+	if err := aw.Join(ctx, req); !errors.Is(err, assistantapp.ErrWaitlistDuplicate) {
+		t.Errorf("duplicate: %v", err)
+	}
+	gone := req
+	gone.ServiceID = uuid.Must(uuid.NewV7())
+	if err := aw.Join(ctx, gone); !errors.Is(err, assistantapp.ErrNotBookable) {
+		t.Errorf("unknown service: %v", err)
 	}
 }

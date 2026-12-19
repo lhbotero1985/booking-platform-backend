@@ -102,6 +102,8 @@ type Service struct {
 	transcriber Transcriber
 	// loyalty: nil when the model knows nothing of the loyalty program (FID-6).
 	loyalty Loyalty
+	// waitlist: nil when the model does not offer the waitlist (LE-5).
+	waitlist Waitlist
 	// plans: the assistant messages of each plan (phase PG); nil applies no caps.
 	plans subscriptions.PlanFeatures
 }
@@ -131,6 +133,10 @@ func NewService(d Deps) *Service {
 // SetLoyalty lets the model explain the business's stamp card, read the customer's card and book
 // the free service of a reward (FID-6). Wiring only, before serving.
 func (s *Service) SetLoyalty(l Loyalty) { s.loyalty = l }
+
+// SetWaitlist lets the model offer the waitlist of a full day (LE-5, ADR-0044). Wiring only,
+// before serving.
+func (s *Service) SetWaitlist(w Waitlist) { s.waitlist = w }
 
 // Field error codes (Problem.errors[].message).
 const (

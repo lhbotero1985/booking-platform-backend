@@ -3056,3 +3056,27 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   El código la usa en lugar de `premio_fidelidad` (`whatsapp/templates.go`, `TestTemplates`).
 - **Sigue:** prueba del asistente con premio en un número
   real; PR a `qa`, luego `qa` → `main` y `release-prod` (con autorización).
+
+### 2026-12-19 · LE — Lista de espera (backend, LE-0 a LE-7 local)
+
+- **Estado:** ✅ Backend completo en `feature/waitlist`; falta PR a `qa` (autorizado) y prueba en QA.
+- **Plan y decisiones:** `docs/plan/waitlist-plan.md` (D1–D9 aprobadas por el usuario), ADR-0044.
+- **Hecho:**
+  - LE-1/LE-4: módulo `waitlist` (dominio, aplicación, Postgres, HTTP), migración 00078; endpoints del
+    cliente (`/api/v1/me/waitlist`) y del personal (`/api/v1/business/{businessId}/waitlist`).
+  - LE-2: scheduling avisa de cancelaciones, cambios de hora y de profesional en la transacción; trabajo
+    `waitlist.match` por negocio con turnos de 3 cada 30 min; BOOKED al reservar; vencimiento y retención
+    de 30 días cada hora.
+  - LE-3: aviso `WAITLIST_SLOT_AVAILABLE` (migración 00079): correo, WhatsApp (Meta `horario_disponible`,
+    Evolution texto), sin WhatsApp de 21:00 a 7:00, tope del plan y preferencias; enlace a la página del
+    negocio con `date`, `professionalId` y `serviceId`.
+  - LE-5: asistente de WhatsApp con `proponer_lista_espera` y propuesta `WAITLIST` (migración 00080);
+    al aceptar se busca o crea el cliente del número y se anota con origen `ASSISTANT`.
+  - LE-6: cifras del dueño, OpenAPI, pruebas de contrato, de aislamiento y de integración; borrado de
+    cuenta elimina ofertas y anotaciones propias.
+  - Prompt del frontend: `docs/plan/waitlist-frontend-prompt.md`.
+- **Pruebas:** `task check` ✅; integración de waitlist y del asistente ✅; suite de integración completa
+  y smoke de DEV (41/41) — ver `test-results.md`.
+- **Pendiente:** P82 (textos y plantilla `horario_disponible`, con confirmación del usuario antes de
+  crearla en Meta), P83 (parámetros del enlace en el frontend).
+

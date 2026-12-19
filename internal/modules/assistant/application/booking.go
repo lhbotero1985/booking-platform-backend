@@ -43,3 +43,28 @@ var (
 	// ErrRewardUnavailable: the customer has no loyalty reward left for that service (FID-6).
 	ErrRewardUnavailable = errors.New("assistant: loyalty reward unavailable")
 )
+
+// Waitlist puts the number's customer on the waitlist of a full day when they accept the
+// proposal with a button (LE-5, ADR-0044). Called inside the assistant's transaction
+// (Tx.Savepoint), as Booking. internal/app implements it with the scheduling and waitlist
+// modules; nil when the business's assistant does not offer the waitlist.
+type Waitlist interface {
+	Join(ctx context.Context, r WaitlistRequest) error
+}
+
+// WaitlistRequest is an accepted waitlist proposal. Date is local (AAAA-MM-DD); Window is
+// MORNING, AFTERNOON, EVENING or ALL_DAY.
+type WaitlistRequest struct {
+	BusinessID, ServiceID, ProfessionalID uuid.UUID // ProfessionalID: uuid.Nil for anyone
+	Phone, Name, Date, Window             string
+}
+
+// Errors of Waitlist the customer is told about (besides ErrNotBookable and ErrInvalidName).
+var (
+	// ErrWaitlistSlotsAvailable: a free time now fits the request; book it instead.
+	ErrWaitlistSlotsAvailable = errors.New("assistant: free times fit the waitlist request")
+	// ErrWaitlistLimit: the customer already has the maximum of active entries in the business.
+	ErrWaitlistLimit = errors.New("assistant: waitlist entry limit reached")
+	// ErrWaitlistDuplicate: the customer is already waiting for that service and date.
+	ErrWaitlistDuplicate = errors.New("assistant: already on the waitlist")
+)

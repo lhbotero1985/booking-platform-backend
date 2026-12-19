@@ -107,7 +107,7 @@ func TestContractWaitlist(t *testing.T) {
 	}
 	c.callAuth(t, e.srv, http.MethodGet, base+"/waitlist/metrics", "", barber, http.StatusForbidden)
 	if got := c.callAuth(t, e.srv, http.MethodGet, base+"/waitlist/metrics", "", owner, http.StatusOK); strings.TrimSpace(got) !=
-		`{"entries":2,"active":1,"notified":0,"booked":0,"bookedAfterNotice":0,"expired":0,"cancelled":1}` {
+		`{"entries":2,"active":1,"notified":0,"booked":0,"bookedAfterNotice":0,"expired":0,"cancelled":1}` { //nolint:misspell // API field
 		t.Errorf("metrics = %s", got)
 	}
 	var audited int

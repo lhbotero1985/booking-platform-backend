@@ -615,9 +615,9 @@ func (q *Queries) InsertOutbound(ctx context.Context, arg InsertOutboundParams) 
 
 const insertProposal = `-- name: InsertProposal :exec
 INSERT INTO assistant_proposals (id, business_id, conversation_id, customer_phone, kind, service_id, professional_id,
-    appointment_id, start_at, customer_name, summary, expires_at, created_at, use_loyalty_reward)
+    appointment_id, start_at, customer_name, summary, expires_at, created_at, use_loyalty_reward, waitlist_date, waitlist_window)
 VALUES ($1, $2, $3, $4, $5, $6, $7,
-    $8, $9, $10, $11, $12, $13, $14)
+    $8, $9, $10, $11, $12, $13, $14, $15, $16)
 `
 
 type InsertProposalParams struct {
@@ -635,6 +635,8 @@ type InsertProposalParams struct {
 	ExpiresAt        time.Time
 	CreatedAt        time.Time
 	UseLoyaltyReward bool
+	WaitlistDate     pgtype.Date
+	WaitlistWindow   *string
 }
 
 // Proposals (BOT3).
@@ -654,6 +656,8 @@ func (q *Queries) InsertProposal(ctx context.Context, arg InsertProposalParams) 
 		arg.ExpiresAt,
 		arg.CreatedAt,
 		arg.UseLoyaltyReward,
+		arg.WaitlistDate,
+		arg.WaitlistWindow,
 	)
 	return err
 }
@@ -799,7 +803,7 @@ func (q *Queries) PendingOutbound(ctx context.Context, arg PendingOutboundParams
 }
 
 const proposalForUpdate = `-- name: ProposalForUpdate :one
-SELECT id, business_id, conversation_id, customer_phone, kind, service_id, professional_id, appointment_id, start_at, customer_name, summary, expires_at, used_at, result, error_code, created_at, use_loyalty_reward FROM assistant_proposals WHERE business_id = $1 AND id = $2 FOR UPDATE
+SELECT id, business_id, conversation_id, customer_phone, kind, service_id, professional_id, appointment_id, start_at, customer_name, summary, expires_at, used_at, result, error_code, created_at, use_loyalty_reward, waitlist_date, waitlist_window FROM assistant_proposals WHERE business_id = $1 AND id = $2 FOR UPDATE
 `
 
 type ProposalForUpdateParams struct {
@@ -828,6 +832,8 @@ func (q *Queries) ProposalForUpdate(ctx context.Context, arg ProposalForUpdatePa
 		&i.ErrorCode,
 		&i.CreatedAt,
 		&i.UseLoyaltyReward,
+		&i.WaitlistDate,
+		&i.WaitlistWindow,
 	)
 	return i, err
 }

@@ -15,6 +15,8 @@ const (
 	ProposalBook       ProposalKind = "BOOK"
 	ProposalCancel     ProposalKind = "CANCEL"
 	ProposalReschedule ProposalKind = "RESCHEDULE"
+	// ProposalWaitlist puts the customer on the waitlist of a full day (LE-5, ADR-0044).
+	ProposalWaitlist ProposalKind = "WAITLIST"
 )
 
 // ProposalResult is what became of a proposal.
@@ -48,6 +50,9 @@ type Proposal struct {
 	CustomerName                             string // BOOK, new customers
 	// UseLoyaltyReward (BOOK, FID-6): the free service of a loyalty reward of the customer.
 	UseLoyaltyReward bool
+	// WAITLIST (LE-5): the service, the professional (uuid.Nil: any), the business's day
+	// (YYYY-MM-DD) and the part of it (MORNING, AFTERNOON, EVENING, ALL_DAY).
+	WaitlistDate, WaitlistWindow string
 	// Summary describes it in the customer's words (service, professional, date).
 	Summary   string
 	ExpiresAt time.Time
@@ -104,6 +109,8 @@ func ProposalButtons(p Proposal) []Button {
 		yes, no = "Cancelar cita", "No, mantenerla"
 	case ProposalReschedule:
 		yes, no = "Confirmar cambio", "No, dejarla igual"
+	case ProposalWaitlist:
+		yes, no = "✅ Anotarme", "No, gracias"
 	case ProposalBook:
 	}
 	return []Button{{Label: yes, ID: ProposalButtonID(p.ID, true)}, {Label: no, ID: ProposalButtonID(p.ID, false)}}
@@ -117,6 +124,8 @@ func ProposalReply(p Proposal) Reply {
 		title = "¿Cancelar esta cita?"
 	case ProposalReschedule:
 		title = "🔁 Confirma el cambio"
+	case ProposalWaitlist:
+		title = "🕒 Lista de espera"
 	case ProposalBook:
 	}
 	return Reply{Kind: KindProposal, Title: title, Text: p.Summary, Buttons: ProposalButtons(p)}

@@ -4,6 +4,10 @@
   inicia con el backend… prueba en local y cuando termines todo un solo PR a QA»).
 - **ADR:** `docs/adr/0044-waitlist.md`.
 - **Rama:** `feature/waitlist` (nace de `qa`); un solo PR a `qa` al terminar el backend.
+- **Avance (2026-12-19):** LE-0 a LE-6 hechas en `feature/waitlist`; LE-7: prueba local en DEV ✅
+  (41 comprobaciones, 0 fallos; migraciones 00078–00080 arriba, abajo y arriba). Sigue: PR a `qa`,
+  prueba en QA y la plantilla `horario_disponible` en Meta (con confirmación del usuario).
+  Prompt del frontend: `docs/plan/waitlist-frontend-prompt.md`.
 
 ## Objetivo
 
@@ -34,7 +38,7 @@ llega un aviso con el enlace para reservarla. El negocio recupera horas que hoy 
 | LE-2 | Detección: `scheduling` avisa de cada cancelación, cambio de hora o de profesional (en la transacción) y la lista encola un trabajo del worker por negocio. El trabajo calcula las horas libres de cada anotación activa y crea los avisos por turnos (D1). Reservar una hora que cumple la anotación la marca `BOOKED`; vencimiento y retención (D9) cada hora. |
 | LE-3 | Avisos por el módulo `notifications` (tipo `WAITLIST_SLOT_AVAILABLE`, migración 00079): correo, WhatsApp (Meta: plantilla `horario_disponible`; Evolution: texto con enlace), topes del plan, preferencias del cliente, horario sin WhatsApp (D5). Al enviar se revisa que la anotación siga activa y la hora libre. |
 | LE-4 | Lado del negocio: lista del día, anotar a un cliente del negocio y quitar anotaciones (`/api/v1/business/{businessId}/waitlist`). |
-| LE-5 | Asistente de WhatsApp: ofrece la lista cuando no hay horas; botón para confirmar (D8). |
+| LE-5 | Asistente de WhatsApp: ofrece la lista cuando no hay horas; botón para confirmar (D8). Herramienta `proponer_lista_espera` (servicio, profesional opcional, fecha, franja; nombre si el cliente es nuevo), propuesta `WAITLIST` (migración 00080) con botones «✅ Anotarme» / «No, gracias»; al aceptar se busca o crea el cliente del número y se anota con origen `ASSISTANT`. |
 | LE-6 | Cifras del dueño (`/api/v1/business/{businessId}/waitlist/metrics`) y prompt del frontend por app. |
 | LE-7 | Prueba local en DEV, un PR a `qa` (autorizado), prueba en QA. PROD con autorización aparte. |
 
