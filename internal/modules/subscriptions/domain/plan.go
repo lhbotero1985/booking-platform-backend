@@ -4,9 +4,9 @@ package domain
 // monthly or annual (20% below twelve months); a plan bounds the ACTIVE professionals of the
 // business. The platform administrator edits the plans; a plan is never deleted.
 //
-// Each plan also says what it includes (phase PG, docs/plan/free-plan.md): online appointments per
-// month, WhatsApp notices and reminders, assistant conversations per month and the "Hecho con
-// Booka" mark. "Booka Gratis" is the free plan: both prices at 0.
+// Each plan also says what it includes per calendar month (phase PG, docs/plan/free-plan.md,
+// ADR-0042): online appointments, WhatsApp notices sent by Booka, customer messages answered by
+// the assistant, and the "Hecho con Booka" mark. "Booka Gratis" is the free plan: both prices at 0.
 
 import (
 	"errors"
@@ -20,18 +20,22 @@ import (
 // pending payment): like Booka Pro, so a team can try the platform.
 const TrialMaxProfessionals = 5
 
-// TrialAssistantConversations are the assistant conversations of a business without a plan (the
-// demo includes everything, decision D5 of the user).
-const TrialAssistantConversations = 30
+// What a business without a plan (demo or pending payment) includes per month: everything
+// (decision D5 of the user), with these caps.
+const (
+	TrialWhatsAppMessages  = 500
+	TrialAssistantMessages = 100
+)
 
 // Bounds of the plans.
 const (
 	MaxPlanProfessionals = 10000
 	MaxMonthlyPrice      = 100_000_000_000
 	MaxAnnualPrice       = 1_000_000_000_000
-	// MaxMonthlyAppointments and MaxAssistantConversations bound what a plan includes.
-	MaxMonthlyAppointments    = 100_000
-	MaxAssistantConversations = 1_000_000
+	// MaxMonthlyAppointments, MaxWhatsAppMessages and MaxAssistantMessages bound what a plan includes.
+	MaxMonthlyAppointments = 100_000
+	MaxWhatsAppMessages    = 100_000
+	MaxAssistantMessages   = 1_000_000
 )
 
 // Errors of plans.
@@ -57,10 +61,12 @@ type Plan struct {
 	UpdatedAt        time.Time
 	// MonthlyAppointments bounds the online appointments of a month (nil: unlimited).
 	MonthlyAppointments *int
-	// WhatsAppNotifications: the business's notices and reminders go by WhatsApp too.
-	WhatsAppNotifications bool
-	// AssistantConversations per month (0: no assistant); one per customer every 24 hours.
-	AssistantConversations int
+	// WhatsAppMessages caps the WhatsApp notices Booka sends for the business in a month (0: emails
+	// only; past the cap the notices go by email).
+	WhatsAppMessages int
+	// AssistantMessages caps the customer messages the assistant answers in a month (0: no
+	// assistant); a voice note counts one per started 30 seconds.
+	AssistantMessages int
 	// PoweredByBooka shows "Hecho con Booka" on the business's public page.
 	PoweredByBooka bool
 }
@@ -94,22 +100,25 @@ func ValidMonthlyAppointments(n *int) bool {
 	return n == nil || (*n >= 1 && *n <= MaxMonthlyAppointments)
 }
 
-// ValidAssistantConversations checks the assistant conversations per month of a plan.
-func ValidAssistantConversations(n int) bool { return n >= 0 && n <= MaxAssistantConversations }
+// ValidWhatsAppMessages checks the WhatsApp notices per month of a plan.
+func ValidWhatsAppMessages(n int) bool { return n >= 0 && n <= MaxWhatsAppMessages }
+
+// ValidAssistantMessages checks the assistant messages per month of a plan.
+func ValidAssistantMessages(n int) bool { return n >= 0 && n <= MaxAssistantMessages }
 
 // Features is what a business gets from its plan.
 type Features struct {
-	MonthlyAppointments    *int // nil: unlimited
-	WhatsAppNotifications  bool
-	AssistantConversations int
-	PoweredByBooka         bool
+	MonthlyAppointments *int // nil: unlimited
+	WhatsAppMessages    int
+	AssistantMessages   int
+	PoweredByBooka      bool
 }
 
 // FeaturesOf is what a plan includes; nil (no plan: demo or pending payment) includes
-// everything, with TrialAssistantConversations.
+// everything, with the trial caps.
 func FeaturesOf(p *Plan) Features {
 	if p == nil {
-		return Features{WhatsAppNotifications: true, AssistantConversations: TrialAssistantConversations}
+		return Features{WhatsAppMessages: TrialWhatsAppMessages, AssistantMessages: TrialAssistantMessages}
 	}
 	var appts *int
 	if p.MonthlyAppointments != nil {
@@ -117,8 +126,8 @@ func FeaturesOf(p *Plan) Features {
 		appts = &n
 	}
 	return Features{
-		MonthlyAppointments: appts, WhatsAppNotifications: p.WhatsAppNotifications,
-		AssistantConversations: p.AssistantConversations, PoweredByBooka: p.PoweredByBooka,
+		MonthlyAppointments: appts, WhatsAppMessages: p.WhatsAppMessages,
+		AssistantMessages: p.AssistantMessages, PoweredByBooka: p.PoweredByBooka,
 	}
 }
 

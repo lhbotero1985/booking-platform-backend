@@ -59,11 +59,11 @@ func NewStore() *Store {
 	for _, p := range []domain.Plan{
 		{Key: "gratis", Name: "Booka Gratis", MaxProfessionals: &one, MonthlyAppointments: &fifty, PoweredByBooka: true},
 		{Key: "solo", Name: "Booka Solo", MaxProfessionals: &one, MonthlyPrice: 2990000, AnnualPrice: 28704000, SortOrder: 10,
-			WhatsAppNotifications: true, AssistantConversations: 300},
+			WhatsAppMessages: 500, AssistantMessages: 250},
 		{Key: "pro", Name: "Booka Pro", MaxProfessionals: &five, MonthlyPrice: 5990000, AnnualPrice: 57504000, SortOrder: 20,
-			WhatsAppNotifications: true, AssistantConversations: 1000},
+			WhatsAppMessages: 1200, AssistantMessages: 400},
 		{Key: "premium", Name: "Booka Premium", MonthlyPrice: 8990000, AnnualPrice: 86208000, SortOrder: 30,
-			WhatsAppNotifications: true, AssistantConversations: 3000},
+			WhatsAppMessages: 2000, AssistantMessages: 550},
 	} {
 		p.Currency, p.Active, p.CreatedAt, p.UpdatedAt = "COP", true, t0, t0
 		plans[p.Key] = p

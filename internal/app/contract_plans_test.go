@@ -36,11 +36,11 @@ func TestContractPlans(t *testing.T) {
 	// Public list, in order, with prices in minor units.
 	plans := c.callAuth(t, e.srv, http.MethodGet, "/api/v1/plans", "", "", http.StatusOK)
 	want(plans, `{"key":"solo","name":"Booka Solo","maxProfessionals":1,"monthlyPrice":2990000,"annualPrice":28704000,"currency":"COP",`+
-		`"monthlyAppointments":null,"whatsappNotifications":true,"assistantConversations":300,"poweredByBooka":false}`,
+		`"monthlyAppointments":null,"whatsappMessages":500,"assistantMessages":250,"poweredByBooka":false}`,
 		`"key":"premium","name":"Booka Premium","maxProfessionals":null`,
 		// Phase PG: Booka Gratis, first, at 0.
 		`{"key":"gratis","name":"Booka Gratis","maxProfessionals":1,"monthlyPrice":0,"annualPrice":0,"currency":"COP",`+
-			`"monthlyAppointments":50,"whatsappNotifications":false,"assistantConversations":0,"poweredByBooka":true}`)
+			`"monthlyAppointments":50,"whatsappMessages":0,"assistantMessages":0,"poweredByBooka":true}`)
 	if strings.Index(plans, `"gratis"`) > strings.Index(plans, `"solo"`) || strings.Index(plans, `"solo"`) > strings.Index(plans, `"premium"`) {
 		t.Errorf("plans out of order: %s", plans)
 	}
@@ -94,11 +94,11 @@ func TestContractPlans(t *testing.T) {
 	c.callAuth(t, e.srv, http.MethodPatch, "/api/v1/admin/plans/pro", `{"maxProfessionals":"x"}`, adminTok, http.StatusBadRequest)
 	// Phase PG: what the plan includes; the free plan keeps its prices at 0.
 	want(c.callAuth(t, e.srv, http.MethodPatch, "/api/v1/admin/plans/pro",
-		`{"monthlyAppointments":500,"whatsappNotifications":false,"assistantConversations":1500,"poweredByBooka":true}`, adminTok, http.StatusOK),
-		`"monthlyAppointments":500`, `"whatsappNotifications":false`, `"assistantConversations":1500`, `"poweredByBooka":true`)
+		`{"monthlyAppointments":500,"whatsappMessages":900,"assistantMessages":1500,"poweredByBooka":true}`, adminTok, http.StatusOK),
+		`"monthlyAppointments":500`, `"whatsappMessages":900`, `"assistantMessages":1500`, `"poweredByBooka":true`)
 	want(c.callAuth(t, e.srv, http.MethodPatch, "/api/v1/admin/plans/pro", `{"monthlyAppointments":null}`, adminTok, http.StatusOK), `"monthlyAppointments":null`)
-	want(c.callAuth(t, e.srv, http.MethodPatch, "/api/v1/admin/plans/pro", `{"monthlyAppointments":0,"assistantConversations":-1}`, adminTok, http.StatusBadRequest),
-		`"INVALID_MONTHLY_APPOINTMENTS"`, `"INVALID_ASSISTANT_CONVERSATIONS"`)
+	want(c.callAuth(t, e.srv, http.MethodPatch, "/api/v1/admin/plans/pro", `{"monthlyAppointments":0,"whatsappMessages":-1,"assistantMessages":-1}`, adminTok, http.StatusBadRequest),
+		`"INVALID_MONTHLY_APPOINTMENTS"`, `"INVALID_WHATSAPP_MESSAGES"`, `"INVALID_ASSISTANT_MESSAGES"`)
 	c.callAuth(t, e.srv, http.MethodPatch, "/api/v1/admin/plans/pro", `{"monthlyAppointments":"x"}`, adminTok, http.StatusBadRequest)
 	want(c.callAuth(t, e.srv, http.MethodPatch, "/api/v1/admin/plans/gratis", `{"monthlyPrice":1000000}`, adminTok, http.StatusBadRequest), `"INVALID_PRICE"`)
 	want(c.callAuth(t, e.srv, http.MethodPatch, "/api/v1/admin/plans/gratis", `{"monthlyPrice":0,"monthlyAppointments":60}`, adminTok, http.StatusOK),

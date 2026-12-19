@@ -71,20 +71,20 @@ SELECT EXISTS (SELECT 1 FROM subscriptions WHERE owner_id = $1 AND status = 'PEN
 
 -- name: ListPlans :many
 SELECT key, name, max_professionals, monthly_price_minor, annual_price_minor, currency, sort_order, active,
-    created_at, updated_at, monthly_appointments, whatsapp_notifications, assistant_conversations, powered_by_booka
+    created_at, updated_at, monthly_appointments, whatsapp_messages, assistant_messages, powered_by_booka
 FROM plans
 WHERE active OR NOT sqlc.arg(only_active)::boolean
 ORDER BY sort_order, name;
 
 -- name: PlanByKey :one
 SELECT key, name, max_professionals, monthly_price_minor, annual_price_minor, currency, sort_order, active,
-    created_at, updated_at, monthly_appointments, whatsapp_notifications, assistant_conversations, powered_by_booka
+    created_at, updated_at, monthly_appointments, whatsapp_messages, assistant_messages, powered_by_booka
 FROM plans
 WHERE key = $1;
 
 -- name: PlanByKeyForUpdate :one
 SELECT key, name, max_professionals, monthly_price_minor, annual_price_minor, currency, sort_order, active,
-    created_at, updated_at, monthly_appointments, whatsapp_notifications, assistant_conversations, powered_by_booka
+    created_at, updated_at, monthly_appointments, whatsapp_messages, assistant_messages, powered_by_booka
 FROM plans
 WHERE key = $1
 FOR UPDATE;
@@ -92,8 +92,8 @@ FOR UPDATE;
 -- name: UpdatePlan :exec
 UPDATE plans
 SET name = $2, max_professionals = $3, monthly_price_minor = $4, annual_price_minor = $5, sort_order = $6,
-    active = $7, updated_at = $8, monthly_appointments = $9, whatsapp_notifications = $10,
-    assistant_conversations = $11, powered_by_booka = $12
+    active = $7, updated_at = $8, monthly_appointments = $9, whatsapp_messages = $10,
+    assistant_messages = $11, powered_by_booka = $12
 WHERE key = $1;
 
 -- Payments (11B.2, ADR-0024).

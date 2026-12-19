@@ -4750,8 +4750,9 @@ paths:
         professionals of the business (null: unlimited). Prices in minor units of `currency`
         (COP: 2 990 000 = $ 29.900). Each plan also says what it includes (phase PG):
         `monthlyAppointments` (online appointments per month, null: unlimited),
-        `whatsappNotifications`, `assistantConversations` (per month, one per customer every
-        24 hours; 0: no assistant) and `poweredByBooka`. "Booka Gratis" (`gratis`) has both
+        `whatsappMessages` (WhatsApp notices per month; 0: emails only), `assistantMessages`
+        (customer messages the assistant answers per month, a voice note one per started 30 s; 0: no
+        assistant) and `poweredByBooka`. "Booka Gratis" (`gratis`) has both
         prices at 0: it is not bought (409 `PLAN_NOT_PURCHASABLE`).
       security: []
       responses:
@@ -5767,7 +5768,7 @@ paths:
         key and the currency never change and a plan is never deleted. A new price applies to
         the next charges; a lower limit does not deactivate professionals, it only refuses new
         ones; an inactive plan is no longer offered but its businesses keep it. What the plan
-        includes (`monthlyAppointments`, `whatsappNotifications`, `assistantConversations`,
+        includes (`monthlyAppointments`, `whatsappMessages`, `assistantMessages`,
         `poweredByBooka`) is editable too. The prices of the free plan cannot change
         (`INVALID_PRICE`). 409 `ALREADY_EXISTS` for a name another plan has. Audited.
       security:
@@ -5817,10 +5818,13 @@ paths:
                   type: [integer, "null"]
                   minimum: 1
                   maximum: 100000
-                whatsappNotifications:
-                  type: boolean
-                assistantConversations:
-                  description: Per month, 0–1000000; 0 = no assistant (`INVALID_ASSISTANT_CONVERSATIONS`).
+                whatsappMessages:
+                  description: WhatsApp notices per month, 0–100000; 0 = emails only (`INVALID_WHATSAPP_MESSAGES`).
+                  type: integer
+                  minimum: 0
+                  maximum: 100000
+                assistantMessages:
+                  description: Customer messages the assistant answers per month, 0–1000000; 0 = no assistant (`INVALID_ASSISTANT_MESSAGES`).
                   type: integer
                   minimum: 0
                   maximum: 1000000
@@ -9983,7 +9987,7 @@ components:
       type: object
       additionalProperties: false
       required: [key, name, maxProfessionals, monthlyPrice, annualPrice, currency, monthlyAppointments,
-                 whatsappNotifications, assistantConversations, poweredByBooka]
+                 whatsappMessages, assistantMessages, poweredByBooka]
       properties:
         key:
           type: string
@@ -10006,11 +10010,11 @@ components:
         monthlyAppointments:
           description: Online appointments per month (null = unlimited).
           type: [integer, "null"]
-        whatsappNotifications:
-          description: Notices and reminders go by WhatsApp too (emails always go).
-          type: boolean
-        assistantConversations:
-          description: Assistant conversations per month, one per customer every 24 hours (0 = no assistant).
+        whatsappMessages:
+          description: WhatsApp notices Booka sends for the business per month; past it they go by email only (0 = emails only).
+          type: integer
+        assistantMessages:
+          description: Customer messages the assistant answers per month, a voice note one per started 30 seconds (0 = no assistant).
           type: integer
         poweredByBooka:
           description: The public page shows "Hecho con Booka".
@@ -10020,7 +10024,7 @@ components:
       type: object
       additionalProperties: false
       required: [key, name, maxProfessionals, monthlyPrice, annualPrice, currency, sortOrder, active, createdAt, updatedAt,
-                 monthlyAppointments, whatsappNotifications, assistantConversations, poweredByBooka]
+                 monthlyAppointments, whatsappMessages, assistantMessages, poweredByBooka]
       properties:
         key:
           type: string
@@ -10049,11 +10053,11 @@ components:
         monthlyAppointments:
           description: Online appointments per month (null = unlimited).
           type: [integer, "null"]
-        whatsappNotifications:
-          description: Notices and reminders go by WhatsApp too (emails always go).
-          type: boolean
-        assistantConversations:
-          description: Assistant conversations per month, one per customer every 24 hours (0 = no assistant).
+        whatsappMessages:
+          description: WhatsApp notices Booka sends for the business per month; past it they go by email only (0 = emails only).
+          type: integer
+        assistantMessages:
+          description: Customer messages the assistant answers per month, a voice note one per started 30 seconds (0 = no assistant).
           type: integer
         poweredByBooka:
           description: The public page shows "Hecho con Booka".

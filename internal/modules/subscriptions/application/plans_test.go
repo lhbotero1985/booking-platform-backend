@@ -190,17 +190,17 @@ func TestPlanFeaturesAdmin(t *testing.T) {
 	plans, _ := svc.ActivePlans(ctx)
 	free := plans[0]
 	if free.Key != "gratis" || !free.Free() || free.MonthlyAppointments == nil || *free.MonthlyAppointments != 50 ||
-		free.WhatsAppNotifications || free.AssistantConversations != 0 || !free.PoweredByBooka {
+		free.WhatsAppMessages != 0 || free.AssistantMessages != 0 || !free.PoweredByBooka {
 		t.Fatalf("free plan = %+v", free)
 	}
 
 	// Validation of the new fields, before reading anything.
 	var verr *application.ValidationError
 	_, err := svc.UpdatePlan(ctx, admin, "pro", application.PlanPatch{
-		SetMonthlyAppointments: true, MonthlyAppointments: ptr(0), AssistantConversations: ptr(-1),
+		SetMonthlyAppointments: true, MonthlyAppointments: ptr(0), WhatsAppMessages: ptr(100001), AssistantMessages: ptr(-1),
 	})
-	if !errors.As(err, &verr) || len(verr.Fields) != 2 || verr.Fields[0].Code != application.CodeInvalidAppointments ||
-		verr.Fields[1].Code != application.CodeInvalidConversations {
+	if !errors.As(err, &verr) || len(verr.Fields) != 3 || verr.Fields[0].Code != application.CodeInvalidAppointments ||
+		verr.Fields[1].Code != application.CodeInvalidWhatsAppMessages || verr.Fields[2].Code != application.CodeInvalidAssistantMessages {
 		t.Fatalf("invalid features: %v", err)
 	}
 
@@ -215,10 +215,10 @@ func TestPlanFeaturesAdmin(t *testing.T) {
 		t.Fatalf("free plan at 0: %+v %v", p, err)
 	}
 	p, err = svc.UpdatePlan(ctx, admin, "gratis", application.PlanPatch{
-		SetMonthlyAppointments: true, MonthlyAppointments: ptr(80), WhatsAppNotifications: ptr(true),
-		AssistantConversations: ptr(10), PoweredByBooka: ptr(false),
+		SetMonthlyAppointments: true, MonthlyAppointments: ptr(80), WhatsAppMessages: ptr(100),
+		AssistantMessages: ptr(10), PoweredByBooka: ptr(false),
 	})
-	if err != nil || *p.MonthlyAppointments != 80 || !p.WhatsAppNotifications || p.AssistantConversations != 10 || p.PoweredByBooka ||
+	if err != nil || *p.MonthlyAppointments != 80 || p.WhatsAppMessages != 100 || p.AssistantMessages != 10 || p.PoweredByBooka ||
 		len(st.AuditActions()) != audits+1 {
 		t.Fatalf("free plan features: %+v %v", p, err)
 	}
@@ -238,16 +238,16 @@ func TestPlanFeaturesAdmin(t *testing.T) {
 
 	// Features of a business: the demo (no plan), then its plan; no subscription = the demo.
 	f, err := svc.FeaturesOf(ctx, biz)
-	if err != nil || f.MonthlyAppointments != nil || !f.WhatsAppNotifications || f.AssistantConversations != domain.TrialAssistantConversations || f.PoweredByBooka {
+	if err != nil || f.MonthlyAppointments != nil || f.WhatsAppMessages != domain.TrialWhatsAppMessages || f.AssistantMessages != domain.TrialAssistantMessages || f.PoweredByBooka {
 		t.Fatalf("demo features = %+v %v", f, err)
 	}
 	if _, err := svc.ChangePlan(ctx, admin, biz, "solo"); err != nil {
 		t.Fatal(err)
 	}
-	if f, err = svc.FeaturesOf(ctx, biz); err != nil || f.AssistantConversations != 300 || !f.WhatsAppNotifications || f.PoweredByBooka {
+	if f, err = svc.FeaturesOf(ctx, biz); err != nil || f.AssistantMessages != 250 || f.WhatsAppMessages != 500 || f.PoweredByBooka {
 		t.Fatalf("solo features = %+v %v", f, err)
 	}
-	if f, err = svc.FeaturesOf(ctx, uuid.Must(uuid.NewV7())); err != nil || f.AssistantConversations != domain.TrialAssistantConversations {
+	if f, err = svc.FeaturesOf(ctx, uuid.Must(uuid.NewV7())); err != nil || f.AssistantMessages != domain.TrialAssistantMessages {
 		t.Fatalf("no subscription = %+v %v", f, err)
 	}
 }

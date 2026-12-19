@@ -48,15 +48,15 @@ func TestPlansOnPostgres(t *testing.T) {
 		key           string
 		max           int // 0: unlimited
 		month, annum  int64
-		appointments  int // 0: unlimited
-		whatsapp      bool
-		conversations int
-		powered       bool
+		appointments int // 0: unlimited
+		whatsapp     int
+		assistant    int
+		powered      bool
 	}{
-		{"gratis", 1, 0, 0, 50, false, 0, true},
-		{"solo", 1, 2990000, 28704000, 0, true, 300, false},
-		{"pro", 5, 5990000, 57504000, 0, true, 1000, false},
-		{"premium", 0, 8990000, 86208000, 0, true, 3000, false},
+		{"gratis", 1, 0, 0, 50, 0, 0, true},
+		{"solo", 1, 2990000, 28704000, 0, 500, 250, false},
+		{"pro", 5, 5990000, 57504000, 0, 1200, 400, false},
+		{"premium", 0, 8990000, 86208000, 0, 2000, 550, false},
 	} {
 		p := plans[i]
 		gotMax, gotAppts := 0, 0
@@ -67,7 +67,7 @@ func TestPlansOnPostgres(t *testing.T) {
 			gotAppts = *p.MonthlyAppointments
 		}
 		if p.Key != want.key || gotMax != want.max || p.MonthlyPrice != want.month || p.AnnualPrice != want.annum || p.Currency != "COP" ||
-			gotAppts != want.appointments || p.WhatsAppNotifications != want.whatsapp || p.AssistantConversations != want.conversations ||
+			gotAppts != want.appointments || p.WhatsAppMessages != want.whatsapp || p.AssistantMessages != want.assistant ||
 			p.PoweredByBooka != want.powered {
 			t.Errorf("plan %d = %+v, want %+v", i, p, want)
 		}
@@ -150,18 +150,18 @@ func TestPlansOnPostgres(t *testing.T) {
 	}
 	// What a plan includes is stored too (phase PG); the free plan is never assigned.
 	if _, err := subs.UpdatePlan(ctx, admin, "gratis", subapp.PlanPatch{
-		SetMonthlyAppointments: true, MonthlyAppointments: ptrTo(60), WhatsAppNotifications: ptrTo(true), AssistantConversations: ptrTo(5),
+		SetMonthlyAppointments: true, MonthlyAppointments: ptrTo(60), WhatsAppMessages: ptrTo(100), AssistantMessages: ptrTo(5),
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if n := count(t, pool, `SELECT count(*) FROM plans WHERE key = 'gratis' AND monthly_appointments = 60 AND whatsapp_notifications
-		AND assistant_conversations = 5 AND powered_by_booka AND monthly_price_minor = 0`); n != 1 {
+	if n := count(t, pool, `SELECT count(*) FROM plans WHERE key = 'gratis' AND monthly_appointments = 60 AND whatsapp_messages = 100
+		AND assistant_messages = 5 AND powered_by_booka AND monthly_price_minor = 0`); n != 1 {
 		t.Error("the free plan change was not stored")
 	}
 	if _, err := subs.ChangePlan(ctx, admin, b.ID(), "gratis"); !errors.Is(err, subapp.ErrPlanNotPurchasable) {
 		t.Errorf("assign the free plan: %v", err)
 	}
-	if f, err := subs.FeaturesOf(ctx, b.ID()); err != nil || f.AssistantConversations != 3000 || f.MonthlyAppointments != nil {
+	if f, err := subs.FeaturesOf(ctx, b.ID()); err != nil || f.AssistantMessages != 550 || f.MonthlyAppointments != nil {
 		t.Errorf("premium features = %+v %v", f, err)
 	}
 	if _, err := subs.UpdatePlan(ctx, admin, "gold", subapp.PlanPatch{Active: ptrTo(false)}); !errors.Is(err, subapp.ErrPlanNotFound) {

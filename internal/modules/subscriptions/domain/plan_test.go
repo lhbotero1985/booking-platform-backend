@@ -70,14 +70,14 @@ func TestLimits(t *testing.T) {
 // Phase PG (Booka Gratis): what a plan includes and its limits.
 func TestPlanFeatures(t *testing.T) {
 	demo := FeaturesOf(nil)
-	if demo.MonthlyAppointments != nil || !demo.WhatsAppNotifications || demo.AssistantConversations != TrialAssistantConversations || demo.PoweredByBooka {
+	if demo.MonthlyAppointments != nil || demo.WhatsAppMessages != TrialWhatsAppMessages || demo.AssistantMessages != TrialAssistantMessages || demo.PoweredByBooka {
 		t.Errorf("demo features = %+v", demo)
 	}
 	fifty := 50
 	free := Plan{Key: "gratis", MonthlyAppointments: &fifty, PoweredByBooka: true}
 	f := FeaturesOf(&free)
-	if !free.Free() || f.MonthlyAppointments == nil || *f.MonthlyAppointments != 50 || f.WhatsAppNotifications ||
-		f.AssistantConversations != 0 || !f.PoweredByBooka {
+	if !free.Free() || f.MonthlyAppointments == nil || *f.MonthlyAppointments != 50 || f.WhatsAppMessages != 0 ||
+		f.AssistantMessages != 0 || !f.PoweredByBooka {
 		t.Errorf("free features = %+v", f)
 	}
 	// The features are a copy: changing them does not change the plan.
@@ -85,11 +85,11 @@ func TestPlanFeatures(t *testing.T) {
 	if *free.MonthlyAppointments != 50 {
 		t.Error("FeaturesOf must copy the appointments limit")
 	}
-	paid := Plan{MonthlyPrice: 1, AnnualPrice: 1, WhatsAppNotifications: true, AssistantConversations: 300}
+	paid := Plan{MonthlyPrice: 1, AnnualPrice: 1, WhatsAppMessages: 500, AssistantMessages: 250}
 	if paid.Free() || (Plan{MonthlyPrice: 0, AnnualPrice: 1}).Free() {
 		t.Error("a plan with a price is not free")
 	}
-	if g := FeaturesOf(&paid); g.MonthlyAppointments != nil || !g.WhatsAppNotifications || g.AssistantConversations != 300 {
+	if g := FeaturesOf(&paid); g.MonthlyAppointments != nil || g.WhatsAppMessages != 500 || g.AssistantMessages != 250 {
 		t.Errorf("paid features = %+v", g)
 	}
 	for _, tc := range []struct {
@@ -100,9 +100,13 @@ func TestPlanFeatures(t *testing.T) {
 			t.Errorf("ValidMonthlyAppointments(%v) != %v", tc.n, tc.ok)
 		}
 	}
-	if !ValidAssistantConversations(0) || !ValidAssistantConversations(MaxAssistantConversations) ||
-		ValidAssistantConversations(-1) || ValidAssistantConversations(MaxAssistantConversations+1) {
-		t.Error("ValidAssistantConversations")
+	if !ValidAssistantMessages(0) || !ValidAssistantMessages(MaxAssistantMessages) ||
+		ValidAssistantMessages(-1) || ValidAssistantMessages(MaxAssistantMessages+1) {
+		t.Error("ValidAssistantMessages")
+	}
+	if !ValidWhatsAppMessages(0) || !ValidWhatsAppMessages(MaxWhatsAppMessages) ||
+		ValidWhatsAppMessages(-1) || ValidWhatsAppMessages(MaxWhatsAppMessages+1) {
+		t.Error("ValidWhatsAppMessages")
 	}
 }
 

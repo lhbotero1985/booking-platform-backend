@@ -57,10 +57,11 @@ type Entitlements interface {
 type Features struct {
 	// MonthlyAppointments bounds the online appointments of a month (nil: unlimited).
 	MonthlyAppointments *int
-	// WhatsAppNotifications: notices and reminders go by WhatsApp too (emails always go).
-	WhatsAppNotifications bool
-	// AssistantConversations per month (0: no assistant); one per customer every 24 hours.
-	AssistantConversations int
+	// WhatsAppMessages caps the WhatsApp notices of a month (0: emails only; emails always go).
+	WhatsAppMessages int
+	// AssistantMessages caps the customer messages the assistant answers in a month (0: no
+	// assistant); a voice note counts one per started 30 seconds.
+	AssistantMessages int
 	// PoweredByBooka shows "Hecho con Booka" on the public page.
 	PoweredByBooka bool
 }

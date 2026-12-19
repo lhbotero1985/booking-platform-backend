@@ -121,16 +121,16 @@ func ToDTO(s domain.Subscription, now time.Time) SubscriptionDTO {
 // PlanDTO is a plan as anyone sees it: prices in minor units of currency (both 0: the free
 // plan); maxProfessionals and monthlyAppointments null are unlimited.
 type PlanDTO struct {
-	Key                    string `json:"key"`
-	Name                   string `json:"name"`
-	MaxProfessionals       *int   `json:"maxProfessionals"`
-	MonthlyPrice           int64  `json:"monthlyPrice"`
-	AnnualPrice            int64  `json:"annualPrice"`
-	Currency               string `json:"currency"`
-	MonthlyAppointments    *int   `json:"monthlyAppointments"`
-	WhatsAppNotifications  bool   `json:"whatsappNotifications"`
-	AssistantConversations int    `json:"assistantConversations"`
-	PoweredByBooka         bool   `json:"poweredByBooka"`
+	Key                 string `json:"key"`
+	Name                string `json:"name"`
+	MaxProfessionals    *int   `json:"maxProfessionals"`
+	MonthlyPrice        int64  `json:"monthlyPrice"`
+	AnnualPrice         int64  `json:"annualPrice"`
+	Currency            string `json:"currency"`
+	MonthlyAppointments *int   `json:"monthlyAppointments"`
+	WhatsAppMessages    int    `json:"whatsappMessages"`
+	AssistantMessages   int    `json:"assistantMessages"`
+	PoweredByBooka      bool   `json:"poweredByBooka"`
 }
 
 // AdminPlanDTO adds what the administrator manages.
@@ -146,7 +146,7 @@ func toPlanDTO(p domain.Plan) PlanDTO {
 	return PlanDTO{
 		Key: p.Key, Name: p.Name, MaxProfessionals: p.MaxProfessionals, MonthlyPrice: p.MonthlyPrice,
 		AnnualPrice: p.AnnualPrice, Currency: p.Currency, MonthlyAppointments: p.MonthlyAppointments,
-		WhatsAppNotifications: p.WhatsAppNotifications, AssistantConversations: p.AssistantConversations,
+		WhatsAppMessages: p.WhatsAppMessages, AssistantMessages: p.AssistantMessages,
 		PoweredByBooka: p.PoweredByBooka,
 	}
 }
@@ -195,10 +195,10 @@ type updatePlanRequest struct {
 	SortOrder        *int            `json:"sortOrder"`
 	Active           *bool           `json:"active"`
 	// MonthlyAppointments: absent keeps it, null makes the appointments unlimited.
-	MonthlyAppointments    json.RawMessage `json:"monthlyAppointments"`
-	WhatsAppNotifications  *bool           `json:"whatsappNotifications"`
-	AssistantConversations *int            `json:"assistantConversations"`
-	PoweredByBooka         *bool           `json:"poweredByBooka"`
+	MonthlyAppointments json.RawMessage `json:"monthlyAppointments"`
+	WhatsAppMessages    *int            `json:"whatsappMessages"`
+	AssistantMessages   *int            `json:"assistantMessages"`
+	PoweredByBooka      *bool           `json:"poweredByBooka"`
 }
 
 // nullableInt reads a field that may be absent (set false), null (set, nil) or an integer.
@@ -223,7 +223,7 @@ func (h *Handler) updatePlan(w http.ResponseWriter, r *http.Request) {
 	}
 	in := application.PlanPatch{
 		Name: req.Name, MonthlyPrice: req.MonthlyPrice, AnnualPrice: req.AnnualPrice, SortOrder: req.SortOrder, Active: req.Active,
-		WhatsAppNotifications: req.WhatsAppNotifications, AssistantConversations: req.AssistantConversations,
+		WhatsAppMessages: req.WhatsAppMessages, AssistantMessages: req.AssistantMessages,
 		PoweredByBooka: req.PoweredByBooka,
 	}
 	var verr application.ValidationError

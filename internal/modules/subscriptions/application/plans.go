@@ -35,14 +35,15 @@ var (
 
 // Field error codes of plans.
 const (
-	CodeRequired             = "REQUIRED"
-	CodeInvalidName          = "INVALID_NAME"
-	CodeInvalidPlan          = "INVALID_PLAN"
-	CodeInvalidPrice         = "INVALID_PRICE"
-	CodeInvalidSortOrder     = "INVALID_SORT_ORDER"
-	CodeInvalidProfessionals = "INVALID_MAX_PROFESSIONALS"
-	CodeInvalidAppointments  = "INVALID_MONTHLY_APPOINTMENTS"
-	CodeInvalidConversations = "INVALID_ASSISTANT_CONVERSATIONS"
+	CodeRequired                 = "REQUIRED"
+	CodeInvalidName              = "INVALID_NAME"
+	CodeInvalidPlan              = "INVALID_PLAN"
+	CodeInvalidPrice             = "INVALID_PRICE"
+	CodeInvalidSortOrder         = "INVALID_SORT_ORDER"
+	CodeInvalidProfessionals     = "INVALID_MAX_PROFESSIONALS"
+	CodeInvalidAppointments      = "INVALID_MONTHLY_APPOINTMENTS"
+	CodeInvalidWhatsAppMessages  = "INVALID_WHATSAPP_MESSAGES"
+	CodeInvalidAssistantMessages = "INVALID_ASSISTANT_MESSAGES"
 )
 
 // Bounds of a plan's sort order.
@@ -142,8 +143,8 @@ type PlanPatch struct {
 	Active                 *bool
 	SetMonthlyAppointments bool
 	MonthlyAppointments    *int
-	WhatsAppNotifications  *bool
-	AssistantConversations *int
+	WhatsAppMessages       *int
+	AssistantMessages      *int
 	PoweredByBooka         *bool
 }
 
@@ -179,8 +180,11 @@ func (s *Service) UpdatePlan(ctx context.Context, p contract.Principal, key stri
 	if in.SetMonthlyAppointments && !domain.ValidMonthlyAppointments(in.MonthlyAppointments) {
 		verr.add("monthlyAppointments", CodeInvalidAppointments)
 	}
-	if in.AssistantConversations != nil && !domain.ValidAssistantConversations(*in.AssistantConversations) {
-		verr.add("assistantConversations", CodeInvalidConversations)
+	if in.WhatsAppMessages != nil && !domain.ValidWhatsAppMessages(*in.WhatsAppMessages) {
+		verr.add("whatsappMessages", CodeInvalidWhatsAppMessages)
+	}
+	if in.AssistantMessages != nil && !domain.ValidAssistantMessages(*in.AssistantMessages) {
+		verr.add("assistantMessages", CodeInvalidAssistantMessages)
 	}
 	if err := verr.orNil(); err != nil {
 		return domain.Plan{}, err
@@ -227,11 +231,11 @@ func (s *Service) UpdatePlan(ctx context.Context, p contract.Principal, key stri
 		if in.SetMonthlyAppointments && !sameLimit(plan.MonthlyAppointments, in.MonthlyAppointments) {
 			plan.MonthlyAppointments, changed = copyInt(in.MonthlyAppointments), append(changed, "monthlyAppointments")
 		}
-		if in.WhatsAppNotifications != nil && *in.WhatsAppNotifications != plan.WhatsAppNotifications {
-			plan.WhatsAppNotifications, changed = *in.WhatsAppNotifications, append(changed, "whatsappNotifications")
+		if in.WhatsAppMessages != nil && *in.WhatsAppMessages != plan.WhatsAppMessages {
+			plan.WhatsAppMessages, changed = *in.WhatsAppMessages, append(changed, "whatsappMessages")
 		}
-		if in.AssistantConversations != nil && *in.AssistantConversations != plan.AssistantConversations {
-			plan.AssistantConversations, changed = *in.AssistantConversations, append(changed, "assistantConversations")
+		if in.AssistantMessages != nil && *in.AssistantMessages != plan.AssistantMessages {
+			plan.AssistantMessages, changed = *in.AssistantMessages, append(changed, "assistantMessages")
 		}
 		if in.PoweredByBooka != nil && *in.PoweredByBooka != plan.PoweredByBooka {
 			plan.PoweredByBooka, changed = *in.PoweredByBooka, append(changed, "poweredByBooka")
@@ -373,7 +377,7 @@ func (s *Service) FeaturesOf(ctx context.Context, businessID uuid.UUID) (subscri
 		return nil
 	})
 	return subscriptions.Features{
-		MonthlyAppointments: f.MonthlyAppointments, WhatsAppNotifications: f.WhatsAppNotifications,
-		AssistantConversations: f.AssistantConversations, PoweredByBooka: f.PoweredByBooka,
+		MonthlyAppointments: f.MonthlyAppointments, WhatsAppMessages: f.WhatsAppMessages,
+		AssistantMessages: f.AssistantMessages, PoweredByBooka: f.PoweredByBooka,
 	}, err
 }

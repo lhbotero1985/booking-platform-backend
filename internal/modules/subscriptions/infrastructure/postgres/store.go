@@ -217,8 +217,8 @@ func (t *txStore) UpdatePlan(ctx context.Context, p domain.Plan) error {
 	err := t.q.UpdatePlan(ctx, sqlcgen.UpdatePlanParams{
 		Key: p.Key, Name: p.Name, MaxProfessionals: limit, MonthlyPriceMinor: p.MonthlyPrice,
 		AnnualPriceMinor: p.AnnualPrice, SortOrder: int32(p.SortOrder), Active: p.Active, UpdatedAt: p.UpdatedAt, //nolint:gosec // 0..1000
-		MonthlyAppointments: appts, WhatsappNotifications: p.WhatsAppNotifications,
-		AssistantConversations: int32(p.AssistantConversations), PoweredByBooka: p.PoweredByBooka, //nolint:gosec // bounded by domain.MaxAssistantConversations
+		MonthlyAppointments: appts, WhatsappMessages: int32(p.WhatsAppMessages), //nolint:gosec // bounded by domain.MaxWhatsAppMessages
+		AssistantMessages: int32(p.AssistantMessages), PoweredByBooka: p.PoweredByBooka, //nolint:gosec // bounded by domain.MaxAssistantMessages
 	})
 	if db.IsUniqueViolation(err) {
 		return application.ErrPlanNameTaken
@@ -230,7 +230,7 @@ func toPlan(r sqlcgen.Plan) domain.Plan {
 	p := domain.Plan{
 		Key: r.Key, Name: r.Name, MonthlyPrice: r.MonthlyPriceMinor, AnnualPrice: r.AnnualPriceMinor,
 		Currency: r.Currency, SortOrder: int(r.SortOrder), Active: r.Active, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
-		WhatsAppNotifications: r.WhatsappNotifications, AssistantConversations: int(r.AssistantConversations),
+		WhatsAppMessages: int(r.WhatsappMessages), AssistantMessages: int(r.AssistantMessages),
 		PoweredByBooka: r.PoweredByBooka,
 	}
 	if r.MaxProfessionals != nil {
