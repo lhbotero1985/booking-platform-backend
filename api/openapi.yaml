@@ -37,6 +37,8 @@ tags:
     description: Reviews of completed appointments and ratings of businesses and professionals (2026-11-28).
   - name: Catalog
     description: Service categories and services of a business (T5.5).
+  - name: Loyalty
+    description: Stamp card of a business, every N completed services one free (ADR-0043).
   - name: Notifications
     description: Messages to customers about their appointments (WhatsApp, push; Phase 7).
   - name: Assistant
@@ -7736,6 +7738,87 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /api/v1/business/{businessId}/loyalty-program:
+    parameters:
+      - name: businessId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Loyalty]
+      operationId: getLoyaltyProgram
+      summary: Loyalty program of the business (staff; FID-1, ADR-0043)
+      description: The stamp card of the business, or `program` null when it was never configured.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The program (null without one).
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [program]
+                properties:
+                  program:
+                    oneOf:
+                      - $ref: "#/components/schemas/LoyaltyProgram"
+                      - type: "null"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      tags: [Loyalty]
+      operationId: putLoyaltyProgram
+      summary: Create or replace the loyalty program (OWNER; FID-1, ADR-0043)
+      description: |
+        Every completed appointment of a service in `earnServiceIds` adds a stamp to its customer;
+        `stampsRequired` (2–50) of them make one free service among `rewardServiceIds`. A list
+        null means every service of the business. `active` false pauses it: no new stamps, but the
+        rewards already earned can still be used. Stamps and rewards already earned are kept
+        whatever changes; they never expire. Every field is required. Field codes: `REQUIRED`,
+        `INVALID_STAMPS_REQUIRED`, `INVALID_SERVICES` (empty, more than 50 or repeated),
+        `SERVICE_NOT_FOUND` (not a service of the business). Audited.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoyaltyProgramRequest"
+      responses:
+        "200":
+          description: The program as saved.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoyaltyProgram"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+
   /api/v1/business/{businessId}/discounts:
     parameters:
       - name: businessId
@@ -10460,6 +10543,63 @@ components:
     DiscountWeekday:
       type: string
       enum: [MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY]
+
+    LoyaltyProgram:
+      description: |
+        The stamp card of a business (ADR-0043). `earnServiceIds` / `rewardServiceIds` null = every
+        service; a list may end up empty when its services are deleted. `activatedAt` is the time it
+        was last switched on (null while paused).
+      type: object
+      additionalProperties: false
+      required: [stampsRequired, active, earnServiceIds, rewardServiceIds, activatedAt, createdAt, updatedAt]
+      properties:
+        stampsRequired:
+          type: integer
+          minimum: 2
+          maximum: 50
+        active:
+          type: boolean
+        earnServiceIds:
+          type: [array, "null"]
+          maxItems: 50
+          items:
+            type: string
+            format: uuid
+        rewardServiceIds:
+          type: [array, "null"]
+          maxItems: 50
+          items:
+            type: string
+            format: uuid
+        activatedAt:
+          type: [string, "null"]
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    LoyaltyProgramRequest:
+      description: The whole program (every field required; a list null = every service).
+      type: object
+      additionalProperties: false
+      properties:
+        stampsRequired:
+          type: integer
+        active:
+          type: boolean
+        earnServiceIds:
+          type: [array, "null"]
+          items:
+            type: string
+            format: uuid
+        rewardServiceIds:
+          type: [array, "null"]
+          items:
+            type: string
+            format: uuid
 
     DiscountRequest:
       description: |

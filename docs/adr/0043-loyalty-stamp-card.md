@@ -1,6 +1,7 @@
 # ADR-0043: Fidelización de clientes con tarjeta de sellos (módulo `loyalty`)
 
-- **Estado:** Propuesto (2026-12-19, decisiones D1–D6 del usuario; `docs/plan/loyalty-plan.md`).
+- **Estado:** Aceptado (2026-12-19, decisiones D1–D6 del usuario; `docs/plan/loyalty-plan.md`). FID-1
+  construida el mismo día.
 - **Relacionado:** ADR-0042 (lo que incluye cada plan), ADR-0009 (WhatsApp), ADR-0039 (asistente).
 
 ## Contexto

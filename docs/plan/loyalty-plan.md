@@ -2,8 +2,9 @@
 
 Pedido del usuario (2026-12-19): que un negocio pueda fidelizar a sus clientes con una regla del
 tipo «por cada N servicios realizados, uno gratis», y que el cliente vea cómo va en cada negocio
-donde lo tiene habilitado. Decisión arquitectónica: ADR-0043. Estado: **plan aprobado, sin
-implementar.** Cada fase va en su rama `feature/*`; PR, merge y despliegues requieren autorización.
+donde lo tiene habilitado. Decisión arquitectónica: ADR-0043. Estado: **FID-0 y FID-1 hechas en
+`feature/loyalty-plan` (2026-12-19).** El usuario pidió acumular varias fases en la rama, probarlas
+en local y hacer después un solo PR a `qa` (PR, merge y despliegues requieren autorización).
 
 ## 1. Punto de partida (lo que ya existe)
 
@@ -57,8 +58,8 @@ implementar.** Cada fase va en su rama `feature/*`; PR, merge y despliegues requ
 
 | Tarea | Qué | Detalle |
 |---|---|---|
-| FID-0 | Diseño | ADR-0043 (este plan), modelo de datos en `database.md`, contrato OpenAPI de todas las fases antes de construir |
-| FID-1 | Configuración del programa | Migración `loyalty_programs` y `loyalty_program_services` (lista de servicios que suman y que se piden gratis). Módulo `loyalty` (dominio, aplicación, Postgres, HTTP, `contract`). `GET` y `PUT /api/v1/business/{businessId}/loyalty-program` (dueño y administrador del negocio), auditado. Validar que los servicios sean del negocio |
+| FID-0 | Diseño | ✅ ADR-0043 aceptado, modelo de datos en `database.md`. El contrato OpenAPI se escribe con cada fase (FID-1 ya está) |
+| FID-1 ✅ | Configuración del programa | Migración `loyalty_programs` y `loyalty_program_services` (lista de servicios que suman y que se piden gratis). Módulo `loyalty` (dominio, aplicación, Postgres, HTTP, `contract`). `GET` y `PUT /api/v1/business/{businessId}/loyalty-program` (dueño y administrador del negocio), auditado. Validar que los servicios sean del negocio |
 | FID-2 | Sellos y aviso diario | `loyalty_stamps` (único por `appointment_id`) y `loyalty_rewards`. Al completar una cita, `scheduling` llama a `loyalty` **en la misma transacción** (`db.ContextWithTx`): sello y, si llega a N, premio. Aviso diario al profesional (D6): job del worker a las 20:00 hora del negocio con las citas del día que ya terminaron y siguen sin cerrar (`PENDING_CONFIRMATION`, `CONFIRMED`, `IN_PROGRESS`); va al profesional si tiene cuenta, si no al dueño; solo si hay citas pendientes; un aviso por profesional y día |
 | FID-3 | Canje | Campo `useLoyaltyReward` al reservar (cliente en portal o app, negocio en su agenda). Aparta el premio con `FOR UPDATE`, precio 0; al completar se gasta; al cancelar o `NO_SHOW` se devuelve. Errores RFC 9457: `LOYALTY_REWARD_UNAVAILABLE`, `LOYALTY_SERVICE_NOT_ELIGIBLE`. Reprogramar conserva el premio |
 | FID-4 | Vista del cliente y del negocio | `GET /api/v1/me/loyalty`: por negocio, sellos (`3 de 5`), premios disponibles y apartados, servicios que se pueden pedir gratis. Negocio: tarjeta en la ficha del cliente y ajuste manual auditado (sumar o quitar un sello por error, con motivo). Página pública: «Cada N servicios, 1 gratis» cuando el programa está activo |
@@ -111,7 +112,7 @@ FID-1 a FID-4 son la versión mínima útil; FID-5 a FID-7 pueden ir en un segun
 
 ## 8. Preguntas abiertas
 
-- P80: canal y hora del aviso diario al profesional. Propuesta: correo a las 20:00 hora del negocio
-  (WhatsApp solo si el usuario lo pide; consumiría el tope del plan).
+- P80: ✅ aprobada por el usuario (2026-12-19): correo a las 20:00 hora del negocio, al profesional
+  si tiene cuenta y si no al dueño.
 - P81: texto de la plantilla `premio_fidelidad` de WhatsApp y del correo (Claude los redacta en
   FID-5 para aprobación).

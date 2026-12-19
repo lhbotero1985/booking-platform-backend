@@ -2890,3 +2890,16 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   vencimiento; premio devuelto si el cliente no asiste; aviso por correo y WhatsApp; aviso diario
   al profesional con citas sin cerrar.
 - **Sigue:** FID-0 y FID-1 con aprobación.
+
+## 2026-12-19 · FID-0 y FID-1 — Programa de fidelización del negocio
+
+- **Estado:** ✅ en `feature/loyalty-plan` (usuario: «arranca con FID-0 y FID-1, acumula varias
+  funcionalidades y después hacemos un PR a QA; prueba local todo»).
+- **Hecho:** módulo nuevo `loyalty` (dominio, aplicación, Postgres con sqlc, HTTP, depguard);
+  migración 00071 (`loyalty_programs`, `loyalty_program_services`); `GET` (personal) y `PUT` (dueño)
+  `/api/v1/business/{businessId}/loyalty-program`, auditado; lista nula = todos los servicios;
+  servicios validados con el contrato nuevo `catalog.Services` y con la llave foránea compuesta.
+  OpenAPI (tag `Loyalty`), ADR-0043 aceptado, `database.md`. P80 aprobada (correo a las 20:00).
+- **Pruebas:** unitarias (dominio y aplicación), contrato, suite de seguridad, integración con
+  PostgreSQL (`TestLoyaltyProgramOnPostgres`); `task check` ✅ (govulncheck al reintentar por DNS).
+- **Sigue:** FID-2 (sellos al completar la cita y aviso diario al profesional).

@@ -31,6 +31,7 @@ import (
 	cataloghttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/catalog/interfaces/http"
 	geographyhttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/geography/interfaces/http"
 	identityhttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/interfaces/http"
+	loyaltyhttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/loyalty/interfaces/http"
 	notificationshttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/notifications/interfaces/http"
 	professionalshttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/professionals/interfaces/http"
 	schedulinghttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/interfaces/http"
@@ -181,6 +182,8 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 			app.NewPaymentsHandler(cfg, subscriptionsSvc, logger, identityHandler.RequireAuth),
 			professionalshttp.New(professionalsSvc, logger, identityHandler.RequireAuth),
 			cataloghttp.New(catalogSvc, logger, identityHandler.RequireAuth).WithRatings(schedulingSvc),
+			// FID-1 (ADR-0043): the loyalty program (stamp card) of each business.
+			loyaltyhttp.New(app.NewLoyaltyService(pool, identitySvc, catalogSvc), logger, identityHandler.RequireAuth),
 			schedulinghttp.New(schedulingSvc, logger, identityHandler.RequireAuth),
 			notificationshttp.New(notificationsSvc, logger, identityHandler.RequireAuth),
 			// T7.7: the links of the appointment emails (two taps), with the strict limit.

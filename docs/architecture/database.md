@@ -259,6 +259,15 @@ CREATE INDEX subscriptions_free_access_idx ON subscriptions (last_member_access_
     WHERE status = 'ACTIVE' AND plan_key = 'gratis'
 ```
 
+Fidelización, programa del negocio (00071, FID-1, ADR-0043):
+```sql
+loyalty_programs (business_id PK → businesses, stamps_required 2–50, earn_all, reward_all,
+    active, activated_at NULL salvo activo, created_at, updated_at)
+loyalty_program_services (business_id → loyalty_programs, kind 'EARN' | 'REWARD', service_id,
+    PK (business_id, kind, service_id), FK (business_id, service_id) → services ON DELETE CASCADE)
+-- earn_all / reward_all = todos los servicios; si no, la lista (puede quedar vacía si se borran)
+```
+
 Tipos de negocio (00031, ADR-0022):
 ```sql
 business_types(key text pk ^[a-z0-9]+(-[a-z0-9]+)*$ 2–40, name 2–60 (único sin mayúsculas),

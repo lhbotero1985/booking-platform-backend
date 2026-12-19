@@ -371,3 +371,15 @@ func (s *Service) DiscountedAmong(ctx context.Context, today map[uuid.UUID]time.
 	})
 	return out, err
 }
+
+// ExistingServices implements catalog.Services: which of the ids are services of the business.
+func (s *Service) ExistingServices(ctx context.Context, businessID uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]bool, error) {
+	var out map[uuid.UUID]bool
+	err := s.store.WithinTx(ctx, func(ctx context.Context, tx Tx) (err error) {
+		out, err = tx.ExistingServices(ctx, businessID, ids)
+		return err
+	})
+	return out, err
+}
+
+var _ catalog.Services = (*Service)(nil)

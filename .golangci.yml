@@ -390,6 +390,43 @@ linters:
               desc: la aplicación depende de puertos, no de su implementación
             - pkg: github.com/lhbotero1985/booking-platform-backend/internal/modules/appversions/interfaces
               desc: la aplicación no conoce el transporte
+        # Fronteras del módulo loyalty (FID-1, ADR-0043): se importa a sí mismo y los contract de
+        # identity (autorización) y catalog (los servicios de cada negocio).
+        loyalty-module-boundary:
+          list-mode: lax
+          files:
+            - "**/internal/modules/loyalty/**"
+          allow:
+            - github.com/lhbotero1985/booking-platform-backend/internal/modules/loyalty
+            - github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/contract
+            - github.com/lhbotero1985/booking-platform-backend/internal/modules/catalog/contract
+          deny:
+            - pkg: github.com/lhbotero1985/booking-platform-backend/internal/modules
+              desc: los módulos se comunican solo vía su paquete contract
+        loyalty-domain-inward:
+          list-mode: lax
+          files:
+            - "**/internal/modules/loyalty/domain/**"
+          deny:
+            - pkg: github.com/lhbotero1985/booking-platform-backend/internal/modules/loyalty/application
+              desc: el dominio no conoce los casos de uso
+            - pkg: github.com/lhbotero1985/booking-platform-backend/internal/modules/loyalty/infrastructure
+              desc: el dominio no conoce la infraestructura
+            - pkg: github.com/lhbotero1985/booking-platform-backend/internal/modules/loyalty/interfaces
+              desc: el dominio no conoce el transporte
+            - pkg: github.com/lhbotero1985/booking-platform-backend/internal/modules/identity
+              desc: el dominio de loyalty no depende de otros módulos
+            - pkg: github.com/lhbotero1985/booking-platform-backend/internal/modules/catalog
+              desc: el dominio de loyalty no depende de otros módulos
+        loyalty-application-inward:
+          list-mode: lax
+          files:
+            - "**/internal/modules/loyalty/application/**"
+          deny:
+            - pkg: github.com/lhbotero1985/booking-platform-backend/internal/modules/loyalty/infrastructure
+              desc: la aplicación depende de puertos, no de su implementación
+            - pkg: github.com/lhbotero1985/booking-platform-backend/internal/modules/loyalty/interfaces
+              desc: la aplicación no conoce el transporte
         # Fronteras del módulo assistant (BOT1, ADR-0039): se importa a sí mismo y el contract de
         # identity (los negocios los recibe por un puerto que arma internal/app) y, en la fase PG
         # (ADR-0042), el de subscriptions: los mensajes del asistente que incluye el plan.

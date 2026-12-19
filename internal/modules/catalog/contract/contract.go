@@ -57,3 +57,9 @@ type Booking interface {
 type Discounts interface {
 	DiscountedAmong(ctx context.Context, today map[uuid.UUID]time.Time) (map[uuid.UUID]bool, error)
 }
+
+// Services tells which of the ids are services of the business (any status). Used by the loyalty
+// program (ADR-0043) to validate its lists of services. No authorization (the caller checks it).
+type Services interface {
+	ExistingServices(ctx context.Context, businessID uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]bool, error)
+}

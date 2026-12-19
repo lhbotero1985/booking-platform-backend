@@ -1,3 +1,14 @@
+## 2026-12-19 · FID-1 — Programa de fidelización (`feature/loyalty-plan`)
+
+- `go test ./internal/modules/loyalty/...` ✅ (`TestValidateStamps`, `TestValidateServices`,
+  `TestProgramEarnsAndRewards`, `TestPutProgram`, `TestPutProgramValidation`).
+- `go test ./internal/app/ -run TestContractLoyaltyProgram` ✅ contra `api/openapi.yaml`.
+- `go test ./tests/security/` ✅ (la suite de autenticación recorre las dos rutas nuevas; al
+  principio falló porque su servidor no tenía el módulo: se agregó).
+- `go test -tags integration -run TestLoyaltyProgramOnPostgres ./internal/app/` ✅ (la primera
+  corrida falló por comparar nanosegundos de Go con microsegundos de PostgreSQL; se ajustó la prueba).
+- `task check` ✅ (lint 0 issues); `govulncheck` falló por DNS y pasó al reintentar. `task sqlc:check` ✅.
+
 ## 2026-12-17 · BOT4 · Prueba en el celular (montaje local, bandeja por API)
 
 | Paso | Resultado | Observaciones |
