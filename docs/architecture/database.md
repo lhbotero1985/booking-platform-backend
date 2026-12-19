@@ -220,15 +220,43 @@ subscriptions.trial_owner_id uuid null  -- índice único parcial: una demo por 
 subscriptions.status  -- + 'PENDING_PAYMENT'
 ```
 
-Lo que incluye cada plan (00066, ADR-0042):
+Lo que incluye cada plan (00066, ADR-0042), por mes calendario:
 ```sql
 plans.monthly_appointments int null      -- citas en línea al mes (1–100000; nulo = ilimitadas)
-plans.whatsapp_notifications bool        -- avisos por WhatsApp además del correo
-plans.assistant_conversations int        -- al mes (0–1000000; 0 = sin asistente)
+plans.whatsapp_messages int              -- avisos de WhatsApp al mes (0–100000; 0 = solo correo)
+plans.assistant_messages int             -- mensajes del asistente al mes (0–1000000; 0 = sin asistente)
 plans.powered_by_booka bool              -- "Hecho con Booka" en la página pública
 plans_prices_valid: ambos precios 0 (solo 'gratis') o ambos en los rangos pagos
--- gratis: 1 profesional, 50 citas, sin WhatsApp, sin asistente, Hecho con Booka
--- solo 300, pro 1000, premium 3000 conversaciones; citas ilimitadas; WhatsApp sí
+-- gratis: 1 profesional, 50 citas, 0 WhatsApp, 0 asistente, Hecho con Booka
+-- solo 250/500, pro 400/1200, premium 550/2000 (asistente/WhatsApp); citas ilimitadas
+```
+
+Topes del asistente (00067, PG-B4):
+```sql
+assistant_usage.messages int              -- mensajes contados del mes (nota de voz: 1 por 30 s)
+assistant_usage.limit_notified_at         -- aviso al dueño del tope, una vez al mes
+assistant_contacts.limit_reply_at         -- respuesta de tope a ese cliente, una vez al mes
+```
+
+Citas en línea del mes (00068, PG-B2):
+```sql
+CREATE INDEX appointments_online_created_idx ON appointments (business_id, created_at)
+    WHERE created_via <> 'STAFF'   -- conteo dentro de la reserva, con pg_advisory_xact_lock por negocio
+```
+
+Booka Gratis en vez de vencer (00069, PG-B3):
+```sql
+subscription_status_changes: from_status/to_status admiten 'FREE' (ACTIVE en 'gratis')
+-- el fin de la demo o del plan deja ACTIVE + plan_key 'gratis'; ya no hay purga por vencimiento
+```
+
+Inactividad de Booka Gratis (00070, PG-B6):
+```sql
+subscriptions.last_member_access_at timestamptz NOT NULL DEFAULT now()  -- al crear = created_at
+subscriptions.inactivity_notice_at timestamptz   -- aviso a los 6 meses sin acceso
+subscriptions.archived_at timestamptz            -- archivo a los 12 (≥ 30 días tras el aviso): no entitled
+CREATE INDEX subscriptions_free_access_idx ON subscriptions (last_member_access_at)
+    WHERE status = 'ACTIVE' AND plan_key = 'gratis'
 ```
 
 Tipos de negocio (00031, ADR-0022):

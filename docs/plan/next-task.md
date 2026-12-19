@@ -1,11 +1,18 @@
 # Siguiente tarea
 
-**Fase PG — Plan Booka Gratis** (`docs/plan/free-plan.md`, ADR-0042). **PG-B1 + PG-B5 hechas**
-en `feature/pg-b1-free-plan` (2026-12-18). Siguen: (1) PR a `qa` y despliegue en QA (requiere
-autorización); (2) el frontend empieza PG1; (3) **PG-B4** — Gratis sin WhatsApp, asistente según
-el plan y conteo de conversaciones (requiere autorización), luego PG-B2 → PG-B3 → PG-B6.
+**Fase PG — Plan Booka Gratis** (`docs/plan/free-plan.md`, ADR-0042). **PG-B1 a PG-B6 hechas** en
+`feature/pg-b1-free-plan` (2026-12-18), con los topes por plan aprobados. Siguen: (1) el usuario
+revisa los textos de los correos (P77) y la regla del tercer negocio (P76); (2) PR a `qa` y
+despliegue en QA (requiere autorización); (3) el frontend empieza PG1 y confirma el contrato
+(P78); (4) en PROD, tras desplegar: `api admin convert-to-free` en seco y luego `--apply` solo con
+autorización (P79); (5) textos legales PG5 del frontend antes de PROD.
 
 ## Última tarea completada
+**2026-12-18 — PG-B4, PG-B2, PG-B3 y PG-B6 en `feature/pg-b1-free-plan`:** topes por plan
+(mensajes del asistente y avisos de WhatsApp), tope de citas en línea, bajar a Gratis sin borrar,
+profesionales ajustados, comando único para PROD e inactividad (aviso a 6 meses, archivo a 12).
+`task check` ✅; integración ver `test-results.md`.
+
 **2026-12-18 — BOT7 M7 en `feature/bot7-assistant-meta`:** guía `docs/operations/whatsapp-meta.md`
 (variables, clave de los tokens, configuración en Meta, encendido por ambiente, App Secret,
 diagnóstico). Meta configurado: dominios del portal y Embedded Signup `1995714888066649`.

@@ -2,8 +2,9 @@
 
 Propuesta del frontend: P-28 en `booking-platform-frontend/docs/BACKEND_CONTRACT_PROPOSALS.md`
 y `docs/phases/PHASE_PG_FREE_PLAN.md` (decisiones D1–D10 del usuario, 2026-12-18). Este documento
-es el plan del backend. Estado: **plan aprobado por el usuario el 2026-12-18; nada construido.**
-Cada tarea arranca con autorización explícita.
+es el plan del backend. Estado: **PG-B1 a PG-B6 construidas en `feature/pg-b1-free-plan`
+(2026-12-18)**, sin PR ni despliegue todavía. Detalle y topes aprobados: ADR-0042 (actualización
+del 2026-12-18). La B3 quedó en **mensajes** del asistente al mes, no conversaciones.
 
 ## 1. Estado actual del backend
 

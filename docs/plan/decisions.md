@@ -647,3 +647,20 @@ aparecieron más o menos cada hora), Evolution **no reconecta** y además **no a
 - **ADR-0042 (2026-12-18, PG-B1):** cada plan dice lo que incluye; Gratis es el único con precios
   0, no se compra ni se asigna (`PLAN_NOT_PURCHASABLE`); la demo incluye todo con 30
   conversaciones; la página pública lleva `poweredByBooka`.
+
+## 2026-12-18 · Booka Gratis completo (PG-B2 a PG-B6)
+
+- **Topes aprobados (usuario):** por mensajes del asistente y avisos de WhatsApp al mes (tabla en
+  ADR-0042, actualización del 2026-12-18). Reemplazan las conversaciones de P65/B3.
+- **Sin borrado por vencimiento:** la demo o el plan que terminan bajan a Gratis; la purga de 30
+  días y su aviso se retiran (modifica ADR-0025). Queda solo el borrado por cuenta del dueño
+  (ADR-0029), que sigue protegiendo a Booka Clínica.
+- **Profesionales al bajar a Gratis:** queda el perfil del dueño (quien creó el negocio) o, si no
+  tiene, el más antiguo; los demás `INACTIVE`, con sus citas.
+- **Tercer negocio:** bloqueado mientras otro negocio del dueño (no el de su demo) siga en Gratis
+  (P76, decisión de Claude a confirmar).
+- **Inactividad:** el acceso de un miembro se registra al autenticar (máx. una vez por hora por
+  cuenta y proceso); el archivo exige 12 meses sin acceso y 30 días desde el aviso; archivar =
+  no `entitled` (misma regla que ya oculta negocios de la búsqueda y su página).
+- **Comando único de PROD (B2):** `api admin convert-to-free`, en seco por defecto; `--apply` sin
+  correos. No se ejecuta sin autorización.
