@@ -2643,3 +2643,10 @@ salud del despliegue solo mira el `api`, así que no hubo rollback. Corrección:
 | `api admin convert-to-free` (en seco) en DEV | 0 negocios |
 | `task sqlc:check` | ok |
 | `task check` (tras PG-B3 y tras PG-B6) | build, vet, lint 0 issues, test ok; `vuln` falló por DNS y pasó al reintentar |
+
+## 2026-12-18 · Asistente con Claude Haiku 5.5 por defecto
+
+| Comando | Resultado |
+|---|---|
+| `go test ./internal/platform/config/ ./internal/modules/assistant/...` (valores por defecto `claude-haiku-5-5`/`medium`; Haiku sin `fallbacks`) | ok |
+| `task check` | build, vet, lint 0 issues, test ok; `vuln` falló por DNS y pasó al reintentar |
