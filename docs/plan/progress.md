@@ -3024,5 +3024,6 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   negocio, correo del premio, reserva gratis y cifras. 37 comprobaciones, 0 fallos (detalle en
   `docs/testing/test-results.md`).
 - **Nota:** el asistente (FID-6) se probará en QA (en DEV no hay modelo ni canal de WhatsApp).
-- **Sigue:** PR único `feature/loyalty-plan` → `qa` (requiere autorización); crear la plantilla
-  `premio_fidelidad` en Meta (usuario).
+- **Sigue:** PR único `feature/loyalty-plan` → `qa` (requiere autorización).
+- **Plantilla Meta:** `premio_fidelidad` creada en la cuenta real de Booka a pedido del usuario
+  (2026-12-19; UTILITY, `es`, texto P81), en revisión de Meta.

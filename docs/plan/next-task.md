@@ -4,7 +4,7 @@
 FID-7 y el prompt del frontend (`loyalty-frontend-prompt.md`) hechos en `feature/loyalty-plan`
 (2026-12-19). Prueba local en DEV ✅ (migraciones arriba, abajo y arriba; 37 comprobaciones de los
 endpoints, 0 fallos). Sigue: el PR único `feature/loyalty-plan` → `qa` (requiere autorización) y
-probar el asistente con premio en QA. P81: textos aprobados; falta crear la plantilla `premio_fidelidad` en Meta.
+probar el asistente con premio en QA. P81: textos aprobados; plantilla `premio_fidelidad` creada en la cuenta real (2026-12-19, en revisión de Meta).
 
 **Fase PG — Plan Booka Gratis** (`docs/plan/free-plan.md`, ADR-0042). **PG-B1 a PG-B6 hechas** en
 `feature/pg-b1-free-plan` (2026-12-18), con los topes por plan aprobados. Siguen: (1) el usuario

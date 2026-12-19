@@ -285,6 +285,7 @@ sale de inmediato**.
   - Evolution: «¡Hola {nombre}! Completaste tu tarjeta de sellos en *{negocio}* y ganaste un
     servicio gratis 🎉 / Resérvalo cuando quieras: al agendar, elige «Usar mi premio». / Reserva
     aquí: {enlace}».
+  - Plantilla creada en la cuenta real de Booka el 2026-12-19 (UTILITY, `es`, en revisión de Meta).
   - Hasta que Meta apruebe `premio_fidelidad`, con `WHATSAPP_PROVIDER=meta` el WhatsApp del aviso
     falla (`FAILED`) y el correo sale igual.
   Los premios por ajuste manual o por bajar los sellos requeridos
