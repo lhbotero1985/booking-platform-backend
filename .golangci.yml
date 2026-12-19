@@ -402,6 +402,8 @@ linters:
             - github.com/lhbotero1985/booking-platform-backend/internal/modules/catalog/contract
             # FID-2: los sellos llegan por el EventListener de scheduling.
             - github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/contract
+            # FID-4: nombre y slug de los negocios de las tarjetas y de la página pública.
+            - github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/contract
           deny:
             - pkg: github.com/lhbotero1985/booking-platform-backend/internal/modules
               desc: los módulos se comunican solo vía su paquete contract

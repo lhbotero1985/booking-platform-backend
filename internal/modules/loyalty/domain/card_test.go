@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"errors"
 	"testing"
 	"time"
 )
@@ -28,5 +29,16 @@ func TestCardSettle(t *testing.T) {
 	}
 	if n := c.Settle(0, now); n != 0 {
 		t.Errorf("invalid required: %d", n)
+	}
+}
+
+func TestCardRemoveStamp(t *testing.T) {
+	now := time.Date(2026, 12, 19, 15, 0, 0, 0, time.UTC)
+	c := Card{Stamps: 1, TotalStamps: 4}
+	if err := c.RemoveStamp(now); err != nil || c.Stamps != 0 || c.TotalStamps != 3 || !c.UpdatedAt.Equal(now) {
+		t.Fatalf("remove: %+v %v", c, err)
+	}
+	if err := c.RemoveStamp(now); !errors.Is(err, ErrNoStamps) || c.TotalStamps != 3 {
+		t.Fatalf("empty card: %+v %v", c, err)
 	}
 }

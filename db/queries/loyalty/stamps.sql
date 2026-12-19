@@ -52,3 +52,27 @@ WHERE business_id = sqlc.arg(business_id) AND appointment_id = sqlc.arg(appointm
 UPDATE loyalty_rewards
 SET status = 'AVAILABLE', appointment_id = NULL, updated_at = sqlc.arg(now)::timestamptz
 WHERE business_id = sqlc.arg(business_id) AND appointment_id = sqlc.arg(appointment_id)::uuid AND status = 'RESERVED';
+
+-- name: CardSummaries :many
+-- FID-4: the cards of several customer records (their ids are unique across businesses) with
+-- their rewards by status.
+SELECT c.business_id, c.customer_id, c.stamps, c.total_stamps,
+       (count(r.id) FILTER (WHERE r.status = 'AVAILABLE'))::integer AS available,
+       (count(r.id) FILTER (WHERE r.status = 'RESERVED'))::integer AS reserved,
+       (count(r.id) FILTER (WHERE r.status = 'REDEEMED'))::integer AS redeemed
+FROM loyalty_cards c
+LEFT JOIN loyalty_rewards r ON r.business_id = c.business_id AND r.customer_id = c.customer_id
+WHERE c.customer_id = ANY(sqlc.arg(customer_ids)::uuid[])
+GROUP BY c.business_id, c.customer_id, c.stamps, c.total_stamps
+ORDER BY c.business_id;
+
+-- name: StampHistory :many
+SELECT id, delta, reason, appointment_id, created_by, created_at
+FROM loyalty_stamps
+WHERE business_id = sqlc.arg(business_id) AND customer_id = sqlc.arg(customer_id)
+ORDER BY created_at DESC, id DESC
+LIMIT sqlc.arg(max_rows);
+
+-- name: InsertManualStamp :exec
+INSERT INTO loyalty_stamps (id, business_id, customer_id, delta, reason, created_by, created_at)
+VALUES (sqlc.arg(id), sqlc.arg(business_id), sqlc.arg(customer_id), sqlc.arg(delta), sqlc.arg(reason), sqlc.arg(created_by), sqlc.arg(created_at));

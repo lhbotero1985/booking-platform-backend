@@ -544,3 +544,17 @@ func (t *tx) CustomersByEmail(_ context.Context, email string, limit int) ([]app
 	}
 	return out, nil
 }
+
+func (t *tx) CustomersOfAccount(_ context.Context, userID uuid.UUID, limit int) ([]application.CustomerRef, error) {
+	var out []application.CustomerRef
+	for _, c := range t.customers {
+		if c.UserID != uuid.Nil && c.UserID == userID {
+			out = append(out, application.CustomerRef{BusinessID: c.BusinessID, CustomerID: c.ID})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].BusinessID.String() < out[j].BusinessID.String() })
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
+}

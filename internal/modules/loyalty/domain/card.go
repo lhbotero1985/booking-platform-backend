@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -36,3 +37,24 @@ func (c *Card) Settle(required int, now time.Time) int {
 	}
 	return n
 }
+
+// ErrNoStamps means the card in progress has no stamp to remove.
+var ErrNoStamps = errors.New("loyalty: the card has no stamp to remove")
+
+// RemoveStamp takes back a stamp added by mistake (a manual adjustment, FID-4): only from the card
+// in progress, never from a reward already earned.
+func (c *Card) RemoveStamp(now time.Time) error {
+	if c.Stamps == 0 {
+		return ErrNoStamps
+	}
+	c.Stamps--
+	c.TotalStamps--
+	c.UpdatedAt = now
+	return nil
+}
+
+// Reason bounds of a manual adjustment.
+const (
+	MinReason = 3
+	MaxReason = 200
+)

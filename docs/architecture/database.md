@@ -291,6 +291,11 @@ appointments.loyalty_reward boolean NOT NULL DEFAULT false
 -- precio del servicio para mostrar el ahorro y medir el programa).
 ```
 
+Tarjetas de un cliente en todos sus negocios (00075, FID-4):
+```sql
+customers_user_idx ON customers (user_id) WHERE user_id IS NOT NULL
+```
+
 Aviso diario de citas sin cerrar (00073, FID-2, P80):
 ```sql
 staff_digests (PK (business_id, professional_id, local_date) → professionals CASCADE,

@@ -795,6 +795,41 @@ func (q *Queries) CustomersByEmail(ctx context.Context, arg CustomersByEmailPara
 	return items, nil
 }
 
+const customersOfAccount = `-- name: CustomersOfAccount :many
+SELECT business_id, id FROM customers WHERE user_id = $1 ORDER BY business_id, id LIMIT $2
+`
+
+type CustomersOfAccountParams struct {
+	UserID  *uuid.UUID
+	MaxRows int32
+}
+
+type CustomersOfAccountRow struct {
+	BusinessID uuid.UUID
+	ID         uuid.UUID
+}
+
+// FID-4: the customer records linked to an account, in every business (its loyalty cards).
+func (q *Queries) CustomersOfAccount(ctx context.Context, arg CustomersOfAccountParams) ([]CustomersOfAccountRow, error) {
+	rows, err := q.db.Query(ctx, customersOfAccount, arg.UserID, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CustomersOfAccountRow{}
+	for rows.Next() {
+		var i CustomersOfAccountRow
+		if err := rows.Scan(&i.BusinessID, &i.ID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const firstCompletedVisits = `-- name: FirstCompletedVisits :many
 SELECT a.customer_id::uuid AS customer_id, a.professional_id, a.service_id, a.start_at
 FROM appointments a

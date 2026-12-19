@@ -62,4 +62,13 @@ type Discounts interface {
 // program (ADR-0043) to validate its lists of services. No authorization (the caller checks it).
 type Services interface {
 	ExistingServices(ctx context.Context, businessID uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]bool, error)
+	// ActiveServiceNames lists the ACTIVE services of the business among ids (nil: all of them),
+	// in the catalog's order: what a loyalty card shows its customer (FID-4).
+	ActiveServiceNames(ctx context.Context, businessID uuid.UUID, ids []uuid.UUID) ([]ServiceName, error)
+}
+
+// ServiceName is a service and its name.
+type ServiceName struct {
+	ID   uuid.UUID
+	Name string
 }

@@ -1,3 +1,20 @@
+## 2026-12-19 · FID-4 — Vista del cliente y del negocio (`feature/loyalty-plan`)
+
+- Unitarias ✅: `TestMyCards` (sin registros / sin programa / pausado oculto si la tarjeta está vacía y
+  visible con sellos, orden por nombre, servicios gratis), `TestCustomerCardAndAdjustments` (otro
+  negocio 404, cliente ajeno, profesional sin permiso para ajustar, validación, sin programa, quitar sin
+  sellos, +1 completa el premio y no se deshace, historial con motivo normalizado, 3 auditorías),
+  `TestPublicProgram`, `TestCardRemoveStamp`.
+- Contrato ✅: `TestContractLoyaltyCards` contra `api/openapi.yaml` (las 4 rutas nuevas).
+- Seguridad ✅: `tests/security`. El aislamiento por negocio falló al principio en el ajuste: con
+  cuerpo `{}` respondía 400 antes de buscar al cliente. Se agregó un cuerpo válido a su tabla y ahora
+  responde 404 igual que un id inexistente.
+- Integración ✅: `TestLoyaltyCardsOnPostgres`; suite completa
+  `go test -tags=integration -count=1 -p 4 ./...` (70 paquetes ok).
+- `task check` ✅ (lint 0 issues, sin vulnerabilidades). La primera corrida dio «build failed» en 4
+  paquetes ajenos al cambio; corridos solos pasaron y la segunda corrida completa pasó, así que parece
+  un bloqueo de archivos de Windows al compilar en paralelo. `task sqlc:check` ✅.
+
 ## 2026-12-19 · FID-3 — Servicio gratis al reservar (`feature/loyalty-plan`)
 
 - Unitarias ✅: `TestRewardLifecycle` (sin programa / servicio no elegible / sin premio, apartar,

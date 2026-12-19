@@ -128,7 +128,7 @@ func run() error {
 	}
 	// A confirmation or cancellation from WhatsApp (T7.5) is recorded like any other change.
 	app.LinkNotifications(schedulingReader, notificationsSvc)
-	loyaltySvc := app.NewLoyaltyService(pool, identitySvc, catalogSvc)
+	loyaltySvc := app.NewLoyaltyService(pool, identitySvc, catalogSvc, schedulingReader, businessesSvc)
 	app.LinkLoyalty(schedulingReader, loyaltySvc)      // FID-2/FID-3: the loyalty cards follow every change
 	notificationsSvc.SetPlanFeatures(subscriptionsSvc) // the WhatsApp cap of each plan (phase PG)
 	if err := notificationsworker.Register(workers, notificationsSvc); err != nil {

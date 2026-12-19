@@ -10,10 +10,15 @@ import (
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/clock"
 )
 
-// NewLoyaltyService wires the loyalty use cases (ADR-0043) with identity (authorization) and the
-// catalog (the services of each business).
-func NewLoyaltyService(pool *pgxpool.Pool, identity application.Identity, services catalog.Services) *application.Service {
-	return application.NewService(postgres.NewStore(pool), identity, services, clock.System{})
+// NewLoyaltyService wires the loyalty use cases (ADR-0043) with identity (authorization), the
+// catalog (the services of each business), scheduling (the customers of each business) and the
+// businesses (names and public slugs).
+func NewLoyaltyService(pool *pgxpool.Pool, identity application.Identity, services catalog.Services,
+	customers scheduling.CustomerDirectory, businesses application.Businesses,
+) *application.Service {
+	return application.NewService(application.Deps{
+		Store: postgres.NewStore(pool), Identity: identity, Services: services, Customers: customers, Businesses: businesses, Clock: clock.System{},
+	})
 }
 
 // LinkLoyalty makes every completed appointment add its stamp or spend its reward, and every

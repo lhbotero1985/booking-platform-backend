@@ -2941,3 +2941,22 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   repetida 3 veces). `task check` ✅.
 - **Pendiente:** el asistente de WhatsApp aún no ofrece el premio (FID-6).
 - **Sigue:** FID-4 (vista del cliente, tarjeta en la ficha y ajuste manual, página pública).
+
+## 2026-12-19 · FID-4 — Vista del cliente y del negocio, y prompt del frontend
+
+- **Estado:** ✅ en `feature/loyalty-plan` (usuario: «sigue con FID-4»). Con esto la versión mínima
+  útil (FID-1 a FID-4) está completa en la rama.
+- **Hecho:**
+  - `GET /api/v1/me/loyalty`: tarjetas del cliente en cada negocio con programa activo, o pausado si
+    la tarjeta aún tiene sellos o premios.
+  - Tarjeta en la ficha del cliente (personal) con historial; ajuste manual ±1 del dueño, con
+    motivo y auditado (`loyalty.stamps_adjusted`).
+  - Programa en la página pública (`GET /api/v1/businesses/{slug}/loyalty-program`).
+  - Contratos nuevos `scheduling.CustomerDirectory` y `catalog.Services.ActiveServiceNames`;
+    `loyalty` recibe sus dependencias en `Deps`; índice 00075 `customers(user_id)`.
+  - OpenAPI: 4 rutas y 6 esquemas. Prompt del frontend en `docs/plan/loyalty-frontend-prompt.md`.
+- **Pruebas:** unitarias (`TestMyCards`, `TestCustomerCardAndAdjustments`, `TestPublicProgram`,
+  `TestCardRemoveStamp`), contrato (`TestContractLoyaltyCards`), suite de seguridad (aislamiento
+  por negocio cubre las rutas nuevas), integración (`TestLoyaltyCardsOnPostgres`); `task check` ✅.
+- **Sigue:** probar todo en DEV (migraciones 00071–00075 arriba, abajo y arriba; recorrido de los
+  endpoints) y pedir autorización para el PR a `qa`. Después, FID-5 a FID-7 (P81 pendiente).

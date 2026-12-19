@@ -12,6 +12,58 @@ import (
 	"github.com/google/uuid"
 )
 
+const cardSummaries = `-- name: CardSummaries :many
+SELECT c.business_id, c.customer_id, c.stamps, c.total_stamps,
+       (count(r.id) FILTER (WHERE r.status = 'AVAILABLE'))::integer AS available,
+       (count(r.id) FILTER (WHERE r.status = 'RESERVED'))::integer AS reserved,
+       (count(r.id) FILTER (WHERE r.status = 'REDEEMED'))::integer AS redeemed
+FROM loyalty_cards c
+LEFT JOIN loyalty_rewards r ON r.business_id = c.business_id AND r.customer_id = c.customer_id
+WHERE c.customer_id = ANY($1::uuid[])
+GROUP BY c.business_id, c.customer_id, c.stamps, c.total_stamps
+ORDER BY c.business_id
+`
+
+type CardSummariesRow struct {
+	BusinessID  uuid.UUID
+	CustomerID  uuid.UUID
+	Stamps      int32
+	TotalStamps int32
+	Available   int32
+	Reserved    int32
+	Redeemed    int32
+}
+
+// FID-4: the cards of several customer records (their ids are unique across businesses) with
+// their rewards by status.
+func (q *Queries) CardSummaries(ctx context.Context, customerIds []uuid.UUID) ([]CardSummariesRow, error) {
+	rows, err := q.db.Query(ctx, cardSummaries, customerIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CardSummariesRow{}
+	for rows.Next() {
+		var i CardSummariesRow
+		if err := rows.Scan(
+			&i.BusinessID,
+			&i.CustomerID,
+			&i.Stamps,
+			&i.TotalStamps,
+			&i.Available,
+			&i.Reserved,
+			&i.Redeemed,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const cardsReaching = `-- name: CardsReaching :many
 SELECT customer_id
 FROM loyalty_cards
@@ -89,6 +141,34 @@ func (q *Queries) InsertAppointmentStamp(ctx context.Context, arg InsertAppointm
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const insertManualStamp = `-- name: InsertManualStamp :exec
+INSERT INTO loyalty_stamps (id, business_id, customer_id, delta, reason, created_by, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+`
+
+type InsertManualStampParams struct {
+	ID         uuid.UUID
+	BusinessID uuid.UUID
+	CustomerID uuid.UUID
+	Delta      int16
+	Reason     *string
+	CreatedBy  *uuid.UUID
+	CreatedAt  time.Time
+}
+
+func (q *Queries) InsertManualStamp(ctx context.Context, arg InsertManualStampParams) error {
+	_, err := q.db.Exec(ctx, insertManualStamp,
+		arg.ID,
+		arg.BusinessID,
+		arg.CustomerID,
+		arg.Delta,
+		arg.Reason,
+		arg.CreatedBy,
+		arg.CreatedAt,
+	)
+	return err
 }
 
 const insertReward = `-- name: InsertReward :exec
@@ -210,6 +290,56 @@ func (q *Queries) ReserveReward(ctx context.Context, arg ReserveRewardParams) (i
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const stampHistory = `-- name: StampHistory :many
+SELECT id, delta, reason, appointment_id, created_by, created_at
+FROM loyalty_stamps
+WHERE business_id = $1 AND customer_id = $2
+ORDER BY created_at DESC, id DESC
+LIMIT $3
+`
+
+type StampHistoryParams struct {
+	BusinessID uuid.UUID
+	CustomerID uuid.UUID
+	MaxRows    int32
+}
+
+type StampHistoryRow struct {
+	ID            uuid.UUID
+	Delta         int16
+	Reason        *string
+	AppointmentID *uuid.UUID
+	CreatedBy     *uuid.UUID
+	CreatedAt     time.Time
+}
+
+func (q *Queries) StampHistory(ctx context.Context, arg StampHistoryParams) ([]StampHistoryRow, error) {
+	rows, err := q.db.Query(ctx, stampHistory, arg.BusinessID, arg.CustomerID, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []StampHistoryRow{}
+	for rows.Next() {
+		var i StampHistoryRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Delta,
+			&i.Reason,
+			&i.AppointmentID,
+			&i.CreatedBy,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const updateCard = `-- name: UpdateCard :exec

@@ -196,3 +196,7 @@ WHERE a.business_id = @business_id AND a.status = 'COMPLETED' AND a.customer_id 
 -- PC-C17: the customer records of any business with this email (lower case), for the patient
 -- token of Booka Clinical.
 SELECT business_id, id FROM customers WHERE lower(email) = lower(@email::text) ORDER BY business_id, id LIMIT @max_rows;
+
+-- name: CustomersOfAccount :many
+-- FID-4: the customer records linked to an account, in every business (its loyalty cards).
+SELECT business_id, id FROM customers WHERE user_id = @user_id ORDER BY business_id, id LIMIT @max_rows;

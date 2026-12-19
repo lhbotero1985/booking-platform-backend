@@ -477,3 +477,15 @@ func (t *txStore) CustomersByEmail(ctx context.Context, email string, limit int)
 	}
 	return out, nil
 }
+
+func (t *txStore) CustomersOfAccount(ctx context.Context, userID uuid.UUID, limit int) ([]application.CustomerRef, error) {
+	rows, err := t.q.CustomersOfAccount(ctx, sqlcgen.CustomersOfAccountParams{UserID: &userID, MaxRows: int32(limit)}) //nolint:gosec // bounded by the application
+	if err != nil {
+		return nil, err
+	}
+	out := make([]application.CustomerRef, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, application.CustomerRef{BusinessID: r.BusinessID, CustomerID: r.ID})
+	}
+	return out, nil
+}

@@ -22,6 +22,8 @@ type env struct {
 	biz, other           uuid.UUID
 	corte, barba, ajeno  uuid.UUID
 	owner, barber, ninja identity.Principal
+	customers            *loyaltytest.Customers
+	businesses           loyaltytest.Businesses
 }
 
 func newEnv(t *testing.T) env {
@@ -35,7 +37,12 @@ func newEnv(t *testing.T) env {
 	ids.Grant(e.biz, e.barber.UserID, identity.RoleProfessional)
 	ids.Grant(e.other, e.ninja.UserID, identity.RoleOwner)
 	services := loyaltytest.Services{e.biz: {e.corte, e.barba}, e.other: {e.ajeno}}
-	e.svc = application.NewService(e.store, ids, services, e.clk)
+	e.customers = &loyaltytest.Customers{}
+	e.businesses = loyaltytest.Businesses{
+		e.biz:   {ID: e.biz, Name: "Barbería Centro", Slug: "barberia-centro", Status: "ACTIVE"},
+		e.other: {ID: e.other, Name: "Arte Uñas", Slug: "arte-unas", Status: "ACTIVE"},
+	}
+	e.svc = application.NewService(application.Deps{Store: e.store, Identity: ids, Services: services, Customers: e.customers, Businesses: e.businesses, Clock: e.clk})
 	return e
 }
 

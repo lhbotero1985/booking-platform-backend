@@ -1,8 +1,9 @@
 # Siguiente tarea
 
 **Fase FID — Fidelización de clientes** (`docs/plan/loyalty-plan.md`, ADR-0043 aceptado): FID-0,
-FID-1, FID-2 y FID-3 hechas en `feature/loyalty-plan` (2026-12-19). Sigue FID-4 (vista del cliente,
-tarjeta en la ficha del cliente con ajuste manual, página pública) y el prompt del frontend. El usuario pidió acumular fases en la rama, probar todo en
+FID-1 a FID-4 y el prompt del frontend (`loyalty-frontend-prompt.md`) hechos en `feature/loyalty-plan`
+(2026-12-19). Sigue: prueba local en DEV (migraciones 00071–00075 y recorrido de los endpoints) y el PR a
+`qa` con autorización; luego FID-5 a FID-7. El usuario pidió acumular fases en la rama, probar todo en
 local (DEV) y hacer un solo PR a `qa` (requiere autorización). Pregunta: P81.
 
 **Fase PG — Plan Booka Gratis** (`docs/plan/free-plan.md`, ADR-0042). **PG-B1 a PG-B6 hechas** en

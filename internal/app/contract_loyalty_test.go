@@ -64,3 +64,53 @@ func TestContractLoyaltyProgram(t *testing.T) {
 	}
 	c.callAuth(t, e.srv, http.MethodPut, base+path, `{"stampsRequired":5,"active":true,"earnServiceIds":null,"rewardServiceIds":null,"extra":1}`, owner, http.StatusBadRequest)
 }
+
+// TestContractLoyaltyCards (FID-4, ADR-0043): the card in the customer's file and its manual
+// adjustments, the customer's cards and the public program, against api/openapi.yaml.
+func TestContractLoyaltyCards(t *testing.T) {
+	c := loadContract(t)
+	e := newGeoServer(t)
+	owner := e.signIn(t, "dueno@example.com")
+	barber := e.signIn(t, "juan@example.com")
+	ana := e.signIn(t, "ana@example.com")
+	idOf := func(s string) string { return regexp.MustCompile(`"id":"([^"]+)"`).FindStringSubmatch(s)[1] }
+	created := c.callAuth(t, e.srv, http.MethodPost, "/api/v1/businesses", `{"types":["barberia"],"name":"Barbería Tarjetas","contactPhone":"3001234567","cityId":"`+geotest.CaliID.String()+`","addressLine":"Calle 1"}`, owner, http.StatusCreated)
+	biz, slug := idOf(created), regexp.MustCompile(`"slug":"([^"]+)"`).FindStringSubmatch(created)[1]
+	base := "/api/v1/business/" + biz
+	c.callAuth(t, e.srv, http.MethodPost, base+"/members", `{"email":"juan@example.com","role":"PROFESSIONAL"}`, owner, http.StatusCreated)
+	carlos := idOf(c.callAuth(t, e.srv, http.MethodPost, base+"/customers", `{"fullName":"Carlos Pérez","phone":"300 555 0101"}`, owner, http.StatusCreated))
+	card := base + "/customers/" + carlos + "/loyalty"
+
+	if got := c.callAuth(t, e.srv, http.MethodGet, card, "", barber, http.StatusOK); !strings.Contains(got, `"program":null,"stamps":0`) || !strings.Contains(got, `"history":[]`) {
+		t.Errorf("empty card = %s", got)
+	}
+	c.callAuth(t, e.srv, http.MethodGet, card, "", ana, http.StatusNotFound)
+	c.callAuth(t, e.srv, http.MethodGet, base+"/customers/01a20aae-0000-7000-8000-000000000000/loyalty", "", owner, http.StatusNotFound)
+	c.callAuth(t, e.srv, http.MethodGet, base+"/customers/x/loyalty", "", owner, http.StatusNotFound)
+	if got := c.callAuth(t, e.srv, http.MethodPost, card+"/adjustments", `{"delta":1,"reason":"Se olvidó el sello"}`, owner, http.StatusConflict); !strings.Contains(got, "LOYALTY_PROGRAM_NOT_FOUND") {
+		t.Errorf("no program = %s", got)
+	}
+	c.callAuth(t, e.srv, http.MethodPut, base+"/loyalty-program", `{"stampsRequired":2,"active":true,"earnServiceIds":null,"rewardServiceIds":null}`, owner, http.StatusOK)
+	c.callAuth(t, e.srv, http.MethodPost, card+"/adjustments", `{"delta":1,"reason":"Se olvidó el sello"}`, barber, http.StatusForbidden)
+	if got := c.callAuth(t, e.srv, http.MethodPost, card+"/adjustments", `{"delta":3,"reason":"x"}`, owner, http.StatusBadRequest); !strings.Contains(got, "INVALID_DELTA") || !strings.Contains(got, "INVALID_REASON") {
+		t.Errorf("invalid = %s", got)
+	}
+	if got := c.callAuth(t, e.srv, http.MethodPost, card+"/adjustments", `{"delta":-1,"reason":"Sello de más"}`, owner, http.StatusConflict); !strings.Contains(got, "LOYALTY_NO_STAMPS") {
+		t.Errorf("nothing to remove = %s", got)
+	}
+	c.callAuth(t, e.srv, http.MethodPost, card+"/adjustments", `{"delta":1,"reason":"Se olvidó el sello"}`, owner, http.StatusOK)
+	got := c.callAuth(t, e.srv, http.MethodPost, card+"/adjustments", `{"delta":1,"reason":"Cita sin cerrar"}`, owner, http.StatusOK)
+	if !strings.Contains(got, `"stamps":0,"totalStamps":2,"availableRewards":1`) || strings.Count(got, `"delta":1`) != 2 {
+		t.Errorf("two stamps make a reward = %s", got)
+	}
+
+	// The customer's cards (Ana is no customer here) and the public program.
+	if got := c.callAuth(t, e.srv, http.MethodGet, "/api/v1/me/loyalty", "", ana, http.StatusOK); strings.TrimSpace(got) != `{"cards":[]}` {
+		t.Errorf("my cards = %s", got)
+	}
+	c.callAuth(t, e.srv, http.MethodGet, "/api/v1/me/loyalty", "", "", http.StatusUnauthorized)
+	c.callAuth(t, e.srv, http.MethodGet, "/api/v1/businesses/no-existe/loyalty-program", "", "", http.StatusNotFound)
+	if got := c.callAuth(t, e.srv, http.MethodGet, "/api/v1/businesses/"+slug+"/loyalty-program", "", "", http.StatusOK); !strings.Contains(got, `"program":{"stampsRequired":2,"earnServices":[],"rewardServices":[]}`) {
+		t.Errorf("public program = %s", got)
+	}
+}

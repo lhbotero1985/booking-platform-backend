@@ -11,11 +11,15 @@ import (
 )
 
 type Querier interface {
+	// FID-4: the cards of several customer records (their ids are unique across businesses) with
+	// their rewards by status.
+	CardSummaries(ctx context.Context, customerIds []uuid.UUID) ([]CardSummariesRow, error)
 	CardsReaching(ctx context.Context, arg CardsReachingParams) ([]uuid.UUID, error)
 	DeleteProgramServices(ctx context.Context, businessID uuid.UUID) error
 	// Loyalty cards, stamps and rewards (FID-2, ADR-0043). Always scoped by business.
 	EnsureCard(ctx context.Context, arg EnsureCardParams) error
 	InsertAppointmentStamp(ctx context.Context, arg InsertAppointmentStampParams) (int64, error)
+	InsertManualStamp(ctx context.Context, arg InsertManualStampParams) error
 	InsertProgramServices(ctx context.Context, arg InsertProgramServicesParams) error
 	InsertReward(ctx context.Context, arg InsertRewardParams) error
 	LockCard(ctx context.Context, arg LockCardParams) (LoyaltyCard, error)
@@ -27,6 +31,7 @@ type Querier interface {
 	// The oldest available reward of the customer goes to the free appointment (FID-3); the card is
 	// already locked by the caller.
 	ReserveReward(ctx context.Context, arg ReserveRewardParams) (int64, error)
+	StampHistory(ctx context.Context, arg StampHistoryParams) ([]StampHistoryRow, error)
 	UpdateCard(ctx context.Context, arg UpdateCardParams) error
 	UpsertProgram(ctx context.Context, arg UpsertProgramParams) error
 }

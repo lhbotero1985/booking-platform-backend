@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/loyalty/application"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/loyalty/domain"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/loyalty/infrastructure/sqlcgen"
 )
@@ -65,4 +66,48 @@ func (t *txStore) RedeemReward(ctx context.Context, businessID, appointmentID uu
 func (t *txStore) ReleaseReward(ctx context.Context, businessID, appointmentID uuid.UUID, now time.Time) error {
 	_, err := t.q.ReleaseReward(ctx, sqlcgen.ReleaseRewardParams{BusinessID: businessID, AppointmentID: appointmentID, Now: now})
 	return err
+}
+
+func (t *txStore) CardSummaries(ctx context.Context, customerIDs []uuid.UUID) ([]application.CardSummary, error) {
+	rows, err := t.q.CardSummaries(ctx, customerIDs)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]application.CardSummary, len(rows))
+	for i, r := range rows {
+		out[i] = application.CardSummary{
+			BusinessID: r.BusinessID, CustomerID: r.CustomerID, Stamps: int(r.Stamps), TotalStamps: int(r.TotalStamps),
+			Available: int(r.Available), Reserved: int(r.Reserved), Redeemed: int(r.Redeemed),
+		}
+	}
+	return out, nil
+}
+
+func (t *txStore) StampHistory(ctx context.Context, businessID, customerID uuid.UUID, limit int) ([]application.Movement, error) {
+	rows, err := t.q.StampHistory(ctx, sqlcgen.StampHistoryParams{BusinessID: businessID, CustomerID: customerID, MaxRows: int32(limit)}) //nolint:gosec // small constant
+	if err != nil {
+		return nil, err
+	}
+	out := make([]application.Movement, len(rows))
+	for i, r := range rows {
+		m := application.Movement{ID: r.ID, Delta: int(r.Delta), At: r.CreatedAt}
+		if r.Reason != nil {
+			m.Reason = *r.Reason
+		}
+		if r.AppointmentID != nil {
+			m.AppointmentID = *r.AppointmentID
+		}
+		if r.CreatedBy != nil {
+			m.By = *r.CreatedBy
+		}
+		out[i] = m
+	}
+	return out, nil
+}
+
+func (t *txStore) InsertManualStamp(ctx context.Context, businessID, customerID uuid.UUID, delta int, reason string, by uuid.UUID, now time.Time) error {
+	return t.q.InsertManualStamp(ctx, sqlcgen.InsertManualStampParams{
+		ID: uuid.Must(uuid.NewV7()), BusinessID: businessID, CustomerID: customerID, Delta: int16(delta), //nolint:gosec // ±1
+		Reason: &reason, CreatedBy: &by, CreatedAt: now,
+	})
 }

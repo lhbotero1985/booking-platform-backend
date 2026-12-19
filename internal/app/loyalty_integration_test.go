@@ -36,7 +36,7 @@ func TestLoyaltyProgramOnPostgres(t *testing.T) {
 	})
 	biz := NewBusinessesService(pool, identity, NewGeographyService(pool, identity), NewSubscriptionsService(pool, identity))
 	catalog := NewCatalogService(pool, identity, biz, NewProfessionalsService(pool, identity))
-	loyalty := NewLoyaltyService(pool, identity, catalog)
+	loyalty := NewLoyaltyService(pool, identity, catalog, nil, biz) // the program only: no customers
 	newBiz := func(name string) (identitycontract.Principal, uuid.UUID) {
 		id, _ := activeUser(t, pool, "ACTIVE")
 		p := identitycontract.Principal{UserID: id}

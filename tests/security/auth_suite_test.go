@@ -139,7 +139,7 @@ func startAuth(t *testing.T) authHarness {
 		app.NewPaymentsHandler(cfg, subs, logger, idh.RequireAuth),
 		professionalshttp.New(profs, logger, idh.RequireAuth),
 		cataloghttp.New(cat, logger, idh.RequireAuth).WithRatings(sched),
-		loyaltyhttp.New(loyaltyapp.NewService(loyaltytest.NewStore(), h.svc, cat, h.clock), logger, idh.RequireAuth),
+		loyaltyhttp.New(loyaltyapp.NewService(loyaltyapp.Deps{Store: loyaltytest.NewStore(), Identity: h.svc, Services: cat, Customers: sched, Businesses: biz, Clock: h.clock}), logger, idh.RequireAuth),
 		schedulinghttp.New(sched, logger, idh.RequireAuth),
 		notificationshttp.New(notif, logger, idh.RequireAuth),
 		notificationshttp.NewWebhook(notif, notificationshttp.WebhookConfig{AppSecret: testWebhookSecret, VerifyToken: testWebhookVerifyToken}, logger),

@@ -67,6 +67,8 @@ type Querier interface {
 	// PC-C17: the customer records of any business with this email (lower case), for the patient
 	// token of Booka Clinical.
 	CustomersByEmail(ctx context.Context, arg CustomersByEmailParams) ([]CustomersByEmailRow, error)
+	// FID-4: the customer records linked to an account, in every business (its loyalty cards).
+	CustomersOfAccount(ctx context.Context, arg CustomersOfAccountParams) ([]CustomersOfAccountRow, error)
 	DeleteReview(ctx context.Context, arg DeleteReviewParams) error
 	// The businesses whose first real booking (the first appointment booked that was not canceled,
 	// by the customer or by the business) was booked in the range (task M3).

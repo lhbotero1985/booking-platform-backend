@@ -24,6 +24,10 @@ import (
 type Service interface {
 	GetProgram(ctx context.Context, p contract.Principal, businessID uuid.UUID) (domain.Program, bool, error)
 	PutProgram(ctx context.Context, p contract.Principal, businessID uuid.UUID, in application.ProgramInput) (domain.Program, error)
+	MyCards(ctx context.Context, p contract.Principal) ([]application.MyCard, error)
+	CustomerCard(ctx context.Context, p contract.Principal, businessID, customerID uuid.UUID) (application.CustomerCard, error)
+	AdjustStamps(ctx context.Context, p contract.Principal, businessID, customerID uuid.UUID, in application.Adjustment) (application.CustomerCard, error)
+	PublicProgram(ctx context.Context, slug string) (application.PublicProgram, bool, error)
 }
 
 // Handler serves the loyalty endpoints.
@@ -43,6 +47,10 @@ func (h *Handler) Routes(rt *httpx.Router) {
 	auth := func(f http.HandlerFunc) http.Handler { return h.requireAuth(f) }
 	rt.Handle("GET /api/v1/business/{businessId}/loyalty-program", auth(h.getProgram))
 	rt.Handle("PUT /api/v1/business/{businessId}/loyalty-program", auth(h.putProgram))
+	rt.Handle("GET /api/v1/me/loyalty", auth(h.myCards))
+	rt.Handle("GET /api/v1/business/{businessId}/customers/{customerId}/loyalty", auth(h.customerCard))
+	rt.Handle("POST /api/v1/business/{businessId}/customers/{customerId}/loyalty/adjustments", auth(h.adjust))
+	rt.HandleFunc("GET /api/v1/businesses/{slug}/loyalty-program", h.publicProgram)
 }
 
 type programDTO struct {
@@ -146,8 +154,25 @@ func principal(r *http.Request) contract.Principal {
 	return p
 }
 
+// Problem codes of the cards (FID-4).
+const (
+	CodeNoProgram = "LOYALTY_PROGRAM_NOT_FOUND"
+	CodeNoStamps  = "LOYALTY_NO_STAMPS"
+)
+
 func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	if httpx.WriteAuthzProblem(w, r, err) {
+		return
+	}
+	switch {
+	case errors.Is(err, application.ErrCustomerNotFound), errors.Is(err, application.ErrBusinessNotFound):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusNotFound, httpx.CodeNotFound, ""))
+		return
+	case errors.Is(err, application.ErrNoProgram):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeNoProgram, "the business has no loyalty program"))
+		return
+	case errors.Is(err, application.ErrNoStamps):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeNoStamps, "the card in progress has no stamp to remove"))
 		return
 	}
 	var verr *application.ValidationError

@@ -382,4 +382,23 @@ func (s *Service) ExistingServices(ctx context.Context, businessID uuid.UUID, id
 	return out, err
 }
 
+// ActiveServiceNames implements catalog.Services. No authorization (the caller checks it).
+func (s *Service) ActiveServiceNames(ctx context.Context, businessID uuid.UUID, ids []uuid.UUID) ([]catalog.ServiceName, error) {
+	var list []domain.Service
+	err := s.store.WithinTx(ctx, func(ctx context.Context, tx Tx) (err error) {
+		list, err = tx.ListServices(ctx, businessID)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := []catalog.ServiceName{}
+	for _, svc := range list {
+		if svc.Status == domain.StatusActive && (ids == nil || slices.Contains(ids, svc.ID)) {
+			out = append(out, catalog.ServiceName{ID: svc.ID, Name: svc.Name})
+		}
+	}
+	return out, nil
+}
+
 var _ catalog.Services = (*Service)(nil)

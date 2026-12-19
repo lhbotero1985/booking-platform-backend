@@ -7833,6 +7833,168 @@ paths:
         "415":
           $ref: "#/components/responses/UnsupportedMediaType"
 
+  /api/v1/me/loyalty:
+    get:
+      tags: [Loyalty]
+      operationId: getMyLoyaltyCards
+      summary: My loyalty cards (customer; FID-4, ADR-0043)
+      description: |
+        The account's stamp card in every business where it is a customer and that has a loyalty
+        program: active, or paused while the card still has stamps or rewards. By business name.
+        `stamps` of `stampsRequired` is the card in progress; `availableRewards` are free services
+        to book (`useLoyaltyReward` in `POST /api/v1/appointments`), `reservedRewards` already
+        booked. `rewardServices` are the active services that can be booked free.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The cards (an empty list without any).
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [cards]
+                properties:
+                  cards:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/MyLoyaltyCard"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/v1/businesses/{slug}/loyalty-program:
+    parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags: [Loyalty]
+      operationId: getPublicLoyaltyProgram
+      summary: Loyalty program on the public page (FID-4, ADR-0043)
+      description: |
+        No authentication. The active program of a business customers can see ("every
+        `stampsRequired` services, one free"), or `program` null when it has none or it is
+        paused. A business that is not public is a 404.
+      security: []
+      responses:
+        "200":
+          description: The program (null without an active one).
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [program]
+                properties:
+                  program:
+                    oneOf:
+                      - $ref: "#/components/schemas/PublicLoyaltyProgram"
+                      - type: "null"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/business/{businessId}/customers/{customerId}/loyalty:
+    parameters:
+      - name: businessId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: customerId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Loyalty]
+      operationId: getCustomerLoyaltyCard
+      summary: Loyalty card of a customer (staff; FID-4, ADR-0043)
+      description: |
+        The card in the customer's file: the program (null without one), the stamps, the rewards by
+        status and its latest 20 movements (newest first). A customer of another business is a 404.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The card (zeros when the customer has none yet).
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerLoyaltyCard"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/business/{businessId}/customers/{customerId}/loyalty/adjustments:
+    parameters:
+      - name: businessId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: customerId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Loyalty]
+      operationId: adjustCustomerLoyaltyStamps
+      summary: Add or remove a stamp by hand (OWNER; FID-4, ADR-0043)
+      description: |
+        Fixes a stamp added or missed by mistake, with a reason (3–200 characters). `delta` 1 may
+        complete a reward; -1 only takes a stamp of the card in progress, never a reward already
+        earned. Audited. Field codes: `INVALID_DELTA`, `INVALID_REASON`. Errors: 409
+        `LOYALTY_PROGRAM_NOT_FOUND` (the business has no program), 409 `LOYALTY_NO_STAMPS`.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoyaltyAdjustmentRequest"
+      responses:
+        "200":
+          description: The card after the adjustment.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerLoyaltyCard"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
   /api/v1/business/{businessId}/discounts:
     parameters:
       - name: businessId
@@ -10595,6 +10757,151 @@ components:
           type: string
           format: date-time
 
+    LoyaltyServiceName:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+
+    MyLoyaltyCard:
+      description: A card of the customer in a business (FID-4).
+      type: object
+      additionalProperties: false
+      required: [business, stampsRequired, active, stamps, totalStamps, availableRewards, reservedRewards,
+                 redeemedRewards, rewardServices]
+      properties:
+        business:
+          type: object
+          additionalProperties: false
+          required: [id, name, slug]
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+            slug:
+              type: string
+        stampsRequired:
+          type: integer
+          minimum: 2
+          maximum: 50
+        active:
+          type: boolean
+          description: false while the business paused the program (no new stamps; rewards still usable).
+        stamps:
+          type: integer
+          minimum: 0
+          description: Stamps of the card in progress.
+        totalStamps:
+          type: integer
+          minimum: 0
+        availableRewards:
+          type: integer
+          minimum: 0
+        reservedRewards:
+          type: integer
+          minimum: 0
+        redeemedRewards:
+          type: integer
+          minimum: 0
+        rewardServices:
+          type: array
+          items:
+            $ref: "#/components/schemas/LoyaltyServiceName"
+
+    CustomerLoyaltyCard:
+      description: The card of a customer as the staff sees it (FID-4).
+      type: object
+      additionalProperties: false
+      required: [program, stamps, totalStamps, availableRewards, reservedRewards, redeemedRewards, history]
+      properties:
+        program:
+          oneOf:
+            - $ref: "#/components/schemas/LoyaltyProgram"
+            - type: "null"
+        stamps:
+          type: integer
+          minimum: 0
+        totalStamps:
+          type: integer
+          minimum: 0
+        availableRewards:
+          type: integer
+          minimum: 0
+        reservedRewards:
+          type: integer
+          minimum: 0
+        redeemedRewards:
+          type: integer
+          minimum: 0
+        history:
+          type: array
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/LoyaltyMovement"
+
+    LoyaltyMovement:
+      description: A stamp added by a completed appointment (`appointmentId`) or added or removed by hand (`reason`, `createdBy`).
+      type: object
+      additionalProperties: false
+      required: [id, delta, reason, appointmentId, createdBy, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        delta:
+          type: integer
+          enum: [-1, 1]
+        reason:
+          type: [string, "null"]
+        appointmentId:
+          type: [string, "null"]
+          format: uuid
+        createdBy:
+          type: [string, "null"]
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+
+    LoyaltyAdjustmentRequest:
+      type: object
+      additionalProperties: false
+      required: [delta, reason]
+      properties:
+        delta:
+          type: integer
+          enum: [-1, 1]
+        reason:
+          type: string
+          minLength: 3
+          maxLength: 200
+
+    PublicLoyaltyProgram:
+      description: The active program a public business shows (FID-4).
+      type: object
+      additionalProperties: false
+      required: [stampsRequired, earnServices, rewardServices]
+      properties:
+        stampsRequired:
+          type: integer
+          minimum: 2
+          maximum: 50
+        earnServices:
+          type: array
+          items:
+            $ref: "#/components/schemas/LoyaltyServiceName"
+        rewardServices:
+          type: array
+          items:
+            $ref: "#/components/schemas/LoyaltyServiceName"
+
     LoyaltyProgramRequest:
       description: The whole program (every field required; a list null = every service).
       type: object
@@ -12649,7 +12956,8 @@ components:
         images (`PORTFOLIO_FULL`), the start time is not
         available (`SLOT_UNAVAILABLE`), the customer holds the maximum of upcoming appointments
         (`ACTIVE_APPOINTMENTS_LIMIT`), the business took its plan's online appointments of the month
-        (`PLAN_APPOINTMENT_LIMIT`), the customer has no loyalty reward available
+        (`PLAN_APPOINTMENT_LIMIT`), the business has no loyalty program (`LOYALTY_PROGRAM_NOT_FOUND`)
+        or the card has no stamp to remove (`LOYALTY_NO_STAMPS`), the customer has no loyalty reward available
         (`LOYALTY_REWARD_UNAVAILABLE`) or the loyalty program does not give that service for free
         (`LOYALTY_SERVICE_NOT_ELIGIBLE`), or an appointment change is not allowed
         (`INVALID_TRANSITION`, `TOO_EARLY`, `APPOINTMENT_STARTED`, `CUTOFF_PASSED`,

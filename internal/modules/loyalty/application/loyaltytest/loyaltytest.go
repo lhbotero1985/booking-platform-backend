@@ -11,9 +11,12 @@ import (
 
 	"github.com/google/uuid"
 
+	businesses "github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/contract"
+	catalog "github.com/lhbotero1985/booking-platform-backend/internal/modules/catalog/contract"
 	identity "github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/loyalty/application"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/loyalty/domain"
+	scheduling "github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/audit"
 )
 
@@ -47,6 +50,12 @@ type data struct {
 	cards   map[cardKey]domain.Card
 	stamped map[uuid.UUID]bool // appointments that added a stamp
 	rewards []Reward
+	moves   []move // stamps added or removed, oldest first
+}
+
+type move struct {
+	business, customer uuid.UUID
+	m                  application.Movement
 }
 
 func newData() data {
@@ -54,7 +63,7 @@ func newData() data {
 }
 
 func (d data) clone() data {
-	return data{cards: maps.Clone(d.cards), stamped: maps.Clone(d.stamped), rewards: slices.Clone(d.rewards)}
+	return data{cards: maps.Clone(d.cards), stamped: maps.Clone(d.stamped), rewards: slices.Clone(d.rewards), moves: slices.Clone(d.moves)}
 }
 
 // Card returns the card of a customer (zero when missing).
@@ -114,12 +123,55 @@ func (t *tx) SaveCard(_ context.Context, c domain.Card) error {
 	return nil
 }
 
-func (t *tx) InsertAppointmentStamp(_ context.Context, _, _, appointmentID uuid.UUID, _ time.Time) (bool, error) {
+func (t *tx) InsertAppointmentStamp(_ context.Context, businessID, customerID, appointmentID uuid.UUID, now time.Time) (bool, error) {
 	if t.data.stamped[appointmentID] {
 		return false, nil
 	}
 	t.data.stamped[appointmentID] = true
+	t.data.moves = append(t.data.moves, move{businessID, customerID, application.Movement{ID: uuid.Must(uuid.NewV7()), Delta: 1, AppointmentID: appointmentID, At: now}})
 	return true, nil
+}
+
+func (t *tx) InsertManualStamp(_ context.Context, businessID, customerID uuid.UUID, delta int, reason string, by uuid.UUID, now time.Time) error {
+	t.data.moves = append(t.data.moves, move{businessID, customerID, application.Movement{ID: uuid.Must(uuid.NewV7()), Delta: delta, Reason: reason, By: by, At: now}})
+	return nil
+}
+
+func (t *tx) StampHistory(_ context.Context, businessID, customerID uuid.UUID, limit int) ([]application.Movement, error) {
+	var out []application.Movement
+	for i := len(t.data.moves) - 1; i >= 0 && len(out) < limit; i-- {
+		if mv := t.data.moves[i]; mv.business == businessID && mv.customer == customerID {
+			out = append(out, mv.m)
+		}
+	}
+	return out, nil
+}
+
+func (t *tx) CardSummaries(_ context.Context, customerIDs []uuid.UUID) ([]application.CardSummary, error) {
+	var out []application.CardSummary
+	for k, c := range t.data.cards {
+		if !slices.Contains(customerIDs, k.customer) {
+			continue
+		}
+		sum := application.CardSummary{BusinessID: k.business, CustomerID: k.customer, Stamps: c.Stamps, TotalStamps: c.TotalStamps}
+		for _, r := range t.data.rewards {
+			if r.BusinessID == k.business && r.CustomerID == k.customer {
+				switch r.Status {
+				case "AVAILABLE":
+					sum.Available++
+				case "RESERVED":
+					sum.Reserved++
+				case "REDEEMED":
+					sum.Redeemed++
+				}
+			}
+		}
+		out = append(out, sum)
+	}
+	slices.SortFunc(out, func(a, b application.CardSummary) int {
+		return strings.Compare(a.BusinessID.String(), b.BusinessID.String())
+	})
+	return out, nil
 }
 
 func (t *tx) InsertRewards(_ context.Context, businessID, customerID uuid.UUID, n int, now time.Time) error {
@@ -176,6 +228,83 @@ func (s Services) ExistingServices(_ context.Context, businessID uuid.UUID, ids 
 		}
 	}
 	return out, nil
+}
+
+// ActiveServiceNames implements catalog.Services: every service of the fake is active and is
+// named "Servicio " and the first 8 characters of its id.
+func (s Services) ActiveServiceNames(_ context.Context, businessID uuid.UUID, ids []uuid.UUID) ([]catalog.ServiceName, error) {
+	out := []catalog.ServiceName{}
+	for _, id := range s[businessID] {
+		if ids == nil || slices.Contains(ids, id) {
+			out = append(out, catalog.ServiceName{ID: id, Name: "Servicio " + id.String()[:8]})
+		}
+	}
+	return out, nil
+}
+
+// Customers is an in-memory scheduling.CustomerDirectory: the customer records and their
+// accounts (uuid.Nil without one).
+type Customers struct {
+	mu      sync.Mutex
+	records map[scheduling.CustomerRecord]uuid.UUID
+}
+
+// Add registers a customer of the business, linked to account (uuid.Nil: none).
+func (c *Customers) Add(businessID, customerID, account uuid.UUID) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.records == nil {
+		c.records = map[scheduling.CustomerRecord]uuid.UUID{}
+	}
+	c.records[scheduling.CustomerRecord{BusinessID: businessID, CustomerID: customerID}] = account
+}
+
+// CustomersOfAccount implements scheduling.CustomerDirectory.
+func (c *Customers) CustomersOfAccount(_ context.Context, userID uuid.UUID) ([]scheduling.CustomerRecord, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var out []scheduling.CustomerRecord
+	for r, account := range c.records {
+		if account != uuid.Nil && account == userID {
+			out = append(out, r)
+		}
+	}
+	slices.SortFunc(out, func(a, b scheduling.CustomerRecord) int {
+		return strings.Compare(a.BusinessID.String(), b.BusinessID.String())
+	})
+	return out, nil
+}
+
+// CustomerExists implements scheduling.CustomerDirectory.
+func (c *Customers) CustomerExists(_ context.Context, businessID, customerID uuid.UUID) (bool, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	_, ok := c.records[scheduling.CustomerRecord{BusinessID: businessID, CustomerID: customerID}]
+	return ok, nil
+}
+
+// Businesses is an in-memory directory of businesses by id (the ACTIVE ones are public).
+type Businesses map[uuid.UUID]businesses.BusinessSummary
+
+// BusinessSummaries implements application.Businesses.
+func (b Businesses) BusinessSummaries(_ context.Context, ids []uuid.UUID) (map[uuid.UUID]businesses.BusinessSummary, error) {
+	out := map[uuid.UUID]businesses.BusinessSummary{}
+	for _, id := range ids {
+		if s, ok := b[id]; ok {
+			out[id] = s
+		}
+	}
+	return out, nil
+}
+
+// PublicBusinessID implements application.Businesses: the ACTIVE businesses by slug.
+func (b Businesses) PublicBusinessID(_ context.Context, slug string) (uuid.UUID, error) {
+	for id, s := range b {
+		if s.Slug == slug && s.Status == "ACTIVE" {
+			return id, nil
+		}
+	}
+	return uuid.Nil, businesses.ErrBusinessNotFound
 }
 
 // Identity is an in-memory authorizer with one role per member and business.

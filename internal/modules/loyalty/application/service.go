@@ -15,6 +15,7 @@ import (
 	catalog "github.com/lhbotero1985/booking-platform-backend/internal/modules/catalog/contract"
 	identity "github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/loyalty/domain"
+	scheduling "github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/audit"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/clock"
 )
@@ -71,6 +72,7 @@ type Tx interface {
 	SaveProgram(ctx context.Context, p domain.Program) error
 	AppendAudit(ctx context.Context, e *audit.Entry) error
 	StampsTx
+	CardsTx
 }
 
 // Identity is what this module needs from the identity contract.
@@ -80,18 +82,30 @@ type Identity interface {
 
 // Service implements the loyalty use cases.
 type Service struct {
-	store    Store
-	identity Identity
-	services catalog.Services
-	clock    clock.Clock
+	store      Store
+	identity   Identity
+	services   catalog.Services
+	customers  scheduling.CustomerDirectory
+	businesses Businesses
+	clock      clock.Clock
 }
 
-// NewService builds the service; a nil clock defaults to the system clock.
-func NewService(store Store, id Identity, services catalog.Services, clk clock.Clock) *Service {
-	if clk == nil {
-		clk = clock.System{}
+// Deps are the persistence and the contracts of other modules the use cases need.
+type Deps struct {
+	Store      Store
+	Identity   Identity
+	Services   catalog.Services
+	Customers  scheduling.CustomerDirectory
+	Businesses Businesses
+	Clock      clock.Clock // nil: the system clock
+}
+
+// NewService builds the service.
+func NewService(d Deps) *Service {
+	if d.Clock == nil {
+		d.Clock = clock.System{}
 	}
-	return &Service{store: store, identity: id, services: services, clock: clk}
+	return &Service{store: d.Store, identity: d.Identity, services: d.Services, customers: d.Customers, businesses: d.Businesses, clock: d.Clock}
 }
 
 // ServiceSet is a list of services in a request: Set false = absent; IDs nil = every service;

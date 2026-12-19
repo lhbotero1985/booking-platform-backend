@@ -20,7 +20,7 @@ import (
 func TestLoyaltyRewardsOnPostgres(t *testing.T) {
 	ctx := t.Context()
 	w := newBookingWorld(t)
-	loyalty := NewLoyaltyService(w.pool, w.identity, w.catalog)
+	loyalty := NewLoyaltyService(w.pool, w.identity, w.catalog, w.sched, w.bizSvc)
 	LinkLoyalty(w.sched, loyalty)
 	in := loyaltyapp.ProgramInput{StampsRequired: ptrTo(2), Active: ptrTo(true), Earn: loyaltyapp.ServiceSet{Set: true}, Reward: loyaltyapp.ServiceSet{Set: true}}
 	if _, err := loyalty.PutProgram(ctx, w.owner, w.biz, in); err != nil {

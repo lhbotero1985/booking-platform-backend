@@ -120,7 +120,7 @@ func newGeoServer(t *testing.T) geoEnv {
 	e.notif, e.outbox = notif, outbox
 	LinkNotifications(sched, notif)
 	e.loyalty = loyaltytest.NewStore()
-	loyalty := loyaltyapp.NewService(e.loyalty, e.identity, cat, clk)
+	loyalty := loyaltyapp.NewService(loyaltyapp.Deps{Store: e.loyalty, Identity: e.identity, Services: cat, Customers: sched, Businesses: biz, Clock: clk})
 	LinkLoyalty(sched, loyalty)
 	LinkPause(biz, e.identity, sched)
 	LinkAccountDeactivation(e.identity, sched, profs, biz)
