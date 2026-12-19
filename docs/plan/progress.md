@@ -3015,3 +3015,14 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - **Sigue:** prueba local en DEV (rebuild; migraciones 00071–00077 arriba, abajo y arriba; recorrido
   de los endpoints) y pedir autorización para el PR único `feature/loyalty-plan` → `qa`. P81: textos
   aprobados por el usuario (2026-12-19); falta crear la plantilla `premio_fidelidad` en Meta.
+
+## 2026-12-19 · FID-0 a FID-7 — Prueba local en DEV
+
+- **Estado:** ✅ en `feature/loyalty-plan`.
+- **Hecho:** rebuild de DEV; migraciones 00071–00077 arriba, abajo (hasta 00070) y arriba; recorrido
+  de los endpoints con datos sintéticos: programa, sellos al completar, tarjetas del cliente y del
+  negocio, correo del premio, reserva gratis y cifras. 37 comprobaciones, 0 fallos (detalle en
+  `docs/testing/test-results.md`).
+- **Nota:** el asistente (FID-6) se probará en QA (en DEV no hay modelo ni canal de WhatsApp).
+- **Sigue:** PR único `feature/loyalty-plan` → `qa` (requiere autorización); crear la plantilla
+  `premio_fidelidad` en Meta (usuario).

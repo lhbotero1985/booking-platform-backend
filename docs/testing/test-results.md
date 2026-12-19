@@ -1,3 +1,25 @@
+## 2026-12-19 · FID-0 a FID-7 — Prueba local en DEV (`feature/loyalty-plan`)
+
+- `task up` reconstruyó api y worker; `api migrate up` aplicó 00071–00077; 7 × `down` dejó la base en
+  00070 (`status`: 00071–00077 sin aplicar); `up` las volvió a aplicar. Worker reiniciado y arriba.
+- Recorrido por la API contra `http://127.0.0.1:8080` con Mailpit (script Python de un solo uso, datos
+  sintéticos `@example.test`): **37 comprobaciones, 0 fallos**.
+  - Programa: público sin programa → 200 con `program: null`; el cliente no puede configurarlo (404);
+    el dueño lo guarda con N=2 y el público lo muestra con el servicio «Corte».
+  - Dos citas del cliente desde la app; en DEV se movieron 3 días atrás por SQL (`start_at`, `end_at`,
+    `occupied_until`) para poder completarlas; confirmar y completar → 200 `COMPLETED`.
+  - `GET /me/loyalty`: 0 sellos, 2 en total, 1 premio disponible. Tarjeta en la ficha del cliente:
+    igual, con 2 movimientos +1 ligados a las citas.
+  - Aviso FID-5: correo «¡Ganaste un servicio gratis en …!» en Mailpit con el texto aprobado (P81) y el
+    enlace «Reservar tu servicio gratis» a `PUBLIC_APP_URL/slug`; filas `LOYALTY_REWARD_EARNED`
+    EMAIL `SENT` y WHATSAPP `SKIPPED` (DEV sin proveedor de WhatsApp).
+  - Reserva con `useLoyaltyReward` → 201, precio 0, `loyaltyReward: true`, `listPriceMinor` 2000000;
+    un segundo uso → 409 `LOYALTY_REWARD_UNAVAILABLE`.
+  - Cifras: el cliente no las ve (404); el dueño ve ganados 1, disponibles 0, apartados 1, usados 0,
+    sellos por citas 2, clientes con sellos 1, clientes que volvieron 1.
+- El asistente (FID-6) no se probó en DEV: necesita el modelo y un canal de WhatsApp; queda cubierto
+  por `TestLoyaltyInTheChat` y `TestAssistantLoyaltyOnPostgres`, y se probará en QA.
+
 ## 2026-12-19 · FID-7 — Cifras del programa (`feature/loyalty-plan`)
 
 - Unitaria ✅: `TestMetrics` (profesional y dueño de otro negocio sin acceso; ceros sin programa;
