@@ -150,11 +150,12 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		return err
 	}
 	app.LinkNotifications(schedulingSvc, notificationsSvc)
-	notificationsSvc.SetPlanFeatures(subscriptionsSvc) // the WhatsApp cap of each plan (phase PG)
+	notificationsSvc.SetPlanFeatures(subscriptionsSvc)       // the WhatsApp cap of each plan (phase PG)
 	app.LinkPause(businessesSvc, identitySvc, schedulingSvc) // after LinkNotifications: the cancellations tell the customers
 	app.LinkAccountDeactivation(identitySvc, schedulingSvc, professionalsSvc, businessesSvc)
 	// The WhatsApp assistant of the businesses (BOT1, ADR-0039/0040).
 	assistantSvc := app.NewAssistantService(cfg, pool, jobClient, businessesSvc, identitySvc, nil, nil, nil, logger)
+	assistantSvc.SetPlanFeatures(subscriptionsSvc) // the assistant messages of each plan (phase PG)
 
 	// Tokens of Booka Clínica, the clinical backend (ADR-0034).
 	clinicalTokens, err := app.NewClinicalTokens(cfg, identitySvc, subscriptionsSvc, app.NewClinicalAnchorStore(pool), identityHandler.RequireAuth, logger)

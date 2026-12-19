@@ -15,6 +15,7 @@ import (
 
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/assistant/domain"
 	identity "github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/contract"
+	subscriptions "github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/audit"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/clock"
 )
@@ -97,6 +98,8 @@ type Service struct {
 	notifier  TeamNotifier
 	// transcriber: nil when voice notes are not understood.
 	transcriber Transcriber
+	// plans: the assistant messages of each plan (phase PG); nil applies no caps.
+	plans subscriptions.PlanFeatures
 }
 
 // NewService builds the service.
@@ -168,6 +171,9 @@ type ChannelView struct {
 	// MetaSignup is set when the owner connects the number with Meta's Embedded Signup (BOT7
 	// M4) instead of a QR.
 	MetaSignup *MetaSignupView
+	// Plan: what the plan of the business gives its assistant this month (phase PG); nil
+	// without plans.
+	Plan *PlanView
 }
 
 // currentTerms is the version the owner accepts to link a new number: Meta's terms when the new
@@ -211,7 +217,11 @@ func (s *Service) Channel(ctx context.Context, p identity.Principal, businessID 
 			c = updated
 		}
 	}
-	return s.view(c, found), nil
+	v := s.view(c, found)
+	if v.Plan, err = s.planView(ctx, businessID); err != nil {
+		return ChannelView{}, err
+	}
+	return v, nil
 }
 
 func (s *Service) readChannel(ctx context.Context, businessID uuid.UUID) (domain.Channel, bool, error) {
@@ -323,6 +333,9 @@ func (s *Service) Link(ctx context.Context, p identity.Principal, businessID uui
 	}
 	if !s.cfg.Enabled {
 		return LinkResult{}, ErrDisabled
+	}
+	if err := s.planAllows(ctx, businessID); err != nil {
+		return LinkResult{}, err
 	}
 	if s.cfg.Provider != domain.ProviderEvolution {
 		return LinkResult{}, ErrLinkUnavailable
@@ -474,6 +487,11 @@ func (s *Service) deleteInstance(ctx context.Context, businessID uuid.UUID, inst
 func (s *Service) SetEnabled(ctx context.Context, p identity.Principal, businessID uuid.UUID, enabled bool) (ChannelView, error) {
 	if _, err := s.authz.RequireBusinessRole(ctx, p, businessID, identity.RolesOwner...); err != nil {
 		return ChannelView{}, err
+	}
+	if enabled {
+		if err := s.planAllows(ctx, businessID); err != nil {
+			return ChannelView{}, err
+		}
 	}
 	now := s.clock.Now()
 	var out domain.Channel

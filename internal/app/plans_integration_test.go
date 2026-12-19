@@ -45,9 +45,9 @@ func TestPlansOnPostgres(t *testing.T) {
 	}
 	// Migration 00066 (phase PG): Booka Gratis first, and what each plan includes.
 	for i, want := range []struct {
-		key           string
-		max           int // 0: unlimited
-		month, annum  int64
+		key          string
+		max          int // 0: unlimited
+		month, annum int64
 		appointments int // 0: unlimited
 		whatsapp     int
 		assistant    int

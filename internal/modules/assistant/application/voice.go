@@ -57,7 +57,7 @@ const maxKeywords = 60
 // (worker; outside any transaction, like the model). Each one is stored once: a turn that runs
 // meanwhile finds it already transcribed. Failures leave a state the turn answers (FAILED); only a
 // database error stops the job.
-func (s *Service) transcribeReceived(ctx context.Context, businessID, conversationID uuid.UUID, info BusinessInfo) error {
+func (s *Service) transcribeReceived(ctx context.Context, businessID, conversationID uuid.UUID, info BusinessInfo, capped bool) error {
 	var (
 		pending []domain.Message
 		ch      domain.Channel
@@ -101,7 +101,7 @@ func (s *Service) transcribeReceived(ctx context.Context, businessID, conversati
 	for _, m := range pending {
 		u := Usage{}
 		switch {
-		case s.transcriber == nil:
+		case s.transcriber == nil || capped: // capped: the plan's messages ran out (phase PG)
 			m.Transcript = domain.TranscriptSkipped
 		case m.AudioSeconds > domain.MaxAudioSeconds:
 			m.Transcript = domain.TranscriptTooLong

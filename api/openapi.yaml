@@ -1117,7 +1117,8 @@ paths:
       description: |
         `UNLINKED` until the owner links a number. While `LINKING`, each call also asks the gateway,
         so the page sees `CONNECTED` as soon as the phone is linked (poll every few seconds while
-        the QR is shown). `available` is false while the platform's assistant is off.
+        the QR is shown). `available` is false while the platform's assistant is off. `plan` is
+        what the business's plan gives the assistant this month (phase PG, ADR-0042).
       security:
         - bearerAuth: []
         - sessionCookie: []
@@ -1136,6 +1137,9 @@ paths:
       tags: [Assistant]
       operationId: setAssistantEnabled
       summary: Switch the assistant on or off without unlinking the number (OWNER)
+      description: |
+        409 `PLAN_FEATURE_UNAVAILABLE` when switching it on and the business's plan (Booka Gratis)
+        does not include the assistant.
       security:
         - bearerAuth: []
         - sessionCookie: []
@@ -1199,7 +1203,8 @@ paths:
         after a QR: asking for a code then starts the session again for the number). Calling
         again while `LINKING` or `DISCONNECTED` restarts the link. While linking, the panel polls
         `GET …/assistant/channel` every few seconds until `CONNECTED`: that call also reopens
-        the session if WhatsApp's restart right after the pairing left it closed.
+        the session if WhatsApp's restart right after the pairing left it closed. 409
+        `PLAN_FEATURE_UNAVAILABLE`: the business's plan (Booka Gratis) does not include the assistant.
       security:
         - bearerAuth: []
         - sessionCookie: []
@@ -1259,8 +1264,9 @@ paths:
         notifications number, which cannot serve an assistant), `acceptTerms`
         `TERMS_NOT_ACCEPTED`, `termsVersion` `TERMS_VERSION_OUTDATED`. 409:
         `ASSISTANT_ALREADY_LINKED` (another number, or one linked with a QR: unlink it first),
-        `ASSISTANT_NUMBER_IN_USE`, `ASSISTANT_DISABLED`, or `ASSISTANT_LINK_UNAVAILABLE`
-        (Embedded Signup is not configured).
+        `ASSISTANT_NUMBER_IN_USE`, `ASSISTANT_DISABLED`, `ASSISTANT_LINK_UNAVAILABLE`
+        (Embedded Signup is not configured) or `PLAN_FEATURE_UNAVAILABLE` (the business's plan,
+        Booka Gratis, does not include the assistant).
       security:
         - bearerAuth: []
         - sessionCookie: []
@@ -11541,7 +11547,7 @@ components:
     AssistantChannel:
       type: object
       additionalProperties: false
-      required: [status, phone, enabled, linkedAt, termsVersion, termsAcceptedAt, currentTermsVersion, available, provider, metaSignup]
+      required: [status, phone, enabled, linkedAt, termsVersion, termsAcceptedAt, currentTermsVersion, available, provider, metaSignup, plan]
       properties:
         status:
           type: string
@@ -11565,6 +11571,29 @@ components:
             - type: "null"
             - $ref: "#/components/schemas/AssistantMetaSignup"
           description: Set when the owner connects the number with Meta's Embedded Signup instead of a QR.
+        plan:
+          oneOf:
+            - type: "null"
+            - $ref: "#/components/schemas/AssistantPlanUsage"
+          description: What the plan gives the assistant this month; null when plans do not apply.
+    AssistantPlanUsage:
+      type: object
+      additionalProperties: false
+      required: [included, monthlyMessages, usedMessages]
+      properties:
+        included:
+          type: boolean
+          description: |
+            False on Booka Gratis: the assistant does not answer and cannot be switched on or
+            linked (409 `PLAN_FEATURE_UNAVAILABLE`); the panel offers a better plan.
+        monthlyMessages:
+          type: integer
+          minimum: 0
+          description: |
+            Customer messages the assistant answers this month (a voice note counts one per
+            started 30 seconds). Past them, a customer who writes gets the booking link once a
+            day (or can ask for a person) and the owners get one email.
+        usedMessages: { type: integer, minimum: 0, description: Messages used this month (UTC months). }
     AssistantMetaSignup:
       type: object
       additionalProperties: false

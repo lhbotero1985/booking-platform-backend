@@ -34,6 +34,7 @@ type AssistantContact struct {
 	NoticeSentAt  *time.Time
 	OptedOutAt    *time.Time
 	CreatedAt     time.Time
+	LimitReplyAt  *time.Time
 }
 
 type AssistantConversation struct {

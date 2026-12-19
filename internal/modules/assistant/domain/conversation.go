@@ -57,6 +57,9 @@ type Contact struct {
 	NoticeSentAt  time.Time
 	OptedOutAt    time.Time // zero unless it wrote STOP
 	CreatedAt     time.Time
+	// LimitReplyAt: the last time it got the booking link because the plan's messages ran out
+	// (phase PG); zero when never.
+	LimitReplyAt time.Time
 }
 
 // OptedOut reports whether the number asked not to be answered.

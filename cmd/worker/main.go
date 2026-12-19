@@ -152,6 +152,7 @@ func run() error {
 		return err
 	}
 	assistantSvc := app.NewAssistantService(cfg, pool, inserter, businessesSvc, identitySvc, knowledge, booking, handoffNotifier, logger)
+	assistantSvc.SetPlanFeatures(subscriptionsSvc) // the assistant messages of each plan (phase PG)
 	if err := assistantworker.Register(workers, assistantSvc); err != nil {
 		return err
 	}

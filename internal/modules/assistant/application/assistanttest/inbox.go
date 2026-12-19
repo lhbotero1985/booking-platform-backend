@@ -100,6 +100,20 @@ type Notifier struct {
 	mu   sync.Mutex
 	Sent []uuid.UUID // businesses told
 	Err  error       // returned (once) by the next call
+	// Limits: businesses told their assistant messages ran out (phase PG).
+	Limits []uuid.UUID
+}
+
+// AssistantLimitReached implements application.TeamNotifier.
+func (n *Notifier) AssistantLimitReached(_ context.Context, businessID uuid.UUID, _ string, _ int) error {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if err := n.Err; err != nil {
+		n.Err = nil
+		return err
+	}
+	n.Limits = append(n.Limits, businessID)
+	return nil
 }
 
 // HandoffWaiting implements application.TeamNotifier.

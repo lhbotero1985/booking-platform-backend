@@ -3,7 +3,9 @@
 package app
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"strings"
@@ -26,6 +28,7 @@ import (
 	profdomain "github.com/lhbotero1985/booking-platform-backend/internal/modules/professionals/domain"
 	schedapp "github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/application"
 	schedpg "github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/infrastructure/postgres"
+	subscriptionscontract "github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/clock"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/jobs"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/pgtest"
@@ -169,4 +172,60 @@ func TestAssistantAIOnPostgres(t *testing.T) {
 	if len(model.Turns) != 2 {
 		t.Fatalf("model turns = %d", len(model.Turns))
 	}
+
+	// Phase PG (PG-B4): the two answered messages count against the plan; at a cap of 2 the
+	// customer gets the booking link (stored once a day) and the month's notice is claimed once.
+	if n := count(t, pool, `SELECT count(*) FROM assistant_usage WHERE business_id = $1 AND month = '2030-03-01' AND messages = 2`, b.ID()); n != 1 {
+		t.Fatalf("messages not counted")
+	}
+	asvc.SetPlanFeatures(assistantCap(2))
+	clk.Advance(time.Hour)
+	turn("WA-4", "hola?")
+	if len(model.Turns) != 2 || !strings.Contains(gw.Messages()[len(gw.Messages())-1].Text, "Por ahora no puedo responderte") {
+		t.Fatalf("capped turn: %d turns, sent %+v", len(model.Turns), gw.Messages())
+	}
+	if n := count(t, pool, `SELECT count(*) FROM assistant_contacts WHERE business_id = $1 AND limit_reply_at IS NOT NULL`, b.ID()); n != 1 {
+		t.Fatalf("limit reply not stored")
+	}
+	if n := count(t, pool, `SELECT count(*) FROM assistant_usage WHERE business_id = $1 AND messages = 2 AND limit_notified_at IS NOT NULL`, b.ID()); n != 1 {
+		t.Fatalf("limit notice not claimed")
+	}
+	store := assistantpg.NewStore(pool, inserter)
+	month, at := time.Date(2030, 3, 1, 0, 0, 0, 0, time.UTC), clk.Now().Add(-time.Minute) // the instant of WA-4
+	if err := store.WithinTx(ctx, func(tx assistantapp.Tx) error {
+		if ok, err := tx.ClaimLimitNotice(ctx, b.ID(), month, at); err != nil || ok {
+			return fmt.Errorf("second claim: %v %w", ok, err)
+		}
+		// Freeing needs the claim's own instant (a later claim is not undone).
+		if err := tx.FreeLimitNotice(ctx, b.ID(), month, at.Add(time.Second)); err != nil {
+			return err
+		}
+		if ok, err := tx.ClaimLimitNotice(ctx, b.ID(), month, at); err != nil || ok {
+			return fmt.Errorf("claim freed by another instant: %v %w", ok, err)
+		}
+		if err := tx.FreeLimitNotice(ctx, b.ID(), month, at); err != nil {
+			return err
+		}
+		if ok, err := tx.ClaimLimitNotice(ctx, b.ID(), month, at); err != nil || !ok {
+			return fmt.Errorf("claim after freeing: %v %w", ok, err)
+		}
+		// A month without usage yet: the claim creates the row.
+		if ok, err := tx.ClaimLimitNotice(ctx, b.ID(), month.AddDate(0, 1, 0), at); err != nil || !ok {
+			return fmt.Errorf("claim of a new month: %v %w", ok, err)
+		}
+		used, err := tx.UsageMessages(ctx, b.ID(), month.AddDate(0, 2, 0))
+		if err != nil || used != 0 {
+			return fmt.Errorf("messages of a month without usage: %d %w", used, err)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// assistantCap is a plan whose assistant answers n messages a month.
+type assistantCap int
+
+func (n assistantCap) FeaturesOf(context.Context, uuid.UUID) (subscriptionscontract.Features, error) {
+	return subscriptionscontract.Features{WhatsAppMessages: 500, AssistantMessages: int(n)}, nil
 }

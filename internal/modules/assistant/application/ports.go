@@ -259,6 +259,12 @@ type Tx interface {
 	CountTranscribedSince(ctx context.Context, businessID uuid.UUID, phone string, since time.Time) (int, error)
 	// AddUsage adds to the business's usage of the month (first day, UTC).
 	AddUsage(ctx context.Context, businessID uuid.UUID, month time.Time, u Usage) error
+	// UsageMessages is the business's Usage.Messages of the month (phase PG).
+	UsageMessages(ctx context.Context, businessID uuid.UUID, month time.Time) (int, error)
+	// ClaimLimitNotice marks the month's email about the cap as sent; false when it already was.
+	ClaimLimitNotice(ctx context.Context, businessID uuid.UUID, month, at time.Time) (bool, error)
+	// FreeLimitNotice undoes a claim made at "at" (the email failed).
+	FreeLimitNotice(ctx context.Context, businessID uuid.UUID, month, at time.Time) error
 
 	// InsertProposal stores a proposal (BOT3).
 	InsertProposal(ctx context.Context, p domain.Proposal) error
@@ -308,6 +314,9 @@ type Team interface {
 // TeamNotifier tells the team of a business that a customer waits for a person (BOT4).
 type TeamNotifier interface {
 	HandoffWaiting(ctx context.Context, businessID uuid.UUID, businessName string) error
+	// AssistantLimitReached tells the owners the assistant used the month's messages of the plan
+	// (phase PG).
+	AssistantLimitReached(ctx context.Context, businessID uuid.UUID, businessName string, limit int) error
 }
 
 // Usage is what the model did for a business (assistant_usage).
@@ -316,4 +325,7 @@ type Usage struct {
 	Tokens                       ModelUsage
 	// Transcriptions and AudioSeconds: the voice notes transcribed (BOT2a).
 	Transcriptions, AudioSeconds int
+	// Messages: the customer messages answered, against the plan's cap (phase PG; a voice note
+	// counts one per started 30 seconds).
+	Messages int
 }
