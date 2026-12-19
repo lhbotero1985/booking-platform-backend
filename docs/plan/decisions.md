@@ -635,6 +635,19 @@ aparecieron más o menos cada hora), Evolution **no reconecta** y además **no a
 - El portal nunca construyó el panel con QR: el frontend arranca el panel desde cero solo con Meta
   (`docs/plan/assistant-frontend-prompt.md`).
 
+## 2026-12-18 · Recordatorios por la API oficial de Meta como alternativa a Evolution
+
+- El parámetro ya existe: `WHATSAPP_PROVIDER` (`evolution` | `meta` | `simulated`) en el `.env`
+  de cada ambiente; cambiar de proveedor es editar el `.env` y reiniciar `api` y `worker`.
+- Para que `meta` funcione con el número real de Booka, se crearon (autorizado en el chat) en la
+  cuenta real de Booka las cinco plantillas que faltaban, con los textos ya aprobados en la cuenta
+  de prueba: `recordatorio_cita`, `cita_cambio_barbero`, `cita_reprogramada`, `cita_cancelada` y
+  `cita_agendada_negocio` (`cita_agendada` ya estaba aprobada). Estado: en revisión de Meta.
+- `cita_agendada_negocio` lleva el botón "Descargar la app" a `https://api.booka.com.co/app`
+  (PROD), no al dominio de QA de la cuenta de prueba.
+- Pendiente antes de usar `meta` en PROD: P74 (la app tiene un solo webhook, hoy en QA: las
+  respuestas Confirmar/Cancelar no llegarían a PROD), confirmar si el número real es el mismo que
+  usa Evolution, y el botón "Cambiar hora" (solo existe con Evolution).
 ## 2026-12-18 · Dos números de WhatsApp: avisos de Booka y asistente por negocio
 
 - **Decisión (usuario):** el número de notificaciones de Booka no puede ser el del asistente de un negocio. QA: el número de prueba de Meta queda para notificaciones; el asistente de un negocio usa otro número.

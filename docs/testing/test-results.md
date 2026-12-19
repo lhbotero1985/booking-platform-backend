@@ -2607,12 +2607,33 @@ salud del despliegue solo mira el `api`, así que no hubo rollback. Corrección:
 |---|---|
 | `task check` (build, vet, lint 0 issues, test; vuln ok tras reintento por DNS) y `go test ./internal/platform/config/` (nuevo caso: configuración del `worker` con Meta carga; `CheckAPI` la rechaza sin App Secret; sin asistente no) | ok |
 
+## 2026-12-18 · BOT7 — App de Meta separada para QA (P74)
+
+- App `booking-platform-qa` creada y vinculada a Booka, caso de uso WhatsApp, configuración de Embedded Signup (solo Cloud API, token sin vencimiento) y dominio del portal de QA.
+- `.env` de QA: secreto de la app, token de usuario del sistema, `META_APP_ID`, `META_EMBEDDED_SIGNUP_CONFIG_ID` y token de verificación nuevos (respaldo previo en el servidor). Número y cuenta de prueba sin cambios.
+- `docker compose up -d api worker`: ambos arriba; api con `provider:meta`, `meta:true`, `meta_signup:true`; worker "worker started" (versión `002ea99`).
+- Graph API con el token nuevo sobre el número de prueba: HTTP 200 (calidad GREEN).
+- GET de verificación del webhook con el token nuevo: HTTP 200. Suscripción de la app (`whatsapp_business_account`: `messages`, `account_update`) aceptada por Meta, que verifica la URL.
+- App de QA suscrita a la cuenta de prueba: OK.
+- Pendiente: mensaje real de ida y vuelta (requiere agregar el teléfono del probador como destinatario en la página de pruebas de la app de QA).
 ## 2026-12-18 · BOT7 — El número de notificaciones de Booka no sirve a un asistente
 
 - Hallazgo en QA: el número de prueba era a la vez el de notificaciones (`WHATSAPP_PHONE_NUMBER_ID`) y el vinculado a un negocio. El webhook deja en notificaciones los mensajes de ese número, así que el asistente nunca los recibió (0 conversaciones) aunque el canal estaba `CONNECTED`.
 - Cambio: la vinculación del administrador y el Embedded Signup rechazan ese número con `phoneNumberId` `BOOKA_NUMBER`.
 - `go test -count=1 ./...`: todo ok. Mutación (desactivar la comprobación): fallan `TestLinkMetaNumber` y `TestConnectMetaRefusals`.
 - `task check`: ok (0 issues de lint, sin vulnerabilidades). Una primera corrida falló en `test` y no se reprodujo en dos corridas más (intermitente, no relacionada).
+
+## 2026-12-18 · Asistente con Claude Haiku 5.5 (comparación de costo y calidad)
+
+Mismas evaluaciones que con Opus 5.5 (`-tags aieval`, APIs reales). El arnés calcula el costo con
+el precio de cada modelo (`tokenCost`).
+
+| Evaluación | Resultado | Detalle |
+|---|---|---|
+| Texto, 47 casos (incluye los 41 de BOT2), esfuerzo `low`, 3 corridas | 46/47, 47/47, 47/47 → **140/141 (99,3 %)** | Los 41 de BOT2: 123/123. Fallo: `reservar-con-nombre` (dijo que las 3:00 estaban libres y luego que no; no propuso). p50 1,5–1,8 s, p90 2,8–3,7 s. ≈ USD 0,011–0,015 por corrida (Opus: 0,49). Informe: `assistant-eval-haiku-2026-12-18.md`. |
+| Voz, 60 audios, esfuerzo `low` | Fecha y hora **53/60 (88 %)**; sin fallos 31/60 | Ninguna propuesta con fecha u hora equivocada; los fallos son no proponer y volver a preguntar. ≈ USD 0,076 (Claude + transcripción). Informe: `assistant-voice-eval-haiku-2026-12-18.md`. |
+| Voz, 60 audios, esfuerzo `medium` | Fecha y hora **57/60 (95 %)**, sin ruido 25/25; sin fallos 39/60 | **voz-17:** dijo que a las 5:00 p. m. no había cupo (sí lo había) y propuso las 4:30 con botón; el cliente ve la hora antes de confirmar. ≈ USD 0,078. Informe: `assistant-voice-eval-haiku-medium-2026-12-18.md`. |
+| Referencia Opus 5.5 (`low`, 2026-12-17) | Texto 41/41 y 47/47; voz 60/60, sin fallos 55/60 | ≈ USD 0,49 texto y 1,13 voz por corrida. |
 
 ## 2026-12-18 · PG-B1 + PG-B5 — Plan Booka Gratis
 

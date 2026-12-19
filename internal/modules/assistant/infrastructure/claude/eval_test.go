@@ -356,8 +356,7 @@ func TestTextEval(t *testing.T) {
 	}
 	sort.Slice(lat, func(i, j int) bool { return lat[i] < lat[j] })
 	pct := func(p float64) time.Duration { return lat[int(p*float64(len(lat)-1))] }
-	// claude-opus-5-5: $4 input, $20 output, $0.20 cache read, $5 cache write (5 min) per MTok.
-	cost := (float64(tok.InputTokens)*4 + float64(tok.OutputTokens)*20 + float64(tok.CacheReadTokens)*0.2 + float64(tok.CacheWriteTokens)*5) / 1e6
+	cost := tokenCost(modelID, tok)
 	fmt.Fprintf(&b, "# Evaluación de texto del asistente (BOT2–BOT3)\n\n- Modelo: `%s`, esfuerzo `%s`; fecha simulada: jueves 2026-12-17 10:00 (Bogotá).\n", modelID, effort)
 	fmt.Fprintf(&b, "- Resultado: **%d/%d casos correctos**; %d turnos; %d llamadas a herramientas.\n", passed, len(results), len(lat), tools)
 	fmt.Fprintf(&b, "- Latencia por turno: p50 %.1f s, p90 %.1f s, máx %.1f s.\n", pct(0.5).Seconds(), pct(0.9).Seconds(), lat[len(lat)-1].Seconds())
@@ -388,4 +387,15 @@ func TestTextEval(t *testing.T) {
 			t.Errorf("%s: %s\n  → %s", r.c.ID, strings.Join(r.failures, "; "), strings.ReplaceAll(r.replies[len(r.replies)-1], "\n", " / "))
 		}
 	}
+}
+
+// tokenCost is the price in USD of the tokens of a model, per MTok: input, output, cache read and
+// 5-minute cache write. claude-opus-5-5: $4, $20, $0.20, $5; claude-haiku-5-5 (prompts up to
+// 100K tokens): $0.10, $0.50, $0.01, $0.125.
+func tokenCost(model string, u application.ModelUsage) float64 {
+	in, out, read, write := 4.0, 20.0, 0.2, 5.0
+	if strings.HasPrefix(model, "claude-haiku-5-5") {
+		in, out, read, write = 0.10, 0.50, 0.01, 0.125
+	}
+	return (float64(u.InputTokens)*in + float64(u.OutputTokens)*out + float64(u.CacheReadTokens)*read + float64(u.CacheWriteTokens)*write) / 1e6
 }
