@@ -371,3 +371,34 @@ func (s *Service) DiscountedAmong(ctx context.Context, today map[uuid.UUID]time.
 	})
 	return out, err
 }
+
+// ExistingServices implements catalog.Services: which of the ids are services of the business.
+func (s *Service) ExistingServices(ctx context.Context, businessID uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]bool, error) {
+	var out map[uuid.UUID]bool
+	err := s.store.WithinTx(ctx, func(ctx context.Context, tx Tx) (err error) {
+		out, err = tx.ExistingServices(ctx, businessID, ids)
+		return err
+	})
+	return out, err
+}
+
+// ActiveServiceNames implements catalog.Services. No authorization (the caller checks it).
+func (s *Service) ActiveServiceNames(ctx context.Context, businessID uuid.UUID, ids []uuid.UUID) ([]catalog.ServiceName, error) {
+	var list []domain.Service
+	err := s.store.WithinTx(ctx, func(ctx context.Context, tx Tx) (err error) {
+		list, err = tx.ListServices(ctx, businessID)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := []catalog.ServiceName{}
+	for _, svc := range list {
+		if svc.Status == domain.StatusActive && (ids == nil || slices.Contains(ids, svc.ID)) {
+			out = append(out, catalog.ServiceName{ID: svc.ID, Name: svc.Name})
+		}
+	}
+	return out, nil
+}
+
+var _ catalog.Services = (*Service)(nil)

@@ -28,6 +28,9 @@ type Config struct {
 	// ReviewURL, when set, is the frontend's page where the customer reviews a completed
 	// appointment (it gets ?appointmentId=; 2026-11-28); otherwise the email points to the app.
 	ReviewURL string
+	// BusinessPageBaseURL is the client web, whose page <base>/<slug> is a business's: the link
+	// of the loyalty reward's notice (FID-5); empty: no link.
+	BusinessPageBaseURL string
 }
 
 // Sender implements application.Sender for the EMAIL channel.

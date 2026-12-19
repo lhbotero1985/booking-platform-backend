@@ -53,6 +53,7 @@ var titles = map[domain.Kind]string{
 	domain.KindReassigned:        "Cambio de especialista",
 	domain.KindReminder:          "Recordatorio de cita",
 	domain.KindCancelled:         "Cita cancelada",
+	domain.KindLoyaltyReward:     "Ganaste un servicio gratis",
 }
 
 // Button is a reply button: its label and the single-use code it answers with.
@@ -85,6 +86,9 @@ func RescheduleLink(cfg Config, tok string) string {
 }
 
 func appLink(b *strings.Builder, m application.Outgoing, cfg Config) {
+	if m.Kind == domain.KindLoyaltyReward && cfg.BusinessPageBaseURL != "" && m.Content.BusinessSlug != "" {
+		b.WriteString("\nReserva aquí: " + strings.TrimRight(cfg.BusinessPageBaseURL, "/") + "/" + url.PathEscape(m.Content.BusinessSlug) + "\n")
+	}
 	if m.Kind == domain.KindCreatedByBusiness && cfg.LinksBaseURL != "" {
 		b.WriteString("\nDescarga la app: " + strings.TrimRight(cfg.LinksBaseURL, "/") + "/app\n")
 	}
@@ -116,6 +120,9 @@ func body(b *strings.Builder, m application.Outgoing) bool {
 		}
 		b.WriteString("Hola " + name + ", *" + biz + "* canceló tu cita de " + svc + " del " + when + ".\n\n")
 		b.WriteString("Motivo: " + reason + "\n\nSi quieres, puedes agendar otra desde la app.\n")
+	case domain.KindLoyaltyReward: // FID-5, approved by the user on 2026-12-19 (P81)
+		b.WriteString("¡Hola " + name + "! Completaste tu tarjeta de sellos en *" + biz + "* y ganaste un servicio gratis 🎉\n\n") //nolint:misspell // Spanish
+		b.WriteString("Resérvalo cuando quieras: al agendar, elige «Usar mi premio».\n")
 	default:
 		return false
 	}

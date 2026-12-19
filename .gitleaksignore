@@ -22,3 +22,9 @@ fecb48e56d101d246704f224cef227e85559e8d2:internal/modules/assistant/infrastructu
 # commit of #169 to qa.
 9edbb9cf1eeec24cf8436ec7ba2d33c63f847d0b:internal/modules/assistant/infrastructure/openai/openai_test.go:generic-api-key:16
 9edbb9cf1eeec24cf8436ec7ba2d33c63f847d0b:internal/platform/evolution/evolution_test.go:generic-api-key:16
+
+# 2026-12-19 (FID-3): synthetic idempotency keys of an integration test ("premio-agenda-000N"),
+# renamed afterwards so that the squash into qa does not carry them.
+a546d15715a6e0e4ce97c38c59da635101db7301:internal/app/loyalty_rewards_integration_test.go:generic-api-key:76
+a546d15715a6e0e4ce97c38c59da635101db7301:internal/app/loyalty_rewards_integration_test.go:generic-api-key:122
+a546d15715a6e0e4ce97c38c59da635101db7301:internal/app/loyalty_rewards_integration_test.go:generic-api-key:146

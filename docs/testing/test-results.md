@@ -1,3 +1,147 @@
+## 2026-12-19 · FID — Plantilla `tarjeta_sellos_completa`
+
+- `go test ./internal/modules/notifications/...` ✅ (`TestTemplates` con 4 parámetros).
+- `task check`: build, vet, lint (0 issues) y pruebas ✅; `govulncheck` falló por DNS
+  (`vuln.go.dev: no such host`) y al reintentar `task vuln` → «No vulnerabilities found» ✅.
+
+## 2026-12-19 · FID — Prueba en QA (versión `0a9316c`)
+
+- Script de humo de DEV adaptado a QA (túnel SSH a la API y al Mailpit del servidor; datos
+  sintéticos `@example.test`, teléfonos 555). Dos corridas: 37/37 y 40/40, **0 fallos**.
+- Cubre: dueño y cliente registrados y verificados; negocio, profesional, horario y servicio;
+  programa público `null` y luego con N=2; el cliente no puede editar el programa (404); dos citas
+  pasadas a días anteriores por SQL, confirmadas y completadas → 2 sellos y 1 premio en
+  `/me/loyalty` y en la ficha del cliente; correo «¡Ganaste un servicio gratis…» en Mailpit con el
+  botón a `https://booka-app-qa.duckdns.org/{slug}`; reserva gratis (precio 0, `loyaltyReward`,
+  precio de lista 2000000); segundo uso → 409 `LOYALTY_REWARD_UNAVAILABLE`; **el cliente cancela
+  la cita gratis → premio disponible otra vez (1 disponible, 0 apartados) y se vuelve a usar (201)**;
+  cifras: el cliente no las ve (404), el dueño sí.
+- Avisos `LOYALTY_REWARD_EARNED` en QA: correo `SENT`; WhatsApp `SKIPPED` con `CHANNEL_DISABLED`
+  (WhatsApp de notificaciones apagado en QA). Logs de api y worker: 0 errores en los 10 minutos de
+  la prueba.
+- **No cubierto:** entrega real del WhatsApp del premio y el asistente con premio (requieren un
+  número real; prueba del usuario); el aviso diario de las 20:00 (aún no llegó la hora en QA).
+
+## 2026-12-19 · PR #178 — gitleaks en CI
+
+- CI del PR #178: el job `secrets (gitleaks)` falló con 3 hallazgos `generic-api-key`. Eran falsos
+  positivos: llaves de idempotencia sintéticas («premio-agenda-000N») en
+  `loyalty_rewards_integration_test.go`, del commit `a546d15`. Los demás jobs pasaron: race, integración,
+  lint, trivy y govulncheck.
+- Arreglo: las llaves quedan como `premio-a/b/c`, y el commit viejo se agrega a `.gitleaksignore`.
+  `task secrets` → 309 commits, «no leaks found» ✅; `TestLoyaltyRewardsOnPostgres` ✅.
+
+## 2026-12-19 · FID-0 a FID-7 — Prueba local en DEV (`feature/loyalty-plan`)
+
+- `task up` reconstruyó api y worker; `api migrate up` aplicó 00071–00077; 7 × `down` dejó la base en
+  00070 (`status`: 00071–00077 sin aplicar); `up` las volvió a aplicar. Worker reiniciado y arriba.
+- Recorrido por la API contra `http://127.0.0.1:8080` con Mailpit (script Python de un solo uso, datos
+  sintéticos `@example.test`): **37 comprobaciones, 0 fallos**.
+  - Programa: público sin programa → 200 con `program: null`; el cliente no puede configurarlo (404);
+    el dueño lo guarda con N=2 y el público lo muestra con el servicio «Corte».
+  - Dos citas del cliente desde la app; en DEV se movieron 3 días atrás por SQL (`start_at`, `end_at`,
+    `occupied_until`) para poder completarlas; confirmar y completar → 200 `COMPLETED`.
+  - `GET /me/loyalty`: 0 sellos, 2 en total, 1 premio disponible. Tarjeta en la ficha del cliente:
+    igual, con 2 movimientos +1 ligados a las citas.
+  - Aviso FID-5: correo «¡Ganaste un servicio gratis en …!» en Mailpit con el texto aprobado (P81) y el
+    enlace «Reservar tu servicio gratis» a `PUBLIC_APP_URL/slug`; filas `LOYALTY_REWARD_EARNED`
+    EMAIL `SENT` y WHATSAPP `SKIPPED` (DEV sin proveedor de WhatsApp).
+  - Reserva con `useLoyaltyReward` → 201, precio 0, `loyaltyReward: true`, `listPriceMinor` 2000000;
+    un segundo uso → 409 `LOYALTY_REWARD_UNAVAILABLE`.
+  - Cifras: el cliente no las ve (404); el dueño ve ganados 1, disponibles 0, apartados 1, usados 0,
+    sellos por citas 2, clientes con sellos 1, clientes que volvieron 1.
+- El asistente (FID-6) no se probó en DEV: necesita el modelo y un canal de WhatsApp; queda cubierto
+  por `TestLoyaltyInTheChat` y `TestAssistantLoyaltyOnPostgres`, y se probará en QA.
+
+## 2026-12-19 · FID-7 — Cifras del programa (`feature/loyalty-plan`)
+
+- Unitaria ✅: `TestMetrics` (profesional y dueño de otro negocio sin acceso; ceros sin programa;
+  premios, sellos por citas, clientes con sellos y clientes que volvieron).
+- Contrato ✅: `TestContractLoyaltyCards` (profesional 403, ajeno 404, cifras del dueño contra
+  `LoyaltyMetrics`). Seguridad ✅: `tests/security`.
+- Integración ✅: `TestLoyaltyMetricsOnPostgres` (premio apartado y luego usado; la cita gratis no suma
+  sello). Al escribirla, un segundo cliente con el mismo celular no sumó sellos: es la regla existente
+  de fichas por celular (anotada en `loyalty-plan.md`); la prueba usa otro celular.
+- Suite de integración completa tras FID-5, FID-6 y FID-7 ✅:
+  `go test -tags=integration -count=1 -p 4 ./...` → 70 paquetes ok, código de salida 0.
+- `task check` ✅ (lint 0 issues, sin vulnerabilidades); `task sqlc:check` ✅.
+
+## 2026-12-19 · FID-6 — Fidelización en el asistente (`feature/loyalty-plan`)
+
+- Unitarias ✅: `TestLoyaltyInTheChat` (sin puerto no hay sección ni herramienta; con programa: regla en
+  el contexto, `consultar_tarjeta` con sellos y servicios gratis, propuesta «gratis con tu premio» y el
+  botón reserva con `UseLoyaltyReward`; programa pausado), `TestLoyaltyRewardChecks` (servicio no
+  elegible, cliente nuevo, sin premios disponibles → error de herramienta; premio gastado al tocar el
+  botón → `REWARD_UNAVAILABLE` con su texto).
+- Integración ✅: `TestAssistantLoyaltyOnPostgres` (programa y tarjeta leídos de Postgres; la reserva
+  del asistente queda en precio 0 con `loyalty_reward` y aparta el premio; sin premio se rechaza sin
+  escribir la cita), `TestAssistantBookingOnPostgres`.
+- `task check` ✅ (lint 0 issues; govulncheck falló por DNS y pasó al reintentar); `task sqlc:check` ✅.
+
+## 2026-12-19 · FID-5 — Aviso de premio (`feature/loyalty-plan`)
+
+- Unitarias ✅: `TestPlanLoyaltyReward` (WhatsApp + correo con teléfono, solo correo sin él, nada si no
+  es COMPLETED), `TestStaleLoyaltyReward`, `TestLoyaltyRewardNotice` (una vez por evento; Booka Gratis
+  → WhatsApp `MONTHLY_LIMIT_REACHED` y correo enviado; correos apagados → `CUSTOMER_OPTED_OUT`),
+  `TestRenderLoyaltyReward`, `TestTextLoyaltyReward`, `TestTemplates` (incluye `premio_fidelidad`),
+  `TestRewardNotices` (solo la cita que llena la tarjeta; el error del oyente falla el cambio).
+- Integración ✅: `TestLoyaltyNoticesOnPostgres` (la restricción de tipos admite el nuevo; 2 mensajes con
+  su job; el WhatsApp se envía con el slug), junto con `TestLoyaltyRewardsOnPostgres` y
+  `TestNotificationsOnPostgres`.
+- `task check` ✅ (lint 0 issues tras marcar «completaste» como español para misspell; sin
+  vulnerabilidades).
+
+## 2026-12-19 · FID-4 — Vista del cliente y del negocio (`feature/loyalty-plan`)
+
+- Unitarias ✅: `TestMyCards` (sin registros / sin programa / pausado oculto si la tarjeta está vacía y
+  visible con sellos, orden por nombre, servicios gratis), `TestCustomerCardAndAdjustments` (otro
+  negocio 404, cliente ajeno, profesional sin permiso para ajustar, validación, sin programa, quitar sin
+  sellos, +1 completa el premio y no se deshace, historial con motivo normalizado, 3 auditorías),
+  `TestPublicProgram`, `TestCardRemoveStamp`.
+- Contrato ✅: `TestContractLoyaltyCards` contra `api/openapi.yaml` (las 4 rutas nuevas).
+- Seguridad ✅: `tests/security`. El aislamiento por negocio falló al principio en el ajuste: con
+  cuerpo `{}` respondía 400 antes de buscar al cliente. Se agregó un cuerpo válido a su tabla y ahora
+  responde 404 igual que un id inexistente.
+- Integración ✅: `TestLoyaltyCardsOnPostgres`; suite completa
+  `go test -tags=integration -count=1 -p 4 ./...` (70 paquetes ok).
+- `task check` ✅ (lint 0 issues, sin vulnerabilidades). La primera corrida dio «build failed» en 4
+  paquetes ajenos al cambio; corridos solos pasaron y la segunda corrida completa pasó, así que parece
+  un bloqueo de archivos de Windows al compilar en paralelo. `task sqlc:check` ✅.
+
+## 2026-12-19 · FID-3 — Servicio gratis al reservar (`feature/loyalty-plan`)
+
+- Unitarias ✅: `TestRewardLifecycle` (sin programa / servicio no elegible / sin premio, apartar,
+  devolver al cancelar y con «No asistió», gastar al completar sin sello, programa pausado),
+  `TestBookWithLoyaltyReward` (sin enlace, premio rechazado deshace la reserva, precio 0 con
+  precio de lista, la llave de idempotencia distingue el premio), `TestServiceSnapshotFree`.
+- Contrato ✅: reserva manual con `useLoyaltyReward` sin programa → 409 `LOYALTY_SERVICE_NOT_ELIGIBLE`.
+- Integración ✅: `TestLoyaltyRewardsOnPostgres` (cliente y agenda piden el único premio a la vez:
+  gana una, la otra 409 y se deshace; `-count=3` estable).
+- Suite de integración completa ✅ (70 paquetes ok). `task check` ✅ (lint 0 issues; govulncheck
+  falló por DNS y pasó al reintentar); `task sqlc:check` ✅.
+
+## 2026-12-19 · FID-2 — Sellos y aviso diario (`feature/loyalty-plan`)
+
+- Unitarias ✅: `TestCardAddStamp`/`Settle` (dominio), `TestStampsOfCompletedAppointments`,
+  `TestLowerStampsSettlesCards` (loyalty), `TestSendStaffDigests` (hora 20 local, solo citas del
+  día ya terminadas y abiertas, agrupadas por profesional, una vez por día, correo fallido sin
+  registrar), `TestSender` (al profesional; sin cuenta a los dueños; HTML escapado; negocio borrado).
+- Integración ✅: `TestLoyaltyStampsOnPostgres`, `TestStaffDigestOnPostgres`.
+- Suite de integración completa `go test -tags=integration -count=1 -p 4 ./...` ✅ (70 paquetes ok;
+  `internal/app` 368 s).
+- `task check` ✅ (lint 0 issues, sin vulnerabilidades); `task sqlc:check` ✅.
+
+## 2026-12-19 · FID-1 — Programa de fidelización (`feature/loyalty-plan`)
+
+- `go test ./internal/modules/loyalty/...` ✅ (`TestValidateStamps`, `TestValidateServices`,
+  `TestProgramEarnsAndRewards`, `TestPutProgram`, `TestPutProgramValidation`).
+- `go test ./internal/app/ -run TestContractLoyaltyProgram` ✅ contra `api/openapi.yaml`.
+- `go test ./tests/security/` ✅ (la suite de autenticación recorre las dos rutas nuevas; al
+  principio falló porque su servidor no tenía el módulo: se agregó).
+- `go test -tags integration -run TestLoyaltyProgramOnPostgres ./internal/app/` ✅ (la primera
+  corrida falló por comparar nanosegundos de Go con microsegundos de PostgreSQL; se ajustó la prueba).
+- `task check` ✅ (lint 0 issues); `govulncheck` falló por DNS y pasó al reintentar. `task sqlc:check` ✅.
+
 ## 2026-12-17 · BOT4 · Prueba en el celular (montaje local, bandeja por API)
 
 | Paso | Resultado | Observaciones |

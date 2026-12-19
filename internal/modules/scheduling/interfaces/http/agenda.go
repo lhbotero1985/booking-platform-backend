@@ -48,8 +48,10 @@ type agendaItemDTO struct {
 	DurationMinutes      int       `json:"durationMinutes"`
 	PriceMinor           int64     `json:"priceMinor"`
 	// ListPriceMinor before the discount and its DiscountPercent (0 without one; ADR-0032).
-	ListPriceMinor    int64             `json:"listPriceMinor"`
-	DiscountPercent   int               `json:"discountPercent"`
+	ListPriceMinor  int64 `json:"listPriceMinor"`
+	DiscountPercent int   `json:"discountPercent"`
+	// LoyaltyReward: the free service of a loyalty reward (FID-3; PriceMinor 0).
+	LoyaltyReward     bool              `json:"loyaltyReward"`
 	Currency          string            `json:"currency"`
 	StartAt           time.Time         `json:"startAt"`
 	EndAt             time.Time         `json:"endAt"`
@@ -119,13 +121,15 @@ type myAppointmentDTO struct {
 	DurationMinutes int       `json:"durationMinutes"`
 	PriceMinor      int64     `json:"priceMinor"`
 	// ListPriceMinor before the discount and its DiscountPercent (0 without one; ADR-0032).
-	ListPriceMinor  int64     `json:"listPriceMinor"`
-	DiscountPercent int       `json:"discountPercent"`
-	Currency        string    `json:"currency"`
-	StartAt         time.Time `json:"startAt"`
-	EndAt           time.Time `json:"endAt"`
-	StartLocal      string    `json:"startLocal"`
-	Status          string    `json:"status"`
+	ListPriceMinor  int64 `json:"listPriceMinor"`
+	DiscountPercent int   `json:"discountPercent"`
+	// LoyaltyReward: the free service of a loyalty reward (FID-3; PriceMinor 0).
+	LoyaltyReward bool      `json:"loyaltyReward"`
+	Currency      string    `json:"currency"`
+	StartAt       time.Time `json:"startAt"`
+	EndAt         time.Time `json:"endAt"`
+	StartLocal    string    `json:"startLocal"`
+	Status        string    `json:"status"`
 	// T7.8: times the customer moved it.
 	CustomerReschedules int       `json:"customerReschedules"`
 	CreatedAt           time.Time `json:"createdAt"`
@@ -239,7 +243,7 @@ func toAgendaItemDTO(a application.AgendaItem, loc *time.Location) agendaItemDTO
 	return agendaItemDTO{
 		ID: a.ID, ProfessionalID: a.ProfessionalID, ProfessionalName: a.ProfessionalName,
 		ProfessionalPhotoURL: photoURL(a.ProfessionalPhotoKey), ServiceID: a.Service.ServiceID,
-		ServiceName: a.Service.Name, DurationMinutes: a.Service.DurationMinutes, PriceMinor: a.Service.PriceMinor, ListPriceMinor: a.Service.ListPrice(), DiscountPercent: a.Service.DiscountPercent,
+		ServiceName: a.Service.Name, DurationMinutes: a.Service.DurationMinutes, PriceMinor: a.Service.PriceMinor, ListPriceMinor: a.Service.ListPrice(), DiscountPercent: a.Service.DiscountPercent, LoyaltyReward: a.Service.LoyaltyReward,
 		Currency: a.Service.Currency, StartAt: a.Start, EndAt: a.End, StartLocal: a.Start.In(loc).Format(time.RFC3339),
 		Status: string(a.Status), Customer: c, NeedsReassignment: a.NeedsReassignment, CreatedAt: a.CreatedAt,
 	}
@@ -356,7 +360,7 @@ func toMyAppointmentDTO(a application.MyAppointment) myAppointmentDTO {
 		ID: a.ID, Business: businessRefDTO{ID: a.BusinessID, Name: a.Business.Name, Slug: a.Business.Slug},
 		Professional: professionalRefDTO{ID: a.ProfessionalID, Name: a.ProfessionalName,
 			PhotoURL: photoURL(a.ProfessionalPhotoKey)}, ServiceID: a.Service.ServiceID, ServiceName: a.Service.Name,
-		DurationMinutes: a.Service.DurationMinutes, PriceMinor: a.Service.PriceMinor, ListPriceMinor: a.Service.ListPrice(), DiscountPercent: a.Service.DiscountPercent, Currency: a.Service.Currency,
+		DurationMinutes: a.Service.DurationMinutes, PriceMinor: a.Service.PriceMinor, ListPriceMinor: a.Service.ListPrice(), DiscountPercent: a.Service.DiscountPercent, LoyaltyReward: a.Service.LoyaltyReward, Currency: a.Service.Currency,
 		StartAt: a.Start, EndAt: a.End, StartLocal: local, Status: string(a.Status), CustomerReschedules: a.CustomerReschedules,
 		CreatedAt: a.CreatedAt, ReviewableUntil: optional(a.ReviewableUntil),
 	}

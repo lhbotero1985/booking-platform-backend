@@ -23,6 +23,7 @@ import (
 // tenantBodies are valid request bodies for the business-scoped write operations, so a 404
 // cannot come from body validation. Unknown operations default to "{}" and still must be 404.
 var tenantBodies = map[string]string{
+	"POST /api/v1/business/{businessId}/customers/{customerId}/loyalty/adjustments":           `{"delta":1,"reason":"Sello de prueba"}`,
 	"PATCH /api/v1/business/{businessId}/assistant/channel":                                   `{"enabled":false}`,
 	"POST /api/v1/business/{businessId}/assistant/channel/link":                               `{"acceptTerms":true,"termsVersion":"v1"}`,
 	"POST /api/v1/business/{businessId}/assistant/channel/meta":                               `{"code":"c","wabaId":"1","phoneNumberId":"2","acceptTerms":true,"termsVersion":"meta-v1"}`,

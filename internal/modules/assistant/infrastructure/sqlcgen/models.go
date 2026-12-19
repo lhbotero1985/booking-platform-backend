@@ -84,20 +84,21 @@ type AssistantMetaCredential struct {
 }
 
 type AssistantProposal struct {
-	ID             uuid.UUID
-	BusinessID     uuid.UUID
-	ConversationID uuid.UUID
-	CustomerPhone  string
-	Kind           string
-	ServiceID      *uuid.UUID
-	ProfessionalID *uuid.UUID
-	AppointmentID  *uuid.UUID
-	StartAt        *time.Time
-	CustomerName   *string
-	Summary        string
-	ExpiresAt      time.Time
-	UsedAt         *time.Time
-	Result         *string
-	ErrorCode      *string
-	CreatedAt      time.Time
+	ID               uuid.UUID
+	BusinessID       uuid.UUID
+	ConversationID   uuid.UUID
+	CustomerPhone    string
+	Kind             string
+	ServiceID        *uuid.UUID
+	ProfessionalID   *uuid.UUID
+	AppointmentID    *uuid.UUID
+	StartAt          *time.Time
+	CustomerName     *string
+	Summary          string
+	ExpiresAt        time.Time
+	UsedAt           *time.Time
+	Result           *string
+	ErrorCode        *string
+	CreatedAt        time.Time
+	UseLoyaltyReward bool
 }

@@ -50,6 +50,9 @@ type AppointmentEvent struct {
 	CustomerPhone                 string    // E.164
 	CustomerHasAccount            bool      // false for a customer the business booked by hand
 	At                            time.Time
+	// CustomerID is the business's customer (uuid.Nil for old appointments without one);
+	// ServiceID the booked service (FID-2, loyalty stamps).
+	CustomerID, ServiceID uuid.UUID
 }
 
 // EventListener is told of every recorded change of an appointment, inside the same transaction

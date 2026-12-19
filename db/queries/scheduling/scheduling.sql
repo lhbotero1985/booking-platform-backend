@@ -54,11 +54,11 @@ UPDATE idempotency_keys SET appointment_id = @appointment_id WHERE user_id = @us
 INSERT INTO appointments (id, business_id, professional_id, service_id, customer_id, customer_user_id,
     customer_name, customer_phone, start_at, end_at, buffer_minutes, occupied_until, status, service_name,
     duration_minutes, price_minor, currency, version, created_by, created_at, updated_at,
-    cancelled_at, cancel_reason, cancelled_by, list_price_minor, discount_percent, created_via)
+    cancelled_at, cancel_reason, cancelled_by, list_price_minor, discount_percent, created_via, loyalty_reward)
 VALUES (@id, @business_id, @professional_id, @service_id, @customer_id, @customer_user_id,
     @customer_name, @customer_phone, @start_at, @end_at, @buffer_minutes, @occupied_until, @status, @service_name,
     @duration_minutes, @price_minor, @currency, @version, @created_by, @created_at, @updated_at,
-    @cancelled_at, @cancel_reason, @cancelled_by, @list_price_minor, @discount_percent, @created_via);
+    @cancelled_at, @cancel_reason, @cancelled_by, @list_price_minor, @discount_percent, @created_via, @loyalty_reward);
 
 -- name: InsertAppointmentEvent :exec
 INSERT INTO appointment_events (id, business_id, appointment_id, type, status, professional_id, start_at,
@@ -196,3 +196,7 @@ WHERE a.business_id = @business_id AND a.status = 'COMPLETED' AND a.customer_id 
 -- PC-C17: the customer records of any business with this email (lower case), for the patient
 -- token of Booka Clinical.
 SELECT business_id, id FROM customers WHERE lower(email) = lower(@email::text) ORDER BY business_id, id LIMIT @max_rows;
+
+-- name: CustomersOfAccount :many
+-- FID-4: the customer records linked to an account, in every business (its loyalty cards).
+SELECT business_id, id FROM customers WHERE user_id = @user_id ORDER BY business_id, id LIMIT @max_rows;

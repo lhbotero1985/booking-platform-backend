@@ -108,7 +108,8 @@ Entradas y salidas en borrador; `business_id` y el teléfono los pone el servido
 | `listar_profesionales` | servicio (opcional) | id, nombre, servicios que atiende | `professionals.Bookable` |
 | `historial_cliente` | — | nombre del cliente (si existe) y sus últimas 5 citas en el negocio: servicio, profesional, fecha, estado | `scheduling.AssistantBooking` |
 | `buscar_horarios` | servicio; profesional (opcional); desde y hasta (máx. 14 días); franja (mañana, tarde, noche) o desde/hasta hora; `lo_antes_posible` | hasta 10 horarios **ordenados del más cercano**, con profesional y precio | `scheduling.AssistantBooking` (sobre `domain.Available`) |
-| `proponer_cita` | servicio, profesional, inicio, nombre del cliente si es nuevo | resumen enviado con botones Agendar / Cambiar | `assistant` + validación en `scheduling` |
+| `proponer_cita` | servicio, profesional, inicio, nombre del cliente si es nuevo; `usar_premio` si el negocio tiene programa de fidelización (FID-6) | resumen enviado con botones Agendar / Cambiar (con premio: «Precio: gratis con tu premio de fidelización») | `assistant` + validación en `scheduling` (aparta el premio) |
+| `consultar_tarjeta` (FID-6) | — | sellos hacia el próximo premio, premios disponibles, apartados y usados; servicios gratis si tiene premio. Solo si el negocio tiene programa | `loyalty` (por `internal/app`) |
 | `mis_citas` | — | próximas citas del cliente en el negocio | `scheduling.AssistantBooking` |
 | `proponer_cancelacion` | cita | resumen con botones Cancelar cita / No | ídem |
 | `proponer_cambio` | cita, nuevo inicio | resumen con botones Confirmar cambio / No | ídem |

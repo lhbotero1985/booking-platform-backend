@@ -412,6 +412,7 @@ func (t *txStore) InsertProposal(ctx context.Context, p domain.Proposal) error {
 		ID: p.ID, BusinessID: p.BusinessID, ConversationID: p.ConversationID, CustomerPhone: p.CustomerPhone, Kind: string(p.Kind),
 		ServiceID: optUUID(p.ServiceID), ProfessionalID: optUUID(p.ProfessionalID), AppointmentID: optUUID(p.AppointmentID),
 		StartAt: start, CustomerName: optString(p.CustomerName), Summary: p.Summary, ExpiresAt: p.ExpiresAt, CreatedAt: p.CreatedAt,
+		UseLoyaltyReward: p.UseLoyaltyReward,
 	})
 }
 
@@ -429,6 +430,7 @@ func (t *txStore) ProposalForUpdate(ctx context.Context, businessID, id uuid.UUI
 		ServiceID: uid(r.ServiceID), ProfessionalID: uid(r.ProfessionalID), AppointmentID: uid(r.AppointmentID),
 		Start: tm(r.StartAt).UTC(), CustomerName: str(r.CustomerName), Summary: r.Summary, ExpiresAt: r.ExpiresAt.UTC(),
 		UsedAt: tm(r.UsedAt).UTC(), Result: domain.ProposalResult(str(r.Result)), ErrorCode: str(r.ErrorCode), CreatedAt: r.CreatedAt.UTC(),
+		UseLoyaltyReward: r.UseLoyaltyReward,
 	}, nil
 }
 

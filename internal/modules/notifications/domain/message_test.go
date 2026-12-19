@@ -355,3 +355,36 @@ func TestStaleReviewRequest(t *testing.T) {
 		t.Errorf("no address: %q", got)
 	}
 }
+
+// TestPlanLoyaltyReward (FID-5): the reward of a completed appointment, by WhatsApp when it has a
+// phone and by email; nothing for other changes.
+func TestPlanLoyaltyReward(t *testing.T) {
+	id := func() uuid.UUID { return uuid.Must(uuid.NewV7()) }
+	c := change("COMPLETED", "BUSINESS")
+	ms := domain.PlanLoyaltyReward(c, id)
+	if got := keys(ms); !slices.Equal(got, []string{"LOYALTY_REWARD_EARNED/WHATSAPP/CUSTOMER", "LOYALTY_REWARD_EARNED/EMAIL/CUSTOMER"}) {
+		t.Fatalf("with a phone: %v", got)
+	}
+	if ms[0].Recipient != c.CustomerPhone || ms[1].Recipient != "" || !ms[0].SendAt.Equal(c.At) || ms[0].Status != domain.StatusPending {
+		t.Errorf("messages: %+v", ms)
+	}
+	c.CustomerPhone = ""
+	if got := keys(domain.PlanLoyaltyReward(c, id)); !slices.Equal(got, []string{"LOYALTY_REWARD_EARNED/EMAIL/CUSTOMER"}) {
+		t.Errorf("without a phone: %v", got)
+	}
+	if got := domain.PlanLoyaltyReward(change("CANCELLED", "BUSINESS"), id); len(got) != 0 { //nolint:misspell // value of the scheduling module
+		t.Errorf("not completed: %v", keys(got))
+	}
+}
+
+// TestStaleLoyaltyReward: sent after the appointment while it stays completed.
+func TestStaleLoyaltyReward(t *testing.T) {
+	m := domain.Message{Kind: domain.KindLoyaltyReward, Recipient: "+573001234567", ProfessionalID: pro, Start: start}
+	later := start.Add(time.Hour)
+	if got := domain.Stale(m, domain.Appointment{Status: "COMPLETED", ProfessionalID: pro, Start: start}, later); got != "" {
+		t.Errorf("completed: %q", got)
+	}
+	if got := domain.Stale(m, domain.Appointment{Status: "NO_SHOW", ProfessionalID: pro, Start: start}, later); got != domain.SkipChanged {
+		t.Errorf("no longer completed: %q", got)
+	}
+}

@@ -26,6 +26,9 @@ type Content struct {
 
 	// T7.8: the business's limit of moves by the customer (0 = no limit) and those done.
 	MaxReschedules, Reschedules int
+
+	// BusinessSlug is the business's public page (FID-5: where the customer books the reward).
+	BusinessSlug string
 }
 
 // CanReschedule tells whether the customer still may move the appointment (within the business's limit).

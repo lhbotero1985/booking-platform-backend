@@ -217,6 +217,10 @@ func TestContractStaffBooking(t *testing.T) {
 	if a := book(owner, juan, "2026-11-24T15:00:00Z", "owner-manual-1", "", http.StatusCreated); !strings.Contains(a, `"status":"CONFIRMED"`) {
 		t.Errorf("owner, default confirmed = %s", a)
 	}
+	// FID-3: without a loyalty program no service is given for free.
+	if p := book(owner, juan, "2026-11-24T16:00:00Z", "owner-manual-free", `,"useLoyaltyReward":true`, http.StatusConflict); !strings.Contains(p, "LOYALTY_SERVICE_NOT_ELIGIBLE") {
+		t.Errorf("free without a program = %s", p)
+	}
 	if p := book(owner, juan, "2026-11-24T14:10:00Z", "owner-manual-2", "", http.StatusConflict); !strings.Contains(p, "SLOT_UNAVAILABLE") {
 		t.Errorf("overlap: %s", p)
 	}

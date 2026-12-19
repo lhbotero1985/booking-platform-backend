@@ -372,6 +372,16 @@ func (s *Service) runModel(ctx context.Context, t modelTurn) (domain.Reply, mode
 	} else if !errors.Is(err, ErrNotFound) {
 		return fallback("customer", err)
 	}
+	st := &turnState{}
+	if s.loyalty != nil {
+		lp, ok, err := s.loyalty.Program(ctx, businessID)
+		if err != nil {
+			return fallback("loyalty", err)
+		}
+		if ok {
+			st.program = &lp
+		}
+	}
 	var msgs []domain.Message
 	if err := s.store.WithinTx(ctx, func(tx Tx) (err error) {
 		msgs, err = tx.RecentMessages(ctx, businessID, t.conv.ID, historyLimit)
@@ -388,12 +398,11 @@ func (s *Service) runModel(ctx context.Context, t modelTurn) (domain.Reply, mode
 	}
 	loc := prof.Location
 	hist[len(hist)-1].Text += "\n\n(Fecha y hora actual en el negocio: " + whenText(s.clock.Now().In(loc)) + ")"
-	st := &turnState{}
 	ans, err := s.model.Run(ctx, ModelTurn{
 		Instructions:  instructions,
-		Context:       businessContext(prof, cat, biz.PublicURL) + customerContext(customer, loc),
+		Context:       businessContext(prof, cat, biz.PublicURL, st.program) + customerContext(customer, loc),
 		History:       hist,
-		Tools:         tools(),
+		Tools:         tools(st.program != nil),
 		MaxToolRounds: maxToolRounds,
 	}, s.executor(t, prof, cat, customer, st))
 	usage := modelUsage{Usage: Usage{ToolCalls: st.toolCalls, Tokens: ans.Usage}, handOff: st.handOff}

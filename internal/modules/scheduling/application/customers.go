@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	identity "github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/contract"
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/domain"
 )
 
@@ -68,6 +69,9 @@ type CustomerTx interface {
 	ListCustomers(ctx context.Context, businessID uuid.UUID, q string, limit int) ([]domain.BusinessCustomer, error)
 	// CustomersByEmail lists the records with this email in any business (PC-C17), at most limit.
 	CustomersByEmail(ctx context.Context, email string, limit int) ([]CustomerRef, error)
+	// CustomersOfAccount lists the records linked to the account, in every business, at most
+	// limit (FID-4).
+	CustomersOfAccount(ctx context.Context, userID uuid.UUID, limit int) ([]CustomerRef, error)
 }
 
 // CustomerRef names a customer record of a business.
@@ -281,3 +285,31 @@ func (s *Service) CustomersByEmail(ctx context.Context, email string) ([]Custome
 	})
 	return out, err
 }
+
+// CustomersOfAccount implements contract.CustomerDirectory (FID-4).
+func (s *Service) CustomersOfAccount(ctx context.Context, userID uuid.UUID) ([]contract.CustomerRecord, error) {
+	var refs []CustomerRef
+	err := s.d.Store.WithinTx(ctx, func(ctx context.Context, tx Tx) (err error) {
+		refs, err = tx.CustomersOfAccount(ctx, userID, contract.MaxCustomersOfAccount)
+		return err
+	})
+	out := make([]contract.CustomerRecord, len(refs))
+	for i, r := range refs {
+		out[i] = contract.CustomerRecord(r)
+	}
+	return out, err
+}
+
+// CustomerExists implements contract.CustomerDirectory (FID-4).
+func (s *Service) CustomerExists(ctx context.Context, businessID, customerID uuid.UUID) (bool, error) {
+	err := s.d.Store.WithinTx(ctx, func(ctx context.Context, tx Tx) error {
+		_, err := tx.CustomerByID(ctx, businessID, customerID)
+		return err
+	})
+	if errors.Is(err, ErrCustomerNotFound) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+var _ contract.CustomerDirectory = (*Service)(nil)

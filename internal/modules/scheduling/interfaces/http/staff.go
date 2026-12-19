@@ -71,6 +71,8 @@ type manualAppointmentRequest struct {
 	Customer       *createCustomerRequest `json:"customer"`
 	StartAt        time.Time              `json:"startAt"`
 	Confirmed      *bool                  `json:"confirmed"`
+	// UseLoyaltyReward books it for free with a reward of the customer (FID-3).
+	UseLoyaltyReward bool `json:"useLoyaltyReward"`
 }
 
 func (h *Handler) staffRoutes(rt *httpx.Router) {
@@ -184,7 +186,7 @@ func (h *Handler) bookManual(w http.ResponseWriter, r *http.Request) {
 	p, _ := contract.PrincipalFrom(r.Context())
 	a, err := h.staff.BookManual(r.Context(), p, ids[0], application.ManualInput{
 		ProfessionalID: req.ProfessionalID, ServiceID: req.ServiceID, CustomerID: req.CustomerID, Customer: typed,
-		Start: req.StartAt, Confirmed: confirmed, IdempotencyKey: r.Header.Get("Idempotency-Key"),
+		Start: req.StartAt, Confirmed: confirmed, IdempotencyKey: r.Header.Get("Idempotency-Key"), UseLoyaltyReward: req.UseLoyaltyReward,
 	})
 	if err != nil {
 		h.fail(w, r, err)

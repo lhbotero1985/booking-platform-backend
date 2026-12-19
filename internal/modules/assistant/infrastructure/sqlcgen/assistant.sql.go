@@ -615,25 +615,26 @@ func (q *Queries) InsertOutbound(ctx context.Context, arg InsertOutboundParams) 
 
 const insertProposal = `-- name: InsertProposal :exec
 INSERT INTO assistant_proposals (id, business_id, conversation_id, customer_phone, kind, service_id, professional_id,
-    appointment_id, start_at, customer_name, summary, expires_at, created_at)
+    appointment_id, start_at, customer_name, summary, expires_at, created_at, use_loyalty_reward)
 VALUES ($1, $2, $3, $4, $5, $6, $7,
-    $8, $9, $10, $11, $12, $13)
+    $8, $9, $10, $11, $12, $13, $14)
 `
 
 type InsertProposalParams struct {
-	ID             uuid.UUID
-	BusinessID     uuid.UUID
-	ConversationID uuid.UUID
-	CustomerPhone  string
-	Kind           string
-	ServiceID      *uuid.UUID
-	ProfessionalID *uuid.UUID
-	AppointmentID  *uuid.UUID
-	StartAt        *time.Time
-	CustomerName   *string
-	Summary        string
-	ExpiresAt      time.Time
-	CreatedAt      time.Time
+	ID               uuid.UUID
+	BusinessID       uuid.UUID
+	ConversationID   uuid.UUID
+	CustomerPhone    string
+	Kind             string
+	ServiceID        *uuid.UUID
+	ProfessionalID   *uuid.UUID
+	AppointmentID    *uuid.UUID
+	StartAt          *time.Time
+	CustomerName     *string
+	Summary          string
+	ExpiresAt        time.Time
+	CreatedAt        time.Time
+	UseLoyaltyReward bool
 }
 
 // Proposals (BOT3).
@@ -652,6 +653,7 @@ func (q *Queries) InsertProposal(ctx context.Context, arg InsertProposalParams) 
 		arg.Summary,
 		arg.ExpiresAt,
 		arg.CreatedAt,
+		arg.UseLoyaltyReward,
 	)
 	return err
 }
@@ -797,7 +799,7 @@ func (q *Queries) PendingOutbound(ctx context.Context, arg PendingOutboundParams
 }
 
 const proposalForUpdate = `-- name: ProposalForUpdate :one
-SELECT id, business_id, conversation_id, customer_phone, kind, service_id, professional_id, appointment_id, start_at, customer_name, summary, expires_at, used_at, result, error_code, created_at FROM assistant_proposals WHERE business_id = $1 AND id = $2 FOR UPDATE
+SELECT id, business_id, conversation_id, customer_phone, kind, service_id, professional_id, appointment_id, start_at, customer_name, summary, expires_at, used_at, result, error_code, created_at, use_loyalty_reward FROM assistant_proposals WHERE business_id = $1 AND id = $2 FOR UPDATE
 `
 
 type ProposalForUpdateParams struct {
@@ -825,6 +827,7 @@ func (q *Queries) ProposalForUpdate(ctx context.Context, arg ProposalForUpdatePa
 		&i.Result,
 		&i.ErrorCode,
 		&i.CreatedAt,
+		&i.UseLoyaltyReward,
 	)
 	return i, err
 }

@@ -46,6 +46,8 @@ type Proposal struct {
 	ServiceID, ProfessionalID, AppointmentID uuid.UUID
 	Start                                    time.Time
 	CustomerName                             string // BOOK, new customers
+	// UseLoyaltyReward (BOOK, FID-6): the free service of a loyalty reward of the customer.
+	UseLoyaltyReward bool
 	// Summary describes it in the customer's words (service, professional, date).
 	Summary   string
 	ExpiresAt time.Time

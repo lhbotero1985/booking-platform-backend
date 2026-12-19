@@ -73,6 +73,25 @@ func TestTextLinks(t *testing.T) {
 	}
 }
 
+// TestTextLoyaltyReward (FID-5): the reward's notice links to the business's page.
+func TestTextLoyaltyReward(t *testing.T) {
+	m := outgoing(domain.KindLoyaltyReward)
+	m.Content.BusinessSlug = "barberia-el-paisa"
+	got, ok := Text(m, Config{BusinessPageBaseURL: "https://app.booka.example/"})
+	if !ok {
+		t.Fatal("no text")
+	}
+	for _, w := range []string{"¡Hola Laura! Completaste tu tarjeta de sellos en *Barbería El Paisa* y ganaste un servicio gratis", //nolint:misspell // Spanish
+		"«Usar mi premio»", "Reserva aquí: https://app.booka.example/barberia-el-paisa"} {
+		if !strings.Contains(got, w) {
+			t.Errorf("%q missing in\n%s", w, got)
+		}
+	}
+	if got, _ := Text(m, Config{}); strings.Contains(got, "Reserva aquí") {
+		t.Errorf("link without the client web: %s", got)
+	}
+}
+
 // TestTextValuesCleaned: a value cannot add lines, format the message nor be empty or unbounded.
 func TestTextValuesCleaned(t *testing.T) {
 	m := outgoing(domain.KindCancelled)

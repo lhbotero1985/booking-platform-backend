@@ -2879,3 +2879,180 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   no fijan el modelo en su `.env` (verificado por nombre), así que el despliegue lo aplica.
 - **Por qué `medium`:** es el único esfuerzo de Haiku que llegó a la meta de voz (57/60, 95 %).
 - **Sigue:** PR a `qa` y despliegue; verificar en QA el log del worker y una conversación real.
+
+## 2026-12-19 · FID — Plan de fidelización (tarjeta de sellos)
+
+- **Estado:** ✅ plan escrito en `feature/loyalty-plan` (usuario: «Sí, escríbelo con el aviso diario al
+  profesional»). Sin código.
+- **Archivos:** `docs/plan/loyalty-plan.md`, `docs/adr/0043-loyalty-stamp-card.md` (propuesto),
+  `docs/adr/README.md`, `decisions.md`, `pending-questions.md` (P80, P81), `next-task.md`.
+- **Decisiones:** todos los planes; solo cuenta la cita completada por el profesional; sin
+  vencimiento; premio devuelto si el cliente no asiste; aviso por correo y WhatsApp; aviso diario
+  al profesional con citas sin cerrar.
+- **Sigue:** FID-0 y FID-1 con aprobación.
+
+## 2026-12-19 · FID-0 y FID-1 — Programa de fidelización del negocio
+
+- **Estado:** ✅ en `feature/loyalty-plan` (usuario: «arranca con FID-0 y FID-1, acumula varias
+  funcionalidades y después hacemos un PR a QA; prueba local todo»).
+- **Hecho:** módulo nuevo `loyalty` (dominio, aplicación, Postgres con sqlc, HTTP, depguard);
+  migración 00071 (`loyalty_programs`, `loyalty_program_services`); `GET` (personal) y `PUT` (dueño)
+  `/api/v1/business/{businessId}/loyalty-program`, auditado; lista nula = todos los servicios;
+  servicios validados con el contrato nuevo `catalog.Services` y con la llave foránea compuesta.
+  OpenAPI (tag `Loyalty`), ADR-0043 aceptado, `database.md`. P80 aprobada (correo a las 20:00).
+- **Pruebas:** unitarias (dominio y aplicación), contrato, suite de seguridad, integración con
+  PostgreSQL (`TestLoyaltyProgramOnPostgres`); `task check` ✅ (govulncheck al reintentar por DNS).
+- **Sigue:** FID-2 (sellos al completar la cita y aviso diario al profesional).
+
+## 2026-12-19 · FID-2 — Sellos al completar la cita y aviso diario de citas sin cerrar
+
+- **Estado:** ✅ en `feature/loyalty-plan` (se acumula con FID-1 para un solo PR a `qa`).
+- **Hecho:**
+  - Migración 00072: `loyalty_cards`, `loyalty_stamps` (único por cita) y `loyalty_rewards`.
+  - `scheduling` acepta varios oyentes de eventos (`AddEventListener`); el evento lleva cliente y
+    servicio. `loyalty` escucha `COMPLETED` dentro de la transacción de la cita: sello, y premio
+    al llegar a N. Si el dueño baja N, las tarjetas que ya lo alcanzan reciben su premio.
+  - Migración 00073 y job `scheduling.staff_digests` (cada 30 min): a las 20:00 hora del negocio,
+    correo al profesional (o a los dueños si no tiene cuenta) con las citas del día que terminaron
+    y siguen abiertas; registrado en `staff_digests`, uno por profesional y día; un correo fallido
+    se reintenta en la siguiente corrida de esa hora.
+- **Pruebas:** unitarias (`TestStampsOfCompletedAppointments`, `TestLowerStampsSettlesCards`,
+  `TestSendStaffDigests`, `TestSender`), integración (`TestLoyaltyStampsOnPostgres`,
+  `TestStaffDigestOnPostgres`) y suite de integración completa; `task check` ✅, `task sqlc:check` ✅.
+- **Limitación conocida:** las citas que terminan después de las 20:00 no entran en el aviso de
+  ese día.
+- **Sigue:** FID-3 (pedir el servicio gratis al reservar).
+
+## 2026-12-19 · FID-3 — Pedir el servicio gratis al reservar
+
+- **Estado:** ✅ en `feature/loyalty-plan` (se acumula para el PR a `qa`).
+- **Hecho:**
+  - Migración 00074: `appointments.loyalty_reward`; la cita gratis cuesta 0 y guarda el precio de
+    lista.
+  - `useLoyaltyReward` en `POST /api/v1/appointments` (cliente) y en la reserva manual de la
+    agenda; respuesta `loyaltyReward` en las citas (cliente, agenda, detalle, mis citas).
+  - Contrato nuevo `scheduling.LoyaltyRewards`: `loyalty` aparta el premio más antiguo en la misma
+    transacción (409 `LOYALTY_REWARD_UNAVAILABLE` / `LOYALTY_SERVICE_NOT_ELIGIBLE`).
+  - Al completar se gasta y no suma sello; al cancelar o con «No asistió» se devuelve.
+    Reprogramar conserva el premio (es la misma cita).
+- **Pruebas:** unitarias (`TestRewardLifecycle`, `TestBookWithLoyaltyReward`,
+  `TestServiceSnapshotFree`), contrato (409 sin programa), integración
+  `TestLoyaltyRewardsOnPostgres` con la reserva del cliente y la de la agenda a la vez (gana una;
+  repetida 3 veces). `task check` ✅.
+- **Pendiente:** el asistente de WhatsApp aún no ofrece el premio (FID-6).
+- **Sigue:** FID-4 (vista del cliente, tarjeta en la ficha y ajuste manual, página pública).
+
+## 2026-12-19 · FID-4 — Vista del cliente y del negocio, y prompt del frontend
+
+- **Estado:** ✅ en `feature/loyalty-plan` (usuario: «sigue con FID-4»). Con esto la versión mínima
+  útil (FID-1 a FID-4) está completa en la rama.
+- **Hecho:**
+  - `GET /api/v1/me/loyalty`: tarjetas del cliente en cada negocio con programa activo, o pausado si
+    la tarjeta aún tiene sellos o premios.
+  - Tarjeta en la ficha del cliente (personal) con historial; ajuste manual ±1 del dueño, con
+    motivo y auditado (`loyalty.stamps_adjusted`).
+  - Programa en la página pública (`GET /api/v1/businesses/{slug}/loyalty-program`).
+  - Contratos nuevos `scheduling.CustomerDirectory` y `catalog.Services.ActiveServiceNames`;
+    `loyalty` recibe sus dependencias en `Deps`; índice 00075 `customers(user_id)`.
+  - OpenAPI: 4 rutas y 6 esquemas. Prompt del frontend en `docs/plan/loyalty-frontend-prompt.md`.
+- **Pruebas:** unitarias (`TestMyCards`, `TestCustomerCardAndAdjustments`, `TestPublicProgram`,
+  `TestCardRemoveStamp`), contrato (`TestContractLoyaltyCards`), suite de seguridad (aislamiento
+  por negocio cubre las rutas nuevas), integración (`TestLoyaltyCardsOnPostgres`); `task check` ✅.
+- **Sigue:** probar todo en DEV (migraciones 00071–00075 arriba, abajo y arriba; recorrido de los
+  endpoints) y pedir autorización para el PR a `qa`. Después, FID-5 a FID-7 (P81 pendiente).
+
+## 2026-12-19 · FID-5 — Aviso «Ganaste un servicio gratis»
+
+- **Estado:** ✅ en `feature/loyalty-plan` (usuario: «sigue con FID-5, FID-6 y FID-7 en la misma rama»).
+- **Hecho:**
+  - Tipo de mensaje `LOYALTY_REWARD_EARNED` (migración 00076): WhatsApp (si la cita tiene teléfono)
+    y correo al cliente, encolados en la transacción de la cita que llena la tarjeta.
+  - Contrato nuevo `internal/modules/loyalty/contract` (`RewardListener`); `notifications` lo
+    implementa (`LoyaltyRewardEarned`) y `app.LinkLoyaltyNotices` lo conecta en API y worker.
+  - Cuenta para el tope de WhatsApp del plan (Booka Gratis: solo correo); respeta las preferencias;
+    se omite si la cita ya no está completada al enviarlo.
+  - Correo con botón «Reservar mi servicio gratis» → `PUBLIC_APP_URL/{slug}`; plantilla Meta
+    `premio_fidelidad` ({{1}} nombre, {{2}} negocio); texto de Evolution con el enlace.
+  - OpenAPI: el `kind` de los mensajes de una cita ahora lista `APPOINTMENT_REVIEW_REQUEST` (faltaba)
+    y `LOYALTY_REWARD_EARNED`.
+- **Pruebas:** unitarias (`TestPlanLoyaltyReward`, `TestStaleLoyaltyReward`, `TestLoyaltyRewardNotice`,
+  `TestRenderLoyaltyReward`, `TestTextLoyaltyReward`, `TestTemplates`, `TestRewardNotices`),
+  integración (`TestLoyaltyNoticesOnPostgres`); `task check` ✅.
+- **Riesgo:** con `WHATSAPP_PROVIDER=meta`, hasta que Meta apruebe `premio_fidelidad` el WhatsApp del
+  aviso queda `FAILED` (el correo sale). P81 pendiente del usuario.
+- **Sigue:** FID-6 (asistente) y FID-7 (métricas).
+
+## 2026-12-19 · FID-6 — Fidelización en el asistente de WhatsApp
+
+- **Estado:** ✅ en `feature/loyalty-plan`.
+- **Hecho:**
+  - Puerto opcional `Loyalty` del asistente (programa y tarjeta); adaptador `app.AssistantLoyalty`
+    sobre `loyalty.ProgramOf` / `CardOf` (lecturas internas sin principal); conectado en el worker.
+  - El contexto del negocio incluye la regla del programa (servicios que suman y que se dan
+    gratis, premios que no vencen, programa pausado); las instrucciones explican cuándo consultar
+    la tarjeta y ofrecer el premio.
+  - Herramienta `consultar_tarjeta` y `usar_premio` en `proponer_cita` (solo con programa). La
+    propuesta guarda el premio (migración 00077) y al tocar Agendar `BookForAssistant` reserva la
+    cita gratis y aparta el premio en la misma transacción; si ya no hay premio, `REWARD_UNAVAILABLE`.
+  - `scheduling.AssistantCustomer` y `assistant.Customer` llevan el id de la ficha del cliente.
+- **Pruebas:** unitarias (`TestLoyaltyInTheChat`, `TestLoyaltyRewardChecks`), integración
+  (`TestAssistantLoyaltyOnPostgres`, `TestAssistantBookingOnPostgres`); `task check` ✅.
+- **Nota:** cambiar las instrucciones invalida una vez la caché de prompt del modelo.
+- **Sigue:** FID-7 (métricas del dueño).
+
+## 2026-12-19 · FID-7 — Cifras del programa para el dueño
+
+- **Estado:** ✅ en `feature/loyalty-plan`. Con esto FID-0 a FID-7 están hechas en la rama.
+- **Hecho:** `GET /api/v1/business/{businessId}/loyalty/metrics` (OWNER): premios ganados,
+  disponibles, apartados y usados; sellos por citas; clientes con al menos un sello; clientes que
+  volvieron después de su primer sello (2 o más sellos por citas, o un servicio gratis ya usado).
+  Totales desde que existe el programa. OpenAPI: ruta y esquema `LoyaltyMetrics`. Prompt del
+  frontend: punto 7 (cifras) y punto 8 (avisos y asistente).
+- **Pruebas:** unitaria (`TestMetrics`), contrato (`TestContractLoyaltyCards`), seguridad
+  (`tests/security`), integración (`TestLoyaltyMetricsOnPostgres`); `task check` ✅.
+- **Hallazgo:** una cuenta cuyo celular ya es de la ficha de otra cuenta no recibe ficha propia al
+  reservar en la app (regla existente), y esas citas no suman sellos. Anotado en `loyalty-plan.md`.
+- **Sigue:** prueba local en DEV (rebuild; migraciones 00071–00077 arriba, abajo y arriba; recorrido
+  de los endpoints) y pedir autorización para el PR único `feature/loyalty-plan` → `qa`. P81: textos
+  aprobados por el usuario (2026-12-19); falta crear la plantilla `premio_fidelidad` en Meta.
+
+## 2026-12-19 · FID-0 a FID-7 — Prueba local en DEV
+
+- **Estado:** ✅ en `feature/loyalty-plan`.
+- **Hecho:** rebuild de DEV; migraciones 00071–00077 arriba, abajo (hasta 00070) y arriba; recorrido
+  de los endpoints con datos sintéticos: programa, sellos al completar, tarjetas del cliente y del
+  negocio, correo del premio, reserva gratis y cifras. 37 comprobaciones, 0 fallos (detalle en
+  `docs/testing/test-results.md`).
+- **Nota:** el asistente (FID-6) se probará en QA (en DEV no hay modelo ni canal de WhatsApp).
+- **Sigue:** PR único `feature/loyalty-plan` → `qa` (requiere autorización).
+- **Plantilla Meta:** `premio_fidelidad` creada en la cuenta real de Booka a pedido del usuario
+  (2026-12-19; UTILITY, `es`, texto P81), en revisión de Meta.
+
+## 2026-12-19 · FID — PR #178 a `qa` y despliegue en QA
+
+- **Estado:** ✅ con autorización del usuario. CI 8/8 en verde (el primer intento falló por
+  falsos positivos de gitleaks; ver `test-results.md`). Merge commit a `qa`; `release-qa`
+  (run 50520146443) ✅: imagen, despliegue y poda.
+- **Verificado por SSH:** api y worker arriba con la imagen nueva, `/healthz` → `0a9316c`,
+  migraciones hasta la 77, sin errores en el worker.
+- **Sigue:** probar en QA el asistente con premio; WhatsApp del aviso cuando Meta apruebe la plantilla.
+
+### 2026-12-19 · FID — Prueba en QA
+
+- Prueba de los endpoints de fidelización contra QA: 40/40, 0 fallos (detalle en
+  `test-results.md`), incluido que cancelar la cita gratis devuelve el premio.
+- Plantilla `premio_fidelidad`: aprobada por Meta, reclasificada como MARKETING.
+- **Sigue:** el usuario decide (a) aceptar la plantilla como MARKETING o reescribirla y (b) si el
+  aviso diario de citas sin cerrar va a todos los negocios o solo a los que tienen programa; prueba
+  del asistente con premio y del WhatsApp en un número real; luego PR `qa` → `main` y `release-prod`
+  (con autorización).
+
+### 2026-12-19 · FID — Plantilla de utilidad y aviso diario
+
+- Decisiones del usuario: (1) cambiar la plantilla del premio para que Meta la acepte como
+  utilidad; (2) el aviso diario de citas sin cerrar se queda para todos los negocios.
+- Plantilla nueva `tarjeta_sellos_completa` (UTILITY, `es`, 4 parámetros: nombre, servicio,
+  negocio, fecha) creada en la cuenta real con confirmación del usuario; Meta la aprobó como UTILITY.
+  El código la usa en lugar de `premio_fidelidad` (`whatsapp/templates.go`, `TestTemplates`).
+- **Sigue:** prueba del asistente con premio en un número
+  real; PR a `qa`, luego `qa` → `main` y `release-prod` (con autorización).

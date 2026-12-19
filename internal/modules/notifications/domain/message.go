@@ -28,6 +28,9 @@ const (
 	// KindReviewRequest asks the customer to review a completed appointment (2026-11-28, email
 	// only, customers with an account: reviewing needs one).
 	KindReviewRequest Kind = "APPOINTMENT_REVIEW_REQUEST"
+	// KindLoyaltyReward tells the customer that the completed appointment filled the stamp card
+	// of the business and earned a free service (FID-5, ADR-0043), by WhatsApp and by email.
+	KindLoyaltyReward Kind = "LOYALTY_REWARD_EARNED"
 )
 
 // Channel of delivery.
@@ -196,6 +199,29 @@ func Plan(c Change, r Reminders, newID func() uuid.UUID) []Message {
 	return out
 }
 
+// PlanLoyaltyReward returns the notice of a reward earned by a completed appointment (FID-5): to
+// the customer by WhatsApp (when the appointment has a phone) and by email. The WhatsApp counts
+// for the business's cap like any other; with no WhatsApp in the plan or the cap used up only the
+// email arrives.
+func PlanLoyaltyReward(c Change, newID func() uuid.UUID) []Message {
+	if c.Type != eventCompleted {
+		return nil
+	}
+	at, start := c.At.UTC(), c.Start.UTC()
+	msg := func(ch Channel, to string) Message {
+		return Message{
+			ID: newID(), BusinessID: c.BusinessID, AppointmentID: c.AppointmentID, EventID: c.EventID,
+			Kind: KindLoyaltyReward, Channel: ch, RecipientRole: RecipientCustomer, Recipient: to,
+			ProfessionalID: c.ProfessionalID, Start: start, Status: StatusPending, SendAt: at, CreatedAt: at, UpdatedAt: at,
+		}
+	}
+	var out []Message
+	if c.CustomerPhone != "" {
+		out = append(out, msg(ChannelWhatsApp, c.CustomerPhone))
+	}
+	return append(out, msg(ChannelEmail, ""))
+}
+
 // customerKind is what the customer is told of a change, if anything.
 func customerKind(c Change) (Kind, bool) {
 	switch c.Type {
@@ -232,7 +258,7 @@ func Stale(m Message, current Appointment, now time.Time) SkipReason {
 	switch {
 	case m.Recipient == "":
 		return SkipNoRecipient
-	case m.Kind == KindReviewRequest: // sent after the appointment, while it stays completed
+	case m.Kind == KindReviewRequest, m.Kind == KindLoyaltyReward: // sent after the appointment, while it stays completed
 		if current.Status != statusCompleted {
 			return SkipChanged
 		}

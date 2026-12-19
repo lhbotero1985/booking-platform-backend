@@ -29,22 +29,28 @@ const (
 // maxNameRunes bounds a new customer's name (as the scheduling module does).
 const maxNameRunes = 120
 
-func proposalTools() []ToolSpec {
+// proposalTools are the proposal tools; with a loyalty program a booking may use a reward (FID-6).
+func proposalTools(loyalty bool) []ToolSpec {
+	book := map[string]any{
+		"servicio_id":    map[string]any{"type": "string", "description": "id del servicio (sección Servicios)"},
+		"profesional_id": map[string]any{"type": "string", "description": "id del profesional del horario elegido"},
+		"fecha":          map[string]any{"type": "string", "description": "AAAA-MM-DD, local del negocio"},
+		"hora":           map[string]any{"type": "string", "description": "HH:MM en 24 horas, local del negocio"},
+		"nombre_cliente": map[string]any{"type": "string", "description": "nombre y apellido; obligatorio si el cliente es nuevo"},
+	}
+	if loyalty {
+		book["usar_premio"] = map[string]any{"type": "boolean",
+			"description": "true si el cliente aceptó usar un premio de fidelización disponible (consultar_tarjeta): la cita sale gratis"}
+	}
 	return []ToolSpec{
 		{
 			Name: ToolProposeBooking,
 			Description: "Propone al cliente una cita concreta que viste libre en buscar_horarios. El sistema le envía el resumen con los botones " +
 				"Agendar y Cambiar; la cita solo se crea si el cliente toca Agendar. Una propuesta nueva reemplaza la anterior.",
 			Schema: map[string]any{
-				"type": "object",
-				"properties": map[string]any{
-					"servicio_id":    map[string]any{"type": "string", "description": "id del servicio (sección Servicios)"},
-					"profesional_id": map[string]any{"type": "string", "description": "id del profesional del horario elegido"},
-					"fecha":          map[string]any{"type": "string", "description": "AAAA-MM-DD, local del negocio"},
-					"hora":           map[string]any{"type": "string", "description": "HH:MM en 24 horas, local del negocio"},
-					"nombre_cliente": map[string]any{"type": "string", "description": "nombre y apellido; obligatorio si el cliente es nuevo"},
-				},
-				"required": []string{"servicio_id", "profesional_id", "fecha", "hora"},
+				"type":       "object",
+				"properties": book,
+				"required":   []string{"servicio_id", "profesional_id", "fecha", "hora"},
 			},
 		},
 		{
@@ -81,6 +87,7 @@ type proposalInput struct {
 	Time           string `json:"hora"`
 	Name           string `json:"nombre_cliente"`
 	AppointmentID  string `json:"cita_id"`
+	UseReward      bool   `json:"usar_premio"`
 }
 
 // proposalNote tells the model what happens next.
@@ -121,10 +128,17 @@ func (s *Service) propose(ctx context.Context, name string, input json.RawMessag
 			return nil, err
 		}
 		p.Kind, p.ServiceID, p.ProfessionalID, p.Start = domain.ProposalBook, svc.ID, pro, start
+		price := "Precio: " + money(svc.PriceMinor, svc.Currency)
+		if in.UseReward {
+			if err := s.checkReward(ctx, t.conv.BusinessID, svc.ID, customer, st.program); err != nil {
+				return nil, err
+			}
+			p.UseLoyaltyReward, price = true, "Precio: gratis con tu premio de fidelización 🎁"
+		}
 		lines := []string{
 			fmt.Sprintf("*%s* con %s", svc.Name, names[pro]),
 			whenShort(start.In(loc)),
-			"Precio: " + money(svc.PriceMinor, svc.Currency),
+			price,
 		}
 		if customer == nil {
 			full := strings.Join(strings.Fields(in.Name), " ")
@@ -161,6 +175,27 @@ func (s *Service) propose(ctx context.Context, name string, input json.RawMessag
 	}
 	st.proposal = &p
 	return map[string]any{"ok": true, "resumen": p.Summary, "nota": proposalNote}, nil
+}
+
+// checkReward checks the customer has an available reward and the program gives the service for
+// free (FID-6); scheduling checks it again, under lock, when the customer accepts.
+func (s *Service) checkReward(ctx context.Context, businessID, serviceID uuid.UUID, customer *Customer, program *LoyaltyProgram) error {
+	switch {
+	case s.loyalty == nil || program == nil:
+		return toolError("este negocio no tiene programa de fidelización; propón la cita sin usar_premio")
+	case !program.Rewards(serviceID):
+		return toolError("ese servicio no se da gratis con el premio; ofrece uno de los servicios gratis del programa o la cita con su precio")
+	case customer == nil || customer.ID == uuid.Nil:
+		return toolError("el cliente es nuevo y no tiene premios; propón la cita sin usar_premio")
+	}
+	c, err := s.loyalty.Card(ctx, businessID, customer.ID)
+	if err != nil {
+		return err
+	}
+	if c.Available == 0 {
+		return toolError("el cliente no tiene premios disponibles (consultar_tarjeta); propón la cita sin usar_premio")
+	}
+	return nil
 }
 
 func findService(cat Catalog, id string) *CatalogService {
@@ -254,7 +289,8 @@ func (s *Service) acceptProposal(ctx context.Context, tx Tx, conv domain.Convers
 		switch p.Kind {
 		case domain.ProposalBook:
 			appointment, err = s.booking.Book(ctx, BookingRequest{BusinessID: p.BusinessID, ServiceID: p.ServiceID,
-				ProfessionalID: p.ProfessionalID, Phone: p.CustomerPhone, Name: p.CustomerName, Start: p.Start})
+				ProfessionalID: p.ProfessionalID, Phone: p.CustomerPhone, Name: p.CustomerName, Start: p.Start,
+				UseLoyaltyReward: p.UseLoyaltyReward})
 		case domain.ProposalCancel:
 			err = s.booking.Cancel(ctx, p.BusinessID, p.AppointmentID, p.CustomerPhone)
 		case domain.ProposalReschedule:
@@ -312,6 +348,8 @@ func refusal(err error, kind domain.ProposalKind) (string, string) {
 		return "NOT_CHANGEABLE", "Esa cita ya no se puede cambiar (puede que ya esté cancelada o atendida)."
 	case errors.Is(err, ErrInvalidName):
 		return "INVALID_NAME", "Necesito tu nombre y apellido para agendar. ¿Cómo te llamas?"
+	case errors.Is(err, ErrRewardUnavailable):
+		return "REWARD_UNAVAILABLE", "Ya no tienes un premio disponible para ese servicio. ¿Quieres que lo agende con su precio normal?"
 	}
 	return "", ""
 }

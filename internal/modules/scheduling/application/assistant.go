@@ -17,6 +17,8 @@ const AssistantCustomerAppointments = 5
 // AssistantCustomer is what the WhatsApp assistant knows of the customer who writes (BOT2,
 // decision 14): the record of the business with that mobile and its next and last appointments.
 type AssistantCustomer struct {
+	// ID is the business's customer record (FID-6: its loyalty card).
+	ID   uuid.UUID
 	Name string
 	// Upcoming: start >= now, soonest first; Recent: the last ones before now, newest first.
 	Upcoming, Recent []AgendaItem
@@ -43,7 +45,7 @@ func (s *Service) CustomerForAssistant(ctx context.Context, businessID uuid.UUID
 		if err != nil {
 			return err
 		}
-		out.Name = c.FullName
+		out.ID, out.Name = c.ID, c.FullName
 		if upcoming, err = tx.BusinessCustomerAppointments(ctx, businessID, c.ID, nil, now, true, nil, AssistantCustomerAppointments); err != nil {
 			return err
 		}
@@ -75,6 +77,8 @@ type AssistantBookingInput struct {
 	BusinessID, ServiceID, ProfessionalID uuid.UUID
 	Phone, Name                           string
 	Start                                 time.Time
+	// UseLoyaltyReward books the service for free with a reward of the customer (FID-6).
+	UseLoyaltyReward bool
 }
 
 // BookForAssistant creates a PENDING_CONFIRMATION appointment for the customer of a WhatsApp
@@ -85,7 +89,8 @@ type AssistantBookingInput struct {
 // Internal: no principal; the caller proved the customer pressed the button of the proposal sent
 // to that number. Runs inside the caller's transaction when ctx carries one. Errors: ErrNotFound,
 // domain.ErrOutsideBookingWindow, ErrSlotUnavailable, ErrTooManyActiveAppointments,
-// ErrInvalidCustomer, ErrCustomerPhoneTaken (a concurrent record), ErrBusy.
+// ErrInvalidCustomer, ErrCustomerPhoneTaken (a concurrent record), ErrBusy and, with a reward,
+// ErrLoyaltyRewardUnavailable or ErrLoyaltyServiceNotEligible.
 func (s *Service) BookForAssistant(ctx context.Context, in AssistantBookingInput) (domain.Appointment, error) {
 	phone, err := domain.ParsePhone(in.Phone)
 	if err != nil {
@@ -145,14 +150,17 @@ func (s *Service) BookForAssistant(ctx context.Context, in AssistantBookingInput
 			return err
 		}
 		a, err := domain.NewAssistantAppointment(uuid.Must(uuid.NewV7()), pol.BusinessID, in.ProfessionalID,
-			domain.ServiceSnapshot{ServiceID: in.ServiceID, Name: svc.Name, DurationMinutes: svc.DurationMinutes, PriceMinor: svc.PriceMinor, Currency: svc.Currency,
-				ListPriceMinor: svc.ListPriceMinor, DiscountPercent: svc.DiscountPercent},
+			snapshotFor(domain.ServiceSnapshot{ServiceID: in.ServiceID, Name: svc.Name, DurationMinutes: svc.DurationMinutes, PriceMinor: svc.PriceMinor, Currency: svc.Currency,
+				ListPriceMinor: svc.ListPriceMinor, DiscountPercent: svc.DiscountPercent}, in.UseLoyaltyReward),
 			domain.Customer{CustomerID: customer.ID, UserID: customer.UserID, Name: customer.FullName, Phone: customer.Phone},
 			in.Start, time.Duration(pol.BufferMinutes)*time.Minute, now)
 		if err != nil {
 			return err
 		}
 		if err := tx.InsertAppointment(ctx, a); err != nil {
+			return err
+		}
+		if err := s.reserveReward(ctx, a); err != nil {
 			return err
 		}
 		if err := s.record(ctx, tx, a, createdEvent(a, uuid.Nil, domain.ActorCustomer, now)); err != nil {
