@@ -3027,3 +3027,32 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - **Sigue:** PR único `feature/loyalty-plan` → `qa` (requiere autorización).
 - **Plantilla Meta:** `premio_fidelidad` creada en la cuenta real de Booka a pedido del usuario
   (2026-12-19; UTILITY, `es`, texto P81), en revisión de Meta.
+
+## 2026-12-19 · FID — PR #178 a `qa` y despliegue en QA
+
+- **Estado:** ✅ con autorización del usuario. CI 8/8 en verde (el primer intento falló por
+  falsos positivos de gitleaks; ver `test-results.md`). Merge commit a `qa`; `release-qa`
+  (run 50520146443) ✅: imagen, despliegue y poda.
+- **Verificado por SSH:** api y worker arriba con la imagen nueva, `/healthz` → `0a9316c`,
+  migraciones hasta la 77, sin errores en el worker.
+- **Sigue:** probar en QA el asistente con premio; WhatsApp del aviso cuando Meta apruebe la plantilla.
+
+### 2026-12-19 · FID — Prueba en QA
+
+- Prueba de los endpoints de fidelización contra QA: 40/40, 0 fallos (detalle en
+  `test-results.md`), incluido que cancelar la cita gratis devuelve el premio.
+- Plantilla `premio_fidelidad`: aprobada por Meta, reclasificada como MARKETING.
+- **Sigue:** el usuario decide (a) aceptar la plantilla como MARKETING o reescribirla y (b) si el
+  aviso diario de citas sin cerrar va a todos los negocios o solo a los que tienen programa; prueba
+  del asistente con premio y del WhatsApp en un número real; luego PR `qa` → `main` y `release-prod`
+  (con autorización).
+
+### 2026-12-19 · FID — Plantilla de utilidad y aviso diario
+
+- Decisiones del usuario: (1) cambiar la plantilla del premio para que Meta la acepte como
+  utilidad; (2) el aviso diario de citas sin cerrar se queda para todos los negocios.
+- Plantilla nueva `tarjeta_sellos_completa` (UTILITY, `es`, 4 parámetros: nombre, servicio,
+  negocio, fecha) creada en la cuenta real con confirmación del usuario; Meta la aprobó como UTILITY.
+  El código la usa en lugar de `premio_fidelidad` (`whatsapp/templates.go`, `TestTemplates`).
+- **Sigue:** prueba del asistente con premio en un número
+  real; PR a `qa`, luego `qa` → `main` y `release-prod` (con autorización).

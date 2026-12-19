@@ -105,7 +105,7 @@ func TestTemplates(t *testing.T) {
 		{domain.KindRescheduled, "cita_reprogramada", []string{"Laura", "Corte + barba", "Barbería El Paisa", when, "Juan"}},
 		{domain.KindReassigned, "cita_cambio_barbero", []string{"Laura", "Corte + barba", "Barbería El Paisa", when, "Juan"}},
 		{domain.KindReminder, "recordatorio_cita", []string{"Laura", "Corte + barba", "Barbería El Paisa", when, "Juan"}},
-		{domain.KindLoyaltyReward, "premio_fidelidad", []string{"Laura", "Barbería El Paisa"}},
+		{domain.KindLoyaltyReward, "tarjeta_sellos_completa", []string{"Laura", "Corte + barba", "Barbería El Paisa", when}},
 	}
 	for _, c := range cases {
 		f := &fakeMeta{status: http.StatusOK, body: `{"messages":[{"id":"wamid.1"}]}`}
