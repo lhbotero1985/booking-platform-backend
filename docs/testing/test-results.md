@@ -1,3 +1,21 @@
+## 2026-12-19 · FID — Prueba en QA (versión `0a9316c`)
+
+- Script de humo de DEV adaptado a QA (túnel SSH a la API y al Mailpit del servidor; datos
+  sintéticos `@example.test`, teléfonos 555). Dos corridas: 37/37 y 40/40, **0 fallos**.
+- Cubre: dueño y cliente registrados y verificados; negocio, profesional, horario y servicio;
+  programa público `null` y luego con N=2; el cliente no puede editar el programa (404); dos citas
+  pasadas a días anteriores por SQL, confirmadas y completadas → 2 sellos y 1 premio en
+  `/me/loyalty` y en la ficha del cliente; correo «¡Ganaste un servicio gratis…» en Mailpit con el
+  botón a `https://booka-app-qa.duckdns.org/{slug}`; reserva gratis (precio 0, `loyaltyReward`,
+  precio de lista 2000000); segundo uso → 409 `LOYALTY_REWARD_UNAVAILABLE`; **el cliente cancela
+  la cita gratis → premio disponible otra vez (1 disponible, 0 apartados) y se vuelve a usar (201)**;
+  cifras: el cliente no las ve (404), el dueño sí.
+- Avisos `LOYALTY_REWARD_EARNED` en QA: correo `SENT`; WhatsApp `SKIPPED` con `CHANNEL_DISABLED`
+  (WhatsApp de notificaciones apagado en QA). Logs de api y worker: 0 errores en los 10 minutos de
+  la prueba.
+- **No cubierto:** entrega real del WhatsApp del premio y el asistente con premio (requieren un
+  número real; prueba del usuario); el aviso diario de las 20:00 (aún no llegó la hora en QA).
+
 ## 2026-12-19 · PR #178 — gitleaks en CI
 
 - CI del PR #178: el job `secrets (gitleaks)` falló con 3 hallazgos `generic-api-key`. Eran falsos

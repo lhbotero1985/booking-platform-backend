@@ -3036,3 +3036,13 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - **Verificado por SSH:** api y worker arriba con la imagen nueva, `/healthz` → `0a9316c`,
   migraciones hasta la 77, sin errores en el worker.
 - **Sigue:** probar en QA el asistente con premio; WhatsApp del aviso cuando Meta apruebe la plantilla.
+
+### 2026-12-19 · FID — Prueba en QA
+
+- Prueba de los endpoints de fidelización contra QA: 40/40, 0 fallos (detalle en
+  `test-results.md`), incluido que cancelar la cita gratis devuelve el premio.
+- Plantilla `premio_fidelidad`: aprobada por Meta, reclasificada como MARKETING.
+- **Sigue:** el usuario decide (a) aceptar la plantilla como MARKETING o reescribirla y (b) si el
+  aviso diario de citas sin cerrar va a todos los negocios o solo a los que tienen programa; prueba
+  del asistente con premio y del WhatsApp en un número real; luego PR `qa` → `main` y `release-prod`
+  (con autorización).
