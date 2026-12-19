@@ -272,7 +272,7 @@ sale de inmediato**.
   WhatsApp cuenta para el tope del plan (Booka Gratis o tope agotado: solo correo) y ambos respetan
   las preferencias del cliente; se omite (`CHANGED`) si al enviarlo la cita ya no está completada.
   Correo: asunto «¡Ganaste un servicio gratis en {negocio}!», botón «Reservar mi servicio gratis»
-  hacia `PUBLIC_APP_URL/{slug}`. Meta: plantilla `premio_fidelidad` ({{1}} nombre, {{2}} negocio);
+  hacia `PUBLIC_APP_URL/{slug}`. Meta: plantilla `tarjeta_sellos_completa` ({{1}} nombre, {{2}} servicio, {{3}} negocio, {{4}} fecha de la cita);
   Evolution: texto con «Reserva aquí: PUBLIC_APP_URL/{slug}». **Textos aprobados por el usuario
   el 2026-12-19 (P81):**
   - Correo: título «¡Ganaste un servicio gratis!»; «Hola {nombre}, con esta visita completaste tu
@@ -285,9 +285,15 @@ sale de inmediato**.
   - Evolution: «¡Hola {nombre}! Completaste tu tarjeta de sellos en *{negocio}* y ganaste un
     servicio gratis 🎉 / Resérvalo cuando quieras: al agendar, elige «Usar mi premio». / Reserva
     aquí: {enlace}».
-  - Plantilla creada en la cuenta real de Booka el 2026-12-19 (`es`). Meta la aprobó el mismo día pero la reclasificó de UTILITY a **MARKETING** (tarifa de marketing y límites de frecuencia de Meta).
-  - Hasta que Meta apruebe `premio_fidelidad`, con `WHATSAPP_PROVIDER=meta` el WhatsApp del aviso
-    falla (`FAILED`) y el correo sale igual.
+  - Plantilla creada en la cuenta real de Booka el 2026-12-19 (`es`). Meta la aprobó el mismo día pero la reclasificó de UTILITY a **MARKETING** (tarifa de marketing y límites de frecuencia de Meta). **Ya no se usa.**
+  - **Plantilla vigente `tarjeta_sellos_completa`** (UTILITY, `es`; pedida por el usuario el
+    2026-12-19 para que sea de utilidad): «Hola {{1}}, tu cita de {{2}} en {{3}} del {{4}} quedó
+    registrada como atendida. Con ella completaste los sellos de tu tarjeta en este negocio y tu
+    cuenta tiene 1 premio disponible. Lo verás con la opción «Usar mi premio» la próxima vez que
+    agendes allí.» Sin «gratis», exclamaciones ni invitación a reservar (lo que Meta toma como
+    marketing). Creada el 2026-12-19 (id 4405465903078151, en revisión de Meta).
+  - Hasta que Meta apruebe `tarjeta_sellos_completa`, con `WHATSAPP_PROVIDER=meta` el WhatsApp del
+    aviso falla (`FAILED`) y el correo sale igual.
   Los premios por ajuste manual o por bajar los sellos requeridos
   no se avisan.
 

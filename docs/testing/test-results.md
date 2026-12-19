@@ -1,3 +1,9 @@
+## 2026-12-19 · FID — Plantilla `tarjeta_sellos_completa`
+
+- `go test ./internal/modules/notifications/...` ✅ (`TestTemplates` con 4 parámetros).
+- `task check`: build, vet, lint (0 issues) y pruebas ✅; `govulncheck` falló por DNS
+  (`vuln.go.dev: no such host`) y al reintentar `task vuln` → «No vulnerabilities found» ✅.
+
 ## 2026-12-19 · FID — Prueba en QA (versión `0a9316c`)
 
 - Script de humo de DEV adaptado a QA (túnel SSH a la API y al Mailpit del servidor; datos

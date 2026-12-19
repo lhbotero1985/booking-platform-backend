@@ -4,7 +4,7 @@
 FID-7 y el prompt del frontend (`loyalty-frontend-prompt.md`) hechos en `feature/loyalty-plan`
 (2026-12-19). Prueba local en DEV ✅ (migraciones arriba, abajo y arriba; 37 comprobaciones de los
 endpoints, 0 fallos). PR #178 unido a `qa` y desplegado en QA
-(2026-12-19, versión `0a9316c`, migración 77). Sigue: probar en QA los endpoints, el asistente con premio y el WhatsApp del aviso; luego el frontend (prompt de fidelización) y el paso a PROD (PR `qa` → `main`, con autorización). P81: textos aprobados; plantilla `premio_fidelidad` aprobada por Meta (2026-12-19) pero reclasificada como MARKETING.
+(2026-12-19, versión `0a9316c`, migración 77). Sigue: probar en QA los endpoints, el asistente con premio y el WhatsApp del aviso; luego el frontend (prompt de fidelización) y el paso a PROD (PR `qa` → `main`, con autorización). P81: textos aprobados; plantilla `premio_fidelidad` aprobada como MARKETING; a pedido del usuario se reemplaza por `tarjeta_sellos_completa` (UTILITY, en revisión de Meta, 2026-12-19). El aviso diario de citas sin cerrar va a todos los negocios (decisión del usuario).
 
 **Fase PG — Plan Booka Gratis** (`docs/plan/free-plan.md`, ADR-0042). **PG-B1 a PG-B6 hechas** en
 `feature/pg-b1-free-plan` (2026-12-18), con los topes por plan aprobados. Siguen: (1) el usuario

@@ -3046,3 +3046,13 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   aviso diario de citas sin cerrar va a todos los negocios o solo a los que tienen programa; prueba
   del asistente con premio y del WhatsApp en un número real; luego PR `qa` → `main` y `release-prod`
   (con autorización).
+
+### 2026-12-19 · FID — Plantilla de utilidad y aviso diario
+
+- Decisiones del usuario: (1) cambiar la plantilla del premio para que Meta la acepte como
+  utilidad; (2) el aviso diario de citas sin cerrar se queda para todos los negocios.
+- Plantilla nueva `tarjeta_sellos_completa` (UTILITY, `es`, 4 parámetros: nombre, servicio,
+  negocio, fecha) creada en la cuenta real con confirmación del usuario; en revisión de Meta.
+  El código la usa en lugar de `premio_fidelidad` (`whatsapp/templates.go`, `TestTemplates`).
+- **Sigue:** confirmar la aprobación y la categoría; prueba del asistente con premio en un número
+  real; PR a `qa`, luego `qa` → `main` y `release-prod` (con autorización).
