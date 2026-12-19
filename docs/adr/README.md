@@ -48,3 +48,4 @@ la fase.
 | [0040](0040-whatsapp-number-per-business.md) | Un número de WhatsApp por negocio para el asistente | Aceptado |
 | [0041](0041-assistant-meta-cloud-api.md) | El asistente también por la API oficial de Meta, elegible por parámetro | Propuesto |
 | [0042](0042-free-plan-and-plan-features.md) | Plan Booka Gratis y lo que incluye cada plan | Aceptado |
+| [0043](0043-loyalty-stamp-card.md) | Fidelización de clientes con tarjeta de sellos (módulo `loyalty`) | Propuesto |

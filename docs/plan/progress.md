@@ -2879,3 +2879,14 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   no fijan el modelo en su `.env` (verificado por nombre), así que el despliegue lo aplica.
 - **Por qué `medium`:** es el único esfuerzo de Haiku que llegó a la meta de voz (57/60, 95 %).
 - **Sigue:** PR a `qa` y despliegue; verificar en QA el log del worker y una conversación real.
+
+## 2026-12-19 · FID — Plan de fidelización (tarjeta de sellos)
+
+- **Estado:** ✅ plan escrito en `feature/loyalty-plan` (usuario: «Sí, escríbelo con el aviso diario al
+  profesional»). Sin código.
+- **Archivos:** `docs/plan/loyalty-plan.md`, `docs/adr/0043-loyalty-stamp-card.md` (propuesto),
+  `docs/adr/README.md`, `decisions.md`, `pending-questions.md` (P80, P81), `next-task.md`.
+- **Decisiones:** todos los planes; solo cuenta la cita completada por el profesional; sin
+  vencimiento; premio devuelto si el cliente no asiste; aviso por correo y WhatsApp; aviso diario
+  al profesional con citas sin cerrar.
+- **Sigue:** FID-0 y FID-1 con aprobación.

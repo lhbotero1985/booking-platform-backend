@@ -1,5 +1,9 @@
 # Siguiente tarea
 
+**Fase FID — Fidelización de clientes** (`docs/plan/loyalty-plan.md`, ADR-0043 propuesto): plan
+escrito y decisiones D1–D6 del usuario registradas (2026-12-19). Sigue FID-0 (modelo de datos y
+contrato OpenAPI) y FID-1, solo con aprobación para empezar a construir. Preguntas: P80, P81.
+
 **Fase PG — Plan Booka Gratis** (`docs/plan/free-plan.md`, ADR-0042). **PG-B1 a PG-B6 hechas** en
 `feature/pg-b1-free-plan` (2026-12-18), con los topes por plan aprobados. Siguen: (1) el usuario
 revisa los textos de los correos (P77) y la regla del tercer negocio (P76); (2) PR a `qa` y
