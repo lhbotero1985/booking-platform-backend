@@ -127,6 +127,7 @@ func run() error {
 	}
 	// A confirmation or cancellation from WhatsApp (T7.5) is recorded like any other change.
 	app.LinkNotifications(schedulingReader, notificationsSvc)
+	notificationsSvc.SetPlanFeatures(subscriptionsSvc) // the WhatsApp cap of each plan (phase PG)
 	if err := notificationsworker.Register(workers, notificationsSvc); err != nil {
 		return err
 	}

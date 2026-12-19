@@ -12,6 +12,7 @@ import (
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/notifications/application"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/notifications/domain"
 	scheduling "github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/contract"
+	subscriptions "github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/clock"
 )
 
@@ -253,5 +254,39 @@ func TestPreferenceUseCases(t *testing.T) {
 	w.rs.err = businesses.ErrBusinessNotFound
 	if _, err := svc.BusinessWhatsAppLimit(ctx, ad, uuid.Must(uuid.NewV7())); !errors.Is(err, identity.ErrNotFound) {
 		t.Errorf("unknown business: %v", err)
+	}
+}
+
+// planCaps is the WhatsApp cap of each business's plan (phase PG).
+type planCaps map[uuid.UUID]int
+
+func (p planCaps) FeaturesOf(_ context.Context, id uuid.UUID) (subscriptions.Features, error) {
+	return subscriptions.Features{WhatsAppMessages: p[id]}, nil
+}
+
+// TestWhatsAppPlanCap (phase PG): without a cap of its own, a business gets its plan's (0 on
+// Booka Gratis: emails only), not the environment's default; the platform's own cap still wins.
+func TestWhatsAppPlanCap(t *testing.T) {
+	ctx := context.Background()
+	send := func(w emailWorld) (wa1, wa2, mail domain.Message) {
+		a := w.sendAll(t, event("CREATED", "CUSTOMER"))
+		b := w.sendAll(t, event("RESCHEDULED", "CUSTOMER"))
+		return a["WHATSAPP CUSTOMER"], b["WHATSAPP CUSTOMER"], b["EMAIL CUSTOMER"]
+	}
+	w := prefsWorld(application.Policy{WhatsAppMonthlyLimit: 500})
+	w.svc.SetPlanFeatures(planCaps{biz: 1})
+	if a, b, mail := send(w); skipped(a) != "sent:SENT" || skipped(b) != domain.SkipMonthlyLimit || skipped(mail) != "sent:SENT" {
+		t.Errorf("plan cap 1: %s %s, email %s", skipped(a), skipped(b), skipped(mail))
+	}
+	w = prefsWorld(application.Policy{WhatsAppMonthlyLimit: 500})
+	w.svc.SetPlanFeatures(planCaps{biz: 0})
+	if a, _, mail := send(w); skipped(a) != domain.SkipMonthlyLimit || skipped(mail) != "sent:SENT" {
+		t.Errorf("free plan: %s, email %s", skipped(a), skipped(mail))
+	}
+	w = prefsWorld(application.Policy{})
+	w.svc.SetPlanFeatures(planCaps{biz: 0})
+	_ = w.st.SetWhatsAppMonthlyLimit(ctx, biz, 5, now)
+	if a, b, _ := send(w); skipped(a) != "sent:SENT" || skipped(b) != "sent:SENT" {
+		t.Errorf("own cap over the plan: %s %s", skipped(a), skipped(b))
 	}
 }
