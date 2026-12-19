@@ -2837,3 +2837,15 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - **DEV:** 00067–00070 aplicadas, revertidas y reaplicadas; `convert-to-free` en seco: 0 negocios.
 - **Pendiente:** textos de los correos (P77), regla del tercer negocio (P76), contrato con el
   frontend (P78), comando en PROD (P79). PR a `qa` con autorización.
+
+## 2026-12-19 · PG + asistente Haiku — Despliegue a PROD
+
+- **Estado:** ✅ Completada (autorizado por el usuario en el chat).
+- **Acciones:** PR #177 `qa` → `main` (CI verde) fusionada; `release-prod` con la versión `49fb39a`
+  (la misma imagen validada en QA, digest `sha256:0a5c7225…`).
+- **Resultado:** el servidor tomó el respaldo `predeploy-20261219T142409Z-49fb39a.dump`, aplicó las
+  migraciones (00067–00070), reinició api y worker; `/healthz` público responde versión `49fb39a` y
+  `/readyz` `ready`.
+- **Pendiente:** la conversión de negocios antiguos a gratis en PROD (`api admin convert-to-free`,
+  P79) no se ejecutó: requiere autorización aparte. El asistente en PROD queda con Claude Haiku 5.5
+  (el `.env` de PROD no fija `ASSISTANT_MODEL`).

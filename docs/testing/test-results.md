@@ -1,3 +1,11 @@
+## 2026-12-19 · Despliegue a PROD de `49fb39a` (Booka Gratis + Haiku)
+
+- PR #177: todos los checks de CI pasan (build + unit race, integración PostgreSQL, lint, trivy,
+  govulncheck, gitleaks).
+- `release-prod` run 50498473537: promote ✅, deploy ✅ (respaldo, migraciones, reinicio, smoke tests
+  del servidor), smoke público ✅: `/healthz` → `{"status":"ok","version":"49fb39a"}`, `/readyz` →
+  `{"status":"ready"}`.
+
 ## 2026-12-17 · BOT4 · Prueba en el celular (montaje local, bandeja por API)
 
 | Paso | Resultado | Observaciones |
