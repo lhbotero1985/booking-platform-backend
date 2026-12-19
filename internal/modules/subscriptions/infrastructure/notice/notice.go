@@ -55,8 +55,9 @@ func Build(kind string, b Business, date time.Time) (Message, error) {
 		return Message{
 			Subject: "La demo de " + n + " termina el " + d,
 			Title:   "Tu demo termina pronto",
-			Body:    "La demo gratis de " + n + " termina el " + d + ". Elige un plan para que tus clientes sigan reservando sin interrupciones.",
-			Button:  "Elegir un plan",
+			Body: "La demo gratis de " + n + " termina el " + d + ". Después pasará a Booka Gratis: sigue visible con hasta 50 " +
+				"reservas en línea al mes y un especialista, sin avisos por WhatsApp ni asistente. Elige un plan para conservar todo.",
+			Button: "Elegir un plan",
 		}, nil
 	case application.NoticePaymentFailed:
 		return Message{
@@ -66,19 +67,20 @@ func Build(kind string, b Business, date time.Time) (Message, error) {
 				d + ". Revisa tu tarjeta o paga desde el portal.",
 			Button: "Revisar mi pago",
 		}, nil
-	case application.NoticeExpired:
+	case application.NoticeExpired: // phase PG: the business went down to Booka Gratis
 		return Message{
-			Subject: "La suscripción de " + n + " venció",
-			Title:   "Tu suscripción venció",
-			Body:    n + " ya no es visible para tus clientes ni recibe reservas. Conservamos tus datos 30 días: elige un plan para reactivarlo.",
-			Button:  "Reactivar mi negocio",
+			Subject: n + " pasó a Booka Gratis",
+			Title:   "Tu negocio pasó a Booka Gratis",
+			Body: n + " sigue visible y conserva sus datos. Con Booka Gratis recibe hasta 50 reservas en línea al mes, con un " +
+				"especialista activo y correos de confirmación, sin avisos por WhatsApp ni asistente. Elige un plan para recuperar todo.",
+			Button: "Ver los planes",
 		}, nil
 	case application.NoticeRenewalCanceled:
 		return Message{
 			Subject: "Cancelaste la renovación de " + n,
 			Title:   "Cancelaste la renovación automática",
-			Body: "Tu plan de " + n + " sigue activo hasta el " + d + " y no se te volverá a cobrar. Después tu negocio dejará de ser " +
-				"visible. Si cambias de opinión, puedes reanudar la renovación desde el portal antes de esa fecha.",
+			Body: "Tu plan de " + n + " sigue activo hasta el " + d + " y no se te volverá a cobrar. Después tu negocio pasará a " +
+				"Booka Gratis. Si cambias de opinión, puedes reanudar la renovación desde el portal antes de esa fecha.",
 			Button: "Ver mi suscripción",
 		}, nil
 	case application.NoticeDeletionWarning:

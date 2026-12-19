@@ -193,8 +193,8 @@ func TestDeclineMismatchAndUnknown(t *testing.T) {
 	if err := e.event(t, "evt-d", res.Payment, domain.PaymentDeclined, nil); err != nil {
 		t.Fatal(err)
 	}
-	if sub, _ := e.st.Get(e.biz); sub.Status != domain.StatusPendingPayment {
-		t.Errorf("a decline must not activate: %s", sub.Status)
+	if sub, _ := e.st.Get(e.biz); !sub.OnFree() {
+		t.Errorf("a decline must not activate: %s %s", sub.Status, sub.PlanKey)
 	}
 	if p, _ := e.st.Payment(res.Payment.Reference); p.Status != domain.PaymentDeclined {
 		t.Errorf("payment = %s", p.Status)
@@ -207,8 +207,8 @@ func TestDeclineMismatchAndUnknown(t *testing.T) {
 	if p, _ := e.st.Payment(res2.Payment.Reference); p.Status != domain.PaymentError {
 		t.Errorf("mismatched payment = %s", p.Status)
 	}
-	if sub, _ := e.st.Get(e.biz); sub.Status != domain.StatusPendingPayment || countActions(e.st.AuditActions(), application.AuditPaymentMismatch) != 1 {
-		t.Errorf("mismatch: %s %v", sub.Status, e.st.AuditActions())
+	if sub, _ := e.st.Get(e.biz); !sub.OnFree() || countActions(e.st.AuditActions(), application.AuditPaymentMismatch) != 1 {
+		t.Errorf("mismatch: %s %s %v", sub.Status, sub.PlanKey, e.st.AuditActions())
 	}
 }
 

@@ -52,13 +52,16 @@ func LinkPlanLimits(
 	subs interface {
 		subscontract.ProfessionalLimits
 		SetProfessionalCounter(profcontract.ActiveCounter)
+		SetPlanFitter(profcontract.PlanFitter)
 	},
 	profs interface {
 		profcontract.ActiveCounter
+		profcontract.PlanFitter
 		SetPlanLimits(subscontract.ProfessionalLimits)
 	},
 ) {
 	subs.SetProfessionalCounter(profs)
+	subs.SetPlanFitter(profs) // phase PG: down to Booka Gratis, the professionals that do not fit become inactive
 	profs.SetPlanLimits(subs)
 }
 

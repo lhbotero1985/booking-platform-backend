@@ -39,7 +39,7 @@ func TestNotices(t *testing.T) {
 	for kind, want := range map[string]string{
 		application.NoticeTrialEnding:     "La demo de Barbería <El Paisa> termina el 5 de diciembre de 2026",
 		application.NoticePaymentFailed:   "No pudimos cobrar la renovación de Barbería <El Paisa>",
-		application.NoticeExpired:         "La suscripción de Barbería <El Paisa> venció",
+		application.NoticeExpired:         "Barbería <El Paisa> pasó a Booka Gratis",
 		application.NoticeDeletionWarning: "Los datos de Barbería <El Paisa> se eliminarán el 5 de diciembre de 2026",
 		application.NoticeRenewalCanceled: "Cancelaste la renovación de Barbería <El Paisa>",
 	} {

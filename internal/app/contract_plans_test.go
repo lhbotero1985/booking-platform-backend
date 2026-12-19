@@ -45,7 +45,7 @@ func TestContractPlans(t *testing.T) {
 		t.Errorf("plans out of order: %s", plans)
 	}
 
-	// One demo per account: the second business is PENDING_PAYMENT, not visible, limit 5.
+	// One demo per account: the second business starts on Booka Gratis (PG-B3), visible, 1 professional.
 	cali := geotest.CaliID.String()
 	own := `{"types":["barberia"],"name":"Barbería Uno","contactPhone":"3001234567","cityId":"` + cali + `","addressLine":"Calle 1"}`
 	first := idIn(c.callAuth(t, e.srv, http.MethodPost, "/api/v1/businesses", own, ownerTok, http.StatusCreated))
@@ -53,7 +53,7 @@ func TestContractPlans(t *testing.T) {
 	want(c.callAuth(t, e.srv, http.MethodGet, "/api/v1/business/"+first, "", ownerTok, http.StatusOK),
 		`"status":"TRIALING"`, `"entitled":true`, `"plan":null`, `"maxProfessionals":5`)
 	want(c.callAuth(t, e.srv, http.MethodGet, "/api/v1/business/"+second, "", ownerTok, http.StatusOK),
-		`"status":"PENDING_PAYMENT"`, `"trialEndsAt":null`, `"entitled":false`, `"plan":null`, `"maxProfessionals":5`)
+		`"status":"ACTIVE"`, `"trialEndsAt":null`, `"entitled":true`, `"plan":{"key":"gratis","name":"Booka Gratis"}`, `"maxProfessionals":1`)
 
 	// The administrator sets Booka Solo: 1 professional.
 	plansURL := "/api/v1/admin/businesses/" + first + "/subscription/plan"

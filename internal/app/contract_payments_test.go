@@ -92,7 +92,7 @@ func TestContractPayments(t *testing.T) {
 		t.Errorf("payments: %s", b)
 	}
 
-	// A second business (pending payment): the payer declines with the form; it stays not visible.
+	// A second business (on Booka Gratis): the payer declines with the form; it stays on Gratis.
 	biz2 := field(c.callAuth(t, e.srv, http.MethodPost, "/api/v1/businesses", `{"types":["spa"],"name":"Spa Pago","contactPhone":"3001234567","cityId":"`+cali+`","addressLine":"Calle 2"}`, ownerTok, http.StatusCreated), "id")
 	url2 := field(c.callAuth(t, e.srv, http.MethodPost, "/api/v1/business/"+biz2+"/subscription/checkout", `{"plan":"solo","period":"MONTHLY"}`, ownerTok, http.StatusCreated), "checkoutUrl")
 	ref2 := url2[strings.LastIndex(url2, "/")+1:]
@@ -101,7 +101,7 @@ func TestContractPayments(t *testing.T) {
 	if !strings.Contains(form, "DECLINED") || !strings.Contains(form, "Volver a Booka") {
 		t.Errorf("form result page: %s", form)
 	}
-	if b := c.callAuth(t, e.srv, http.MethodGet, "/api/v1/business/"+biz2, "", ownerTok, http.StatusOK); !strings.Contains(b, `"status":"PENDING_PAYMENT"`) {
+	if b := c.callAuth(t, e.srv, http.MethodGet, "/api/v1/business/"+biz2, "", ownerTok, http.StatusOK); !strings.Contains(b, `"status":"ACTIVE"`) || !strings.Contains(b, `"plan":{"key":"gratis","name":"Booka Gratis"}`) {
 		t.Errorf("declined business: %s", b)
 	}
 }

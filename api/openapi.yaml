@@ -74,9 +74,12 @@ tags:
       The right to use the service, separate from the business status (ADR-0018). A business is
       visible and bookable only if its status is `ACTIVE` and its subscription is entitled
       (demo running, or paid). One demo per account (ADR-0023): the first business an account
-      owns gets the 7-day demo, the next ones start `PENDING_PAYMENT` (they can be set up but are
-      not visible until paid). Each business pays its own plan (`GET /plans`), which bounds its
-      ACTIVE professionals. Payments arrive in phase 11B; meanwhile `PLATFORM_ADMIN` may extend
+      owns gets the 7-day demo, the next ones start on Booka Gratis (`ACTIVE`, plan `gratis`,
+      visible with its limits; PG-B3). An ended demo or paid plan also goes down to Booka Gratis,
+      never to `EXPIRED`, and nothing is deleted; the professionals beyond the free plan become
+      inactive (the owner's profile, or the oldest, stays) without losing their appointments.
+      Legacy `PENDING_PAYMENT` and `EXPIRED` rows remain readable. Each business pays its own
+      plan (`GET /plans`), which bounds its ACTIVE professionals. Payments arrive in phase 11B; meanwhile `PLATFORM_ADMIN` may extend
       demos, set the plan and activate a subscription as a courtesy.
   - name: Metrics
     description: |
@@ -2757,9 +2760,10 @@ paths:
       description: |
         The authenticated (verified) account becomes OWNER of a new `ACTIVE` business with a
         7-day demo subscription; business, membership, subscription and audit entries are created
-        atomically. One demo per account: the next businesses are `PENDING_PAYMENT` until paid
-        (ADR-0023). Paid businesses have no limit, but while one is `PENDING_PAYMENT` another
-        one is 409 `UNPAID_BUSINESS_PENDING` (pay it first).
+        atomically. One demo per account: the next business starts on Booka Gratis (PG-B3,
+        audited `subscription.free_started`). Paid businesses have no limit, but while one of the
+        account's businesses (other than its demo business) is still on Booka Gratis or
+        `PENDING_PAYMENT`, another one is 409 `UNPAID_BUSINESS_PENDING` (move it to a paid plan first).
         With the optional `Idempotency-Key`, repeating the request returns the same business
         (201); the same key with a different body is 422 `IDEMPOTENCY_KEY_REUSED`. Strict
         per-client rate limit. `ALREADY_OWNER` is no longer returned.
@@ -4878,8 +4882,8 @@ paths:
       summary: Cancel the automatic renewal (OWNER)
       description: |
         Stops the automatic renewal (ADR-0026): the plan stays until `periodEnd` and is not charged
-        again; then the subscription is `EXPIRED` (not visible, 30-day retention with its notices). A
-        `PAST_DUE` subscription (its period over) expires at once. `cancelAtPeriodEnd` becomes true and
+        again; then the business goes down to Booka Gratis (PG-B3; still visible with the free
+        plan's limits, nothing is deleted). A `PAST_DUE` subscription (its period over) goes down at once. `cancelAtPeriodEnd` becomes true and
         the owners get an email with the end date. Repeating it changes nothing. Paying a plan through
         the gateway (checkout with a card) clears the cancellation; a change the credit pays does not. 409 `NOT_RENEWING` without a renewal (demo, pending payment,
         expired, courtesy without a paid period). Audited.
@@ -6041,8 +6045,8 @@ paths:
       summary: End a running demo now (PLATFORM_ADMIN)
       description: |
         PC-C16. The demo ends now: the business stops being entitled at once (not visible, no
-        bookings; Booka Clinical, when it was used, becomes `READ_ONLY`) and the hourly job marks
-        it `EXPIRED` with its notice, as any ended demo. For support, and to test a business
+        bookings; Booka Clinical, when it was used, becomes `READ_ONLY`) and the hourly job moves
+        it to Booka Gratis with its notice, as any ended demo (PG-B3). For support, and to test a business
         without entitlement in QA. `extend-trial` reopens it. Only a running demo
         (409 `NOT_TRIALING` otherwise). Audited (`subscription.trial_ended`).
       security:
@@ -8203,7 +8207,7 @@ components:
     SubscriptionsMetrics:
       type: object
       additionalProperties: false
-      required: [asOf, total, byStatus, upToDate, courtesy, trialsEndingSoon, cancelingAtPeriodEnd, inRetention, purgeSoon, byPlan, recurring]
+      required: [asOf, total, byStatus, upToDate, courtesy, free, trialsEndingSoon, cancelingAtPeriodEnd, inRetention, purgeSoon, byPlan, recurring]
       properties:
         asOf:
           type: string
@@ -8225,6 +8229,9 @@ components:
         upToDate:
           type: integer
         courtesy:
+          type: integer
+        free:
+          description: Businesses on Booka Gratis (ACTIVE, plan gratis). They pay nothing and add no revenue (PG-B3).
           type: integer
         trialsEndingSoon:
           type: integer
@@ -8265,7 +8272,7 @@ components:
       description: Live subscriptions (ACTIVE or PAST_DUE) of one plan.
       type: object
       additionalProperties: false
-      required: [plan, name, monthly, annual, courtesy]
+      required: [plan, name, monthly, annual, courtesy, free]
       properties:
         plan:
           type: string
@@ -8276,6 +8283,9 @@ components:
         annual:
           type: integer
         courtesy:
+          type: integer
+        free:
+          description: Subscriptions on the free plan (only the gratis row has them).
           type: integer
     RecurringRevenue:
       description: Recurring revenue of one currency, in minor units.
@@ -10090,8 +10100,8 @@ components:
       properties:
         status:
           description: |
-            `PENDING_PAYMENT`: a business created after the account's demo; it can be set up but
-            is not visible until paid (ADR-0023).
+            `ACTIVE` with plan `gratis`: Booka Gratis (second business, ended demo or ended plan;
+            PG-B3). `PENDING_PAYMENT` and `EXPIRED`: legacy, from before Booka Gratis (ADR-0023).
           type: string
           enum: [TRIALING, PENDING_PAYMENT, ACTIVE, PAST_DUE, EXPIRED, CANCELED, ""]
         trialEndsAt:
@@ -12463,7 +12473,7 @@ components:
         division or city with active businesses cannot be deactivated (`IN_USE`), a business
         cannot be activated while its location is inactive (`LOCATION_INACTIVE`), the renewal
         cannot be canceled or resumed (`NOT_RENEWING`, `NOT_RESUMABLE`, `PAYMENT_METHOD_REQUIRED`), the account
-        has a business pending payment and must pay it before creating another (`UNPAID_BUSINESS_PENDING`), the subscription is not a demo
+        has a business on Booka Gratis or pending payment and must move it to a paid plan before creating another (`UNPAID_BUSINESS_PENDING`), the subscription is not a demo
         (`NOT_EXTENDABLE`), the account is already a member (`ALREADY_MEMBER`) or the change
         would leave the business without an OWNER (`LAST_OWNER`), or the account already has a
         professional profile in the business (`ALREADY_PROFESSIONAL`), the portfolio already has 10

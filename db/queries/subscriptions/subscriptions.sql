@@ -7,22 +7,22 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8);
 -- name: SubscriptionByBusiness :one
 SELECT business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, billing_period, period_start,
     period_end, period_amount_minor, credit_minor, payment_token, payment_method_label, renewal_failures, next_charge_at,
-    trial_notice_at, deletion_notice_at, cancel_at_period_end, created_at, updated_at
+    trial_notice_at, deletion_notice_at, cancel_at_period_end, created_at, updated_at, owner_id
 FROM subscriptions
 WHERE business_id = $1;
 
 -- name: SubscriptionByBusinessForUpdate :one
 SELECT business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, billing_period, period_start,
     period_end, period_amount_minor, credit_minor, payment_token, payment_method_label, renewal_failures, next_charge_at,
-    trial_notice_at, deletion_notice_at, cancel_at_period_end, created_at, updated_at
+    trial_notice_at, deletion_notice_at, cancel_at_period_end, created_at, updated_at, owner_id
 FROM subscriptions
 WHERE business_id = $1
 FOR UPDATE;
 
 -- name: UpdateSubscription :one
--- Returns the status before the update (the history of the metrics, ADR-0027); no row if the
--- subscription does not exist.
-WITH prev AS (SELECT p.business_id, p.status FROM subscriptions p WHERE p.business_id = @business_id FOR UPDATE)
+-- Returns the status and plan before the update (the history of the metrics, ADR-0027); no row
+-- if the subscription does not exist.
+WITH prev AS (SELECT p.business_id, p.status, p.plan_key FROM subscriptions p WHERE p.business_id = @business_id FOR UPDATE)
 UPDATE subscriptions
 SET status = @status, trial_ends_at = @trial_ends_at, expired_at = @expired_at, plan_key = @plan_key,
     billing_period = @billing_period, period_start = @period_start, period_end = @period_end,
@@ -33,12 +33,14 @@ SET status = @status, trial_ends_at = @trial_ends_at, expired_at = @expired_at, 
     updated_at = @updated_at
 FROM prev
 WHERE subscriptions.business_id = prev.business_id
-RETURNING prev.status AS previous_status;
+RETURNING prev.status AS previous_status, prev.plan_key AS previous_plan_key;
 
 -- name: ExpireDueTrials :many
--- Batch for the hourly job; SKIP LOCKED lets two workers run without blocking each other.
+-- Batch for the hourly job; SKIP LOCKED lets two workers run without blocking each other. Phase
+-- PG (PG-B3): an ended demo goes down to Booka Gratis (domain.DowngradeToFree), not EXPIRED.
 UPDATE subscriptions s
-SET status = 'EXPIRED', expired_at = sqlc.arg(now)::timestamptz, updated_at = sqlc.arg(now)::timestamptz
+SET status = 'ACTIVE', plan_key = 'gratis', trial_ends_at = NULL, expired_at = NULL, trial_notice_at = NULL,
+    deletion_notice_at = NULL, updated_at = sqlc.arg(now)::timestamptz
 WHERE s.business_id IN (
     SELECT business_id FROM subscriptions
     WHERE status = 'TRIALING' AND trial_ends_at <= sqlc.arg(now)::timestamptz
@@ -50,7 +52,7 @@ RETURNING s.business_id;
 -- name: SubscriptionsOf :many
 SELECT business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, billing_period, period_start,
     period_end, period_amount_minor, credit_minor, payment_token, payment_method_label, renewal_failures, next_charge_at,
-    trial_notice_at, deletion_notice_at, cancel_at_period_end, created_at, updated_at
+    trial_notice_at, deletion_notice_at, cancel_at_period_end, created_at, updated_at, owner_id
 FROM subscriptions
 WHERE business_id = ANY(sqlc.arg(business_ids)::uuid[]);
 
@@ -64,8 +66,11 @@ SELECT pg_advisory_xact_lock(hashtextextended('subscriptions.trial:' || sqlc.arg
 SELECT EXISTS (SELECT 1 FROM subscriptions WHERE trial_owner_id = $1);
 
 -- name: OwnerHasPendingPayment :one
--- Whether one of the account's businesses was never paid (it blocks creating another).
-SELECT EXISTS (SELECT 1 FROM subscriptions WHERE owner_id = $1 AND status = 'PENDING_PAYMENT');
+-- Whether one of the account's businesses was never paid (it blocks creating another): pending
+-- payment (before phase PG) or started on Booka Gratis and still on it (PG-B3; the business of
+-- the account's demo, trial_owner_id set, does not count).
+SELECT EXISTS (SELECT 1 FROM subscriptions WHERE owner_id = $1
+    AND (status = 'PENDING_PAYMENT' OR (status = 'ACTIVE' AND plan_key = 'gratis' AND trial_owner_id IS NULL)));
 
 -- Plans (ADR-0023).
 
@@ -191,3 +196,8 @@ WHERE ((status = 'EXPIRED' AND expired_at <= sqlc.arg(cutoff)::timestamptz)
   AND NOT EXISTS (SELECT 1 FROM clinical_products c WHERE c.business_id = subscriptions.business_id)
 ORDER BY created_at
 LIMIT sqlc.arg(max_rows);
+
+-- name: LegacyEndedSubscriptions :many
+-- Phase PG (PG-B3): the businesses left EXPIRED or PENDING_PAYMENT from before Booka Gratis (the
+-- one-off conversion command).
+SELECT business_id FROM subscriptions WHERE status IN ('EXPIRED', 'PENDING_PAYMENT') ORDER BY business_id;

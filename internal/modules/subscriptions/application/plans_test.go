@@ -35,17 +35,18 @@ func TestOneDemoPerAccount(t *testing.T) {
 		}
 	}
 	sb, _ := st.Get(b)
-	if sb.Status != domain.StatusPendingPayment || sb.TrialEndsAt != nil || sb.TrialOwnerID != nil {
+	// Phase PG (PG-B3): the second business starts on Booka Gratis, visible.
+	if !sb.OnFree() || sb.TrialEndsAt != nil || sb.TrialOwnerID != nil || sb.OwnerID == nil || *sb.OwnerID != owner {
 		t.Errorf("second business = %+v", sb)
 	}
-	if ok, _ := svc.Entitled(ctx, b); ok {
-		t.Error("a business pending payment must not be visible")
+	if ok, _ := svc.Entitled(ctx, b); !ok {
+		t.Error("a business on Booka Gratis is visible")
 	}
 	if sa, _ := st.Get(a); sa.TrialOwnerID == nil || *sa.TrialOwnerID != owner {
 		t.Errorf("the demo must record its account: %+v", sa)
 	}
 	acts := st.AuditActions()
-	if len(acts) != 3 || acts[1] != application.AuditPendingPayment {
+	if len(acts) != 3 || acts[1] != application.AuditFreeStarted {
 		t.Errorf("audit = %v", acts)
 	}
 	// The expiry job leaves it alone; the administrator may still give it a demo.

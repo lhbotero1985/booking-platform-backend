@@ -87,7 +87,8 @@ func (q *Queries) DueRenewals(ctx context.Context, arg DueRenewalsParams) ([]uui
 
 const expireDueTrials = `-- name: ExpireDueTrials :many
 UPDATE subscriptions s
-SET status = 'EXPIRED', expired_at = $1::timestamptz, updated_at = $1::timestamptz
+SET status = 'ACTIVE', plan_key = 'gratis', trial_ends_at = NULL, expired_at = NULL, trial_notice_at = NULL,
+    deletion_notice_at = NULL, updated_at = $1::timestamptz
 WHERE s.business_id IN (
     SELECT business_id FROM subscriptions
     WHERE status = 'TRIALING' AND trial_ends_at <= $1::timestamptz
@@ -102,7 +103,8 @@ type ExpireDueTrialsParams struct {
 	MaxRows int32
 }
 
-// Batch for the hourly job; SKIP LOCKED lets two workers run without blocking each other.
+// Batch for the hourly job; SKIP LOCKED lets two workers run without blocking each other. Phase
+// PG (PG-B3): an ended demo goes down to Booka Gratis (domain.DowngradeToFree), not EXPIRED.
 func (q *Queries) ExpireDueTrials(ctx context.Context, arg ExpireDueTrialsParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, expireDueTrials, arg.Now, arg.MaxRows)
 	if err != nil {
@@ -242,6 +244,32 @@ func (q *Queries) InsertSubscription(ctx context.Context, arg InsertSubscription
 	return err
 }
 
+const legacyEndedSubscriptions = `-- name: LegacyEndedSubscriptions :many
+SELECT business_id FROM subscriptions WHERE status IN ('EXPIRED', 'PENDING_PAYMENT') ORDER BY business_id
+`
+
+// Phase PG (PG-B3): the businesses left EXPIRED or PENDING_PAYMENT from before Booka Gratis (the
+// one-off conversion command).
+func (q *Queries) LegacyEndedSubscriptions(ctx context.Context) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, legacyEndedSubscriptions)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var business_id uuid.UUID
+		if err := rows.Scan(&business_id); err != nil {
+			return nil, err
+		}
+		items = append(items, business_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPlans = `-- name: ListPlans :many
 
 SELECT key, name, max_professionals, monthly_price_minor, annual_price_minor, currency, sort_order, active,
@@ -311,10 +339,13 @@ func (q *Queries) OwnerHadTrial(ctx context.Context, trialOwnerID *uuid.UUID) (b
 }
 
 const ownerHasPendingPayment = `-- name: OwnerHasPendingPayment :one
-SELECT EXISTS (SELECT 1 FROM subscriptions WHERE owner_id = $1 AND status = 'PENDING_PAYMENT')
+SELECT EXISTS (SELECT 1 FROM subscriptions WHERE owner_id = $1
+    AND (status = 'PENDING_PAYMENT' OR (status = 'ACTIVE' AND plan_key = 'gratis' AND trial_owner_id IS NULL)))
 `
 
-// Whether one of the account's businesses was never paid (it blocks creating another).
+// Whether one of the account's businesses was never paid (it blocks creating another): pending
+// payment (before phase PG) or started on Booka Gratis and still on it (PG-B3; the business of
+// the account's demo, trial_owner_id set, does not count).
 func (q *Queries) OwnerHasPendingPayment(ctx context.Context, ownerID *uuid.UUID) (bool, error) {
 	row := q.db.QueryRow(ctx, ownerHasPendingPayment, ownerID)
 	var exists bool
@@ -625,7 +656,7 @@ func (q *Queries) PurgesDue(ctx context.Context, arg PurgesDueParams) ([]uuid.UU
 const subscriptionByBusiness = `-- name: SubscriptionByBusiness :one
 SELECT business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, billing_period, period_start,
     period_end, period_amount_minor, credit_minor, payment_token, payment_method_label, renewal_failures, next_charge_at,
-    trial_notice_at, deletion_notice_at, cancel_at_period_end, created_at, updated_at
+    trial_notice_at, deletion_notice_at, cancel_at_period_end, created_at, updated_at, owner_id
 FROM subscriptions
 WHERE business_id = $1
 `
@@ -651,6 +682,7 @@ type SubscriptionByBusinessRow struct {
 	CancelAtPeriodEnd  bool
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
+	OwnerID            *uuid.UUID
 }
 
 func (q *Queries) SubscriptionByBusiness(ctx context.Context, businessID uuid.UUID) (SubscriptionByBusinessRow, error) {
@@ -677,6 +709,7 @@ func (q *Queries) SubscriptionByBusiness(ctx context.Context, businessID uuid.UU
 		&i.CancelAtPeriodEnd,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.OwnerID,
 	)
 	return i, err
 }
@@ -684,7 +717,7 @@ func (q *Queries) SubscriptionByBusiness(ctx context.Context, businessID uuid.UU
 const subscriptionByBusinessForUpdate = `-- name: SubscriptionByBusinessForUpdate :one
 SELECT business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, billing_period, period_start,
     period_end, period_amount_minor, credit_minor, payment_token, payment_method_label, renewal_failures, next_charge_at,
-    trial_notice_at, deletion_notice_at, cancel_at_period_end, created_at, updated_at
+    trial_notice_at, deletion_notice_at, cancel_at_period_end, created_at, updated_at, owner_id
 FROM subscriptions
 WHERE business_id = $1
 FOR UPDATE
@@ -711,6 +744,7 @@ type SubscriptionByBusinessForUpdateRow struct {
 	CancelAtPeriodEnd  bool
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
+	OwnerID            *uuid.UUID
 }
 
 func (q *Queries) SubscriptionByBusinessForUpdate(ctx context.Context, businessID uuid.UUID) (SubscriptionByBusinessForUpdateRow, error) {
@@ -737,6 +771,7 @@ func (q *Queries) SubscriptionByBusinessForUpdate(ctx context.Context, businessI
 		&i.CancelAtPeriodEnd,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.OwnerID,
 	)
 	return i, err
 }
@@ -744,7 +779,7 @@ func (q *Queries) SubscriptionByBusinessForUpdate(ctx context.Context, businessI
 const subscriptionsOf = `-- name: SubscriptionsOf :many
 SELECT business_id, status, trial_ends_at, expired_at, plan_key, trial_owner_id, billing_period, period_start,
     period_end, period_amount_minor, credit_minor, payment_token, payment_method_label, renewal_failures, next_charge_at,
-    trial_notice_at, deletion_notice_at, cancel_at_period_end, created_at, updated_at
+    trial_notice_at, deletion_notice_at, cancel_at_period_end, created_at, updated_at, owner_id
 FROM subscriptions
 WHERE business_id = ANY($1::uuid[])
 `
@@ -770,6 +805,7 @@ type SubscriptionsOfRow struct {
 	CancelAtPeriodEnd  bool
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
+	OwnerID            *uuid.UUID
 }
 
 func (q *Queries) SubscriptionsOf(ctx context.Context, businessIds []uuid.UUID) ([]SubscriptionsOfRow, error) {
@@ -802,6 +838,7 @@ func (q *Queries) SubscriptionsOf(ctx context.Context, businessIds []uuid.UUID) 
 			&i.CancelAtPeriodEnd,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.OwnerID,
 		); err != nil {
 			return nil, err
 		}
@@ -917,7 +954,7 @@ func (q *Queries) UpdatePlan(ctx context.Context, arg UpdatePlanParams) error {
 }
 
 const updateSubscription = `-- name: UpdateSubscription :one
-WITH prev AS (SELECT p.business_id, p.status FROM subscriptions p WHERE p.business_id = $18 FOR UPDATE)
+WITH prev AS (SELECT p.business_id, p.status, p.plan_key FROM subscriptions p WHERE p.business_id = $18 FOR UPDATE)
 UPDATE subscriptions
 SET status = $1, trial_ends_at = $2, expired_at = $3, plan_key = $4,
     billing_period = $5, period_start = $6, period_end = $7,
@@ -928,7 +965,7 @@ SET status = $1, trial_ends_at = $2, expired_at = $3, plan_key = $4,
     updated_at = $17
 FROM prev
 WHERE subscriptions.business_id = prev.business_id
-RETURNING prev.status AS previous_status
+RETURNING prev.status AS previous_status, prev.plan_key AS previous_plan_key
 `
 
 type UpdateSubscriptionParams struct {
@@ -952,9 +989,14 @@ type UpdateSubscriptionParams struct {
 	BusinessID         uuid.UUID
 }
 
-// Returns the status before the update (the history of the metrics, ADR-0027); no row if the
-// subscription does not exist.
-func (q *Queries) UpdateSubscription(ctx context.Context, arg UpdateSubscriptionParams) (string, error) {
+type UpdateSubscriptionRow struct {
+	PreviousStatus  string
+	PreviousPlanKey *string
+}
+
+// Returns the status and plan before the update (the history of the metrics, ADR-0027); no row
+// if the subscription does not exist.
+func (q *Queries) UpdateSubscription(ctx context.Context, arg UpdateSubscriptionParams) (UpdateSubscriptionRow, error) {
 	row := q.db.QueryRow(ctx, updateSubscription,
 		arg.Status,
 		arg.TrialEndsAt,
@@ -975,7 +1017,7 @@ func (q *Queries) UpdateSubscription(ctx context.Context, arg UpdateSubscription
 		arg.UpdatedAt,
 		arg.BusinessID,
 	)
-	var previous_status string
-	err := row.Scan(&previous_status)
-	return previous_status, err
+	var i UpdateSubscriptionRow
+	err := row.Scan(&i.PreviousStatus, &i.PreviousPlanKey)
+	return i, err
 }

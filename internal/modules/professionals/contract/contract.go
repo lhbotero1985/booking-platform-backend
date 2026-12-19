@@ -120,6 +120,14 @@ type ActiveCounter interface {
 	ActiveProfessionals(ctx context.Context, businessID uuid.UUID) (int, error)
 }
 
+// PlanFitter makes a business fit a plan with fewer professionals (phase PG, PG-B3, ADR-0042):
+// the profile of ownerID stays ACTIVE first, then the oldest, up to keep; the others become
+// INACTIVE without losing their appointments. Returns how many changed. Call it with the
+// caller's transaction in ctx (db.ContextWithTx).
+type PlanFitter interface {
+	FitProfessionals(ctx context.Context, businessID, ownerID uuid.UUID, keep int) (int, error)
+}
+
 // ProfessionalCounts are the professionals of every business (the administrator's metrics,
 // ADR-0027); New are the profiles created in each period.
 type ProfessionalCounts struct {

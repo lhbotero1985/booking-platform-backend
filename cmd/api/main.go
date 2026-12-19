@@ -296,8 +296,11 @@ func runMigrate(ctx context.Context, cfg config.Config, logger *slog.Logger, arg
 // runAdmin runs operator commands. They need server access (they run inside the api container)
 // and are never exposed over HTTP.
 func runAdmin(ctx context.Context, cfg config.Config, logger *slog.Logger, args []string) error {
+	if len(args) >= 1 && args[0] == "convert-to-free" {
+		return runConvertToFree(ctx, cfg, logger, args[1:])
+	}
 	if len(args) != 2 || (args[0] != "grant-platform-admin" && args[0] != "revoke-platform-admin") {
-		return errors.New("usage: api admin grant-platform-admin|revoke-platform-admin EMAIL")
+		return errors.New("usage: api admin grant-platform-admin|revoke-platform-admin EMAIL | api admin convert-to-free [--apply]")
 	}
 	pool, err := db.NewPool(ctx, db.PoolConfig{
 		URL:             cfg.Database.URL,
@@ -319,4 +322,33 @@ func runAdmin(ctx context.Context, cfg config.Config, logger *slog.Logger, args 
 	}
 	logger.Info("platform admin updated", slog.Bool("platform_admin", grant))
 	return nil
+}
+
+// runConvertToFree is the one-off command of phase PG (PG-B3): the businesses left EXPIRED or
+// PENDING_PAYMENT go down to Booka Gratis with their professionals fitted. Without --apply it only
+// counts them (dry run).
+func runConvertToFree(ctx context.Context, cfg config.Config, logger *slog.Logger, args []string) error {
+	apply := len(args) == 1 && args[0] == "--apply"
+	if len(args) > 1 || (len(args) == 1 && !apply) {
+		return errors.New("usage: api admin convert-to-free [--apply]")
+	}
+	pool, err := db.NewPool(ctx, db.PoolConfig{
+		URL:             cfg.Database.URL,
+		MaxConns:        2,
+		ConnectTimeout:  cfg.Database.ConnectTimeout,
+		ApplicationName: "booking-admin",
+	})
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	identity, err := app.NewIdentityService(cfg, pool, nil, logger, nil)
+	if err != nil {
+		return err
+	}
+	subs := app.NewSubscriptionsService(pool, identity)
+	app.LinkPlanLimits(subs, app.NewProfessionalsService(pool, identity))
+	n, err := subs.ConvertLegacyToFree(ctx, apply)
+	logger.Info("convert to Booka Gratis", slog.Bool("apply", apply), slog.Int("businesses", n))
+	return err
 }

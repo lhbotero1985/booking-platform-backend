@@ -297,7 +297,7 @@ func (t *tx) LockOwnerTrial(context.Context, uuid.UUID) error { return nil }
 
 func (t *tx) OwnerHasPendingPayment(_ context.Context, ownerID uuid.UUID) (bool, error) {
 	for _, s := range t.subs {
-		if s.OwnerID != nil && *s.OwnerID == ownerID && s.Status == domain.StatusPendingPayment {
+		if s.OwnerID != nil && *s.OwnerID == ownerID && (s.Status == domain.StatusPendingPayment || (s.OnFree() && s.TrialOwnerID == nil)) {
 			return true, nil
 		}
 	}
@@ -390,11 +390,22 @@ func (t *tx) ExpireDueTrials(_ context.Context, now time.Time, limit int) ([]uui
 	}
 	ids := make([]uuid.UUID, 0, len(due))
 	for _, s := range due {
-		at := now
-		s.Status, s.ExpiredAt, s.UpdatedAt = domain.StatusExpired, &at, now
+		s.DowngradeToFree(now) // phase PG
 		t.subs[s.BusinessID] = s
 		ids = append(ids, s.BusinessID)
 	}
+	return ids, nil
+}
+
+// LegacyEndedSubscriptions implements application.Tx (phase PG).
+func (t *tx) LegacyEndedSubscriptions(context.Context) ([]uuid.UUID, error) {
+	var ids []uuid.UUID
+	for _, s := range t.subs {
+		if s.Status == domain.StatusExpired || s.Status == domain.StatusPendingPayment {
+			ids = append(ids, s.BusinessID)
+		}
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i].String() < ids[j].String() })
 	return ids, nil
 }
 

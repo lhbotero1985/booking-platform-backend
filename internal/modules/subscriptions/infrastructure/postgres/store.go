@@ -56,7 +56,7 @@ func (t *txStore) InsertSubscription(ctx context.Context, s domain.Subscription)
 	}); err != nil {
 		return err
 	}
-	return t.statusChange(ctx, s.BusinessID, "", string(s.Status), s.CreatedAt)
+	return t.statusChange(ctx, s.BusinessID, "", s.MetricStatus(), s.CreatedAt)
 }
 
 // statusChange appends to the history of the metrics (ADR-0027); from "" is a creation.
@@ -112,6 +112,7 @@ func toDomain(r sqlcgen.SubscriptionByBusinessRow) (domain.Subscription, error) 
 		PlanKey: deref(r.PlanKey), PaymentToken: deref(r.PaymentToken), PaymentMethodLabel: deref(r.PaymentMethodLabel),
 		RenewalFailures: int(r.RenewalFailures), NextChargeAt: r.NextChargeAt, TrialNoticeAt: r.TrialNoticeAt,
 		DeletionNoticeAt: r.DeletionNoticeAt, CancelAtPeriodEnd: r.CancelAtPeriodEnd, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		OwnerID: r.OwnerID,
 	}
 	if r.BillingPeriod != nil {
 		if sub.Period, err = domain.ParsePeriod(*r.BillingPeriod); err != nil {
@@ -156,10 +157,13 @@ func (t *txStore) UpdateSubscription(ctx context.Context, s domain.Subscription)
 		return nil
 	case err != nil:
 		return err
-	case prev == string(s.Status):
+	}
+	// The history records Booka Gratis as FREE (phase PG): ACTIVE on it is not a paid plan.
+	from := domain.MetricStatusOf(domain.Status(prev.PreviousStatus), deref(prev.PreviousPlanKey))
+	if from == s.MetricStatus() {
 		return nil
 	}
-	return t.statusChange(ctx, s.BusinessID, prev, string(s.Status), s.UpdatedAt)
+	return t.statusChange(ctx, s.BusinessID, from, s.MetricStatus(), s.UpdatedAt)
 }
 
 func (t *txStore) LockOwnerTrial(ctx context.Context, ownerID uuid.UUID) error {
@@ -250,11 +254,15 @@ func (t *txStore) ExpireDueTrials(ctx context.Context, now time.Time, limit int)
 		return nil, err
 	}
 	for _, id := range ids {
-		if err := t.statusChange(ctx, id, string(domain.StatusTrialing), string(domain.StatusExpired), now); err != nil {
+		if err := t.statusChange(ctx, id, string(domain.StatusTrialing), domain.MetricFree, now); err != nil {
 			return nil, err
 		}
 	}
 	return ids, nil
+}
+
+func (t *txStore) LegacyEndedSubscriptions(ctx context.Context) ([]uuid.UUID, error) {
+	return t.q.LegacyEndedSubscriptions(ctx)
 }
 
 func (t *txStore) AppendAudit(ctx context.Context, e *audit.Entry) error {

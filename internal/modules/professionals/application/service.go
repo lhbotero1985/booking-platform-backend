@@ -111,6 +111,9 @@ type Tx interface {
 	// DeactivateProfilesOf makes every ACTIVE profile of the account INACTIVE (ADR-0029) and
 	// returns them as profile → business.
 	DeactivateProfilesOf(ctx context.Context, userID uuid.UUID, now time.Time) (map[uuid.UUID]uuid.UUID, error)
+	// DeactivateProfessionalsBeyond keeps ACTIVE the profile of ownerID and then the oldest, up to
+	// keep, and makes the others INACTIVE (phase PG); returns those.
+	DeactivateProfessionalsBeyond(ctx context.Context, businessID, ownerID uuid.UUID, keep int, now time.Time) ([]uuid.UUID, error)
 	ScheduleTx
 	AbsenceTx
 }
