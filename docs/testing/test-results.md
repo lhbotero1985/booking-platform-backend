@@ -1,3 +1,26 @@
+## 2026-12-19 · LE — Lista de espera (backend, prueba local)
+
+- `task check` ✅: build, vet, lint (0 issues), pruebas unitarias, `govulncheck` («No vulnerabilities
+  found»). `task sqlc:check` ✅.
+- Unitarias nuevas: dominio y aplicación de `waitlist`, avisos (`TestWaitlistNotice`,
+  `TestAfterQuietHours`, `TestPlanWaitlistOffer`, `TestBookingPage`, correo, Evolution, plantilla
+  `horario_disponible` en `TestTemplates`), asistente (`TestProposeWaitlistAndAccept`,
+  `TestWaitlistProposalValidationAndRefusals`) ✅. Contrato `TestContractWaitlist` y
+  `TestEveryRouteIsDocumented` ✅; `tests/security` (aislamiento por negocio e IDOR) ✅.
+- Integración (`go test -tags integration ./...`): 70 paquetes ✅, incluido `internal/app` (409 s:
+  `TestWaitlistOnPostgres`, `TestWaitlistLimitsOnPostgres`, `TestWaitlistWavesOnPostgres`,
+  `TestAssistantWaitlistOnPostgres`, borrado de cuenta, avisos). `internal/platform/db` falló por el
+  proveedor de Docker de testcontainers («rootless Docker is not supported on Windows», intermitente
+  de esta máquina); al reintentarlo ✅.
+- DEV: migraciones 00078, 00079 y 00080 arriba, abajo y arriba ✅. Smoke de la API
+  (`waitlist_dev_smoke.py`, datos sintéticos `@example.test`): **41/41, 0 fallos** — anotarse (409
+  con horas libres, 400, día lleno, duplicado), listas del cliente y del personal, cancelación del
+  dueño → correo «Se liberó un horario» con enlace `date`/`professionalId`/`serviceId` y pie de la
+  lista, WhatsApp `SKIPPED CHANNEL_DISABLED`, reserva → `BOOKED`, salir, anotar y quitar desde el
+  personal con auditoría, cifras.
+- No cubierto: WhatsApp real del aviso (falta crear la plantilla `horario_disponible`, P82) y el
+  asistente contra un número real.
+
 ## 2026-12-19 · FID — Plantilla `tarjeta_sellos_completa`
 
 - `go test ./internal/modules/notifications/...` ✅ (`TestTemplates` con 4 parámetros).
