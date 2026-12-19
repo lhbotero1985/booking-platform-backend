@@ -35,13 +35,17 @@ func TestContractPlans(t *testing.T) {
 
 	// Public list, in order, with prices in minor units.
 	plans := c.callAuth(t, e.srv, http.MethodGet, "/api/v1/plans", "", "", http.StatusOK)
-	want(plans, `{"key":"solo","name":"Booka Solo","maxProfessionals":1,"monthlyPrice":2990000,"annualPrice":28704000,"currency":"COP"}`,
-		`"key":"premium","name":"Booka Premium","maxProfessionals":null`)
-	if strings.Index(plans, `"solo"`) > strings.Index(plans, `"premium"`) {
+	want(plans, `{"key":"solo","name":"Booka Solo","maxProfessionals":1,"monthlyPrice":2990000,"annualPrice":28704000,"currency":"COP",`+
+		`"monthlyAppointments":null,"whatsappMessages":500,"assistantMessages":250,"poweredByBooka":false}`,
+		`"key":"premium","name":"Booka Premium","maxProfessionals":null`,
+		// Phase PG: Booka Gratis, first, at 0.
+		`{"key":"gratis","name":"Booka Gratis","maxProfessionals":1,"monthlyPrice":0,"annualPrice":0,"currency":"COP",`+
+			`"monthlyAppointments":50,"whatsappMessages":0,"assistantMessages":0,"poweredByBooka":true}`)
+	if strings.Index(plans, `"gratis"`) > strings.Index(plans, `"solo"`) || strings.Index(plans, `"solo"`) > strings.Index(plans, `"premium"`) {
 		t.Errorf("plans out of order: %s", plans)
 	}
 
-	// One demo per account: the second business is PENDING_PAYMENT, not visible, limit 5.
+	// One demo per account: the second business starts on Booka Gratis (PG-B3), visible, 1 professional.
 	cali := geotest.CaliID.String()
 	own := `{"types":["barberia"],"name":"Barbería Uno","contactPhone":"3001234567","cityId":"` + cali + `","addressLine":"Calle 1"}`
 	first := idIn(c.callAuth(t, e.srv, http.MethodPost, "/api/v1/businesses", own, ownerTok, http.StatusCreated))
@@ -49,7 +53,7 @@ func TestContractPlans(t *testing.T) {
 	want(c.callAuth(t, e.srv, http.MethodGet, "/api/v1/business/"+first, "", ownerTok, http.StatusOK),
 		`"status":"TRIALING"`, `"entitled":true`, `"plan":null`, `"maxProfessionals":5`)
 	want(c.callAuth(t, e.srv, http.MethodGet, "/api/v1/business/"+second, "", ownerTok, http.StatusOK),
-		`"status":"PENDING_PAYMENT"`, `"trialEndsAt":null`, `"entitled":false`, `"plan":null`, `"maxProfessionals":5`)
+		`"status":"ACTIVE"`, `"trialEndsAt":null`, `"entitled":true`, `"plan":{"key":"gratis","name":"Booka Gratis"}`, `"maxProfessionals":1`)
 
 	// The administrator sets Booka Solo: 1 professional.
 	plansURL := "/api/v1/admin/businesses/" + first + "/subscription/plan"
@@ -75,6 +79,7 @@ func TestContractPlans(t *testing.T) {
 	c.callAuth(t, e.srv, http.MethodPut, "/api/v1/admin/businesses/00000000-0000-0000-0000-000000000001/subscription/plan", `{"plan":"pro"}`, adminTok, http.StatusNotFound)
 	c.callAuth(t, e.srv, http.MethodPut, plansURL, `{"plan":"pro"}`, ownerTok, http.StatusForbidden)
 	c.callAuth(t, e.srv, http.MethodPut, plansURL, `{"plan":"pro"}`, "", http.StatusUnauthorized)
+	want(c.callAuth(t, e.srv, http.MethodPut, plansURL, `{"plan":"gratis"}`, adminTok, http.StatusConflict), `"PLAN_NOT_PURCHASABLE"`)
 
 	// Administration of plans.
 	want(c.callAuth(t, e.srv, http.MethodGet, "/api/v1/admin/plans", "", adminTok, http.StatusOK), `"sortOrder":10`, `"active":true`)
@@ -83,9 +88,21 @@ func TestContractPlans(t *testing.T) {
 	want(c.callAuth(t, e.srv, http.MethodPatch, "/api/v1/admin/plans/pro", `{"maxProfessionals":null,"monthlyPrice":6490000}`, adminTok, http.StatusOK),
 		`"maxProfessionals":null`, `"monthlyPrice":6490000`)
 	want(c.callAuth(t, e.srv, http.MethodPatch, "/api/v1/admin/plans/pro", `{"maxProfessionals":8}`, adminTok, http.StatusOK), `"maxProfessionals":8`)
-	want(c.callAuth(t, e.srv, http.MethodPatch, "/api/v1/admin/plans/pro", `{"maxProfessionals":0,"annualPrice":0}`, adminTok, http.StatusBadRequest),
+	want(c.callAuth(t, e.srv, http.MethodPatch, "/api/v1/admin/plans/pro", `{"maxProfessionals":0,"annualPrice":-1}`, adminTok, http.StatusBadRequest),
 		`"INVALID_MAX_PROFESSIONALS"`, `"INVALID_PRICE"`)
+	want(c.callAuth(t, e.srv, http.MethodPatch, "/api/v1/admin/plans/pro", `{"annualPrice":0}`, adminTok, http.StatusBadRequest), `"INVALID_PRICE"`)
 	c.callAuth(t, e.srv, http.MethodPatch, "/api/v1/admin/plans/pro", `{"maxProfessionals":"x"}`, adminTok, http.StatusBadRequest)
+	// Phase PG: what the plan includes; the free plan keeps its prices at 0.
+	want(c.callAuth(t, e.srv, http.MethodPatch, "/api/v1/admin/plans/pro",
+		`{"monthlyAppointments":500,"whatsappMessages":900,"assistantMessages":1500,"poweredByBooka":true}`, adminTok, http.StatusOK),
+		`"monthlyAppointments":500`, `"whatsappMessages":900`, `"assistantMessages":1500`, `"poweredByBooka":true`)
+	want(c.callAuth(t, e.srv, http.MethodPatch, "/api/v1/admin/plans/pro", `{"monthlyAppointments":null}`, adminTok, http.StatusOK), `"monthlyAppointments":null`)
+	want(c.callAuth(t, e.srv, http.MethodPatch, "/api/v1/admin/plans/pro", `{"monthlyAppointments":0,"whatsappMessages":-1,"assistantMessages":-1}`, adminTok, http.StatusBadRequest),
+		`"INVALID_MONTHLY_APPOINTMENTS"`, `"INVALID_WHATSAPP_MESSAGES"`, `"INVALID_ASSISTANT_MESSAGES"`)
+	c.callAuth(t, e.srv, http.MethodPatch, "/api/v1/admin/plans/pro", `{"monthlyAppointments":"x"}`, adminTok, http.StatusBadRequest)
+	want(c.callAuth(t, e.srv, http.MethodPatch, "/api/v1/admin/plans/gratis", `{"monthlyPrice":1000000}`, adminTok, http.StatusBadRequest), `"INVALID_PRICE"`)
+	want(c.callAuth(t, e.srv, http.MethodPatch, "/api/v1/admin/plans/gratis", `{"monthlyPrice":0,"monthlyAppointments":60}`, adminTok, http.StatusOK),
+		`"monthlyPrice":0`, `"monthlyAppointments":60`)
 	want(c.callAuth(t, e.srv, http.MethodPatch, "/api/v1/admin/plans/pro", `{"name":"Booka Solo"}`, adminTok, http.StatusConflict), `"ALREADY_EXISTS"`)
 	c.callAuth(t, e.srv, http.MethodPatch, "/api/v1/admin/plans/gold", `{"active":false}`, adminTok, http.StatusNotFound)
 	c.callAuth(t, e.srv, http.MethodPatch, "/api/v1/admin/plans/pro", `{"active":false}`, userTok, http.StatusForbidden)

@@ -88,18 +88,28 @@ func (s *Service) overCap(ctx context.Context, businessID uuid.UUID) (domain.Ski
 	return "", nil
 }
 
-// whatsAppUsage: the business's own cap, else the environment's default (0 there = no cap).
+// whatsAppUsage: the cap the platform set for the business, else its plan's (phase PG; 0 there =
+// emails only), else the environment's default (0 there = no cap).
 func (s *Service) whatsAppUsage(ctx context.Context, businessID uuid.UUID, now time.Time) (WhatsAppLimit, error) {
 	limit, set, err := s.d.Store.WhatsAppMonthlyLimit(ctx, businessID)
 	if err != nil {
 		return WhatsAppLimit{}, err
 	}
+	limited := set
 	if !set {
-		limit = s.d.Policy.WhatsAppMonthlyLimit
+		if s.d.Plans != nil {
+			f, err := s.d.Plans.FeaturesOf(ctx, businessID)
+			if err != nil {
+				return WhatsAppLimit{}, err
+			}
+			limit, limited = f.WhatsAppMessages, true
+		} else {
+			limit, limited = s.d.Policy.WhatsAppMonthlyLimit, s.d.Policy.WhatsAppMonthlyLimit > 0
+		}
 	}
 	from, to := domain.MonthOf(now)
 	used, err := s.d.Store.CountWhatsAppSent(ctx, businessID, from, to)
-	return WhatsAppLimit{MonthlyLimit: limit, Default: !set, Limited: set || limit > 0, UsedThisMonth: used, MonthStart: from}, err
+	return WhatsAppLimit{MonthlyLimit: limit, Default: !set, Limited: limited, UsedThisMonth: used, MonthStart: from}, err
 }
 
 // MyPreferences returns the caller's preferences.
@@ -160,7 +170,7 @@ func (s *Service) SetProfessionalEmails(ctx context.Context, p identity.Principa
 // WhatsAppLimit is a business's cap and the WhatsApp messages it sent this month.
 type WhatsAppLimit struct {
 	MonthlyLimit  int
-	Default       bool // the platform never set one for the business
+	Default       bool // the platform never set one for the business: its plan's (or the environment's)
 	Limited       bool // false: the default is 0, no cap in this environment
 	UsedThisMonth int
 	MonthStart    time.Time // UTC

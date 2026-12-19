@@ -2613,3 +2613,33 @@ salud del despliegue solo mira el `api`, así que no hubo rollback. Corrección:
 - Cambio: la vinculación del administrador y el Embedded Signup rechazan ese número con `phoneNumberId` `BOOKA_NUMBER`.
 - `go test -count=1 ./...`: todo ok. Mutación (desactivar la comprobación): fallan `TestLinkMetaNumber` y `TestConnectMetaRefusals`.
 - `task check`: ok (0 issues de lint, sin vulnerabilidades). Una primera corrida falló en `test` y no se reprodujo en dos corridas más (intermitente, no relacionada).
+
+## 2026-12-18 · PG-B1 + PG-B5 — Plan Booka Gratis
+
+| Comando | Resultado |
+|---|---|
+| `go test ./internal/modules/subscriptions/...` (nuevos: `TestPlanFeatures`, `TestPlanFeaturesAdmin`, Gratis en checkout) | ok |
+| `go test ./internal/app/` (contrato: planes con los campos nuevos, `PLAN_NOT_PURCHASABLE`, `TestContractPublicPoweredByBooka`) | ok |
+| `go test -tags integration -run TestPlansOnPostgres ./internal/app/` (00066, checks de la base, edición de Gratis) | ok |
+| `task test:integration` | ok (67 paquetes) |
+| `task migrate -- up / down / up / status` en DEV | 00066 aplicada, revertida y reaplicada |
+| `task sqlc:check` | ok |
+| `task check` | build, vet, lint 0 issues, test ok; `vuln` falló por DNS (`vuln.go.dev`) y pasó al reintentar `task vuln` |
+
+## 2026-12-18 · PG — Topes por plan, PG-B4, PG-B2, PG-B3, PG-B6
+
+| Comando | Resultado |
+|---|---|
+| `go test ./internal/modules/assistant/...` (PG-B4: silencio en Gratis, conteo y tope, aviso reintentado, sin planes sin topes) | ok |
+| `go test -tags integration -run 'TestAssistantAIOnPostgres\|TestPlansOnPostgres' ./internal/app/` | ok |
+| `go test -tags integration -run TestPlanAppointmentLimitUnderConcurrency ./internal/app/` (20 reservas simultáneas, tope 3 → 3 ok, 17 rechazadas; 3 corridas) | ok |
+| `go test ./internal/app/` (contrato: `PLAN_APPOINTMENT_LIMIT`, segundo negocio en Gratis, métricas con `free`) | ok |
+| `go test ./internal/modules/professionals/... ./internal/modules/subscriptions/... ./internal/modules/identity/...` (nuevos: `TestFitProfessionals`, `TestEndedDemoFitsProfessionals`, `TestConvertLegacyToFree`, `TestInactivityOfFreePlan`, `TestArchiveDate`, `TestMemberAccessReported`) | ok |
+| `go test -tags integration -run TestFreePlanOnPostgres ./internal/app/` — primera corrida **falló**: se conservaba al profesional más antiguo y no al dueño (`owner_id` no se leía de PostgreSQL). Corregido; segunda corrida | ok |
+| `go test -tags integration -run TestInactivityOnPostgres ./internal/app/` | ok |
+| `task test:integration` tras PG-B3 — 6 pruebas viejas esperaban `EXPIRED`/purga (billing, cancel, clinical ×2, metrics, self-service); 3 paquetes de notifications fallaron por falta de memoria del linker (máquina) | actualizadas; reejecutadas ok |
+| `go test -tags=integration -count=1 -p 4 ./...` (tras PG-B6) | ok (67 paquetes, 0 fallos) |
+| `task migrate -- up / down / up` en DEV | 00067–00070 aplicadas, revertidas y reaplicadas |
+| `api admin convert-to-free` (en seco) en DEV | 0 negocios |
+| `task sqlc:check` | ok |
+| `task check` (tras PG-B3 y tras PG-B6) | build, vet, lint 0 issues, test ok; `vuln` falló por DNS y pasó al reintentar |

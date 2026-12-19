@@ -273,3 +273,28 @@ func TestChannelProvider(t *testing.T) {
 		t.Fatal("Valid")
 	}
 }
+
+func TestMessageUnitsAndLimitReply(t *testing.T) {
+	for _, c := range []struct {
+		m    domain.Message
+		want int
+	}{
+		{domain.Message{Kind: domain.KindText}, 1},
+		{domain.Message{Kind: domain.KindAudio, AudioSeconds: 0}, 1},
+		{domain.Message{Kind: domain.KindAudio, AudioSeconds: 30}, 1},
+		{domain.Message{Kind: domain.KindAudio, AudioSeconds: 31}, 2},
+		{domain.Message{Kind: domain.KindAudio, AudioSeconds: 90}, 3},
+		{domain.Message{Kind: domain.KindAudio, AudioSeconds: 91}, 4},
+	} {
+		if got := domain.MessageUnits(c.m); got != c.want {
+			t.Errorf("%s %ds: %d, want %d", c.m.Kind, c.m.AudioSeconds, got, c.want)
+		}
+	}
+	r := domain.LimitReply(domain.Business{Name: "Don Pepe", PublicURL: "https://app.example.test/don-pepe"})
+	if !strings.Contains(r.Text, "https://app.example.test/don-pepe") || !strings.Contains(r.Text, "HUMANO") {
+		t.Fatalf("limit reply: %q", r.Text)
+	}
+	if r := domain.LimitReply(domain.Business{Name: "Don Pepe"}); strings.Contains(r.Text, "en línea:") || !strings.Contains(r.Text, "HUMANO") {
+		t.Fatalf("limit reply without a page: %q", r.Text)
+	}
+}

@@ -51,8 +51,8 @@ func (s *Subscription) LeaseCharge(now time.Time) {
 }
 
 // ChargeFailed records a failed renewal charge: the first one makes the subscription PAST_DUE,
-// each one schedules the next retry, and when the retries are over it expires. Reports whether
-// it expired.
+// each one schedules the next retry, and when the retries are over it goes down to Booka Gratis
+// (phase PG; before, it expired). Reports whether the plan ended.
 func (s *Subscription) ChargeFailed(now time.Time) bool {
 	if s.Status == StatusActive {
 		s.Status, s.RenewalFailures = StatusPastDue, 0
@@ -61,7 +61,7 @@ func (s *Subscription) ChargeFailed(now time.Time) bool {
 	}
 	s.UpdatedAt = now
 	if s.RenewalFailures >= RenewalRetries {
-		s.Status, s.ExpiredAt, s.NextChargeAt = StatusExpired, &now, nil
+		s.DowngradeToFree(now)
 		return true
 	}
 	next := now.Add(RetryInterval)

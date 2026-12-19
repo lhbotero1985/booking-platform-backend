@@ -21,6 +21,8 @@ const (
 type PlanCount struct {
 	Key, Name                 string
 	Monthly, Annual, Courtesy int
+	// Free: on Booka Gratis (phase PG); only the free plan has them.
+	Free int
 }
 
 // Recurring is the recurring revenue of one currency, in minor units. MRR counts the ACTIVE
@@ -60,8 +62,10 @@ type PurgeCandidate struct {
 type Snapshot struct {
 	Total    int
 	ByStatus map[Status]int
-	// UpToDate: ACTIVE with a paid period ("al día"); Courtesy: ACTIVE without one.
+	// UpToDate: ACTIVE with a paid period ("al día"); Courtesy: ACTIVE without one, not on Booka
+	// Gratis; Free: on Booka Gratis (phase PG).
 	UpToDate, Courtesy   int
+	Free                 int
 	TrialsEndingSoon     int
 	CancelingAtPeriodEnd int
 	// InRetention: EXPIRED or never paid, waiting for the deletion; PurgeSoon the ones deleted
@@ -101,6 +105,8 @@ func NewSnapshot(subs []Subscription, plans []Plan, now time.Time) Snapshot {
 		switch {
 		case s.Status == StatusActive && s.Period != "":
 			out.UpToDate++
+		case s.OnFree():
+			out.Free++
 		case s.Status == StatusActive:
 			out.Courtesy++
 		case s.Status == StatusTrialing && s.TrialEndsAt != nil && s.TrialEndsAt.After(now) && !s.TrialEndsAt.After(soon):
@@ -127,6 +133,10 @@ func NewSnapshot(subs []Subscription, plans []Plan, now time.Time) Snapshot {
 			continue
 		}
 		c := counts[plan.Key]
+		if s.OnFree() {
+			c.Free++
+			continue
+		}
 		switch s.Period {
 		case PeriodMonthly:
 			c.Monthly++

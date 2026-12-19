@@ -15,6 +15,9 @@ type Querier interface {
 	AllSubscriptions(ctx context.Context) ([]AllSubscriptionsRow, error)
 	// The approved payments decided before an instant, per business in order (the MRR series).
 	ApprovedLedgerBefore(ctx context.Context, endAt time.Time) ([]ApprovedLedgerBeforeRow, error)
+	ArchiveInactive(ctx context.Context, arg ArchiveInactiveParams) (int64, error)
+	// PG-B6: noticed businesses on Booka Gratis no member entered since @before.
+	ArchivesDue(ctx context.Context, arg ArchivesDueParams) ([]uuid.UUID, error)
 	// The businesses of the list that ever had the product (kept by the retention).
 	ClinicalBusinessesAmong(ctx context.Context, businessIds []uuid.UUID) ([]uuid.UUID, error)
 	// Booka Clínica product (C1.5, ADR-0034). Rows are never deleted.
@@ -26,13 +29,16 @@ type Querier interface {
 	DeletionNoticesDue(ctx context.Context, arg DeletionNoticesDueParams) ([]uuid.UUID, error)
 	// Renewals, notices and retention (11B.3, ADR-0025): the hourly job's batches.
 	DueRenewals(ctx context.Context, arg DueRenewalsParams) ([]uuid.UUID, error)
-	// Batch for the hourly job; SKIP LOCKED lets two workers run without blocking each other.
+	// Batch for the hourly job; SKIP LOCKED lets two workers run without blocking each other. Phase
+	// PG (PG-B3): an ended demo goes down to Booka Gratis (domain.DowngradeToFree), not EXPIRED.
 	ExpireDueTrials(ctx context.Context, arg ExpireDueTrialsParams) ([]uuid.UUID, error)
 	// The businesses whose first approved payment fell in the range, per currency of that payment
 	// and channel of the business.
 	FirstPaymentsByChannel(ctx context.Context, arg FirstPaymentsByChannelParams) ([]FirstPaymentsByChannelRow, error)
 	// Businesses whose first approved payment fell in the range (they became paying customers).
 	FirstPaymentsByPeriod(ctx context.Context, arg FirstPaymentsByPeriodParams) ([]FirstPaymentsByPeriodRow, error)
+	// PG-B6: businesses on Booka Gratis no member entered since @before, not noticed yet.
+	InactivityNoticesDue(ctx context.Context, arg InactivityNoticesDueParams) ([]uuid.UUID, error)
 	// The acquisition of businesses (task M3, ADR-0028): the channel of each business and the spend
 	// per month, channel and currency, which give the CAC. Also the history the MRR series reads.
 	InsertAcquisition(ctx context.Context, arg InsertAcquisitionParams) error
@@ -49,6 +55,9 @@ type Querier interface {
 	// Subscriptions module (T4.3b, ADR-0018). One row per business.
 	InsertSubscription(ctx context.Context, arg InsertSubscriptionParams) error
 	LedgerByPeriod(ctx context.Context, arg LedgerByPeriodParams) ([]LedgerByPeriodRow, error)
+	// Phase PG (PG-B3): the businesses left EXPIRED or PENDING_PAYMENT from before Booka Gratis (the
+	// one-off conversion command).
+	LegacyEndedSubscriptions(ctx context.Context) ([]uuid.UUID, error)
 	// Plans (ADR-0023).
 	ListPlans(ctx context.Context, onlyActive bool) ([]Plan, error)
 	// One demo per account (ADR-0023).
@@ -57,11 +66,15 @@ type Querier interface {
 	// The first real use of Booka Clinical included in the subscription (CL3): the row exists from then
 	// on (retention), marked included. Idempotent: 0 rows when it already was.
 	MarkClinicalIncluded(ctx context.Context, arg MarkClinicalIncludedParams) (int64, error)
+	// PG-B6: records the notice if the business still qualifies; returns its last member access.
+	MarkInactivityNotice(ctx context.Context, arg MarkInactivityNoticeParams) (time.Time, error)
 	// The businesses registered in the range per channel (UNKNOWN: created before 00039 or without
 	// answering).
 	NewBusinessesByChannel(ctx context.Context, arg NewBusinessesByChannelParams) ([]NewBusinessesByChannelRow, error)
 	OwnerHadTrial(ctx context.Context, trialOwnerID *uuid.UUID) (bool, error)
-	// Whether one of the account's businesses was never paid (it blocks creating another).
+	// Whether one of the account's businesses was never paid (it blocks creating another): pending
+	// payment (before phase PG) or started on Booka Gratis and still on it (PG-B3; the business of
+	// the account's demo, trial_owner_id set, does not count).
 	OwnerHasPendingPayment(ctx context.Context, ownerID *uuid.UUID) (bool, error)
 	// Businesses whose subscription was ACTIVE or PAST_DUE at an instant (the base of the churn rate).
 	PayingAt(ctx context.Context, at time.Time) (int64, error)
@@ -84,14 +97,17 @@ type Querier interface {
 	SubscriptionByBusiness(ctx context.Context, businessID uuid.UUID) (SubscriptionByBusinessRow, error)
 	SubscriptionByBusinessForUpdate(ctx context.Context, businessID uuid.UUID) (SubscriptionByBusinessForUpdateRow, error)
 	SubscriptionsOf(ctx context.Context, businessIds []uuid.UUID) ([]SubscriptionsOfRow, error)
+	// PG-B6: a member entered Booka: the inactivity count starts again and an archived business comes
+	// back. At most one write an hour per business. Returns the businesses that were archived.
+	TouchMemberAccess(ctx context.Context, arg TouchMemberAccessParams) ([]TouchMemberAccessRow, error)
 	// The demos started in the range and how many of those businesses ever paid.
 	TrialCohortsByPeriod(ctx context.Context, arg TrialCohortsByPeriodParams) ([]TrialCohortsByPeriodRow, error)
 	TrialsEndingBy(ctx context.Context, arg TrialsEndingByParams) ([]uuid.UUID, error)
 	UpdatePayment(ctx context.Context, arg UpdatePaymentParams) error
 	UpdatePlan(ctx context.Context, arg UpdatePlanParams) error
-	// Returns the status before the update (the history of the metrics, ADR-0027); no row if the
-	// subscription does not exist.
-	UpdateSubscription(ctx context.Context, arg UpdateSubscriptionParams) (string, error)
+	// Returns the status and plan before the update (the history of the metrics, ADR-0027); no row
+	// if the subscription does not exist.
+	UpdateSubscription(ctx context.Context, arg UpdateSubscriptionParams) (UpdateSubscriptionRow, error)
 	// One entry per month, channel and currency: recording it again replaces the amount and note.
 	UpsertSpend(ctx context.Context, arg UpsertSpendParams) (UpsertSpendRow, error)
 }

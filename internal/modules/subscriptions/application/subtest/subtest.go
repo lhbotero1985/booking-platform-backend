@@ -51,15 +51,19 @@ type Metrics struct {
 	StatusAt        []application.StatusAtRow
 }
 
-// NewStore returns a store with the initial plans of migration 00032 and no subscriptions.
+// NewStore returns a store with the plans of migrations 00032 and 00066 and no subscriptions.
 func NewStore() *Store {
-	one, five := 1, 5
+	one, five, fifty := 1, 5, 50
 	t0 := time.Date(2026, 11, 28, 0, 0, 0, 0, time.UTC)
 	plans := map[string]domain.Plan{}
 	for _, p := range []domain.Plan{
-		{Key: "solo", Name: "Booka Solo", MaxProfessionals: &one, MonthlyPrice: 2990000, AnnualPrice: 28704000, SortOrder: 10},
-		{Key: "pro", Name: "Booka Pro", MaxProfessionals: &five, MonthlyPrice: 5990000, AnnualPrice: 57504000, SortOrder: 20},
-		{Key: "premium", Name: "Booka Premium", MonthlyPrice: 8990000, AnnualPrice: 86208000, SortOrder: 30},
+		{Key: "gratis", Name: "Booka Gratis", MaxProfessionals: &one, MonthlyAppointments: &fifty, PoweredByBooka: true},
+		{Key: "solo", Name: "Booka Solo", MaxProfessionals: &one, MonthlyPrice: 2990000, AnnualPrice: 28704000, SortOrder: 10,
+			WhatsAppMessages: 500, AssistantMessages: 250},
+		{Key: "pro", Name: "Booka Pro", MaxProfessionals: &five, MonthlyPrice: 5990000, AnnualPrice: 57504000, SortOrder: 20,
+			WhatsAppMessages: 1200, AssistantMessages: 400},
+		{Key: "premium", Name: "Booka Premium", MonthlyPrice: 8990000, AnnualPrice: 86208000, SortOrder: 30,
+			WhatsAppMessages: 2000, AssistantMessages: 550},
 	} {
 		p.Currency, p.Active, p.CreatedAt, p.UpdatedAt = "COP", true, t0, t0
 		plans[p.Key] = p
@@ -293,7 +297,7 @@ func (t *tx) LockOwnerTrial(context.Context, uuid.UUID) error { return nil }
 
 func (t *tx) OwnerHasPendingPayment(_ context.Context, ownerID uuid.UUID) (bool, error) {
 	for _, s := range t.subs {
-		if s.OwnerID != nil && *s.OwnerID == ownerID && s.Status == domain.StatusPendingPayment {
+		if s.OwnerID != nil && *s.OwnerID == ownerID && (s.Status == domain.StatusPendingPayment || (s.OnFree() && s.TrialOwnerID == nil)) {
 			return true, nil
 		}
 	}
@@ -339,8 +343,82 @@ func (t *tx) UpdatePlan(_ context.Context, p domain.Plan) error {
 }
 
 func (t *tx) InsertSubscription(_ context.Context, s domain.Subscription) error {
+	if s.LastMemberAccessAt == nil { // as the column: the opening counts as an access
+		at := s.CreatedAt
+		s.LastMemberAccessAt = &at
+	}
 	t.subs[s.BusinessID] = s
 	return nil
+}
+
+// freeIdle tells whether s is on Booka Gratis, not archived, without a member access since before.
+func freeIdle(s domain.Subscription, before time.Time) bool {
+	return s.OnFree() && s.ArchivedAt == nil && s.LastMemberAccessAt != nil && !s.LastMemberAccessAt.After(before)
+}
+
+// InactivityNoticesDue implements application.Tx (phase PG).
+func (t *tx) InactivityNoticesDue(_ context.Context, before time.Time, limit int) ([]uuid.UUID, error) {
+	var ids []uuid.UUID
+	for _, s := range t.subs {
+		if freeIdle(s, before) && s.InactivityNoticeAt == nil && len(ids) < limit {
+			ids = append(ids, s.BusinessID)
+		}
+	}
+	return ids, nil
+}
+
+// MarkInactivityNotice implements application.Tx (phase PG).
+func (t *tx) MarkInactivityNotice(_ context.Context, id uuid.UUID, at, before time.Time) (time.Time, bool, error) {
+	s, ok := t.subs[id]
+	if !ok || !freeIdle(s, before) || s.InactivityNoticeAt != nil {
+		return time.Time{}, false, nil
+	}
+	s.InactivityNoticeAt = &at
+	t.subs[id] = s
+	return *s.LastMemberAccessAt, true, nil
+}
+
+// ArchivesDue implements application.Tx (phase PG).
+func (t *tx) ArchivesDue(_ context.Context, before, noticedBefore time.Time, limit int) ([]uuid.UUID, error) {
+	var ids []uuid.UUID
+	for _, s := range t.subs {
+		if freeIdle(s, before) && s.InactivityNoticeAt != nil && !s.InactivityNoticeAt.After(noticedBefore) && len(ids) < limit {
+			ids = append(ids, s.BusinessID)
+		}
+	}
+	return ids, nil
+}
+
+// ArchiveInactive implements application.Tx (phase PG).
+func (t *tx) ArchiveInactive(_ context.Context, id uuid.UUID, at, before, noticedBefore time.Time) (bool, error) {
+	s, ok := t.subs[id]
+	if !ok || !freeIdle(s, before) || s.InactivityNoticeAt == nil || s.InactivityNoticeAt.After(noticedBefore) {
+		return false, nil
+	}
+	s.ArchivedAt = &at
+	t.subs[id] = s
+	return true, nil
+}
+
+// TouchMemberAccess implements application.Tx (phase PG).
+func (t *tx) TouchMemberAccess(_ context.Context, ids []uuid.UUID, at, staleBefore time.Time) ([]uuid.UUID, error) {
+	var back []uuid.UUID
+	for _, id := range ids {
+		s, ok := t.subs[id]
+		if !ok {
+			continue
+		}
+		stale := s.LastMemberAccessAt == nil || s.LastMemberAccessAt.Before(staleBefore)
+		if !stale && s.InactivityNoticeAt == nil && s.ArchivedAt == nil {
+			continue
+		}
+		if s.ArchivedAt != nil {
+			back = append(back, id)
+		}
+		s.LastMemberAccessAt, s.InactivityNoticeAt, s.ArchivedAt = &at, nil, nil
+		t.subs[id] = s
+	}
+	return back, nil
 }
 
 func (t *tx) SubscriptionByBusiness(_ context.Context, id uuid.UUID, _ bool) (domain.Subscription, error) {
@@ -386,11 +464,22 @@ func (t *tx) ExpireDueTrials(_ context.Context, now time.Time, limit int) ([]uui
 	}
 	ids := make([]uuid.UUID, 0, len(due))
 	for _, s := range due {
-		at := now
-		s.Status, s.ExpiredAt, s.UpdatedAt = domain.StatusExpired, &at, now
+		s.DowngradeToFree(now) // phase PG
 		t.subs[s.BusinessID] = s
 		ids = append(ids, s.BusinessID)
 	}
+	return ids, nil
+}
+
+// LegacyEndedSubscriptions implements application.Tx (phase PG).
+func (t *tx) LegacyEndedSubscriptions(context.Context) ([]uuid.UUID, error) {
+	var ids []uuid.UUID
+	for _, s := range t.subs {
+		if s.Status == domain.StatusExpired || s.Status == domain.StatusPendingPayment {
+			ids = append(ids, s.BusinessID)
+		}
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i].String() < ids[j].String() })
 	return ids, nil
 }
 

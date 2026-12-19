@@ -16,6 +16,7 @@ import (
 	professionals "github.com/lhbotero1985/booking-platform-backend/internal/modules/professionals/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/domain"
+	subscriptions "github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/clock"
 )
 
@@ -74,6 +75,7 @@ type Deps struct {
 type Service struct {
 	d      Deps
 	events contract.EventListener
+	plans  subscriptions.PlanFeatures // phase PG: the plan's caps (nil: none)
 }
 
 // NewService builds the service.

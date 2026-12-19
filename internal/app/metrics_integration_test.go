@@ -92,25 +92,24 @@ func TestSubscriptionMetricsOnPostgres(t *testing.T) {
 	owner, other := identitycontract.Principal{UserID: ana}, identitycontract.Principal{UserID: beto}
 	first := create(owner, "Barbería Uno")          // Ana's demo
 	pay(owner, first, "solo", fake.OutcomeApproved) // paid during the demo
-	second := create(owner, "Barbería Dos")         // pending payment
+	second := create(owner, "Barbería Dos")         // on Booka Gratis (phase PG)
 	pay(owner, second, "pro", fake.OutcomeDeclined)
-	pay(owner, second, "pro", fake.OutcomeApproved) // PENDING_PAYMENT → ACTIVE
+	pay(owner, second, "pro", fake.OutcomeApproved) // Booka Gratis → Pro
 	third := create(other, "Barbería Tres")         // Beto's demo, never paid
 
-	// Beto's demo ends (the hourly job), its retention ends and it is deleted.
+	// Beto's demo ends (the hourly job): Booka Gratis (phase PG), never deleted.
 	exec(`UPDATE subscriptions SET trial_ends_at = now() - interval '1 minute' WHERE business_id = $1`, third)
 	if _, err := subs.ExpireDueTrials(ctx); err != nil {
 		t.Fatal(err)
 	}
-	exec(`UPDATE subscriptions SET expired_at = now() - interval '31 days', deletion_notice_at = now() - interval '8 days' WHERE business_id = $1`, third)
 	if err := subs.RunBilling(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if n := count(t, pool, `SELECT count(*) FROM businesses WHERE id = $1`, third); n != 0 {
-		t.Fatal("the third business must be deleted")
+	if n := count(t, pool, `SELECT count(*) FROM businesses WHERE id = $1`, third); n != 1 {
+		t.Fatal("the third business is on Booka Gratis, not deleted")
 	}
-	if n := count(t, pool, `SELECT count(*) FROM subscription_status_changes WHERE business_id = $1`, third); n != 3 {
-		t.Fatalf("history of the deleted business = %d rows, want 3 (created, expired, purged)", n)
+	if n := count(t, pool, `SELECT count(*) FROM subscription_status_changes WHERE business_id = $1`, third); n != 2 {
+		t.Fatalf("history of the third business = %d rows, want 2 (created, free)", n)
 	}
 
 	bogota, _ := time.LoadLocation(period.DefaultTimeZone)
@@ -141,7 +140,7 @@ func TestSubscriptionMetricsOnPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := subapp.GrowthFigures{NewBusinesses: 3, NewTrials: 2, NewUnpaid: 1, FirstPayments: 2, TrialsConverted: 1, TrialsExpired: 1, Purged: 1}
+	want := subapp.GrowthFigures{NewBusinesses: 3, NewTrials: 2, NewUnpaid: 1, FirstPayments: 2, TrialsConverted: 1, TrialsExpired: 1, Reactivated: 1}
 	if g.Totals != want || g.PayingAtStart != 0 || *g.TrialConversionPercent() != 50 || g.ChurnPercent() != nil {
 		t.Fatalf("growth %+v, paying at start %d", g.Totals, g.PayingAtStart)
 	}
@@ -155,7 +154,7 @@ func TestSubscriptionMetricsOnPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.Total != 2 || s.ByStatus["ACTIVE"] != 2 || s.UpToDate != 2 || len(s.Recurring) != 1 || s.Recurring[0].Paying != 2 ||
+	if s.Total != 3 || s.ByStatus["ACTIVE"] != 3 || s.Free != 1 || s.UpToDate != 2 || len(s.Recurring) != 1 || s.Recurring[0].Paying != 2 ||
 		s.Recurring[0].MRR != 2990000+5990000 {
 		t.Fatalf("snapshot %+v", s.Snapshot)
 	}
@@ -180,7 +179,7 @@ func TestSubscriptionMetricsOnPostgres(t *testing.T) {
 	for _, ty := range m.ByType {
 		types[ty.Key] = ty.Businesses
 	}
-	if m.Total != 1 || m.ByStatus["ACTIVE"]+m.ByStatus["PENDING_REVIEW"] != 1 || types["barberia"] != 1 || types["spa"] != 0 ||
+	if m.Total != 2 || m.ByStatus["ACTIVE"]+m.ByStatus["PENDING_REVIEW"] != 2 || types["barberia"] != 2 || types["spa"] != 0 ||
 		len(m.ByCity) != 1 || m.ByCity[0].CityID != pgtest.SeedCaliID || m.ByCity[0].City != "Cali" || m.ByCity[0].Division == "" ||
 		len(m.ByCountry) != 1 || m.ByCountry[0].Code != "CO" || m.ByCountry[0].Name != "Colombia" {
 		t.Fatalf("businesses %+v", m)

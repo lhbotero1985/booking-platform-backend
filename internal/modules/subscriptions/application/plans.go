@@ -28,16 +28,22 @@ var (
 	ErrPlanNotFound  = errors.New("subscriptions: plan not found")
 	ErrPlanNameTaken = errors.New("subscriptions: another plan has that name")
 	ErrPlanInactive  = errors.New("subscriptions: the plan is not offered")
+	// ErrPlanNotPurchasable: the free plan (Booka Gratis) is not bought nor assigned; a business
+	// gets it when its demo or paid plan ends (phase PG, PG-B3).
+	ErrPlanNotPurchasable = errors.New("subscriptions: the free plan is not bought")
 )
 
 // Field error codes of plans.
 const (
-	CodeRequired             = "REQUIRED"
-	CodeInvalidName          = "INVALID_NAME"
-	CodeInvalidPlan          = "INVALID_PLAN"
-	CodeInvalidPrice         = "INVALID_PRICE"
-	CodeInvalidSortOrder     = "INVALID_SORT_ORDER"
-	CodeInvalidProfessionals = "INVALID_MAX_PROFESSIONALS"
+	CodeRequired                 = "REQUIRED"
+	CodeInvalidName              = "INVALID_NAME"
+	CodeInvalidPlan              = "INVALID_PLAN"
+	CodeInvalidPrice             = "INVALID_PRICE"
+	CodeInvalidSortOrder         = "INVALID_SORT_ORDER"
+	CodeInvalidProfessionals     = "INVALID_MAX_PROFESSIONALS"
+	CodeInvalidAppointments      = "INVALID_MONTHLY_APPOINTMENTS"
+	CodeInvalidWhatsAppMessages  = "INVALID_WHATSAPP_MESSAGES"
+	CodeInvalidAssistantMessages = "INVALID_ASSISTANT_MESSAGES"
 )
 
 // Bounds of a plan's sort order.
@@ -124,15 +130,22 @@ func (s *Service) AllPlans(ctx context.Context, p contract.Principal) ([]domain.
 }
 
 // PlanPatch changes a plan; nil fields are kept. SetMaxProfessionals with a nil
-// MaxProfessionals makes the plan unlimited. The key and the currency never change.
+// MaxProfessionals makes the plan unlimited, and SetMonthlyAppointments with a nil
+// MonthlyAppointments makes its appointments unlimited. The key and the currency never change,
+// nor the prices of the free plan (both stay 0).
 type PlanPatch struct {
-	Name                *string
-	SetMaxProfessionals bool
-	MaxProfessionals    *int
-	MonthlyPrice        *int64
-	AnnualPrice         *int64
-	SortOrder           *int
-	Active              *bool
+	Name                   *string
+	SetMaxProfessionals    bool
+	MaxProfessionals       *int
+	MonthlyPrice           *int64
+	AnnualPrice            *int64
+	SortOrder              *int
+	Active                 *bool
+	SetMonthlyAppointments bool
+	MonthlyAppointments    *int
+	WhatsAppMessages       *int
+	AssistantMessages      *int
+	PoweredByBooka         *bool
 }
 
 // UpdatePlan edits a plan (PLATFORM_ADMIN). A new price applies to the next charges; a lower
@@ -154,14 +167,24 @@ func (s *Service) UpdatePlan(ctx context.Context, p contract.Principal, key stri
 	if in.SetMaxProfessionals && !domain.ValidPlanLimit(in.MaxProfessionals) {
 		verr.add("maxProfessionals", CodeInvalidProfessionals)
 	}
-	if in.MonthlyPrice != nil && !domain.ValidMonthlyPrice(*in.MonthlyPrice) {
+	// 0 is checked against the plan: only the free plan has it (and only it).
+	if in.MonthlyPrice != nil && *in.MonthlyPrice != 0 && !domain.ValidMonthlyPrice(*in.MonthlyPrice) {
 		verr.add("monthlyPrice", CodeInvalidPrice)
 	}
-	if in.AnnualPrice != nil && !domain.ValidAnnualPrice(*in.AnnualPrice) {
+	if in.AnnualPrice != nil && *in.AnnualPrice != 0 && !domain.ValidAnnualPrice(*in.AnnualPrice) {
 		verr.add("annualPrice", CodeInvalidPrice)
 	}
 	if in.SortOrder != nil && (*in.SortOrder < minPlanSortOrder || *in.SortOrder > maxPlanSortOrder) {
 		verr.add("sortOrder", CodeInvalidSortOrder)
+	}
+	if in.SetMonthlyAppointments && !domain.ValidMonthlyAppointments(in.MonthlyAppointments) {
+		verr.add("monthlyAppointments", CodeInvalidAppointments)
+	}
+	if in.WhatsAppMessages != nil && !domain.ValidWhatsAppMessages(*in.WhatsAppMessages) {
+		verr.add("whatsappMessages", CodeInvalidWhatsAppMessages)
+	}
+	if in.AssistantMessages != nil && !domain.ValidAssistantMessages(*in.AssistantMessages) {
+		verr.add("assistantMessages", CodeInvalidAssistantMessages)
 	}
 	if err := verr.orNil(); err != nil {
 		return domain.Plan{}, err
@@ -173,6 +196,17 @@ func (s *Service) UpdatePlan(ctx context.Context, p contract.Principal, key stri
 	err := s.store.WithinTx(ctx, func(ctx context.Context, tx Tx) error {
 		plan, err := tx.PlanByKey(ctx, key, true)
 		if err != nil {
+			return err
+		}
+		// The free plan keeps both prices at 0; a paid plan never gets 0.
+		var price ValidationError
+		if in.MonthlyPrice != nil && (*in.MonthlyPrice == 0) != plan.Free() {
+			price.add("monthlyPrice", CodeInvalidPrice)
+		}
+		if in.AnnualPrice != nil && (*in.AnnualPrice == 0) != plan.Free() {
+			price.add("annualPrice", CodeInvalidPrice)
+		}
+		if err := price.orNil(); err != nil {
 			return err
 		}
 		var changed []string
@@ -193,6 +227,18 @@ func (s *Service) UpdatePlan(ctx context.Context, p contract.Principal, key stri
 		}
 		if in.Active != nil && *in.Active != plan.Active {
 			plan.Active, changed = *in.Active, append(changed, "active")
+		}
+		if in.SetMonthlyAppointments && !sameLimit(plan.MonthlyAppointments, in.MonthlyAppointments) {
+			plan.MonthlyAppointments, changed = copyInt(in.MonthlyAppointments), append(changed, "monthlyAppointments")
+		}
+		if in.WhatsAppMessages != nil && *in.WhatsAppMessages != plan.WhatsAppMessages {
+			plan.WhatsAppMessages, changed = *in.WhatsAppMessages, append(changed, "whatsappMessages")
+		}
+		if in.AssistantMessages != nil && *in.AssistantMessages != plan.AssistantMessages {
+			plan.AssistantMessages, changed = *in.AssistantMessages, append(changed, "assistantMessages")
+		}
+		if in.PoweredByBooka != nil && *in.PoweredByBooka != plan.PoweredByBooka {
+			plan.PoweredByBooka, changed = *in.PoweredByBooka, append(changed, "poweredByBooka")
 		}
 		out = plan
 		if len(changed) == 0 {
@@ -254,8 +300,8 @@ func (s *Service) LockProfessionalLimit(ctx context.Context, businessID uuid.UUI
 
 // ChangePlan sets the plan of a business (PLATFORM_ADMIN until payments exist; ADR-0023). The
 // plan must be offered and the business's ACTIVE professionals must fit in it
-// (*PlanTooSmallError). The status does not change. ErrNotFound, ErrPlanNotFound,
-// ErrPlanInactive.
+// (*PlanTooSmallError). The status does not change. The free plan is not assigned here
+// (ErrPlanNotPurchasable). ErrNotFound, ErrPlanNotFound, ErrPlanInactive.
 func (s *Service) ChangePlan(ctx context.Context, p contract.Principal, businessID uuid.UUID, key string) (domain.Subscription, error) {
 	if err := s.authz.RequirePlatformAdmin(ctx, p); err != nil {
 		return domain.Subscription{}, err
@@ -274,6 +320,9 @@ func (s *Service) ChangePlan(ctx context.Context, p contract.Principal, business
 		plan, err := tx.PlanByKey(ctx, key, false)
 		if err != nil {
 			return err
+		}
+		if plan.Free() {
+			return ErrPlanNotPurchasable
 		}
 		if !plan.Active {
 			return ErrPlanInactive
@@ -305,4 +354,30 @@ func required(raw, code string) string {
 		return CodeRequired
 	}
 	return code
+}
+
+// FeaturesOf implements contract.PlanFeatures: what the plan of a business includes (everything,
+// as in the demo, without a plan or without a subscription).
+func (s *Service) FeaturesOf(ctx context.Context, businessID uuid.UUID) (subscriptions.Features, error) {
+	var f domain.Features
+	err := s.store.WithinTx(ctx, func(ctx context.Context, tx Tx) error {
+		sub, err := tx.SubscriptionByBusiness(ctx, businessID, false)
+		if errors.Is(err, ErrNotFound) {
+			f = domain.FeaturesOf(nil)
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		plan, err := planOf(ctx, tx, sub, false)
+		if err != nil {
+			return err
+		}
+		f = domain.FeaturesOf(plan)
+		return nil
+	})
+	return subscriptions.Features{
+		MonthlyAppointments: f.MonthlyAppointments, WhatsAppMessages: f.WhatsAppMessages,
+		AssistantMessages: f.AssistantMessages, PoweredByBooka: f.PoweredByBooka,
+	}, err
 }

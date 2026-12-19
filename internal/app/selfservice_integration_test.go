@@ -25,10 +25,10 @@ import (
 )
 
 // TestSelfServiceOnboardingOnPostgres (ADR-0018): business ACTIVE + OWNER + 7-day demo commit
-// together; one demo per account (ADR-0023: the next one is PENDING_PAYMENT) and no other
-// business while one is pending payment, even under concurrent requests; once it is paid, the
+// together; one demo per account (the next one starts on Booka Gratis, phase PG) and no other
+// business while that one is on it, even under concurrent requests; once it is paid, the
 // account creates more (paid businesses have no limit); the Idempotency-Key gives one business;
-// demos expire with the real SQL of the hourly job.
+// ended demos go down to Booka Gratis with the real SQL of the hourly job.
 func TestSelfServiceOnboardingOnPostgres(t *testing.T) {
 	ctx := t.Context()
 	pool := migratedPool(t)
@@ -42,7 +42,7 @@ func TestSelfServiceOnboardingOnPostgres(t *testing.T) {
 	owner := identitycontract.Principal{UserID: userID}
 	in := bizapp.BusinessInput{Types: []string{"barberia"}, Name: "Barbería Autoservicio", ContactPhone: "3001234567", CityID: pgtest.SeedCaliID, AddressLine: "Calle 1"}
 
-	// Three simultaneous requests of the same account: the demo, one pending payment, one refused.
+	// Three simultaneous requests of the same account: the demo, one on Booka Gratis, one refused.
 	var wg sync.WaitGroup
 	results := make([]error, 3)
 	created := make([]*domain.Business, 3)
@@ -81,9 +81,9 @@ func TestSelfServiceOnboardingOnPostgres(t *testing.T) {
 		t.Fatalf("businesses owned with the demo = %d, want 1 (one demo per account)", n)
 	}
 	if n := count(t, pool, `SELECT count(*) FROM businesses b JOIN memberships m ON m.business_id = b.id
-		JOIN subscriptions s ON s.business_id = b.id WHERE m.user_id = $1 AND s.status = 'PENDING_PAYMENT'
+		JOIN subscriptions s ON s.business_id = b.id WHERE m.user_id = $1 AND s.status = 'ACTIVE' AND s.plan_key = 'gratis'
 		AND s.trial_ends_at IS NULL AND s.trial_owner_id IS NULL`, userID); n != 1 {
-		t.Errorf("businesses pending payment = %d, want 1", n)
+		t.Errorf("businesses on Booka Gratis = %d, want 1 (phase PG)", n)
 	}
 	if b.Status() != domain.StatusActive {
 		t.Errorf("status = %s, want ACTIVE", b.Status())
@@ -110,18 +110,18 @@ func TestSelfServiceOnboardingOnPostgres(t *testing.T) {
 		WHERE m.user_id = $1 AND s.owner_id = m.user_id`, userID); n != 2 {
 		t.Errorf("subscriptions with their owner = %d, want 2", n)
 	}
-	// Paid businesses have no limit: paying the pending one lets the account create another.
-	if _, err := pool.Exec(ctx, `UPDATE subscriptions SET status = 'ACTIVE' WHERE owner_id = $1 AND status = 'PENDING_PAYMENT'`, userID); err != nil {
+	// Paid businesses have no limit: paying the one on Booka Gratis lets the account create another.
+	if _, err := pool.Exec(ctx, `UPDATE subscriptions SET plan_key = 'solo' WHERE owner_id = $1 AND plan_key = 'gratis' AND trial_owner_id IS NULL`, userID); err != nil {
 		t.Fatal(err)
 	}
 	third := in
 	third.Name = "Barbería Tercera"
 	if _, err := biz.CreateOwnBusiness(ctx, owner, third); err != nil {
-		t.Fatalf("a business after paying the pending one: %v", err)
+		t.Fatalf("a business after paying the free one: %v", err)
 	}
 	third.Name = "Barbería Cuarta"
 	if _, err := biz.CreateOwnBusiness(ctx, owner, third); !errors.Is(err, subscriptions.ErrUnpaidBusinessPending) {
-		t.Errorf("a fourth while the third is unpaid: %v", err)
+		t.Errorf("a fourth while the third is on Booka Gratis: %v", err)
 	}
 
 	// P-11: three simultaneous requests with the same Idempotency-Key give one business.
@@ -177,7 +177,7 @@ func TestSelfServiceOnboardingOnPostgres(t *testing.T) {
 		t.Errorf("business.updated entries = %d", n)
 	}
 
-	// The demo ends: the hourly job's SQL expires it.
+	// The demo ends: the hourly job's SQL moves it to Booka Gratis (phase PG), still visible.
 	if _, err := pool.Exec(ctx, `UPDATE subscriptions SET trial_ends_at = now() - interval '1 minute' WHERE business_id = $1`, b.ID()); err != nil {
 		t.Fatal(err)
 	}
@@ -185,11 +185,13 @@ func TestSelfServiceOnboardingOnPostgres(t *testing.T) {
 	if err != nil || n < 1 {
 		t.Fatalf("expire: %d %v", n, err)
 	}
-	if err := pool.QueryRow(ctx, `SELECT status FROM subscriptions WHERE business_id = $1`, b.ID()).Scan(&status); err != nil || status != "EXPIRED" {
-		t.Errorf("after expiry: %s %v", status, err)
+	var plan string
+	if err := pool.QueryRow(ctx, `SELECT status, coalesce(plan_key, '') FROM subscriptions WHERE business_id = $1`, b.ID()).Scan(&status, &plan); err != nil ||
+		status != "ACTIVE" || plan != "gratis" {
+		t.Errorf("after the demo: %s %s %v", status, plan, err)
 	}
-	if entitled, _ := subs.Entitled(ctx, b.ID()); entitled {
-		t.Error("an expired demo must not be entitled")
+	if entitled, _ := subs.Entitled(ctx, b.ID()); !entitled {
+		t.Error("a business on Booka Gratis is entitled")
 	}
 	if n := count(t, pool, `SELECT count(*) FROM audit_log WHERE business_id = $1 AND action = 'subscription.expired'
 		AND actor_user_id IS NULL AND metadata->>'source' = 'job'`, b.ID()); n != 1 {

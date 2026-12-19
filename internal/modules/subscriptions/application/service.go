@@ -52,8 +52,10 @@ type Tx interface {
 	UpdateSubscription(ctx context.Context, s domain.Subscription) error
 	// SubscriptionsOf returns the subscriptions of the given businesses (missing ones omitted).
 	SubscriptionsOf(ctx context.Context, businessIDs []uuid.UUID) ([]domain.Subscription, error)
-	// ExpireDueTrials marks up to limit demos ended at now as EXPIRED and returns their businesses.
+	// ExpireDueTrials moves up to limit demos ended at now to Booka Gratis and returns their businesses.
 	ExpireDueTrials(ctx context.Context, now time.Time, limit int) ([]uuid.UUID, error)
+	// LegacyEndedSubscriptions returns the businesses still EXPIRED or PENDING_PAYMENT (phase PG).
+	LegacyEndedSubscriptions(ctx context.Context) ([]uuid.UUID, error)
 	AppendAudit(ctx context.Context, e *audit.Entry) error
 	PlansTx
 	PaymentsTx
@@ -61,6 +63,7 @@ type Tx interface {
 	MetricsTx
 	AcquisitionTx
 	ClinicalTx
+	InactivityTx
 }
 
 // Authorizer is the part of the identity contract these use cases need.
@@ -91,6 +94,9 @@ type Service struct {
 	// profiles tells whether a business's types bring Booka Clinical (CL3; nil: only the manual
 	// activation counts); see SetClinicalProfiles.
 	profiles ClinicalKinds
+	// fitter makes the professionals fit in Booka Gratis (phase PG; nil: untouched); see
+	// SetPlanFitter.
+	fitter professionals.PlanFitter
 }
 
 // SetProfessionalCounter plugs the professionals module (composition root only, before serving).
@@ -105,7 +111,7 @@ func NewService(store Store, authz Authorizer, clk clock.Clock) *Service {
 }
 
 // StartSubscription implements contract.Trials: the 7-day demo if ownerID never had one (one
-// demo per account, ADR-0023), otherwise PENDING_PAYMENT. It is not authorized here: only the
+// demo per account, ADR-0023), otherwise Booka Gratis (phase PG, PG-B3; before, PENDING_PAYMENT). It is not authorized here: only the
 // businesses use cases call it, right after creating the business in the same transaction. The
 // account's creations are serialized (advisory lock); the unique index on trial_owner_id is
 // the safety net.
@@ -121,7 +127,7 @@ func (s *Service) StartSubscription(ctx context.Context, businessID, ownerID uui
 		}
 		now := s.clock.Now()
 		trial = !had
-		sub := domain.NewPendingPayment(businessID, ownerID, now)
+		sub := domain.NewFree(businessID, ownerID, now)
 		if trial {
 			sub = domain.NewTrial(businessID, ownerID, now)
 		}
@@ -129,8 +135,8 @@ func (s *Service) StartSubscription(ctx context.Context, businessID, ownerID uui
 			return err
 		}
 		if !trial {
-			return tx.AppendAudit(ctx, audit.New(ctx, now, AuditPendingPayment, audit.Success).
-				Business(businessID).Resource("subscription", businessID.String()))
+			return tx.AppendAudit(ctx, audit.New(ctx, now, AuditFreeStarted, audit.Success).
+				Business(businessID).Resource("subscription", businessID.String()).Meta("plan", domain.FreePlanKey))
 		}
 		return tx.AppendAudit(ctx, audit.New(ctx, now, AuditTrialStarted, audit.Success).
 			Business(businessID).Resource("subscription", businessID.String()).
@@ -140,7 +146,8 @@ func (s *Service) StartSubscription(ctx context.Context, businessID, ownerID uui
 }
 
 // CheckNewBusiness implements contract.Trials: paid businesses have no limit, but an account
-// pays its pending business before creating another one (decision of the user, 2026-11-28). It
+// pays its pending business before creating another one (decision of the user, 2026-11-28);
+// phase PG: the business that started on Booka Gratis (the second one) counts as unpaid. It
 // takes the same per-account lock as StartSubscription, so concurrent creations are serialized.
 func (s *Service) CheckNewBusiness(ctx context.Context, ownerID uuid.UUID) error {
 	return s.store.WithinTx(ctx, func(ctx context.Context, tx Tx) error {
@@ -304,8 +311,8 @@ func (s *Service) change(ctx context.Context, p contract.Principal, businessID u
 	return sub, err
 }
 
-// ExpireDueTrials marks ended demos as EXPIRED (hourly River job). Each expiry is audited
-// without actor (system). Returns how many expired.
+// ExpireDueTrials moves ended demos to Booka Gratis (hourly River job; phase PG, before EXPIRED)
+// and fits their professionals in it. Each one is audited without actor (system). Returns how many.
 func (s *Service) ExpireDueTrials(ctx context.Context) (int, error) {
 	total := 0
 	for {
@@ -318,7 +325,14 @@ func (s *Service) ExpireDueTrials(ctx context.Context) (int, error) {
 			}
 			for _, id := range ids {
 				if err := tx.AppendAudit(ctx, audit.New(ctx, now, AuditTrialExpired, audit.Success).
-					Business(id).Resource("subscription", id.String()).Meta("source", "job")); err != nil {
+					Business(id).Resource("subscription", id.String()).Meta("source", "job").Meta("plan", domain.FreePlanKey)); err != nil {
+					return err
+				}
+				sub, err := tx.SubscriptionByBusiness(ctx, id, false)
+				if err != nil {
+					return err
+				}
+				if err := s.fitFree(ctx, tx, sub); err != nil {
 					return err
 				}
 				if err := tx.EnqueueNotice(ctx, Notice{BusinessID: id, Kind: NoticeExpired, Date: now}); err != nil {

@@ -30,6 +30,8 @@ const (
 	CodeBusy                 = "AGENDA_BUSY"
 	// CodeActiveAppointmentsLimit: the customer holds the maximum of upcoming appointments (S3).
 	CodeActiveAppointmentsLimit = "ACTIVE_APPOINTMENTS_LIMIT"
+	// CodePlanAppointmentLimit: the business used its plan's online appointments this month (PG-B2).
+	CodePlanAppointmentLimit = "PLAN_APPOINTMENT_LIMIT"
 )
 
 // Service is the subset of the application used by these handlers.
@@ -274,6 +276,9 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeActiveAppointmentsLimit,
 			fmt.Sprintf("you already have the maximum of upcoming appointments (%d in this business, %d in total); cancel one to book another",
 				application.MaxActiveAppointmentsPerBusiness, application.MaxActiveAppointments)))
+	case errors.Is(err, application.ErrPlanAppointmentLimit):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodePlanAppointmentLimit,
+			"the business is not taking more online appointments this month; contact it directly"))
 	case errors.Is(err, application.ErrPhoneRequired):
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusUnprocessableEntity, CodePhoneRequired, "set your mobile number (PUT /api/v1/me/phone) before booking"))
 	case errors.Is(err, application.ErrIdempotencyKeyReused):

@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"html/template"
+	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
@@ -66,6 +67,46 @@ func (s Sender) HandoffWaiting(ctx context.Context, businessID uuid.UUID, busine
 		return err
 	}
 	m := Build(businessID, businessName, s.PortalURL)
+	var html bytes.Buffer
+	if err := page.Execute(&html, m); err != nil {
+		return err
+	}
+	text := m.Body + "\n\n" + m.Button + ": " + m.URL + "\n"
+	for _, addr := range to {
+		if err := s.Mailer.SendMessage(ctx, addr, m.Subject, text, html.String()); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// BuildLimit returns the email that the assistant used the month's messages of the plan (phase PG).
+func BuildLimit(businessID uuid.UUID, businessName, portalURL string, limit int) Message {
+	n := strings.Join(strings.Fields(businessName), " ")
+	if n == "" {
+		n = "tu negocio"
+	}
+	return Message{
+		Subject: "Tu asistente de WhatsApp llegó al tope del mes · " + n,
+		Title:   "Tu asistente usó los mensajes de este mes",
+		Body: "El asistente de WhatsApp de " + n + " ya respondió los " + strconv.Itoa(limit) + " mensajes de clientes que incluye tu plan este mes. " +
+			"Hasta el próximo mes, a quien escriba le enviamos el enlace para agendar en línea una vez al día, y puede pedir hablar con una persona. " +
+			"Si quieres que siga respondiendo, mejora tu plan.",
+		Button: "Ver mi plan",
+		URL:    strings.TrimRight(portalURL, "/") + "/b/" + businessID.String() + "/suscripcion",
+	}
+}
+
+// AssistantLimitReached implements application.TeamNotifier: one email to each owner.
+func (s Sender) AssistantLimitReached(ctx context.Context, businessID uuid.UUID, businessName string, limit int) error {
+	to, err := s.Team.MemberEmails(ctx, businessID, identity.RolesOwner...)
+	if err != nil || len(to) == 0 {
+		return err
+	}
+	return s.send(ctx, to, BuildLimit(businessID, businessName, s.PortalURL, limit))
+}
+
+func (s Sender) send(ctx context.Context, to []string, m Message) error {
 	var html bytes.Buffer
 	if err := page.Execute(&html, m); err != nil {
 		return err
