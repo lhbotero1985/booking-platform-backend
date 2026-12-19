@@ -13,6 +13,7 @@ import (
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/domain"
 	catalog "github.com/lhbotero1985/booking-platform-backend/internal/modules/catalog/contract"
 	scheduling "github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/contract"
+	subscriptions "github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/httpx"
 )
 
@@ -73,6 +74,42 @@ func (h *Handler) WithRatings(r scheduling.Ratings) *Handler {
 func (h *Handler) WithDiscounts(d catalog.Discounts) *Handler {
 	h.discounts = d
 	return h
+}
+
+// WithPlanFeatures makes the public page of a business tell whether its plan shows "Hecho con
+// Booka" (phase PG, PG-B5). Call once, before serving.
+func (h *Handler) WithPlanFeatures(f subscriptions.PlanFeatures) *Handler {
+	h.features = f
+	return h
+}
+
+// OnlineBookings counts the online appointments a business took this month against its plan's
+// cap (phase PG, PG-B2; the scheduling module). limit nil: unlimited.
+type OnlineBookings interface {
+	OnlineAppointmentsThisMonth(ctx context.Context, businessID uuid.UUID) (used int, limit *int, err error)
+}
+
+// WithOnlineBookings makes the public page tell whether the business takes more online
+// appointments this month, and its staff see how many it took (phase PG, PG-B2). Call once,
+// before serving.
+func (h *Handler) WithOnlineBookings(o OnlineBookings) *Handler {
+	h.online = o
+	return h
+}
+
+// ClosedPlanLimit is the reason a business takes no more online appointments: its plan's monthly cap.
+const ClosedPlanLimit = "PLAN_APPOINTMENT_LIMIT"
+
+// publicBusinessDetailDTO is the public page of one business: what the lists show plus what its
+// plan adds to the page.
+type publicBusinessDetailDTO struct {
+	publicBusinessDTO
+	// PoweredByBooka: the page shows "Hecho con Booka" (the free plan).
+	PoweredByBooka bool `json:"poweredByBooka"`
+	// AcceptingBookings is false when the business takes no more online appointments this month;
+	// BookingsClosedReason says why (PLAN_APPOINTMENT_LIMIT).
+	AcceptingBookings    bool    `json:"acceptingBookings"`
+	BookingsClosedReason *string `json:"bookingsClosedReason"`
 }
 
 // discountedAmong tells which businesses have a service on discount on their local day; without
@@ -239,7 +276,27 @@ func (h *Handler) publicDetail(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	dto := toPublicDTO(b, ratings[b.ID()])
+	dto := publicBusinessDetailDTO{publicBusinessDTO: toPublicDTO(b, ratings[b.ID()])}
 	dto.HasDiscount = discounted[b.ID()]
+	if h.features != nil {
+		f, err := h.features.FeaturesOf(r.Context(), b.ID())
+		if err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		dto.PoweredByBooka = f.PoweredByBooka
+	}
+	dto.AcceptingBookings = true
+	if h.online != nil {
+		used, limit, err := h.online.OnlineAppointmentsThisMonth(r.Context(), b.ID())
+		if err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		if limit != nil && used >= *limit {
+			reason := ClosedPlanLimit
+			dto.AcceptingBookings, dto.BookingsClosedReason = false, &reason
+		}
+	}
 	httpx.WriteJSON(w, http.StatusOK, dto)
 }

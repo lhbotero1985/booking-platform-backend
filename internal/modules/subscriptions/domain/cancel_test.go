@@ -46,7 +46,8 @@ func TestCancelRenewalRules(t *testing.T) {
 	if c.CancelAtPeriodEnd {
 		t.Error("a payment with a card clears the cancellation")
 	}
-	if !s.EndCanceled(end.Add(time.Hour)) || s.Status != StatusExpired || !s.ExpiredAt.Equal(end) || s.CancelAtPeriodEnd {
+	// Phase PG: the plan ends on Booka Gratis at the end of its period.
+	if !s.EndCanceled(end.Add(time.Hour)) || !s.OnFree() || s.ExpiredAt != nil || s.PeriodEnd != nil || !s.UpdatedAt.Equal(end.Add(time.Hour)) || s.CancelAtPeriodEnd {
 		t.Fatalf("end: %+v", s)
 	}
 	if _, err := s.ResumeRenewal(end.Add(time.Hour)); !errors.Is(err, ErrNotResumable) {
@@ -73,15 +74,15 @@ func TestCancelRenewalRules(t *testing.T) {
 	if _, err := p.ResumeRenewal(t0); !errors.Is(err, ErrPaymentMethodRequired) {
 		t.Errorf("resume without a card: %v", err)
 	}
-	// An expired subscription keeping its card: the card goes, nothing to cancel.
+	// A plan that ended on Booka Gratis keeping its card: the card goes, nothing to cancel.
 	x := paidSub(t0)
 	x.ChargeFailed(end)
 	x.ChargeFailed(end)
 	x.ChargeFailed(end)
-	if x.ChargeFailed(end); x.Status != StatusExpired {
-		t.Fatalf("want EXPIRED: %+v", x)
+	if x.ChargeFailed(end); !x.OnFree() {
+		t.Fatalf("want Booka Gratis: %+v", x)
 	}
-	if removed, out := x.RemovePaymentMethod(end); !removed || out != CancelUnchanged || x.Status != StatusExpired {
-		t.Errorf("remove the card of an expired subscription: %v %v %+v", removed, out, x)
+	if removed, out := x.RemovePaymentMethod(end); !removed || out != CancelUnchanged || !x.OnFree() {
+		t.Errorf("remove the card of a free subscription: %v %v %+v", removed, out, x)
 	}
 }

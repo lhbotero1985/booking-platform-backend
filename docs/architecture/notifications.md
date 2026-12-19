@@ -325,7 +325,9 @@ sale de inmediato**.
 - **Tope de WhatsApp** (lo paga la plataforma): mensajes enviados por negocio en el mes calendario
   (UTC). El administrador de Booka fija el de cada negocio (0–100000; 0 = sin WhatsApp) en
   `GET/PUT /api/v1/admin/businesses/{id}/whatsapp-limit`, que también muestra el consumo del mes;
-  sin tope propio rige `WHATSAPP_MONTHLY_LIMIT` (500; 0 = sin tope por defecto). Tope diario de
+  sin tope propio rige **el del plan del negocio** (fase PG, ADR-0042: Solo 500, Pro 1.200,
+  Premium 2.000, Gratis 0 = solo correo) y, sin plan (demo), `WHATSAPP_MONTHLY_LIMIT` (500; 0 = sin
+  tope por defecto). Tope diario de
   toda la plataforma opcional: `WHATSAPP_DAILY_LIMIT` (0 = sin tope). Los topes son
   **aproximados**: dos envíos simultáneos pueden pasarlo por los mensajes en curso.
 - **Cuándo se aplica:** al enviar cada mensaje (también a los recordatorios ya planificados). Un
@@ -400,3 +402,20 @@ sale de inmediato**.
 - **Configuración del webhook:** el worker llama `POST /webhook/set/{instancia}` (solo
   `MESSAGES_UPSERT`, con la cabecera y el secreto) al arrancar y cada 15 minutos; si falla,
   registra "whatsapp webhook not configured".
+
+## 16. Avisos de la suscripción a los dueños (ADR-0025, fase PG)
+
+Correos del módulo de suscripciones (`subscriptions/infrastructure/notice`), uno por cada OWNER
+activo, en cola River (`subscriptions.notice`):
+
+| Aviso | Cuándo |
+|---|---|
+| `TRIAL_ENDING` | 2 días antes del fin de la demo (menciona Booka Gratis) |
+| `PAYMENT_FAILED` | cada cobro de renovación fallido |
+| `EXPIRED` | el negocio pasó a Booka Gratis (fin de la demo o del plan; PG-B3) |
+| `RENEWAL_CANCELED` | el dueño canceló la renovación |
+| `INACTIVE` | 6 meses sin que un miembro entre (Booka Gratis); dice la fecha del archivo (PG-B6) |
+
+`DELETION_WARNING` ya no se envía: desde la fase PG nada se borra por vencimiento. Los textos de
+`EXPIRED` e `INACTIVE` los aprobó el usuario el 2026-12-18 (P77 en `pending-questions.md`).
+

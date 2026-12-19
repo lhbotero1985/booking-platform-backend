@@ -26,8 +26,8 @@ import (
 )
 
 // TestBillingOnPostgres (ADR-0025): with the real SQL and River: a renewal charged once even with
-// two runs at once; a failing card → PAST_DUE, 3 retries, EXPIRED, each with its notice job; the
-// deletion notice and, 7 days later, the deletion of the business.
+// two runs at once; a failing card → PAST_DUE, 3 retries, then Booka Gratis (phase PG), each with
+// its notice job; nothing is deleted afterwards.
 func TestBillingOnPostgres(t *testing.T) {
 	ctx := t.Context()
 	pool := migratedPool(t)
@@ -105,7 +105,7 @@ func TestBillingOnPostgres(t *testing.T) {
 		t.Fatal("the renewal must start the next period")
 	}
 
-	// A failing card: PAST_DUE, then 3 retries a day apart (simulated by moving the dates), EXPIRED.
+	// A failing card: PAST_DUE, then 3 retries a day apart (simulated by moving the dates), Booka Gratis.
 	exec(`UPDATE subscriptions SET payment_token = 'fake_tok_declines_x', period_end = now() - interval '1 minute' WHERE business_id = $1`, b.ID())
 	if err := subs.RunBilling(ctx); err != nil {
 		t.Fatal(err)
@@ -119,35 +119,34 @@ func TestBillingOnPostgres(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if st := status(); st != "EXPIRED" || noticeJobs(subapp.NoticeExpired) != 1 || noticeJobs(subapp.NoticePaymentFailed) != 3 {
+	// Phase PG (PG-B3): down to Booka Gratis, with its notice and the FREE history row.
+	if st := status(); st != "ACTIVE" || noticeJobs(subapp.NoticeExpired) != 1 || noticeJobs(subapp.NoticePaymentFailed) != 3 {
 		t.Fatalf("after the retries: %s, expired notices %d, failed %d", st, noticeJobs(subapp.NoticeExpired), noticeJobs(subapp.NoticePaymentFailed))
+	}
+	if n := count(t, pool, `SELECT count(*) FROM subscriptions WHERE business_id = $1 AND plan_key = 'gratis' AND expired_at IS NULL
+		AND period_end IS NULL AND next_charge_at IS NULL`, b.ID()); n != 1 {
+		t.Error("the business must be on Booka Gratis without a period")
+	}
+	if n := count(t, pool, `SELECT count(*) FROM subscription_status_changes WHERE business_id = $1 AND from_status = 'PAST_DUE' AND to_status = 'FREE'`, b.ID()); n != 1 {
+		t.Errorf("PAST_DUE→FREE rows = %d", n)
 	}
 	if n := count(t, pool, `SELECT count(*) FROM payments WHERE business_id = $1 AND kind = 'RENEWAL' AND status = 'DECLINED'`, b.ID()); n != 4 {
 		t.Errorf("declined renewals = %d, want 4", n)
 	}
 
-	// Retention: 23 days after expiring, the notice; 7 days after it, the deletion.
-	exec(`UPDATE subscriptions SET expired_at = now() - interval '23 days' WHERE business_id = $1`, b.ID())
+	// No retention anymore: a month later nothing is noticed nor deleted.
+	exec(`UPDATE subscriptions SET updated_at = now() - interval '40 days' WHERE business_id = $1`, b.ID())
 	if err := subs.RunBilling(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if noticeJobs(subapp.NoticeDeletionWarning) != 1 || count(t, pool, `SELECT count(*) FROM businesses WHERE id = $1`, b.ID()) != 1 {
-		t.Fatal("the deletion notice comes first; nothing is deleted yet")
-	}
-	exec(`UPDATE subscriptions SET expired_at = now() - interval '31 days', deletion_notice_at = now() - interval '8 days' WHERE business_id = $1`, b.ID())
-	if err := subs.RunBilling(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if n := count(t, pool, `SELECT count(*) FROM businesses WHERE id = $1`, b.ID()); n != 0 {
-		t.Fatal("the business must be deleted")
-	}
-	if n := count(t, pool, `SELECT count(*) FROM audit_log WHERE business_id = $1 AND action = 'business.purged'`, b.ID()); n != 1 {
-		t.Errorf("purge audit entries = %d", n)
+	if noticeJobs(subapp.NoticeDeletionWarning) != 0 || count(t, pool, `SELECT count(*) FROM businesses WHERE id = $1`, b.ID()) != 1 {
+		t.Fatal("Booka Gratis is never deleted")
 	}
 }
 
 // TestCancelRenewalOnPostgres (ADR-0026): with the real SQL, a canceled renewal is not charged;
-// the plan expires at the end of its period, with its notice job; removing the card is stored.
+// the plan goes down to Booka Gratis at the end of its period, with its notice job; removing the card
+// is stored.
 func TestCancelRenewalOnPostgres(t *testing.T) {
 	ctx := t.Context()
 	pool := migratedPool(t)
@@ -204,9 +203,9 @@ func TestCancelRenewalOnPostgres(t *testing.T) {
 	if n := count(t, pool, `SELECT count(*) FROM payments WHERE business_id = $1 AND kind = 'RENEWAL'`, b.ID()); n != 0 {
 		t.Errorf("renewal payments = %d, want 0", n)
 	}
-	if n := count(t, pool, `SELECT count(*) FROM subscriptions WHERE business_id = $1 AND status = 'EXPIRED'
-		AND expired_at = period_end AND NOT cancel_at_period_end`, b.ID()); n != 1 || jobs(subapp.NoticeExpired) != 1 {
-		t.Fatalf("the plan must expire at the end of its period (notices %d)", jobs(subapp.NoticeExpired))
+	if n := count(t, pool, `SELECT count(*) FROM subscriptions WHERE business_id = $1 AND status = 'ACTIVE' AND plan_key = 'gratis'
+		AND expired_at IS NULL AND NOT cancel_at_period_end`, b.ID()); n != 1 || jobs(subapp.NoticeExpired) != 1 {
+		t.Fatalf("the plan must go down to Booka Gratis at the end of its period (notices %d)", jobs(subapp.NoticeExpired))
 	}
 	if err := subs.RemovePaymentMethod(ctx, owner, b.ID()); err != nil {
 		t.Fatal(err)

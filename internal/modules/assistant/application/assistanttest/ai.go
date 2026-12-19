@@ -48,6 +48,28 @@ func (t *tx) AddUsage(_ context.Context, businessID uuid.UUID, month time.Time, 
 	t.s.Usage[k] = application.Usage{
 		Replies: o.Replies + u.Replies, Failures: o.Failures + u.Failures, ToolCalls: o.ToolCalls + u.ToolCalls,
 		Tokens: o.Tokens.Add(u.Tokens), Transcriptions: o.Transcriptions + u.Transcriptions, AudioSeconds: o.AudioSeconds + u.AudioSeconds,
+		Messages: o.Messages + u.Messages,
+	}
+	return nil
+}
+
+func (t *tx) UsageMessages(_ context.Context, businessID uuid.UUID, month time.Time) (int, error) {
+	return t.s.Usage[businessID.String()+"|"+month.Format("2006-01")].Messages, nil
+}
+
+func (t *tx) ClaimLimitNotice(_ context.Context, businessID uuid.UUID, month, at time.Time) (bool, error) {
+	k := businessID.String() + "|" + month.Format("2006-01")
+	if _, ok := t.s.LimitNotices[k]; ok {
+		return false, nil
+	}
+	t.s.LimitNotices[k] = at
+	return true, nil
+}
+
+func (t *tx) FreeLimitNotice(_ context.Context, businessID uuid.UUID, month, at time.Time) error {
+	k := businessID.String() + "|" + month.Format("2006-01")
+	if got, ok := t.s.LimitNotices[k]; ok && got.Equal(at) {
+		delete(t.s.LimitNotices, k)
 	}
 	return nil
 }

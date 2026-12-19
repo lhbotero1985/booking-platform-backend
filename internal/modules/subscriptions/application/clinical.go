@@ -80,7 +80,8 @@ func (s *Service) clinicalView(ctx context.Context, tx Tx, businessID uuid.UUID,
 	sub, err := tx.SubscriptionByBusiness(ctx, businessID, false)
 	switch {
 	case err == nil:
-		entitled = sub.Entitled(s.clock.Now())
+		// Booka Gratis does not include Booka Clinical (phase PG, D7): read only, as expired.
+		entitled = sub.Entitled(s.clock.Now()) && !sub.OnFree()
 	case !errors.Is(err, ErrNotFound):
 		return v, err
 	}

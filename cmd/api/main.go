@@ -122,6 +122,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	geographySvc := app.NewGeographyService(pool, identitySvc)
 	appVersionsHandler := appversionshttp.New(app.NewAppVersionsService(pool, identitySvc), logger, identityHandler.RequireAuth)
 	subscriptionsSvc := app.NewSubscriptionsService(pool, identitySvc)
+	identitySvc.SetMemberAccess(subscriptionsSvc) // phase PG (PG-B6): inactivity of Booka Gratis
 	businessesSvc := app.NewBusinessesService(pool, identitySvc, geographySvc, subscriptionsSvc)
 	professionalsSvc := app.NewProfessionalsService(pool, identitySvc)
 	catalogSvc := app.NewCatalogService(pool, identitySvc, businessesSvc, professionalsSvc)
@@ -132,6 +133,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		return err
 	}
 	schedulingSvc := app.NewSchedulingService(pool, identitySvc, businessesSvc, catalogSvc, professionalsSvc)
+	schedulingSvc.SetPlanFeatures(subscriptionsSvc) // the online appointments of each plan (phase PG)
 	app.LinkAgendaGuard(professionalsSvc, schedulingSvc)
 	app.LinkPlanLimits(subscriptionsSvc, professionalsSvc)
 	app.LinkSubscriptionMetrics(subscriptionsSvc, businessesSvc)
@@ -150,10 +152,12 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		return err
 	}
 	app.LinkNotifications(schedulingSvc, notificationsSvc)
+	notificationsSvc.SetPlanFeatures(subscriptionsSvc)       // the WhatsApp cap of each plan (phase PG)
 	app.LinkPause(businessesSvc, identitySvc, schedulingSvc) // after LinkNotifications: the cancellations tell the customers
 	app.LinkAccountDeactivation(identitySvc, schedulingSvc, professionalsSvc, businessesSvc)
 	// The WhatsApp assistant of the businesses (BOT1, ADR-0039/0040).
 	assistantSvc := app.NewAssistantService(cfg, pool, jobClient, businessesSvc, identitySvc, nil, nil, nil, logger)
+	assistantSvc.SetPlanFeatures(subscriptionsSvc) // the assistant messages of each plan (phase PG)
 
 	// Tokens of Booka Clínica, the clinical backend (ADR-0034).
 	clinicalTokens, err := app.NewClinicalTokens(cfg, identitySvc, subscriptionsSvc, app.NewClinicalAnchorStore(pool), identityHandler.RequireAuth, logger)
@@ -171,7 +175,8 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 			clinicalTokens,
 			geographyhttp.New(geographySvc, logger, identityHandler.RequireAuth),
 			appVersionsHandler,
-			businesseshttp.New(businessesSvc, logger, identityHandler.RequireAuth, limiters.Auth).WithRatings(schedulingSvc).WithDiscounts(catalogSvc),
+			businesseshttp.New(businessesSvc, logger, identityHandler.RequireAuth, limiters.Auth).WithRatings(schedulingSvc).WithDiscounts(catalogSvc).
+				WithPlanFeatures(subscriptionsSvc).WithOnlineBookings(schedulingSvc),
 			subscriptionshttp.New(subscriptionsSvc, logger, identityHandler.RequireAuth),
 			app.NewPaymentsHandler(cfg, subscriptionsSvc, logger, identityHandler.RequireAuth),
 			professionalshttp.New(professionalsSvc, logger, identityHandler.RequireAuth),
@@ -292,8 +297,11 @@ func runMigrate(ctx context.Context, cfg config.Config, logger *slog.Logger, arg
 // runAdmin runs operator commands. They need server access (they run inside the api container)
 // and are never exposed over HTTP.
 func runAdmin(ctx context.Context, cfg config.Config, logger *slog.Logger, args []string) error {
+	if len(args) >= 1 && args[0] == "convert-to-free" {
+		return runConvertToFree(ctx, cfg, logger, args[1:])
+	}
 	if len(args) != 2 || (args[0] != "grant-platform-admin" && args[0] != "revoke-platform-admin") {
-		return errors.New("usage: api admin grant-platform-admin|revoke-platform-admin EMAIL")
+		return errors.New("usage: api admin grant-platform-admin|revoke-platform-admin EMAIL | api admin convert-to-free [--apply]")
 	}
 	pool, err := db.NewPool(ctx, db.PoolConfig{
 		URL:             cfg.Database.URL,
@@ -315,4 +323,33 @@ func runAdmin(ctx context.Context, cfg config.Config, logger *slog.Logger, args 
 	}
 	logger.Info("platform admin updated", slog.Bool("platform_admin", grant))
 	return nil
+}
+
+// runConvertToFree is the one-off command of phase PG (PG-B3): the businesses left EXPIRED or
+// PENDING_PAYMENT go down to Booka Gratis with their professionals fitted. Without --apply it only
+// counts them (dry run).
+func runConvertToFree(ctx context.Context, cfg config.Config, logger *slog.Logger, args []string) error {
+	apply := len(args) == 1 && args[0] == "--apply"
+	if len(args) > 1 || (len(args) == 1 && !apply) {
+		return errors.New("usage: api admin convert-to-free [--apply]")
+	}
+	pool, err := db.NewPool(ctx, db.PoolConfig{
+		URL:             cfg.Database.URL,
+		MaxConns:        2,
+		ConnectTimeout:  cfg.Database.ConnectTimeout,
+		ApplicationName: "booking-admin",
+	})
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	identity, err := app.NewIdentityService(cfg, pool, nil, logger, nil)
+	if err != nil {
+		return err
+	}
+	subs := app.NewSubscriptionsService(pool, identity)
+	app.LinkPlanLimits(subs, app.NewProfessionalsService(pool, identity))
+	n, err := subs.ConvertLegacyToFree(ctx, apply)
+	logger.Info("convert to Booka Gratis", slog.Bool("apply", apply), slog.Int("businesses", n))
+	return err
 }

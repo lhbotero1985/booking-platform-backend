@@ -35,17 +35,18 @@ func TestOneDemoPerAccount(t *testing.T) {
 		}
 	}
 	sb, _ := st.Get(b)
-	if sb.Status != domain.StatusPendingPayment || sb.TrialEndsAt != nil || sb.TrialOwnerID != nil {
+	// Phase PG (PG-B3): the second business starts on Booka Gratis, visible.
+	if !sb.OnFree() || sb.TrialEndsAt != nil || sb.TrialOwnerID != nil || sb.OwnerID == nil || *sb.OwnerID != owner {
 		t.Errorf("second business = %+v", sb)
 	}
-	if ok, _ := svc.Entitled(ctx, b); ok {
-		t.Error("a business pending payment must not be visible")
+	if ok, _ := svc.Entitled(ctx, b); !ok {
+		t.Error("a business on Booka Gratis is visible")
 	}
 	if sa, _ := st.Get(a); sa.TrialOwnerID == nil || *sa.TrialOwnerID != owner {
 		t.Errorf("the demo must record its account: %+v", sa)
 	}
 	acts := st.AuditActions()
-	if len(acts) != 3 || acts[1] != application.AuditPendingPayment {
+	if len(acts) != 3 || acts[1] != application.AuditFreeStarted {
 		t.Errorf("audit = %v", acts)
 	}
 	// The expiry job leaves it alone; the administrator may still give it a demo.
@@ -65,7 +66,8 @@ func TestPlansCatalog(t *testing.T) {
 	ctx := context.Background()
 	svc, _, _ := newService()
 	plans, err := svc.ActivePlans(ctx)
-	if err != nil || len(plans) != 3 || plans[0].Key != "solo" || plans[2].Key != "premium" || plans[2].MaxProfessionals != nil {
+	if err != nil || len(plans) != 4 || plans[0].Key != "gratis" || plans[1].Key != "solo" ||
+		plans[3].Key != "premium" || plans[3].MaxProfessionals != nil {
 		t.Fatalf("active plans = %+v, %v", plans, err)
 	}
 	if _, err := svc.AllPlans(ctx, someone); !errors.Is(err, authz.ErrForbidden) {
@@ -77,7 +79,7 @@ func TestPlansCatalog(t *testing.T) {
 
 	// Validation, before reading anything.
 	_, err = svc.UpdatePlan(ctx, admin, "pro", application.PlanPatch{
-		Name: ptr(" "), SetMaxProfessionals: true, MaxProfessionals: ptr(0), MonthlyPrice: ptr(int64(0)),
+		Name: ptr(" "), SetMaxProfessionals: true, MaxProfessionals: ptr(0), MonthlyPrice: ptr(int64(-1)),
 		AnnualPrice: ptr(int64(-1)), SortOrder: ptr(1001),
 	})
 	var verr *application.ValidationError
@@ -98,11 +100,16 @@ func TestPlansCatalog(t *testing.T) {
 	if err != nil || p.MonthlyPrice != 6490000 || p.MaxProfessionals != nil || p.Active {
 		t.Fatalf("update: %+v %v", p, err)
 	}
-	if plans, _ := svc.ActivePlans(ctx); len(plans) != 2 {
+	if plans, _ := svc.ActivePlans(ctx); len(plans) != 3 {
 		t.Errorf("an inactive plan must leave the public list: %+v", plans)
 	}
-	if all, _ := svc.AllPlans(ctx, admin); len(all) != 3 {
+	if all, _ := svc.AllPlans(ctx, admin); len(all) != 4 {
 		t.Errorf("the administrator sees every plan: %d", len(all))
+	}
+	// A paid plan never gets a price of 0.
+	if _, err := svc.UpdatePlan(ctx, admin, "solo", application.PlanPatch{AnnualPrice: ptr(int64(0))}); !errors.As(err, &verr) ||
+		verr.Fields[0].Field != "annualPrice" || verr.Fields[0].Code != application.CodeInvalidPrice {
+		t.Errorf("paid plan at 0: %v", err)
 	}
 	// The same values again change nothing.
 	before := p.UpdatedAt
@@ -173,5 +180,75 @@ func TestChangePlanAndLimits(t *testing.T) {
 	active[biz] = 0
 	if _, err := svc.ChangePlan(ctx, admin, biz, "solo"); !errors.Is(err, application.ErrPlanInactive) {
 		t.Errorf("inactive plan: %v", err)
+	}
+}
+
+// Phase PG (Booka Gratis): what each plan includes, editable by the administrator; the free
+// plan keeps its prices at 0 and is never bought nor assigned.
+func TestPlanFeaturesAdmin(t *testing.T) {
+	ctx := context.Background()
+	svc, st, _ := newService()
+	plans, _ := svc.ActivePlans(ctx)
+	free := plans[0]
+	if free.Key != "gratis" || !free.Free() || free.MonthlyAppointments == nil || *free.MonthlyAppointments != 50 ||
+		free.WhatsAppMessages != 0 || free.AssistantMessages != 0 || !free.PoweredByBooka {
+		t.Fatalf("free plan = %+v", free)
+	}
+
+	// Validation of the new fields, before reading anything.
+	var verr *application.ValidationError
+	_, err := svc.UpdatePlan(ctx, admin, "pro", application.PlanPatch{
+		SetMonthlyAppointments: true, MonthlyAppointments: ptr(0), WhatsAppMessages: ptr(100001), AssistantMessages: ptr(-1),
+	})
+	if !errors.As(err, &verr) || len(verr.Fields) != 3 || verr.Fields[0].Code != application.CodeInvalidAppointments ||
+		verr.Fields[1].Code != application.CodeInvalidWhatsAppMessages || verr.Fields[2].Code != application.CodeInvalidAssistantMessages {
+		t.Fatalf("invalid features: %v", err)
+	}
+
+	// Edit the free plan: 0 prices are a no-op, another price is refused.
+	if _, err := svc.UpdatePlan(ctx, admin, "gratis", application.PlanPatch{MonthlyPrice: ptr(int64(1000000))}); !errors.As(err, &verr) ||
+		verr.Fields[0].Code != application.CodeInvalidPrice {
+		t.Errorf("free plan with a price: %v", err)
+	}
+	audits := len(st.AuditActions())
+	p, err := svc.UpdatePlan(ctx, admin, "gratis", application.PlanPatch{MonthlyPrice: ptr(int64(0)), AnnualPrice: ptr(int64(0))})
+	if err != nil || !p.Free() || len(st.AuditActions()) != audits {
+		t.Fatalf("free plan at 0: %+v %v", p, err)
+	}
+	p, err = svc.UpdatePlan(ctx, admin, "gratis", application.PlanPatch{
+		SetMonthlyAppointments: true, MonthlyAppointments: ptr(80), WhatsAppMessages: ptr(100),
+		AssistantMessages: ptr(10), PoweredByBooka: ptr(false),
+	})
+	if err != nil || *p.MonthlyAppointments != 80 || p.WhatsAppMessages != 100 || p.AssistantMessages != 10 || p.PoweredByBooka ||
+		len(st.AuditActions()) != audits+1 {
+		t.Fatalf("free plan features: %+v %v", p, err)
+	}
+	// Unlimited again.
+	if p, err = svc.UpdatePlan(ctx, admin, "gratis", application.PlanPatch{SetMonthlyAppointments: true}); err != nil || p.MonthlyAppointments != nil {
+		t.Fatalf("unlimited appointments: %+v %v", p, err)
+	}
+
+	// Never assigned by hand.
+	biz := uuid.Must(uuid.NewV7())
+	if _, err := svc.StartSubscription(ctx, biz, uuid.Must(uuid.NewV7())); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.ChangePlan(ctx, admin, biz, "gratis"); !errors.Is(err, application.ErrPlanNotPurchasable) {
+		t.Errorf("assign the free plan: %v", err)
+	}
+
+	// Features of a business: the demo (no plan), then its plan; no subscription = the demo.
+	f, err := svc.FeaturesOf(ctx, biz)
+	if err != nil || f.MonthlyAppointments != nil || f.WhatsAppMessages != domain.TrialWhatsAppMessages || f.AssistantMessages != domain.TrialAssistantMessages || f.PoweredByBooka {
+		t.Fatalf("demo features = %+v %v", f, err)
+	}
+	if _, err := svc.ChangePlan(ctx, admin, biz, "solo"); err != nil {
+		t.Fatal(err)
+	}
+	if f, err = svc.FeaturesOf(ctx, biz); err != nil || f.AssistantMessages != 250 || f.WhatsAppMessages != 500 || f.PoweredByBooka {
+		t.Fatalf("solo features = %+v %v", f, err)
+	}
+	if f, err = svc.FeaturesOf(ctx, uuid.Must(uuid.NewV7())); err != nil || f.AssistantMessages != domain.TrialAssistantMessages {
+		t.Fatalf("no subscription = %+v %v", f, err)
 	}
 }

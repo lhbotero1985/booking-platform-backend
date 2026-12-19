@@ -407,6 +407,36 @@ func (t *tx) DeactivateProfilesOf(_ context.Context, userID uuid.UUID, now time.
 	return out, nil
 }
 
+// DeactivateProfessionalsBeyond implements application.Tx (phase PG).
+func (t *tx) DeactivateProfessionalsBeyond(_ context.Context, businessID, ownerID uuid.UUID, keep int, now time.Time) ([]uuid.UUID, error) {
+	var active []domain.Professional
+	for _, p := range t.profs {
+		if p.BusinessID == businessID && p.Status == domain.StatusActive {
+			active = append(active, p)
+		}
+	}
+	sort.Slice(active, func(i, j int) bool {
+		a, b := active[i], active[j]
+		if (a.UserID == ownerID) != (b.UserID == ownerID) {
+			return a.UserID == ownerID
+		}
+		if !a.CreatedAt.Equal(b.CreatedAt) {
+			return a.CreatedAt.Before(b.CreatedAt)
+		}
+		return a.ID.String() < b.ID.String()
+	})
+	var out []uuid.UUID
+	for i, p := range active {
+		if i < keep {
+			continue
+		}
+		p.Status, p.UpdatedAt = domain.StatusInactive, now
+		t.profs[p.ID] = p
+		out = append(out, p.ID)
+	}
+	return out, nil
+}
+
 // SetPhoto implements application.Tx.
 func (t *tx) SetPhoto(_ context.Context, businessID, id uuid.UUID, key string, now time.Time) error {
 	p, ok := t.profs[id]

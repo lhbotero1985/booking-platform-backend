@@ -35,11 +35,11 @@ ON CONFLICT (business_id) DO UPDATE SET
 SELECT * FROM assistant_contacts WHERE business_id = $1 AND phone = $2 FOR UPDATE;
 
 -- name: UpsertContact :exec
-INSERT INTO assistant_contacts (business_id, phone, notice_version, notice_sent_at, opted_out_at, created_at)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO assistant_contacts (business_id, phone, notice_version, notice_sent_at, opted_out_at, created_at, limit_reply_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 ON CONFLICT (business_id, phone) DO UPDATE SET
     notice_version = EXCLUDED.notice_version, notice_sent_at = EXCLUDED.notice_sent_at,
-    opted_out_at = EXCLUDED.opted_out_at;
+    opted_out_at = EXCLUDED.opted_out_at, limit_reply_at = EXCLUDED.limit_reply_at;
 
 -- name: OpenConversationForUpdate :one
 SELECT * FROM assistant_conversations
@@ -167,9 +167,10 @@ WHERE m.business_id = $1 AND c.customer_phone = $2 AND m.direction = 'IN' AND m.
 
 -- name: AddUsage :exec
 INSERT INTO assistant_usage AS u (business_id, month, replies, failures, tool_calls, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
-                                  transcriptions, audio_seconds)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+                                  transcriptions, audio_seconds, messages)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 ON CONFLICT (business_id, month) DO UPDATE SET
+    messages = u.messages + EXCLUDED.messages,
     transcriptions = u.transcriptions + EXCLUDED.transcriptions,
     audio_seconds = u.audio_seconds + EXCLUDED.audio_seconds,
     replies = u.replies + EXCLUDED.replies,
@@ -179,6 +180,18 @@ ON CONFLICT (business_id, month) DO UPDATE SET
     output_tokens = u.output_tokens + EXCLUDED.output_tokens,
     cache_read_tokens = u.cache_read_tokens + EXCLUDED.cache_read_tokens,
     cache_write_tokens = u.cache_write_tokens + EXCLUDED.cache_write_tokens;
+
+-- Caps of the plan (phase PG).
+-- name: UsageMessages :one
+SELECT COALESCE((SELECT messages FROM assistant_usage WHERE business_id = $1 AND month = $2), 0)::integer;
+
+-- name: ClaimLimitNotice :execrows
+INSERT INTO assistant_usage AS u (business_id, month, limit_notified_at) VALUES ($1, $2, $3)
+ON CONFLICT (business_id, month) DO UPDATE SET limit_notified_at = EXCLUDED.limit_notified_at
+WHERE u.limit_notified_at IS NULL;
+
+-- name: FreeLimitNotice :exec
+UPDATE assistant_usage SET limit_notified_at = NULL WHERE business_id = $1 AND month = $2 AND limit_notified_at = $3;
 
 -- Proposals (BOT3).
 -- name: InsertProposal :exec

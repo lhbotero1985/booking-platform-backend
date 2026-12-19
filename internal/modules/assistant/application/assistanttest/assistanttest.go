@@ -34,6 +34,7 @@ type Store struct {
 	Audits        []*audit.Entry
 	Jobs          []Job
 	Usage         map[string]application.Usage // key: business|2006-01
+	LimitNotices  map[string]time.Time         // key: business|2006-01 (phase PG)
 	Proposals     map[uuid.UUID]domain.Proposal
 	// Credentials are the sealed Meta credentials of the businesses (BOT7 M4).
 	Credentials map[uuid.UUID]application.MetaCredentials
@@ -43,7 +44,7 @@ type Store struct {
 func NewStore() *Store {
 	return &Store{
 		Channels: map[uuid.UUID]domain.Channel{}, Contacts: map[string]domain.Contact{},
-		Conversations: map[uuid.UUID]domain.Conversation{}, Usage: map[string]application.Usage{},
+		Conversations: map[uuid.UUID]domain.Conversation{}, Usage: map[string]application.Usage{}, LimitNotices: map[string]time.Time{},
 		Proposals: map[uuid.UUID]domain.Proposal{}, Credentials: map[uuid.UUID]application.MetaCredentials{},
 	}
 }

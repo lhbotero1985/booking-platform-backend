@@ -2827,3 +2827,46 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - **Sigue:** frontend del panel Meta en QA → Embedded Signup con ese número → prueba de ida y
   vuelta; revisar la aprobación de las 5 plantillas de la cuenta real; probar notificaciones con
   `WHATSAPP_PROVIDER=meta` en QA.
+
+## 2026-12-18 · PG · PG-B1 + PG-B5 — Plan Booka Gratis y lo que incluye cada plan
+
+- **Estado:** ✅ en `feature/pg-b1-free-plan` (aprobado: «Sí, arranca con PG-B1 y PG-B5»).
+- **Hecho:** migración 00066 (columnas de lo que incluye cada plan, plan `gratis`, precios 0 solo
+  para él); dominio `Features`/`FeaturesOf`/`Free`; el administrador edita los campos nuevos;
+  Gratis no se compra ni se asigna (409 `PLAN_NOT_PURCHASABLE`); contrato
+  `subscriptions.PlanFeatures`; `poweredByBooka` en `GET /api/v1/businesses/{slug}` (esquema
+  `PublicBusinessDetail`). ADR-0042. Incluye el plan `docs/plan/free-plan.md`.
+- **Cambio de comportamiento:** un precio 0 en un plan pago se rechaza tras leer el plan (antes en
+  la validación inicial); el código sigue siendo `INVALID_PRICE`.
+- **DEV:** 00066 aplicada, revertida y reaplicada; planes verificados.
+- **Sigue:** PR a `qa` (requiere autorización); el frontend puede empezar PG1; luego PG-B4 (sin
+  WhatsApp y asistente según el plan).
+
+## 2026-12-18 · PG · Topes por plan, PG-B4, PG-B2, PG-B3 y PG-B6 — Booka Gratis completo
+
+- **Estado:** ✅ en `feature/pg-b1-free-plan` (aprobado: «sí, apruebo esos topes, impleméntalos
+  pero implementa Booka Gratis»). Sin PR ni despliegue. No aprobados y **no hechos**: el cambio a
+  Haiku y la guarda «solo horas reales».
+- **Topes (commits 4f4960c, 450ffc6):** mensajes del asistente y avisos de WhatsApp al mes por
+  plan (Solo 250/500, Pro 400/1.200, Premium 550/2.000, Gratis 0/0). El tope de WhatsApp de un
+  negocio sale de su plan si la plataforma no le fijó uno.
+- **PG-B4 (0f8f88d):** el asistente cuenta mensajes (nota de voz: 1 por 30 s), en Gratis guarda
+  silencio, al llegar al tope responde una vez al cliente y avisa una vez al dueño; 409
+  `PLAN_FEATURE_UNAVAILABLE`; `AssistantChannel.plan`. Migración 00067.
+- **PG-B2 (b79b384):** tope de citas en línea al mes en la zona del negocio, contado en la
+  transacción de la reserva con bloqueo por negocio; 409 `PLAN_APPOINTMENT_LIMIT`;
+  `SubscriptionSummary.usage`; `acceptingBookings`/`bookingsClosedReason` en lo público. 00068.
+- **PG-B3 (eba0de2, aa68968):** el fin de la demo, la renovación fallida y el plan cancelado bajan
+  a Gratis (`ACTIVE` + `gratis`), sin purga ni aviso de borrado; profesionales que no caben →
+  `INACTIVE` (queda el del dueño o el más antiguo), auditados, sin perder citas; segundo negocio
+  en Gratis; tercer negocio 409 mientras otro siga en Gratis; métrica `FREE` (00069) y `free` en
+  el snapshot; Booka Clínica fuera de Gratis. Comando `api admin convert-to-free [--apply]`
+  (en seco por defecto; **no ejecutado en PROD**). **Error encontrado por la prueba en
+  PostgreSQL:** `owner_id` no se leía de la base (el ajuste conservaba al más antiguo en vez del
+  dueño); corregido.
+- **PG-B6 (31afb93):** último acceso de los miembros por negocio (identity lo informa al
+  autenticar, máx. una vez por hora), aviso `INACTIVE` a los 6 meses, archivo a los 12 (≥ 30 días
+  tras el aviso; deja de estar `entitled`), recuperación al entrar un miembro. 00070.
+- **DEV:** 00067–00070 aplicadas, revertidas y reaplicadas; `convert-to-free` en seco: 0 negocios.
+- **Pendiente:** textos de los correos (P77), regla del tercer negocio (P76), contrato con el
+  frontend (P78), comando en PROD (P79). PR a `qa` con autorización.

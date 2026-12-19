@@ -120,6 +120,13 @@ func (t *txStore) DeactivateProfilesOf(ctx context.Context, userID uuid.UUID, no
 	return out, nil
 }
 
+// DeactivateProfessionalsBeyond implements application.Tx (phase PG).
+func (t *txStore) DeactivateProfessionalsBeyond(ctx context.Context, businessID, ownerID uuid.UUID, keep int, now time.Time) ([]uuid.UUID, error) {
+	return t.q.DeactivateProfessionalsBeyond(ctx, sqlcgen.DeactivateProfessionalsBeyondParams{
+		UpdatedAt: now, BusinessID: businessID, OwnerID: ownerID, Keep: int32(keep), //nolint:gosec // a plan's small limit
+	})
+}
+
 // SetPhoto implements application.Tx ("" removes it).
 func (t *txStore) SetPhoto(ctx context.Context, businessID, id uuid.UUID, key string, now time.Time) error {
 	var k *string

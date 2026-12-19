@@ -107,6 +107,5 @@ func (s *Subscription) EndPaused(now time.Time) bool {
 	return true
 }
 
-func (s *Subscription) expire(at time.Time) {
-	s.Status, s.ExpiredAt, s.NextChargeAt, s.CancelAtPeriodEnd, s.UpdatedAt = StatusExpired, &at, nil, false, at
-}
+// expire ends the paid plan at `at`: the business goes down to Booka Gratis (phase PG).
+func (s *Subscription) expire(at time.Time) { s.DowngradeToFree(at) }

@@ -2,7 +2,6 @@ package application_test
 
 import (
 	"context"
-	"errors"
 	"testing"
 	"time"
 
@@ -110,7 +109,8 @@ func TestRenewalFailsAndExpires(t *testing.T) {
 	if n := notices(e, application.NoticePaymentFailed); len(n) != 1 || !n[0].Date.Equal(now.Add(24*time.Hour)) {
 		t.Errorf("payment failed notices = %+v", n)
 	}
-	// Retries a day apart (one fails with a network error); the third expires it.
+	// Retries a day apart (one fails with a network error); after the third it goes down to Booka
+	// Gratis (phase PG).
 	for day := 1; day <= 3; day++ {
 		e.clk.Set(now.Add(time.Duration(day) * 24 * time.Hour))
 		if err := e.svc.RunBilling(ctx); err != nil {
@@ -118,11 +118,11 @@ func TestRenewalFailsAndExpires(t *testing.T) {
 		}
 	}
 	sub, _ = e.st.Get(e.biz)
-	if sub.Status != domain.StatusExpired || len(charged) != 4 {
-		t.Fatalf("after the retries: %s, %d charges", sub.Status, len(charged))
+	if !sub.OnFree() || len(charged) != 4 {
+		t.Fatalf("after the retries: %s %s, %d charges", sub.Status, sub.PlanKey, len(charged))
 	}
-	if ok, _ := e.svc.Entitled(ctx, e.biz); ok {
-		t.Error("an expired subscription is not visible")
+	if ok, _ := e.svc.Entitled(ctx, e.biz); !ok {
+		t.Error("a business on Booka Gratis stays visible")
 	}
 	if len(notices(e, application.NoticePaymentFailed)) != 3 || len(notices(e, application.NoticeExpired)) != 1 {
 		t.Errorf("notices = %+v", e.st.Notices)
@@ -172,8 +172,9 @@ func TestRenewalCreditAndNoCard(t *testing.T) {
 	}
 }
 
-// The demo ending, the deletion ahead (7 days at least) and the deletion.
-func TestNoticesAndRetention(t *testing.T) {
+// The demo ending notice; the demo goes down to Booka Gratis (phase PG, PG-B3) and nothing is
+// deleted afterwards, nor a business left EXPIRED or pending payment before the phase.
+func TestNoticesAndNoDeletion(t *testing.T) {
 	ctx := context.Background()
 	e := newPayEnv(t, true)
 	p := &purger{st: e.st}
@@ -194,93 +195,32 @@ func TestNoticesAndRetention(t *testing.T) {
 	if n := notices(e, application.NoticeTrialEnding); len(n) != 1 || !n[0].Date.Equal(trialEnd) {
 		t.Fatalf("trial notices = %+v", n)
 	}
-	// The demo expires (the hourly expiry): EXPIRED notice.
+	// The demo ends (the hourly job): Booka Gratis, visible, the owners told.
 	e.clk.Set(trialEnd.Add(time.Hour))
 	if n, err := e.svc.ExpireDueTrials(ctx); n != 1 || err != nil {
 		t.Fatalf("expire: %d %v", n, err)
 	}
+	if sub, _ := e.st.Get(e.biz); !sub.OnFree() || sub.TrialEndsAt != nil || sub.ExpiredAt != nil {
+		t.Fatalf("after the demo: %+v", sub)
+	}
+	if ok, _ := e.svc.Entitled(ctx, e.biz); !ok {
+		t.Error("a business on Booka Gratis stays visible")
+	}
 	if len(notices(e, application.NoticeExpired)) != 1 {
-		t.Error("the expiry must notice the owners")
+		t.Error("the end of the demo must notice the owners")
 	}
-	expiredAt := trialEnd.Add(time.Hour)
-	// 23 days later: the deletion notice (for day 30); nothing deleted yet.
-	e.clk.Set(expiredAt.Add(23 * 24 * time.Hour))
-	if err := e.svc.RunBilling(ctx); err != nil {
-		t.Fatal(err)
+	// Legacy rows: one EXPIRED long ago, one pending payment.
+	legacy, pending := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	long := trialEnd.Add(-90 * 24 * time.Hour)
+	e.st.Set(domain.Subscription{BusinessID: legacy, Status: domain.StatusExpired, ExpiredAt: &long, CreatedAt: long, UpdatedAt: long})
+	e.st.Set(domain.Subscription{BusinessID: pending, Status: domain.StatusPendingPayment, CreatedAt: long, UpdatedAt: long})
+	for _, d := range []time.Duration{23, 31, 90} {
+		e.clk.Set(trialEnd.Add(d * 24 * time.Hour))
+		if err := e.svc.RunBilling(ctx); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if n := notices(e, application.NoticeDeletionWarning); len(n) != 1 || !n[0].Date.Equal(expiredAt.Add(domain.RetentionPeriod)) {
-		t.Fatalf("deletion notices = %+v", n)
-	}
-	e.clk.Set(expiredAt.Add(domain.RetentionPeriod - time.Minute))
-	_ = e.svc.RunBilling(ctx)
-	if len(p.purged) != 0 {
-		t.Fatal("deleted before the deadline")
-	}
-	// Day 30: deleted, audited, the images removed.
-	e.clk.Set(expiredAt.Add(domain.RetentionPeriod + time.Minute))
-	if err := e.svc.RunBilling(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if len(p.purged) != 1 || p.purged[0] != e.biz || len(p.files) != 1 || countActions(e.st.AuditActions(), application.AuditPurged) != 1 {
-		t.Fatalf("purged %v files %v audit %v", p.purged, p.files, e.st.AuditActions())
-	}
-	// The real deletion removes the subscription with the business: nothing is due any more.
-	e.st.Purge(e.biz)
-	if err := e.svc.RunBilling(ctx); err != nil || len(p.purged) != 1 {
-		t.Errorf("after the deletion: %v %v", err, p.purged)
-	}
-}
-
-// A business noticed late (it expired long ago) gets the full 7 days; one that pays in between
-// is not deleted; a failing deletion is reported and retried.
-func TestRetentionSafety(t *testing.T) {
-	ctx := context.Background()
-	e := newPayEnv(t, false) // pending payment since now
-	p := &purger{st: e.st}
-	e.svc.SetPurger(p)
-	sub, _ := e.st.Get(e.biz)
-	late := sub.CreatedAt.Add(90 * 24 * time.Hour)
-	e.clk.Set(late)
-	if err := e.svc.RunBilling(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if len(p.purged) != 0 {
-		t.Fatal("deleted without 7 days of notice")
-	}
-	if n := notices(e, application.NoticeDeletionWarning); len(n) != 1 || !n[0].Date.Equal(late.Add(domain.DeletionNoticeLead)) {
-		t.Fatalf("late notice = %+v", n)
-	}
-	// It pays meanwhile: nothing is deleted.
-	res, err := e.svc.Checkout(ctx, e.owner, e.biz, application.CheckoutInput{Plan: "solo", Period: "MONTHLY"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := e.event(t, "evt-late", res.Payment, domain.PaymentApproved, nil); err != nil {
-		t.Fatal(err)
-	}
-	e.clk.Set(late.Add(8 * 24 * time.Hour))
-	if err := e.svc.RunBilling(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if len(p.purged) != 0 {
-		t.Error("a business that paid must not be deleted")
-	}
-	if sub, _ := e.st.Get(e.biz); sub.DeletionNoticeAt != nil {
-		t.Error("paying clears the deletion notice")
-	}
-
-	// A failing deletion is reported (the job retries) and nothing is half done.
-	e2 := newPayEnv(t, false)
-	bad := &purger{st: e2.st, err: errors.New("fk violation")}
-	e2.svc.SetPurger(bad)
-	s2, _ := e2.st.Get(e2.biz)
-	e2.clk.Set(s2.CreatedAt.Add(24 * 24 * time.Hour))
-	_ = e2.svc.RunBilling(ctx)
-	e2.clk.Set(s2.CreatedAt.Add(40 * 24 * time.Hour))
-	if err := e2.svc.RunBilling(ctx); err == nil || len(bad.files) != 0 {
-		t.Errorf("failing deletion: %v, files %v", err, bad.files)
-	}
-	if _, ok := e2.st.Get(e2.biz); !ok || countActions(e2.st.AuditActions(), application.AuditPurged) != 0 {
-		t.Error("a failed deletion must roll back")
+	if len(notices(e, application.NoticeDeletionWarning)) != 0 || len(p.purged) != 0 || countActions(e.st.AuditActions(), application.AuditPurged) != 0 {
+		t.Fatalf("deletion notices %+v, purged %v", notices(e, application.NoticeDeletionWarning), p.purged)
 	}
 }

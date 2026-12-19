@@ -34,7 +34,8 @@ func (b AssistantBooking) Book(ctx context.Context, r application.BookingRequest
 		return uuid.Nil, errors.Join(application.ErrSlotTaken, err)
 	case errors.Is(err, schedapp.ErrTooManyActiveAppointments):
 		return uuid.Nil, errors.Join(application.ErrTooManyAppointments, err)
-	case errors.Is(err, schedapp.ErrNotFound), errors.Is(err, scheddomain.ErrOutsideBookingWindow):
+	case errors.Is(err, schedapp.ErrNotFound), errors.Is(err, scheddomain.ErrOutsideBookingWindow),
+		errors.Is(err, schedapp.ErrPlanAppointmentLimit):
 		return uuid.Nil, errors.Join(application.ErrNotBookable, err)
 	case errors.Is(err, schedapp.ErrInvalidCustomer):
 		return uuid.Nil, errors.Join(application.ErrInvalidName, err)

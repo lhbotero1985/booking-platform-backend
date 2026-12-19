@@ -149,11 +149,19 @@ func (s *Service) ProcessConversation(ctx context.Context, businessID, conversat
 	} else if err != nil {
 		return err
 	}
-	if err := s.transcribeReceived(ctx, businessID, conversationID, info); err != nil {
+	q, err := s.quota(ctx, businessID)
+	if err != nil {
+		return err
+	}
+	if q.off {
+		info.Open = false // Booka Gratis: no answers at all (decision B4)
+	}
+	if err := s.transcribeReceived(ctx, businessID, conversationID, info, q.capped); err != nil {
 		return err
 	}
 	now := s.clock.Now()
 	var ask *modelTurn
+	notifyLimit := false
 	err = s.store.WithinTx(ctx, func(tx Tx) error {
 		conv, err := tx.ConversationForUpdate(ctx, businessID, conversationID)
 		if errors.Is(err, ErrNotFound) {
@@ -200,7 +208,7 @@ func (s *Service) ProcessConversation(ctx context.Context, businessID, conversat
 			return r, true
 		}
 		before := conv.Status
-		replies, wantsModel := s.turn(&conv, &contact, msgs, info, now, s.model != nil, accept)
+		replies, wantsModel := s.turn(&conv, &contact, msgs, info, now, s.model != nil, q.capped, accept)
 		if propErr != nil {
 			return propErr
 		}
@@ -208,6 +216,14 @@ func (s *Service) ProcessConversation(ctx context.Context, businessID, conversat
 			if err := tx.QueueHandoffNotice(ctx, businessID, conv.ID); err != nil {
 				return err
 			}
+		}
+		if wantsModel && q.capped {
+			wantsModel = false
+			more, claimed, err := s.capReached(ctx, tx, businessID, &contact, info, now)
+			if err != nil {
+				return err
+			}
+			replies, notifyLimit = append(replies, more...), claimed
 		}
 		if wantsModel {
 			n, err := tx.CountInboundSince(ctx, businessID, conv.CustomerPhone, now.Add(-time.Hour))
@@ -220,6 +236,13 @@ func (s *Service) ProcessConversation(ctx context.Context, businessID, conversat
 			} else {
 				conv.BusyUntil = now.Add(busyLease).Truncate(time.Microsecond) // as stored
 				ask = &modelTurn{conv: conv, info: info, until: conv.BusyUntil}
+				units := 0
+				for _, m := range msgs {
+					units += domain.MessageUnits(m)
+				}
+				if err := tx.AddUsage(ctx, businessID, monthOf(now), Usage{Messages: units}); err != nil {
+					return err
+				}
 			}
 		}
 		if err := tx.SaveContact(ctx, contact); err != nil {
@@ -230,8 +253,14 @@ func (s *Service) ProcessConversation(ctx context.Context, businessID, conversat
 		}
 		return s.insertReplies(ctx, tx, conv, replies, now)
 	})
-	if err != nil || ask == nil {
+	if err != nil {
 		return err
+	}
+	if notifyLimit {
+		s.notifyLimit(ctx, businessID, info, q.limit, now)
+	}
+	if ask == nil {
+		return nil
 	}
 	return s.answerWithModel(ctx, *ask)
 }
@@ -390,7 +419,7 @@ func (s *Service) runModel(ctx context.Context, t modelTurn) (domain.Reply, mode
 // turn decides the replies to msgs and updates the conversation and the contact. With chat (a
 // model is configured) free text is left to the model: wantsModel, after the replies. The last
 // proposal button of the messages is answered by accept (BOT3), after the privacy notice.
-func (s *Service) turn(conv *domain.Conversation, contact *domain.Contact, msgs []domain.Message, info BusinessInfo, now time.Time, chat bool,
+func (s *Service) turn(conv *domain.Conversation, contact *domain.Contact, msgs []domain.Message, info BusinessInfo, now time.Time, chat, capped bool,
 	accept func(button string) (domain.Reply, bool),
 ) (replies []domain.Reply, wantsModel bool) {
 	intents := make([]domain.Intent, 0, len(msgs))
@@ -451,8 +480,8 @@ func (s *Service) turn(conv *domain.Conversation, contact *domain.Contact, msgs 
 		conv.HandOff(now)
 		last = domain.IntentHuman
 	}
-	if chat && last == domain.IntentChat {
-		return out, true
+	if chat && (last == domain.IntentChat || (capped && lastMsg.Kind == domain.KindAudio)) {
+		return out, true // capped: the caller answers with the booking link instead of the model
 	}
 	if last == domain.IntentUnsupported && lastMsg.Kind == domain.KindAudio {
 		out = append(out, domain.AudioReply(lastMsg.Transcript))

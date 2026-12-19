@@ -33,14 +33,18 @@ type Payment struct {
 }
 
 type Plan struct {
-	Key               string
-	Name              string
-	MaxProfessionals  *int32
-	MonthlyPriceMinor int64
-	AnnualPriceMinor  int64
-	Currency          string
-	SortOrder         int32
-	Active            bool
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
+	Key                 string
+	Name                string
+	MaxProfessionals    *int32
+	MonthlyPriceMinor   int64
+	AnnualPriceMinor    int64
+	Currency            string
+	SortOrder           int32
+	Active              bool
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
+	MonthlyAppointments *int32
+	WhatsappMessages    int32
+	AssistantMessages   int32
+	PoweredByBooka      bool
 }
