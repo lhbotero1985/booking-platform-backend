@@ -658,7 +658,7 @@ aparecieron más o menos cada hora), Evolution **no reconecta** y además **no a
 - **Profesionales al bajar a Gratis:** queda el perfil del dueño (quien creó el negocio) o, si no
   tiene, el más antiguo; los demás `INACTIVE`, con sus citas.
 - **Tercer negocio:** bloqueado mientras otro negocio del dueño (no el de su demo) siga en Gratis
-  (P76, decisión de Claude a confirmar).
+  (P76, confirmada por el usuario el 2026-12-18).
 - **Inactividad:** el acceso de un miembro se registra al autenticar (máx. una vez por hora por
   cuenta y proceso); el archivo exige 12 meses sin acceso y 30 días desde el aviso; archivar =
   no `entitled` (misma regla que ya oculta negocios de la búsqueda y su página).
