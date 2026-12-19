@@ -39,3 +39,31 @@ func (s *Service) DeactivateProfilesOf(ctx context.Context, userID uuid.UUID) (i
 	})
 	return n, err
 }
+
+// AuditProfessionalDeactivatedByPlan is audited for each profile a smaller plan made inactive
+// (phase PG, PG-B3).
+const AuditProfessionalDeactivatedByPlan = "professional.deactivated_by_plan"
+
+// FitProfessionals implements the professionals contract PlanFitter (phase PG, PG-B3): the
+// business went down to a plan of keep professionals (Booka Gratis: 1). No authorization: the
+// subscriptions module calls it inside its transaction (ctx).
+func (s *Service) FitProfessionals(ctx context.Context, businessID, ownerID uuid.UUID, keep int) (int, error) {
+	n := 0
+	err := s.store.WithinTx(ctx, func(ctx context.Context, tx Tx) error {
+		now := s.clock.Now()
+		ids, err := tx.DeactivateProfessionalsBeyond(ctx, businessID, ownerID, keep, now)
+		if err != nil {
+			return err
+		}
+		n = len(ids)
+		for _, id := range ids {
+			e := audit.New(ctx, now, AuditProfessionalDeactivatedByPlan, audit.Success).Business(businessID).
+				Resource("professional", id.String())
+			if err := tx.AppendAudit(ctx, e); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return n, err
+}

@@ -2,10 +2,10 @@ package application
 
 // Billing run (phase 11B, task 11B.3, ADR-0025, decisions of the user 2026-11-28): every hour the
 // worker renews the paid periods that ended (the card is charged; a failure leaves the
-// subscription PAST_DUE and it is retried once a day, 3 times, then it expires), notices the
-// owners (demo ending, charge failed, expired, deletion ahead) and deletes the businesses whose
-// retention ended (30 days after expiring or, never paid, after their creation; 7 days after the
-// notice at least).
+// subscription PAST_DUE and it is retried once a day, 3 times) and notices the owners (demo
+// ending, charge failed, plan ended). Phase PG (ADR-0042): a plan that ends goes down to Booka
+// Gratis and nothing is deleted 30 days later anymore (no deletion notices nor purges; only an
+// account deletion purges its business, PurgeOwnedBusiness).
 
 import (
 	"context"
@@ -107,18 +107,7 @@ func (s *Service) RunBilling(ctx context.Context) error {
 			errs = append(errs, fmt.Errorf("renew %s: %w", id, err))
 		}
 	}
-	errs = append(errs, s.trialNotices(ctx), s.deletionNotices(ctx))
-	if s.purger != nil {
-		ids, err := s.batch(ctx, func(ctx context.Context, tx Tx) ([]uuid.UUID, error) {
-			return tx.PurgesDue(ctx, s.clock.Now().Add(-domain.RetentionPeriod), billingBatch)
-		})
-		errs = append(errs, err)
-		for _, id := range ids {
-			if err := s.purge(ctx, id); err != nil {
-				errs = append(errs, fmt.Errorf("purge %s: %w", id, err))
-			}
-		}
-	}
+	errs = append(errs, s.trialNotices(ctx), s.inactivity(ctx))
 	return errors.Join(errs...)
 }
 
@@ -155,7 +144,10 @@ func (s *Service) renew(ctx context.Context, businessID uuid.UUID) error {
 		}
 		// The owner canceled the renewal (ADR-0026) or paused the business (ADR-0029): the plan
 		// ends, no charge.
-		reason := ""
+		reason, ends := "", now
+		if sub.PeriodEnd != nil && sub.PeriodEnd.Before(now) {
+			ends = *sub.PeriodEnd
+		}
 		switch {
 		case sub.EndCanceled(now):
 			reason = "renewal_canceled"
@@ -167,10 +159,13 @@ func (s *Service) renew(ctx context.Context, businessID uuid.UUID) error {
 				return err
 			}
 			if err := tx.AppendAudit(ctx, audit.New(ctx, now, AuditExpired, audit.Success).Business(businessID).
-				Resource("subscription", businessID.String()).Meta("reason", reason).Meta("source", "job")); err != nil {
+				Resource("subscription", businessID.String()).Meta("reason", reason).Meta("source", "job").Meta("plan", domain.FreePlanKey)); err != nil {
 				return err
 			}
-			return tx.EnqueueNotice(ctx, Notice{BusinessID: businessID, Kind: NoticeExpired, Date: *sub.ExpiredAt})
+			if err := s.fitFree(ctx, tx, sub); err != nil {
+				return err
+			}
+			return tx.EnqueueNotice(ctx, Notice{BusinessID: businessID, Kind: NoticeExpired, Date: ends})
 		}
 		plan, err := tx.PlanByKey(ctx, sub.PlanKey, false)
 		if err != nil {
@@ -272,8 +267,11 @@ func (s *Service) chargeFailed(ctx context.Context, tx Tx, sub *domain.Subscript
 		return err
 	}
 	action, notice := AuditPastDue, Notice{BusinessID: sub.BusinessID, Kind: NoticePaymentFailed}
-	if expired {
+	if expired { // down to Booka Gratis (phase PG)
 		action, notice.Kind, notice.Date = AuditExpired, NoticeExpired, now
+		if err := s.fitFree(ctx, tx, *sub); err != nil {
+			return err
+		}
 	} else {
 		notice.Date = *sub.NextChargeAt
 	}
@@ -311,76 +309,6 @@ func (s *Service) trialNotices(ctx context.Context) error {
 		}
 		return nil
 	})
-}
-
-// deletionNotices notices the owners whose data is deleted within DeletionNoticeLead (once).
-func (s *Service) deletionNotices(ctx context.Context) error {
-	return s.store.WithinTx(ctx, func(ctx context.Context, tx Tx) error {
-		now := s.clock.Now()
-		ids, err := tx.DeletionNoticesDue(ctx, now.Add(domain.DeletionNoticeLead-domain.RetentionPeriod), billingBatch)
-		if err != nil {
-			return err
-		}
-		for _, id := range ids {
-			sub, err := tx.SubscriptionByBusiness(ctx, id, true)
-			if err != nil {
-				return err
-			}
-			deadline := sub.RetentionDeadline()
-			if deadline == nil || sub.DeletionNoticeAt != nil {
-				continue
-			}
-			// At least DeletionNoticeLead between the notice and the deletion.
-			if earliest := now.Add(domain.DeletionNoticeLead); deadline.Before(earliest) {
-				deadline = &earliest
-			}
-			sub.DeletionNoticeAt, sub.UpdatedAt = &now, now
-			if err := tx.UpdateSubscription(ctx, sub); err != nil {
-				return err
-			}
-			if err := tx.EnqueueNotice(ctx, Notice{BusinessID: id, Kind: NoticeDeletionWarning, Date: *deadline}); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-}
-
-// purge deletes one business whose retention ended and whose owners were noticed at least
-// DeletionNoticeLead before. Irreversible: only the audit log remains.
-func (s *Service) purge(ctx context.Context, businessID uuid.UUID) error {
-	purged := false
-	err := s.store.WithinTx(ctx, func(ctx context.Context, tx Tx) error {
-		sub, err := tx.SubscriptionByBusiness(ctx, businessID, true)
-		if errors.Is(err, ErrNotFound) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		subs := []domain.Subscription{sub}
-		if err := markClinical(ctx, tx, subs); err != nil {
-			return err
-		}
-		now := s.clock.Now()
-		deadline := subs[0].RetentionDeadline()
-		if deadline == nil || deadline.After(now) || sub.DeletionNoticeAt == nil || sub.DeletionNoticeAt.Add(domain.DeletionNoticeLead).After(now) {
-			return nil
-		}
-		if err := tx.AppendAudit(ctx, audit.New(ctx, now, AuditPurged, audit.Success).Business(businessID).
-			Resource("business", businessID.String()).Meta("status", string(sub.Status)).Meta("source", "job")); err != nil {
-			return err
-		}
-		if err := tx.RecordPurge(ctx, businessID, sub.Status, now); err != nil {
-			return err
-		}
-		purged = true
-		return s.purger.PurgeBusiness(ctx, businessID)
-	})
-	if err != nil || !purged {
-		return err
-	}
-	return s.purger.DeleteFiles(ctx, businessID)
 }
 
 // PurgeOwnedBusiness deletes now a business whose only OWNER's account was deleted (ADR-0029,

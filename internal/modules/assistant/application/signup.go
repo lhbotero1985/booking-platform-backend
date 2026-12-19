@@ -92,6 +92,9 @@ func (s *Service) ConnectMeta(ctx context.Context, p identity.Principal, busines
 	if !s.signupAvailable() {
 		return ChannelView{}, ErrLinkUnavailable
 	}
+	if err := s.planAllows(ctx, businessID); err != nil {
+		return ChannelView{}, err
+	}
 	if _, err := s.biz.BusinessInfo(ctx, businessID); err != nil {
 		return ChannelView{}, err
 	}

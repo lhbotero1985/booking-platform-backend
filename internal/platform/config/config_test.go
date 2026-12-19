@@ -686,7 +686,7 @@ func TestAssistantConfig(t *testing.T) {
 	cfg, err := Load(envFrom(map[string]string{"APP_ENV": "development"}))
 	if err != nil || cfg.Assistant.Enabled || cfg.Assistant.MaxInstances != 5 ||
 		cfg.Assistant.WebhookURL != "http://booka-api:8080/webhooks/evolution/assistant" || cfg.Assistant.AnthropicAPIKey != "" ||
-		cfg.Assistant.Model != "claude-opus-5-5" || cfg.Assistant.Effort != "low" || cfg.Assistant.MaxMessagesPerHour != 30 ||
+		cfg.Assistant.Model != "claude-haiku-5-5" || cfg.Assistant.Effort != "medium" || cfg.Assistant.MaxMessagesPerHour != 30 ||
 		cfg.Assistant.OpenAIAPIKey != "" || cfg.Assistant.TranscribeModel != "gpt-transcribe" ||
 		cfg.Assistant.Provider != AssistantProviderEvolution {
 		t.Fatalf("defaults: %+v %v", cfg.Assistant, err)

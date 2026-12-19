@@ -127,6 +127,7 @@ func run() error {
 	}
 	// A confirmation or cancellation from WhatsApp (T7.5) is recorded like any other change.
 	app.LinkNotifications(schedulingReader, notificationsSvc)
+	notificationsSvc.SetPlanFeatures(subscriptionsSvc) // the WhatsApp cap of each plan (phase PG)
 	if err := notificationsworker.Register(workers, notificationsSvc); err != nil {
 		return err
 	}
@@ -142,6 +143,7 @@ func run() error {
 	if cfg.Assistant.AnthropicAPIKey != "" {
 		sched := app.NewSchedulingService(pool, identitySvc, businessesSvc, catalogSvc, professionalsSvc)
 		app.LinkNotifications(sched, notificationsSvc)
+		sched.SetPlanFeatures(subscriptionsSvc) // the online appointments of each plan (phase PG)
 		knowledge = app.AssistantKnowledge{Businesses: businessesSvc, Offer: catalogSvc, Scheduling: sched}
 		booking = app.AssistantBooking{Scheduling: sched}
 	}
@@ -151,6 +153,7 @@ func run() error {
 		return err
 	}
 	assistantSvc := app.NewAssistantService(cfg, pool, inserter, businessesSvc, identitySvc, knowledge, booking, handoffNotifier, logger)
+	assistantSvc.SetPlanFeatures(subscriptionsSvc) // the assistant messages of each plan (phase PG)
 	if err := assistantworker.Register(workers, assistantSvc); err != nil {
 		return err
 	}

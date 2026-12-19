@@ -20,10 +20,12 @@ import (
 
 // Problem codes of this module.
 const (
-	CodeDisabled      = "ASSISTANT_DISABLED"
-	CodeAlreadyLinked = "ASSISTANT_ALREADY_LINKED"
-	CodeNotLinked     = "ASSISTANT_NOT_LINKED"
-	CodeCapacity      = "ASSISTANT_CAPACITY_REACHED"
+	CodeDisabled = "ASSISTANT_DISABLED"
+	// CodePlanFeatureUnavailable: the plan of the business does not include the assistant (phase PG).
+	CodePlanFeatureUnavailable = "PLAN_FEATURE_UNAVAILABLE"
+	CodeAlreadyLinked          = "ASSISTANT_ALREADY_LINKED"
+	CodeNotLinked              = "ASSISTANT_NOT_LINKED"
+	CodeCapacity               = "ASSISTANT_CAPACITY_REACHED"
 	// CodeLinkUnavailable: with ASSISTANT_PROVIDER=meta the platform links the numbers (ADR-0041).
 	CodeLinkUnavailable = "ASSISTANT_LINK_UNAVAILABLE"
 	// CodeNumberInUse: the Meta number serves another business.
@@ -80,6 +82,15 @@ type channelDTO struct {
 	Available           bool       `json:"available"`
 	Provider            *string    `json:"provider"`
 	MetaSignup          *signupDTO `json:"metaSignup"`
+	// Plan: what the business's plan gives the assistant this month (phase PG); null without plans.
+	Plan *planDTO `json:"plan"`
+}
+
+// planDTO is the assistant's share of the plan this month.
+type planDTO struct {
+	Included        bool `json:"included"`
+	MonthlyMessages int  `json:"monthlyMessages"`
+	UsedMessages    int  `json:"usedMessages"`
 }
 
 // signupDTO is what the web needs to open Meta's Embedded Signup (FB.login with config_id).
@@ -104,6 +115,9 @@ func toDTO(v application.ChannelView) channelDTO {
 	}
 	if v.MetaSignup != nil {
 		d.MetaSignup = &signupDTO{AppID: v.MetaSignup.AppID, ConfigID: v.MetaSignup.ConfigID}
+	}
+	if v.Plan != nil {
+		d.Plan = &planDTO{Included: v.Plan.Included, MonthlyMessages: v.Plan.MonthlyMessages, UsedMessages: v.Plan.UsedMessages}
 	}
 	return d
 }
@@ -297,6 +311,8 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeWindowClosed, "WhatsApp only allows answering within 24 hours of the customer's last message"))
 	case errors.Is(err, application.ErrOptedOut):
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeCustomerOptedOut, "the customer asked not to be written"))
+	case errors.Is(err, application.ErrPlanFeatureUnavailable):
+		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodePlanFeatureUnavailable, "the plan of the business does not include the WhatsApp assistant"))
 	case errors.Is(err, application.ErrDisabled):
 		httpx.WriteProblem(w, r, httpx.NewProblem(http.StatusConflict, CodeDisabled, "the WhatsApp assistant is not available"))
 	case errors.Is(err, application.ErrAlreadyLinked):

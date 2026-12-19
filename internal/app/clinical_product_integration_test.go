@@ -25,8 +25,8 @@ import (
 )
 
 // TestClinicalProductOnPostgres (C1.5): the product is saved and read with the real SQL; its rows
-// cannot be deleted; a business that had it is neither noticed nor deleted by the retention (and
-// the database refuses to delete it), while an expired business without it still is.
+// cannot be deleted; a business that had it is never deleted, not even with its owner's account (and
+// the database refuses to delete it), while a business without it still is.
 func TestClinicalProductOnPostgres(t *testing.T) {
 	ctx := t.Context()
 	pool := migratedPool(t)
@@ -93,7 +93,7 @@ func TestClinicalProductOnPostgres(t *testing.T) {
 		t.Error("TRUNCATE accepted")
 	}
 
-	// Both expired 60 days ago: the retention deletes the plain one only.
+	// Both expired 60 days ago (legacy rows): the billing run deletes nothing anymore (phase PG).
 	if _, err := pool.Exec(ctx, `UPDATE subscriptions SET status = 'EXPIRED', expired_at = now() - interval '60 days',
 		deletion_notice_at = now() - interval '10 days' WHERE business_id = ANY($1)`, []uuid.UUID{clinic, plain}); err != nil {
 		t.Fatal(err)
@@ -101,13 +101,16 @@ func TestClinicalProductOnPostgres(t *testing.T) {
 	if err := subs.RunBilling(ctx); err != nil {
 		t.Fatal(err)
 	}
+	if n := count(t, pool, `SELECT count(*) FROM businesses WHERE id = ANY($1)`, []uuid.UUID{clinic, plain}); n != 2 {
+		t.Fatalf("businesses after the billing run = %d, want 2", n)
+	}
+	// The deletion of the owner's account deletes the plain one only.
+	if err := subs.PurgeOwnedBusiness(ctx, plain); err != nil {
+		t.Fatal(err)
+	}
 	if n := count(t, pool, `SELECT count(*) FROM businesses WHERE id = $1`, plain); n != 0 {
-		t.Error("the expired business without Booka Clínica must be deleted")
+		t.Error("the business without Booka Clínica must be deleted")
 	}
-	if n := count(t, pool, `SELECT count(*) FROM businesses WHERE id = $1`, clinic); n != 1 {
-		t.Fatal("the business with Booka Clínica must be kept")
-	}
-	// The deletion of its owner's account leaves it too.
 	if err := subs.PurgeOwnedBusiness(ctx, clinic); err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +125,7 @@ func TestClinicalProductOnPostgres(t *testing.T) {
 // TestClinicalIncludedOnPostgres (CL3): the clinical profile of a business by its types (a health
 // type first), Booka Clinical included in its demo and stored at its first use only (idempotent,
 // audited once), the row's constraint, and a clinical-type business never used is still deleted
-// by the retention.
+// with its owner's account.
 func TestClinicalIncludedOnPostgres(t *testing.T) {
 	ctx := t.Context()
 	pool := migratedPool(t)
@@ -182,7 +185,8 @@ func TestClinicalIncludedOnPostgres(t *testing.T) {
 		VALUES ($1, now(), NULL, false, now(), now())`, plain); err == nil {
 		t.Error("a row with neither grant accepted")
 	}
-	// Expired 60 days ago: the clinical-type business never used is deleted; the used one is kept.
+	// Expired 60 days ago: with the owners' accounts the clinical-type business never used is deleted;
+	// the used one is kept.
 	if _, err := pool.Exec(ctx, `UPDATE subscriptions SET status = 'EXPIRED', expired_at = now() - interval '60 days',
 		deletion_notice_at = now() - interval '10 days' WHERE business_id = ANY($1)`, []uuid.UUID{dental, unused}); err != nil {
 		t.Fatal(err)
@@ -190,11 +194,13 @@ func TestClinicalIncludedOnPostgres(t *testing.T) {
 	if st, _, _ := subs.ClinicalStatus(ctx, dental); st != "READ_ONLY" {
 		t.Errorf("expired = %q", st)
 	}
-	if err := subs.RunBilling(ctx); err != nil {
-		t.Fatal(err)
+	for _, id := range []uuid.UUID{unused, dental} { // their owners' accounts are deleted
+		if err := subs.PurgeOwnedBusiness(ctx, id); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if n := count(t, pool, `SELECT count(*) FROM businesses WHERE id = $1`, unused); n != 0 {
-		t.Error("a clinical-type business never used must be deleted by the retention")
+		t.Error("a clinical-type business never used must be deleted")
 	}
 	if n := count(t, pool, `SELECT count(*) FROM businesses WHERE id = $1`, dental); n != 1 {
 		t.Error("the business that used Booka Clinical must be kept")

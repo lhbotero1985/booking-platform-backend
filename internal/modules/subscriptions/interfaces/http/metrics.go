@@ -20,6 +20,7 @@ type planCountDTO struct {
 	Monthly  int    `json:"monthly"`
 	Annual   int    `json:"annual"`
 	Courtesy int    `json:"courtesy"`
+	Free     int    `json:"free"`
 }
 
 type recurringDTO struct {
@@ -46,6 +47,7 @@ type subscriptionsMetricsDTO struct {
 	ByStatus             map[string]int `json:"byStatus"`
 	UpToDate             int            `json:"upToDate"`
 	Courtesy             int            `json:"courtesy"`
+	Free                 int            `json:"free"`
 	TrialsEndingSoon     int            `json:"trialsEndingSoon"`
 	CancelingAtPeriodEnd int            `json:"cancelingAtPeriodEnd"`
 	InRetention          int            `json:"inRetention"`
@@ -62,7 +64,7 @@ func (h *Handler) subscriptionsMetrics(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := subscriptionsMetricsDTO{
-		AsOf: s.AsOf, Total: s.Total, ByStatus: map[string]int{}, UpToDate: s.UpToDate, Courtesy: s.Courtesy,
+		AsOf: s.AsOf, Total: s.Total, ByStatus: map[string]int{}, UpToDate: s.UpToDate, Courtesy: s.Courtesy, Free: s.Free,
 		TrialsEndingSoon: s.TrialsEndingSoon, CancelingAtPeriodEnd: s.CancelingAtPeriodEnd, InRetention: s.InRetention,
 		PurgeSoon: []purgeSoonDTO{}, ByPlan: []planCountDTO{}, Recurring: []recurringDTO{},
 	}
@@ -73,7 +75,7 @@ func (h *Handler) subscriptionsMetrics(w http.ResponseWriter, r *http.Request) {
 		out.PurgeSoon = append(out.PurgeSoon, purgeSoonDTO{BusinessID: c.BusinessID, Name: c.Name, Status: string(c.Status), PurgeAt: c.PurgeAt})
 	}
 	for _, c := range s.ByPlan {
-		out.ByPlan = append(out.ByPlan, planCountDTO{Plan: c.Key, Name: c.Name, Monthly: c.Monthly, Annual: c.Annual, Courtesy: c.Courtesy})
+		out.ByPlan = append(out.ByPlan, planCountDTO{Plan: c.Key, Name: c.Name, Monthly: c.Monthly, Annual: c.Annual, Courtesy: c.Courtesy, Free: c.Free})
 	}
 	for _, x := range s.Recurring {
 		out.Recurring = append(out.Recurring, recurringDTO{

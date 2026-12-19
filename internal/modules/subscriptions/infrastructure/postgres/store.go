@@ -56,7 +56,7 @@ func (t *txStore) InsertSubscription(ctx context.Context, s domain.Subscription)
 	}); err != nil {
 		return err
 	}
-	return t.statusChange(ctx, s.BusinessID, "", string(s.Status), s.CreatedAt)
+	return t.statusChange(ctx, s.BusinessID, "", s.MetricStatus(), s.CreatedAt)
 }
 
 // statusChange appends to the history of the metrics (ADR-0027); from "" is a creation.
@@ -112,6 +112,8 @@ func toDomain(r sqlcgen.SubscriptionByBusinessRow) (domain.Subscription, error) 
 		PlanKey: deref(r.PlanKey), PaymentToken: deref(r.PaymentToken), PaymentMethodLabel: deref(r.PaymentMethodLabel),
 		RenewalFailures: int(r.RenewalFailures), NextChargeAt: r.NextChargeAt, TrialNoticeAt: r.TrialNoticeAt,
 		DeletionNoticeAt: r.DeletionNoticeAt, CancelAtPeriodEnd: r.CancelAtPeriodEnd, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		OwnerID: r.OwnerID, LastMemberAccessAt: &r.LastMemberAccessAt, InactivityNoticeAt: r.InactivityNoticeAt,
+		ArchivedAt: r.ArchivedAt,
 	}
 	if r.BillingPeriod != nil {
 		if sub.Period, err = domain.ParsePeriod(*r.BillingPeriod); err != nil {
@@ -156,10 +158,13 @@ func (t *txStore) UpdateSubscription(ctx context.Context, s domain.Subscription)
 		return nil
 	case err != nil:
 		return err
-	case prev == string(s.Status):
+	}
+	// The history records Booka Gratis as FREE (phase PG): ACTIVE on it is not a paid plan.
+	from := domain.MetricStatusOf(domain.Status(prev.PreviousStatus), deref(prev.PreviousPlanKey))
+	if from == s.MetricStatus() {
 		return nil
 	}
-	return t.statusChange(ctx, s.BusinessID, prev, string(s.Status), s.UpdatedAt)
+	return t.statusChange(ctx, s.BusinessID, from, s.MetricStatus(), s.UpdatedAt)
 }
 
 func (t *txStore) LockOwnerTrial(ctx context.Context, ownerID uuid.UUID) error {
@@ -209,9 +214,16 @@ func (t *txStore) UpdatePlan(ctx context.Context, p domain.Plan) error {
 		n := int32(*p.MaxProfessionals) //nolint:gosec // bounded by domain.MaxPlanProfessionals
 		limit = &n
 	}
+	var appts *int32
+	if p.MonthlyAppointments != nil {
+		n := int32(*p.MonthlyAppointments) //nolint:gosec // bounded by domain.MaxMonthlyAppointments
+		appts = &n
+	}
 	err := t.q.UpdatePlan(ctx, sqlcgen.UpdatePlanParams{
 		Key: p.Key, Name: p.Name, MaxProfessionals: limit, MonthlyPriceMinor: p.MonthlyPrice,
 		AnnualPriceMinor: p.AnnualPrice, SortOrder: int32(p.SortOrder), Active: p.Active, UpdatedAt: p.UpdatedAt, //nolint:gosec // 0..1000
+		MonthlyAppointments: appts, WhatsappMessages: int32(p.WhatsAppMessages), //nolint:gosec // bounded by domain.MaxWhatsAppMessages
+		AssistantMessages: int32(p.AssistantMessages), PoweredByBooka: p.PoweredByBooka, //nolint:gosec // bounded by domain.MaxAssistantMessages
 	})
 	if db.IsUniqueViolation(err) {
 		return application.ErrPlanNameTaken
@@ -223,10 +235,16 @@ func toPlan(r sqlcgen.Plan) domain.Plan {
 	p := domain.Plan{
 		Key: r.Key, Name: r.Name, MonthlyPrice: r.MonthlyPriceMinor, AnnualPrice: r.AnnualPriceMinor,
 		Currency: r.Currency, SortOrder: int(r.SortOrder), Active: r.Active, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		WhatsAppMessages: int(r.WhatsappMessages), AssistantMessages: int(r.AssistantMessages),
+		PoweredByBooka: r.PoweredByBooka,
 	}
 	if r.MaxProfessionals != nil {
 		n := int(*r.MaxProfessionals)
 		p.MaxProfessionals = &n
+	}
+	if r.MonthlyAppointments != nil {
+		n := int(*r.MonthlyAppointments)
+		p.MonthlyAppointments = &n
 	}
 	return p
 }
@@ -237,11 +255,50 @@ func (t *txStore) ExpireDueTrials(ctx context.Context, now time.Time, limit int)
 		return nil, err
 	}
 	for _, id := range ids {
-		if err := t.statusChange(ctx, id, string(domain.StatusTrialing), string(domain.StatusExpired), now); err != nil {
+		if err := t.statusChange(ctx, id, string(domain.StatusTrialing), domain.MetricFree, now); err != nil {
 			return nil, err
 		}
 	}
 	return ids, nil
+}
+
+func (t *txStore) LegacyEndedSubscriptions(ctx context.Context) ([]uuid.UUID, error) {
+	return t.q.LegacyEndedSubscriptions(ctx)
+}
+
+func (t *txStore) InactivityNoticesDue(ctx context.Context, before time.Time, limit int) ([]uuid.UUID, error) {
+	return t.q.InactivityNoticesDue(ctx, sqlcgen.InactivityNoticesDueParams{Before: before, MaxRows: int32(limit)}) //nolint:gosec // small constant
+}
+
+func (t *txStore) MarkInactivityNotice(ctx context.Context, businessID uuid.UUID, at, before time.Time) (time.Time, bool, error) {
+	last, err := t.q.MarkInactivityNotice(ctx, sqlcgen.MarkInactivityNoticeParams{At: at, BusinessID: businessID, Before: before})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return time.Time{}, false, nil
+	}
+	return last, err == nil, err
+}
+
+func (t *txStore) ArchivesDue(ctx context.Context, before, noticedBefore time.Time, limit int) ([]uuid.UUID, error) {
+	return t.q.ArchivesDue(ctx, sqlcgen.ArchivesDueParams{NoticedBefore: noticedBefore, Before: before, MaxRows: int32(limit)}) //nolint:gosec // small constant
+}
+
+func (t *txStore) ArchiveInactive(ctx context.Context, businessID uuid.UUID, at, before, noticedBefore time.Time) (bool, error) {
+	n, err := t.q.ArchiveInactive(ctx, sqlcgen.ArchiveInactiveParams{At: at, BusinessID: businessID, NoticedBefore: noticedBefore, Before: before})
+	return n == 1, err
+}
+
+func (t *txStore) TouchMemberAccess(ctx context.Context, businessIDs []uuid.UUID, at, staleBefore time.Time) ([]uuid.UUID, error) {
+	rows, err := t.q.TouchMemberAccess(ctx, sqlcgen.TouchMemberAccessParams{At: at, BusinessIds: businessIDs, StaleBefore: staleBefore})
+	if err != nil {
+		return nil, err
+	}
+	var unarchived []uuid.UUID
+	for _, r := range rows {
+		if r.WasArchived {
+			unarchived = append(unarchived, r.BusinessID)
+		}
+	}
+	return unarchived, nil
 }
 
 func (t *txStore) AppendAudit(ctx context.Context, e *audit.Entry) error {

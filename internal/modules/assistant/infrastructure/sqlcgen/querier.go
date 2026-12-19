@@ -18,6 +18,7 @@ type Querier interface {
 	// The active channel of a Meta number (BOT7): the webhook names the number, not the business.
 	ChannelByPhoneNumberID(ctx context.Context, phoneNumberID *string) (AssistantChannel, error)
 	ChannelForUpdate(ctx context.Context, businessID uuid.UUID) (AssistantChannel, error)
+	ClaimLimitNotice(ctx context.Context, arg ClaimLimitNoticeParams) (int64, error)
 	CloseIdleConversations(ctx context.Context, arg CloseIdleConversationsParams) (int64, error)
 	CloseProposal(ctx context.Context, arg CloseProposalParams) error
 	ContactForUpdate(ctx context.Context, arg ContactForUpdateParams) (AssistantContact, error)
@@ -33,6 +34,7 @@ type Querier interface {
 	CountWaiting(ctx context.Context, businessID uuid.UUID) (int64, error)
 	CreateConversation(ctx context.Context, arg CreateConversationParams) (int64, error)
 	DeleteMetaCredentials(ctx context.Context, businessID uuid.UUID) error
+	FreeLimitNotice(ctx context.Context, arg FreeLimitNoticeParams) error
 	// The team's inbox (BOT4): conversations of the business in the given states, the most recent
 	// first, after a cursor (last_message_at, id), with their last message.
 	InboxConversations(ctx context.Context, arg InboxConversationsParams) ([]InboxConversationsRow, error)
@@ -65,6 +67,8 @@ type Querier interface {
 	UpsertChannel(ctx context.Context, arg UpsertChannelParams) error
 	UpsertContact(ctx context.Context, arg UpsertContactParams) error
 	UpsertMetaCredentials(ctx context.Context, arg UpsertMetaCredentialsParams) error
+	// Caps of the plan (phase PG).
+	UsageMessages(ctx context.Context, arg UsageMessagesParams) (int32, error)
 }
 
 var _ Querier = (*Queries)(nil)

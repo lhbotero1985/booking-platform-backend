@@ -37,7 +37,7 @@ func TestPausedBusinessNotRenewed(t *testing.T) {
 		t.Fatal(err)
 	}
 	sub, _ = e.st.Get(e.biz)
-	if len(charged) != 0 || sub.Status != domain.StatusExpired || sub.ExpiredAt == nil || !sub.ExpiredAt.Equal(end) {
+	if len(charged) != 0 || !sub.OnFree() || sub.ExpiredAt != nil {
 		t.Fatalf("paused at the end of the period: %d charges, %+v", len(charged), sub)
 	}
 	if n := notices(e, application.NoticeExpired); len(n) != 1 {
@@ -60,7 +60,7 @@ func TestEndPaused(t *testing.T) {
 	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
 	end := now.Add(-time.Hour)
 	active := domain.Subscription{Status: domain.StatusActive, PeriodEnd: &end}
-	if !active.EndPaused(now) || active.Status != domain.StatusExpired || !active.ExpiredAt.Equal(end) {
+	if !active.EndPaused(now) || !active.OnFree() || !active.UpdatedAt.Equal(now) {
 		t.Errorf("active, period over: %+v", active)
 	}
 	later := now.Add(time.Hour)
@@ -69,7 +69,7 @@ func TestEndPaused(t *testing.T) {
 		t.Errorf("period running: %+v", running)
 	}
 	pastDue := domain.Subscription{Status: domain.StatusPastDue, PeriodEnd: &end}
-	if !pastDue.EndPaused(now) || !pastDue.ExpiredAt.Equal(now) {
+	if !pastDue.EndPaused(now) || !pastDue.OnFree() {
 		t.Errorf("past due: %+v", pastDue)
 	}
 	trial := domain.Subscription{Status: domain.StatusTrialing}

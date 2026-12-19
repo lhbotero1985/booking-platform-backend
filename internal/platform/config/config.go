@@ -238,7 +238,9 @@ type Assistant struct {
 	WebhookToken string
 	WebhookURL   string
 	// BOT2 (ADR-0040): with AnthropicAPIKey (ANTHROPIC_API_KEY; secret, never logged) the free text
-	// is answered by Claude (Model, ASSISTANT_MODEL; Effort, ASSISTANT_EFFORT). Without a key the
+	// is answered by Claude (Model, ASSISTANT_MODEL, default claude-haiku-5-5; Effort,
+	// ASSISTANT_EFFORT, default medium: the user's choice of 2026-12-18 after the evaluation).
+	// Without a key the
 	// assistant keeps the menu of BOT1. MaxMessagesPerHour (ASSISTANT_MAX_MESSAGES_PER_HOUR) caps
 	// what one number gets answered by the model per hour.
 	AnthropicAPIKey    string
@@ -412,8 +414,8 @@ func Load(getenv func(string) string) (Config, error) {
 		WebhookURL:   p.str("EVOLUTION_ASSISTANT_WEBHOOK_URL", "http://booka-api:8080/webhooks/evolution/assistant"),
 
 		AnthropicAPIKey:    strings.TrimSpace(p.getenv("ANTHROPIC_API_KEY")),
-		Model:              p.str("ASSISTANT_MODEL", "claude-opus-5-5"),
-		Effort:             p.str("ASSISTANT_EFFORT", "low"),
+		Model:              p.str("ASSISTANT_MODEL", "claude-haiku-5-5"),
+		Effort:             p.str("ASSISTANT_EFFORT", "medium"),
 		MaxMessagesPerHour: int(p.intRange("ASSISTANT_MAX_MESSAGES_PER_HOUR", 30, 1, 500)),
 
 		OpenAIAPIKey:    strings.TrimSpace(p.getenv("OPENAI_API_KEY")),
@@ -886,7 +888,7 @@ func (p *parser) validateAssistant(env Env, a Assistant, n Notifications) {
 		p.fail("ASSISTANT_TRANSCRIBE_MODEL", "must be an OpenAI transcription model id, e.g. gpt-transcribe")
 	}
 	if !modelName.MatchString(a.Model) {
-		p.fail("ASSISTANT_MODEL", "must be a Claude model id, e.g. claude-opus-5-5")
+		p.fail("ASSISTANT_MODEL", "must be a Claude model id, e.g. claude-haiku-5-5")
 	}
 	switch a.Effort {
 	case "low", "medium", "high":

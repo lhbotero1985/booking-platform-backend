@@ -93,6 +93,20 @@ WHERE business_id = @business_id AND professional_id = @professional_id
 ORDER BY starts_at
 LIMIT @max_rows;
 
+-- Phase PG (PG-B3): a business that goes down to a plan with fewer professionals keeps ACTIVE
+-- the profile of ownerID and then the oldest ones; the others become INACTIVE (their
+-- appointments stay, to reassign). Returns the profiles made inactive.
+-- name: DeactivateProfessionalsBeyond :many
+UPDATE professionals SET status = 'INACTIVE', updated_at = @updated_at
+WHERE id IN (
+    SELECT p.id FROM professionals p
+    WHERE p.business_id = @business_id AND p.status = 'ACTIVE'
+    ORDER BY coalesce(p.user_id = @owner_id, false) DESC, p.created_at, p.id
+    OFFSET @keep::int
+    FOR UPDATE
+)
+RETURNING id;
+
 -- name: CountActiveProfessionals :one
 -- The plans bound the ACTIVE profiles of a business (ADR-0023).
 SELECT count(*)::int FROM professionals WHERE business_id = $1 AND status = 'ACTIVE';

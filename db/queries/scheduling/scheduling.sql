@@ -26,6 +26,17 @@ SELECT count(*)::int FROM appointments
 WHERE business_id = @business_id AND customer_phone = @phone AND start_at > @now_at
   AND status IN ('PENDING_CONFIRMATION', 'CONFIRMED');
 
+-- Serializes the online bookings of a business whose plan caps them (phase PG, PG-B2: Booka
+-- Gratis); taken after the customer's lock and before the agenda's.
+-- name: LockOnlineBookings :exec
+SELECT pg_advisory_xact_lock(hashtextextended('booking-online:' || (@business_id::uuid)::text, 0));
+
+-- Appointments of a business created online (app or assistant, any status) in [from, to): the
+-- plan's monthly cap (PG-B2). Cancelled ones count too: a slot taken and freed was still booked.
+-- name: OnlineAppointmentsBetween :one
+SELECT count(*)::int FROM appointments
+WHERE business_id = @business_id AND created_via <> 'STAFF' AND created_at >= @from_at AND created_at < @to_at;
+
 -- Waits for a concurrent transaction holding the same key; returns no row if it already exists.
 -- name: ClaimIdempotencyKey :many
 INSERT INTO idempotency_keys (user_id, key, fingerprint, created_at)

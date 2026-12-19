@@ -172,11 +172,12 @@ func TestClinicalIncludedByType(t *testing.T) {
 		t.Fatalf("manual = %+v, %v", v, err)
 	}
 
-	// A business of a clinical type pending payment: READ_ONLY and not stored (not retained).
+	// A business of a clinical type on Booka Gratis (an account's second one, phase PG): READ_ONLY
+	// (Gratis does not include it, D7) and not stored (not retained).
 	e2 := newPayEnv(t, false)
 	e2.svc.SetClinicalProfiles(clinicalKinds{e2.biz: "AESTHETIC"})
 	if st, ok, _ := e2.svc.ClinicalStatus(ctx, e2.biz); st != "READ_ONLY" || !ok {
-		t.Fatalf("pending payment = %q %v", st, ok)
+		t.Fatalf("free plan = %q %v", st, ok)
 	}
 	if _, ok := e2.st.Clinical(e2.biz); ok {
 		t.Error("stored without a real use")

@@ -143,7 +143,7 @@ func (t *txStore) ContactForUpdate(ctx context.Context, businessID uuid.UUID, ph
 	}
 	return domain.Contact{
 		BusinessID: r.BusinessID, Phone: r.Phone, NoticeVersion: str(r.NoticeVersion), NoticeSentAt: tm(r.NoticeSentAt),
-		OptedOutAt: tm(r.OptedOutAt), CreatedAt: r.CreatedAt,
+		OptedOutAt: tm(r.OptedOutAt), CreatedAt: r.CreatedAt, LimitReplyAt: tm(r.LimitReplyAt),
 	}, nil
 }
 
@@ -151,6 +151,7 @@ func (t *txStore) SaveContact(ctx context.Context, c domain.Contact) error {
 	return t.q.UpsertContact(ctx, sqlcgen.UpsertContactParams{
 		BusinessID: c.BusinessID, Phone: c.Phone, NoticeVersion: optString(c.NoticeVersion),
 		NoticeSentAt: optTime(c.NoticeSentAt), OptedOutAt: optTime(c.OptedOutAt), CreatedAt: c.CreatedAt,
+		LimitReplyAt: optTime(c.LimitReplyAt),
 	})
 }
 
@@ -237,6 +238,28 @@ func (t *txStore) AddUsage(ctx context.Context, businessID uuid.UUID, month time
 		InputTokens: u.Tokens.InputTokens, OutputTokens: u.Tokens.OutputTokens,
 		CacheReadTokens: u.Tokens.CacheReadTokens, CacheWriteTokens: u.Tokens.CacheWriteTokens,
 		Transcriptions: int32(u.Transcriptions), AudioSeconds: int32(u.AudioSeconds), //nolint:gosec // per voice note: tiny
+		Messages: int32(u.Messages), //nolint:gosec // per turn: tiny
+	})
+}
+
+// UsageMessages implements application.Tx (phase PG).
+func (t *txStore) UsageMessages(ctx context.Context, businessID uuid.UUID, month time.Time) (int, error) {
+	n, err := t.q.UsageMessages(ctx, sqlcgen.UsageMessagesParams{BusinessID: businessID, Month: pgtype.Date{Time: month, Valid: true}})
+	return int(n), err
+}
+
+// ClaimLimitNotice implements application.Tx (phase PG).
+func (t *txStore) ClaimLimitNotice(ctx context.Context, businessID uuid.UUID, month, at time.Time) (bool, error) {
+	n, err := t.q.ClaimLimitNotice(ctx, sqlcgen.ClaimLimitNoticeParams{
+		BusinessID: businessID, Month: pgtype.Date{Time: month, Valid: true}, LimitNotifiedAt: &at,
+	})
+	return n > 0, err
+}
+
+// FreeLimitNotice implements application.Tx (phase PG).
+func (t *txStore) FreeLimitNotice(ctx context.Context, businessID uuid.UUID, month, at time.Time) error {
+	return t.q.FreeLimitNotice(ctx, sqlcgen.FreeLimitNoticeParams{
+		BusinessID: businessID, Month: pgtype.Date{Time: month, Valid: true}, LimitNotifiedAt: &at,
 	})
 }
 

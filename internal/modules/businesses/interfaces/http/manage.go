@@ -79,6 +79,15 @@ type subscriptionSummaryDTO struct {
 	PaymentMethod *string    `json:"paymentMethod"`
 	// CancelAtPeriodEnd: the renewal is canceled; the plan ends at periodEnd (ADR-0026).
 	CancelAtPeriodEnd bool `json:"cancelAtPeriodEnd"`
+	// Usage: what the business used this month of its plan (phase PG, PG-B2).
+	Usage *usageDTO `json:"usage"`
+}
+
+// usageDTO is the month's use of the plan: online appointments (app and assistant) in the
+// business's time zone against the plan's cap (null: unlimited).
+type usageDTO struct {
+	OnlineAppointments  int  `json:"onlineAppointments"`
+	MonthlyAppointments *int `json:"monthlyAppointments"`
 }
 
 type planRefDTO struct {
@@ -124,9 +133,18 @@ func (h *Handler) getManaged(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
+	sub := toSummaryDTO(m.Subscription)
+	if h.online != nil {
+		used, limit, err := h.online.OnlineAppointmentsThisMonth(r.Context(), id)
+		if err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		sub.Usage = &usageDTO{OnlineAppointments: used, MonthlyAppointments: limit}
+	}
 	httpx.WriteJSON(w, http.StatusOK, managedDTO{
 		Business:       toDTO(m.Business),
-		Subscription:   toSummaryDTO(m.Subscription),
+		Subscription:   sub,
 		FavoritesCount: m.FavoritesCount,
 	})
 }

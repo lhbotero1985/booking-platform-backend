@@ -54,9 +54,10 @@ func (q *Queries) ActiveChannels(ctx context.Context) ([]AssistantChannel, error
 
 const addUsage = `-- name: AddUsage :exec
 INSERT INTO assistant_usage AS u (business_id, month, replies, failures, tool_calls, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
-                                  transcriptions, audio_seconds)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+                                  transcriptions, audio_seconds, messages)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 ON CONFLICT (business_id, month) DO UPDATE SET
+    messages = u.messages + EXCLUDED.messages,
     transcriptions = u.transcriptions + EXCLUDED.transcriptions,
     audio_seconds = u.audio_seconds + EXCLUDED.audio_seconds,
     replies = u.replies + EXCLUDED.replies,
@@ -80,6 +81,7 @@ type AddUsageParams struct {
 	CacheWriteTokens int64
 	Transcriptions   int32
 	AudioSeconds     int32
+	Messages         int32
 }
 
 func (q *Queries) AddUsage(ctx context.Context, arg AddUsageParams) error {
@@ -95,6 +97,7 @@ func (q *Queries) AddUsage(ctx context.Context, arg AddUsageParams) error {
 		arg.CacheWriteTokens,
 		arg.Transcriptions,
 		arg.AudioSeconds,
+		arg.Messages,
 	)
 	return err
 }
@@ -178,6 +181,26 @@ func (q *Queries) ChannelForUpdate(ctx context.Context, businessID uuid.UUID) (A
 	return i, err
 }
 
+const claimLimitNotice = `-- name: ClaimLimitNotice :execrows
+INSERT INTO assistant_usage AS u (business_id, month, limit_notified_at) VALUES ($1, $2, $3)
+ON CONFLICT (business_id, month) DO UPDATE SET limit_notified_at = EXCLUDED.limit_notified_at
+WHERE u.limit_notified_at IS NULL
+`
+
+type ClaimLimitNoticeParams struct {
+	BusinessID      uuid.UUID
+	Month           pgtype.Date
+	LimitNotifiedAt *time.Time
+}
+
+func (q *Queries) ClaimLimitNotice(ctx context.Context, arg ClaimLimitNoticeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, claimLimitNotice, arg.BusinessID, arg.Month, arg.LimitNotifiedAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const closeIdleConversations = `-- name: CloseIdleConversations :execrows
 UPDATE assistant_conversations SET status = 'CLOSED', closed_at = $1::timestamptz
 WHERE status <> 'CLOSED' AND last_message_at < $2::timestamptz
@@ -223,7 +246,7 @@ func (q *Queries) CloseProposal(ctx context.Context, arg CloseProposalParams) er
 }
 
 const contactForUpdate = `-- name: ContactForUpdate :one
-SELECT business_id, phone, notice_version, notice_sent_at, opted_out_at, created_at FROM assistant_contacts WHERE business_id = $1 AND phone = $2 FOR UPDATE
+SELECT business_id, phone, notice_version, notice_sent_at, opted_out_at, created_at, limit_reply_at FROM assistant_contacts WHERE business_id = $1 AND phone = $2 FOR UPDATE
 `
 
 type ContactForUpdateParams struct {
@@ -241,6 +264,7 @@ func (q *Queries) ContactForUpdate(ctx context.Context, arg ContactForUpdatePara
 		&i.NoticeSentAt,
 		&i.OptedOutAt,
 		&i.CreatedAt,
+		&i.LimitReplyAt,
 	)
 	return i, err
 }
@@ -406,6 +430,21 @@ DELETE FROM assistant_meta_credentials WHERE business_id = $1
 
 func (q *Queries) DeleteMetaCredentials(ctx context.Context, businessID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteMetaCredentials, businessID)
+	return err
+}
+
+const freeLimitNotice = `-- name: FreeLimitNotice :exec
+UPDATE assistant_usage SET limit_notified_at = NULL WHERE business_id = $1 AND month = $2 AND limit_notified_at = $3
+`
+
+type FreeLimitNoticeParams struct {
+	BusinessID      uuid.UUID
+	Month           pgtype.Date
+	LimitNotifiedAt *time.Time
+}
+
+func (q *Queries) FreeLimitNotice(ctx context.Context, arg FreeLimitNoticeParams) error {
+	_, err := q.db.Exec(ctx, freeLimitNotice, arg.BusinessID, arg.Month, arg.LimitNotifiedAt)
 	return err
 }
 
@@ -1086,11 +1125,11 @@ func (q *Queries) UpsertChannel(ctx context.Context, arg UpsertChannelParams) er
 }
 
 const upsertContact = `-- name: UpsertContact :exec
-INSERT INTO assistant_contacts (business_id, phone, notice_version, notice_sent_at, opted_out_at, created_at)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO assistant_contacts (business_id, phone, notice_version, notice_sent_at, opted_out_at, created_at, limit_reply_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 ON CONFLICT (business_id, phone) DO UPDATE SET
     notice_version = EXCLUDED.notice_version, notice_sent_at = EXCLUDED.notice_sent_at,
-    opted_out_at = EXCLUDED.opted_out_at
+    opted_out_at = EXCLUDED.opted_out_at, limit_reply_at = EXCLUDED.limit_reply_at
 `
 
 type UpsertContactParams struct {
@@ -1100,6 +1139,7 @@ type UpsertContactParams struct {
 	NoticeSentAt  *time.Time
 	OptedOutAt    *time.Time
 	CreatedAt     time.Time
+	LimitReplyAt  *time.Time
 }
 
 func (q *Queries) UpsertContact(ctx context.Context, arg UpsertContactParams) error {
@@ -1110,6 +1150,7 @@ func (q *Queries) UpsertContact(ctx context.Context, arg UpsertContactParams) er
 		arg.NoticeSentAt,
 		arg.OptedOutAt,
 		arg.CreatedAt,
+		arg.LimitReplyAt,
 	)
 	return err
 }
@@ -1140,4 +1181,21 @@ func (q *Queries) UpsertMetaCredentials(ctx context.Context, arg UpsertMetaCrede
 		arg.UpdatedAt,
 	)
 	return err
+}
+
+const usageMessages = `-- name: UsageMessages :one
+SELECT COALESCE((SELECT messages FROM assistant_usage WHERE business_id = $1 AND month = $2), 0)::integer
+`
+
+type UsageMessagesParams struct {
+	BusinessID uuid.UUID
+	Month      pgtype.Date
+}
+
+// Caps of the plan (phase PG).
+func (q *Queries) UsageMessages(ctx context.Context, arg UsageMessagesParams) (int32, error) {
+	row := q.db.QueryRow(ctx, usageMessages, arg.BusinessID, arg.Month)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
 }

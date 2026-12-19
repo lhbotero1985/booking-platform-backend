@@ -285,18 +285,20 @@ func (s *Service) RevenueMetrics(ctx context.Context, p contract.Principal, q pe
 
 // GrowthFigures are the changes of the businesses in a period.
 type GrowthFigures struct {
-	// NewBusinesses = NewTrials + NewUnpaid (created with a demo or pending payment).
+	// NewBusinesses = NewTrials + NewUnpaid (created with a demo, pending payment or, phase PG, on
+	// Booka Gratis).
 	NewBusinesses, NewTrials, NewUnpaid int
 	// FirstPayments: businesses that paid for the first time (became customers).
 	FirstPayments int
 	// TrialsConverted: of the demos started in the period, how many have ever paid.
 	TrialsConverted int
-	// Churned: paid subscriptions (ACTIVE or PAST_DUE) that expired or were canceled.
+	// Churned: paid subscriptions (ACTIVE or PAST_DUE) that expired, were canceled or went down to
+	// Booka Gratis. TrialsExpired: demos that ended (expired or, phase PG, down to Booka Gratis).
 	Churned       int
 	TrialsExpired int
 	// EnteredPastDue: renewals that failed (the subscription became PAST_DUE).
 	EnteredPastDue int
-	// Reactivated: expired subscriptions that became ACTIVE or a demo again.
+	// Reactivated: expired (or free) subscriptions that became a paid plan or a demo again.
 	Reactivated int
 	Purged      int
 }
@@ -312,11 +314,11 @@ func (f *GrowthFigures) add(c StatusChangeRow) {
 		f.NewBusinesses += c.Changes
 	case c.To == StatusPurged:
 		f.Purged += c.Changes
-	case (from == domain.StatusActive || from == domain.StatusPastDue) && (to == domain.StatusExpired || to == domain.StatusCanceled):
+	case (from == domain.StatusActive || from == domain.StatusPastDue) && (to == domain.StatusExpired || to == domain.StatusCanceled || c.To == domain.MetricFree):
 		f.Churned += c.Changes
-	case from == domain.StatusTrialing && to == domain.StatusExpired:
+	case from == domain.StatusTrialing && (to == domain.StatusExpired || c.To == domain.MetricFree):
 		f.TrialsExpired += c.Changes
-	case from == domain.StatusExpired && (to == domain.StatusActive || to == domain.StatusTrialing):
+	case (from == domain.StatusExpired || c.From == domain.MetricFree) && (to == domain.StatusActive || to == domain.StatusTrialing):
 		f.Reactivated += c.Changes
 	}
 	if to == domain.StatusPastDue {

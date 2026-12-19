@@ -42,7 +42,7 @@ func TestCancelRenewal(t *testing.T) {
 		t.Errorf("summary = %+v: canceled and still visible", sum)
 	}
 
-	// The period ends: no charge, EXPIRED at its end, the expiry notice; nothing renews later.
+	// The period ends: no charge, down to Booka Gratis (phase PG), the notice; nothing renews later.
 	e.clk.Set(end.Add(time.Minute))
 	for range 2 {
 		if err := e.svc.RunBilling(ctx); err != nil {
@@ -50,17 +50,17 @@ func TestCancelRenewal(t *testing.T) {
 		}
 	}
 	sub, _ = e.st.Get(e.biz)
-	if len(charged) != 0 || sub.Status != domain.StatusExpired || !sub.ExpiredAt.Equal(end) || sub.CancelAtPeriodEnd {
+	if len(charged) != 0 || !sub.OnFree() || sub.ExpiredAt != nil || sub.CancelAtPeriodEnd {
 		t.Fatalf("after the period: charges %d, %+v", len(charged), sub)
 	}
-	if ok, _ := e.svc.Entitled(ctx, e.biz); ok {
-		t.Error("an ended plan is not visible")
+	if ok, _ := e.svc.Entitled(ctx, e.biz); !ok {
+		t.Error("a business on Booka Gratis stays visible")
 	}
-	if n := notices(e, application.NoticeExpired); len(n) != 1 {
+	if n := notices(e, application.NoticeExpired); len(n) != 1 || !n[0].Date.Equal(end) {
 		t.Errorf("expiry notices = %d", len(n))
 	}
-	if d := sub.RetentionDeadline(); d == nil || !d.Equal(end.Add(domain.RetentionPeriod)) {
-		t.Errorf("retention deadline = %v", d)
+	if d := sub.RetentionDeadline(); d != nil {
+		t.Errorf("retention deadline = %v (Booka Gratis is never deleted)", d)
 	}
 	// Too late to resume: pay a plan instead.
 	if err := e.svc.ResumeRenewal(ctx, e.owner, e.biz); !errors.Is(err, domain.ErrNotResumable) {
@@ -129,7 +129,7 @@ func TestRemovePaymentMethodAndPastDue(t *testing.T) {
 	if err := p.svc.CancelRenewal(ctx, p.owner, p.biz); err != nil {
 		t.Fatal(err)
 	}
-	if sub, _ = p.st.Get(p.biz); sub.Status != domain.StatusExpired || !sub.ExpiredAt.Equal(now) || sub.NextChargeAt != nil {
+	if sub, _ = p.st.Get(p.biz); !sub.OnFree() || sub.ExpiredAt != nil || sub.NextChargeAt != nil {
 		t.Fatalf("canceled while PAST_DUE = %+v", sub)
 	}
 	if n := notices(p, application.NoticeExpired); len(n) != 1 {

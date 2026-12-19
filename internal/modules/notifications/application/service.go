@@ -17,6 +17,7 @@ import (
 	identity "github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/notifications/domain"
 	scheduling "github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/contract"
+	subscriptions "github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/clock"
 )
 
@@ -158,6 +159,9 @@ type Deps struct {
 	Clock          clock.Clock
 	// Authz authorizes the preference endpoints (T7.9).
 	Authz identity.Authorizer
+	// Plans gives the WhatsApp cap of each business's plan (phase PG); nil: the environment's
+	// default (Policy.WhatsAppMonthlyLimit).
+	Plans subscriptions.PlanFeatures
 }
 
 // Service implements the notification use cases.
@@ -165,6 +169,10 @@ type Service struct{ d Deps }
 
 // NewService builds the service.
 func NewService(d Deps) *Service { return &Service{d: d} }
+
+// SetPlanFeatures links the plans (phase PG): the WhatsApp cap of a business comes from its plan
+// unless the platform set one for it. Wiring only, before serving.
+func (s *Service) SetPlanFeatures(f subscriptions.PlanFeatures) { s.d.Plans = f }
 
 // AppointmentEventRecorded implements scheduling.EventListener: it stores the messages of the
 // change and queues their delivery, in the change's transaction.

@@ -439,8 +439,7 @@ func TestVoiceEval(t *testing.T) {
 	sort.Slice(lat, func(i, j int) bool { return lat[i] < lat[j] })
 	pct := func(p float64) time.Duration { return lat[int(p*float64(len(lat)-1))] }
 	clean := by["ruido: none"]
-	cost := (float64(tok.InputTokens)*4+float64(tok.OutputTokens)*20+float64(tok.CacheReadTokens)*0.2+float64(tok.CacheWriteTokens)*5)/1e6 +
-		audioSecs/60*0.0045
+	cost := tokenCost(modelID, tok) + audioSecs/60*0.0045
 	fmt.Fprintf(&b, "# Evaluación de voz del asistente (BOT2a)\n\n- Transcripción `%s`; modelo `%s`, esfuerzo `%s`; voz sintética `%s` (audios generados, nunca de clientes). Fecha simulada: jueves 2026-12-17 10:00 (Bogotá).\n", trModel, modelID, effort, ttsModel)
 	fmt.Fprintf(&b, "- **Fecha y hora correctas: %d/%d** (audios sin ruido: %d/%d; meta ≥ 95 %% en audios claros). Casos sin ningún fallo: %d/%d.\n", all.dt, all.n, clean.dt, clean.n, all.ok, all.n)
 	fmt.Fprintf(&b, "- Respuesta a la nota de voz (descarga, transcripción y modelo): p50 %.1f s, p90 %.1f s, máx %.1f s. Audio total %.1f min.\n", pct(0.5).Seconds(), pct(0.9).Seconds(), lat[len(lat)-1].Seconds(), audioSecs/60)
