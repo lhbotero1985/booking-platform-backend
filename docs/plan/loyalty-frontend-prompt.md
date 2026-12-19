@@ -71,6 +71,21 @@ Reglas que la interfaz debe respetar:
      Con programa: bloque "Tarjeta de sellos: cada {stampsRequired} servicios, 1 gratis", con los servicios que
      suman (earnServices) y los que se pueden pedir gratis (rewardServices). Sin programa: no muestres nada.
 
+7. Panel del negocio · Cifras de la tarjeta (solo OWNER; FID-7):
+   - GET /api/v1/business/{businessId}/loyalty/metrics → LoyaltyMetrics: rewardsEarned, rewardsAvailable,
+     rewardsReserved, rewardsRedeemed, appointmentStamps, customersWithStamps, returningCustomers (totales desde
+     que existe el programa; ceros sin programa). Para el profesional es 403: no muestres la sección.
+   - Tarjetas o fila de cifras en la pantalla del programa: "Premios ganados" (con el desglose disponibles /
+     apartados / usados), "Clientes con sellos", "Clientes que volvieron" (los que vinieron otra vez después de
+     su primer sello) y "Sellos entregados".
+
+8. Lo que no requiere pantalla nueva:
+   - FID-5: al completar la tarjeta, el cliente recibe por correo y WhatsApp «¡Ganaste un servicio gratis en
+     {negocio}!» con el botón «Reservar mi servicio gratis» hacia PUBLIC_APP_URL/{slug}: esa página debe dejar
+     reservar con el premio (punto 5) cuando el cliente inicia sesión. En la lista de mensajes de una cita
+     (staff) aparece el tipo LOYALTY_REWARD_EARNED: muéstralo como «Premio de fidelización».
+   - FID-6: el asistente de WhatsApp ya explica el programa, consulta la tarjeta y agenda el servicio gratis.
+
 Pruebas: unitarias de los componentes y del manejo de errores (400/409), y una prueba de punta a punta en
 QA cuando el backend esté desplegado: crear programa con N=2, completar dos citas, ver "1 premio", reservar
 gratis, cancelar y ver el premio de vuelta.

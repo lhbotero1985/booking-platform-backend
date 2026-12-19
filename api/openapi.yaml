@@ -7752,6 +7752,43 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /api/v1/business/{businessId}/loyalty/metrics:
+    parameters:
+      - name: businessId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Loyalty]
+      operationId: getLoyaltyMetrics
+      summary: Loyalty figures of the business (OWNER; FID-7, ADR-0043)
+      description: |
+        Totals since the program exists: rewards earned and by status (available, reserved in a
+        booked appointment, redeemed), stamps added by completed appointments, customers with at
+        least one stamp, and customers who came back after their first stamp (two or more stamps
+        from appointments, or a free service already used). Zeros without a program.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The figures.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoyaltyMetrics"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /api/v1/business/{businessId}/loyalty-program:
     parameters:
       - name: businessId
@@ -10883,6 +10920,36 @@ components:
           minLength: 3
           maxLength: 200
 
+    LoyaltyMetrics:
+      type: object
+      additionalProperties: false
+      description: Loyalty figures of a business (FID-7). rewardsAvailable + rewardsReserved + rewardsRedeemed = rewardsEarned.
+      required: [rewardsEarned, rewardsAvailable, rewardsReserved, rewardsRedeemed, appointmentStamps, customersWithStamps, returningCustomers]
+      properties:
+        rewardsEarned:
+          type: integer
+          minimum: 0
+        rewardsAvailable:
+          type: integer
+          minimum: 0
+        rewardsReserved:
+          type: integer
+          minimum: 0
+          description: Reserved by a booked free appointment that is not completed yet.
+        rewardsRedeemed:
+          type: integer
+          minimum: 0
+        appointmentStamps:
+          type: integer
+          minimum: 0
+          description: Stamps added by completed appointments (manual adjustments not included).
+        customersWithStamps:
+          type: integer
+          minimum: 0
+        returningCustomers:
+          type: integer
+          minimum: 0
+          description: Customers with two or more stamps from appointments or a free service already used.
     PublicLoyaltyProgram:
       description: The active program a public business shows (FID-4).
       type: object

@@ -1,3 +1,16 @@
+## 2026-12-19 · FID-7 — Cifras del programa (`feature/loyalty-plan`)
+
+- Unitaria ✅: `TestMetrics` (profesional y dueño de otro negocio sin acceso; ceros sin programa;
+  premios, sellos por citas, clientes con sellos y clientes que volvieron).
+- Contrato ✅: `TestContractLoyaltyCards` (profesional 403, ajeno 404, cifras del dueño contra
+  `LoyaltyMetrics`). Seguridad ✅: `tests/security`.
+- Integración ✅: `TestLoyaltyMetricsOnPostgres` (premio apartado y luego usado; la cita gratis no suma
+  sello). Al escribirla, un segundo cliente con el mismo celular no sumó sellos: es la regla existente
+  de fichas por celular (anotada en `loyalty-plan.md`); la prueba usa otro celular.
+- Suite de integración completa tras FID-5, FID-6 y FID-7 ✅:
+  `go test -tags=integration -count=1 -p 4 ./...` → 70 paquetes ok, código de salida 0.
+- `task check` ✅ (lint 0 issues, sin vulnerabilidades); `task sqlc:check` ✅.
+
 ## 2026-12-19 · FID-6 — Fidelización en el asistente (`feature/loyalty-plan`)
 
 - Unitarias ✅: `TestLoyaltyInTheChat` (sin puerto no hay sección ni herramienta; con programa: regla en

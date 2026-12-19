@@ -120,7 +120,7 @@ func body(b *strings.Builder, m application.Outgoing) bool {
 		}
 		b.WriteString("Hola " + name + ", *" + biz + "* canceló tu cita de " + svc + " del " + when + ".\n\n")
 		b.WriteString("Motivo: " + reason + "\n\nSi quieres, puedes agendar otra desde la app.\n")
-	case domain.KindLoyaltyReward: // FID-5, draft pending the user's approval (P81)
+	case domain.KindLoyaltyReward: // FID-5, approved by the user on 2026-12-19 (P81)
 		b.WriteString("¡Hola " + name + "! Completaste tu tarjeta de sellos en *" + biz + "* y ganaste un servicio gratis 🎉\n\n") //nolint:misspell // Spanish
 		b.WriteString("Resérvalo cuando quieras: al agendar, elige «Usar mi premio».\n")
 	default:

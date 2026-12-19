@@ -1,10 +1,10 @@
 # Siguiente tarea
 
-**Fase FID — Fidelización de clientes** (`docs/plan/loyalty-plan.md`, ADR-0043 aceptado): FID-0,
-FID-1 a FID-6 y el prompt del frontend (`loyalty-frontend-prompt.md`) hechos en `feature/loyalty-plan`
-(2026-12-19). Sigue: FID-7; luego prueba local en DEV (migraciones 00071–00077+ y recorrido de
+**Fase FID — Fidelización de clientes** (`docs/plan/loyalty-plan.md`, ADR-0043 aceptado): FID-0 a
+FID-7 y el prompt del frontend (`loyalty-frontend-prompt.md`) hechos en `feature/loyalty-plan`
+(2026-12-19). Sigue: prueba local en DEV (migraciones 00071–00077 arriba, abajo y arriba; recorrido de
 los endpoints) y el PR a `qa` con autorización. El usuario pidió acumular fases en la rama, probar todo en
-local (DEV) y hacer un solo PR a `qa` (requiere autorización). Pregunta: P81.
+local (DEV) y hacer un solo PR a `qa` (requiere autorización). P81: textos aprobados; falta crear la plantilla `premio_fidelidad` en Meta.
 
 **Fase PG — Plan Booka Gratis** (`docs/plan/free-plan.md`, ADR-0042). **PG-B1 a PG-B6 hechas** en
 `feature/pg-b1-free-plan` (2026-12-18), con los topes por plan aprobados. Siguen: (1) el usuario

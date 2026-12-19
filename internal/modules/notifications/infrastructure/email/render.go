@@ -96,7 +96,7 @@ func copyOf(kind domain.Kind, role domain.Role, c domain.Content) (texts, bool) 
 	case domain.KindReviewRequest: // approved by the user on 2026-11-28 (P45)
 		return texts{"¿Cómo te fue en " + b + "?", "Cuéntanos cómo te fue",
 			"Hola " + cust + ", gracias por tu visita. Califica a " + b + " y a quien te atendió: tu opinión ayuda a otros clientes y al negocio."}, true //nolint:misspell // Spanish
-	case domain.KindLoyaltyReward: // FID-5, draft pending the user's approval (P81)
+	case domain.KindLoyaltyReward: // FID-5, approved by the user on 2026-12-19 (P81)
 		return texts{"¡Ganaste un servicio gratis en " + b + "!", "¡Ganaste un servicio gratis!",
 			"Hola " + cust + ", con esta visita completaste tu tarjeta de sellos de " + b + ". Tu próximo servicio es gratis: al agendar, elige «Usar mi premio»."}, true //nolint:misspell // Spanish
 	}

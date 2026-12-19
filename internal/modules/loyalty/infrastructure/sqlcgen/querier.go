@@ -23,6 +23,10 @@ type Querier interface {
 	InsertProgramServices(ctx context.Context, arg InsertProgramServicesParams) error
 	InsertReward(ctx context.Context, arg InsertRewardParams) error
 	LockCard(ctx context.Context, arg LockCardParams) (LoyaltyCard, error)
+	// Loyalty figures of a business for its owner (FID-7, ADR-0043). Always scoped by business.
+	// Returning customers: two or more stamps from appointments, or a free service already used
+	// (they came back after their first stamp).
+	LoyaltyMetrics(ctx context.Context, businessID uuid.UUID) (LoyaltyMetricsRow, error)
 	// Loyalty programs (FID-1, ADR-0043). Always scoped by business.
 	ProgramByBusiness(ctx context.Context, businessID uuid.UUID) (LoyaltyProgram, error)
 	ProgramServices(ctx context.Context, businessID uuid.UUID) ([]ProgramServicesRow, error)

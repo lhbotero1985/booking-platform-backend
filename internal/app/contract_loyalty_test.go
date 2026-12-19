@@ -104,6 +104,14 @@ func TestContractLoyaltyCards(t *testing.T) {
 		t.Errorf("two stamps make a reward = %s", got)
 	}
 
+	// The owner's figures (FID-7): manual stamps count for the customer, not as appointment stamps.
+	c.callAuth(t, e.srv, http.MethodGet, base+"/loyalty/metrics", "", barber, http.StatusForbidden)
+	c.callAuth(t, e.srv, http.MethodGet, base+"/loyalty/metrics", "", ana, http.StatusNotFound)
+	if got := c.callAuth(t, e.srv, http.MethodGet, base+"/loyalty/metrics", "", owner, http.StatusOK); !strings.Contains(got,
+		`{"rewardsEarned":1,"rewardsAvailable":1,"rewardsReserved":0,"rewardsRedeemed":0,"appointmentStamps":0,"customersWithStamps":1,"returningCustomers":0}`) {
+		t.Errorf("metrics = %s", got)
+	}
+
 	// The customer's cards (Ana is no customer here) and the public program.
 	if got := c.callAuth(t, e.srv, http.MethodGet, "/api/v1/me/loyalty", "", ana, http.StatusOK); strings.TrimSpace(got) != `{"cards":[]}` {
 		t.Errorf("my cards = %s", got)

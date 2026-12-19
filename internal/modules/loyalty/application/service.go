@@ -74,6 +74,7 @@ type Tx interface {
 	AppendAudit(ctx context.Context, e *audit.Entry) error
 	StampsTx
 	CardsTx
+	MetricsTx
 }
 
 // Identity is what this module needs from the identity contract.

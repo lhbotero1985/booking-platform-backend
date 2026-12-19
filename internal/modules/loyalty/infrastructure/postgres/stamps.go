@@ -111,3 +111,15 @@ func (t *txStore) InsertManualStamp(ctx context.Context, businessID, customerID 
 		Reason: &reason, CreatedBy: &by, CreatedAt: now,
 	})
 }
+
+func (t *txStore) LoyaltyMetrics(ctx context.Context, businessID uuid.UUID) (application.Metrics, error) {
+	r, err := t.q.LoyaltyMetrics(ctx, businessID)
+	if err != nil {
+		return application.Metrics{}, err
+	}
+	return application.Metrics{
+		RewardsEarned: int(r.RewardsEarned), RewardsAvailable: int(r.RewardsAvailable), RewardsReserved: int(r.RewardsReserved),
+		RewardsRedeemed: int(r.RewardsRedeemed), AppointmentStamps: int(r.AppointmentStamps),
+		CustomersWithStamps: int(r.CustomersWithStamps), ReturningCustomers: int(r.ReturningCustomers),
+	}, nil
+}

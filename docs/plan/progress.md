@@ -2999,3 +2999,19 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   (`TestAssistantLoyaltyOnPostgres`, `TestAssistantBookingOnPostgres`); `task check` ✅.
 - **Nota:** cambiar las instrucciones invalida una vez la caché de prompt del modelo.
 - **Sigue:** FID-7 (métricas del dueño).
+
+## 2026-12-19 · FID-7 — Cifras del programa para el dueño
+
+- **Estado:** ✅ en `feature/loyalty-plan`. Con esto FID-0 a FID-7 están hechas en la rama.
+- **Hecho:** `GET /api/v1/business/{businessId}/loyalty/metrics` (OWNER): premios ganados,
+  disponibles, apartados y usados; sellos por citas; clientes con al menos un sello; clientes que
+  volvieron después de su primer sello (2 o más sellos por citas, o un servicio gratis ya usado).
+  Totales desde que existe el programa. OpenAPI: ruta y esquema `LoyaltyMetrics`. Prompt del
+  frontend: punto 7 (cifras) y punto 8 (avisos y asistente).
+- **Pruebas:** unitaria (`TestMetrics`), contrato (`TestContractLoyaltyCards`), seguridad
+  (`tests/security`), integración (`TestLoyaltyMetricsOnPostgres`); `task check` ✅.
+- **Hallazgo:** una cuenta cuyo celular ya es de la ficha de otra cuenta no recibe ficha propia al
+  reservar en la app (regla existente), y esas citas no suman sellos. Anotado en `loyalty-plan.md`.
+- **Sigue:** prueba local en DEV (rebuild; migraciones 00071–00077 arriba, abajo y arriba; recorrido
+  de los endpoints) y pedir autorización para el PR único `feature/loyalty-plan` → `qa`. P81: textos
+  aprobados por el usuario (2026-12-19); falta crear la plantilla `premio_fidelidad` en Meta.

@@ -62,7 +62,7 @@ var templates = map[domain.Kind]Template{
 	domain.KindReassigned: {Name: "cita_cambio_barbero", Language: spanish, Params: func(c domain.Content) []string {
 		return []string{c.CustomerName, c.ServiceName, c.BusinessName, c.WhenES(), c.ProfessionalName}
 	}},
-	// FID-5 (draft, P81): the reward's notice, {{1}} the customer and {{2}} the business; its text
+	// FID-5 (approved by the user on 2026-12-19, P81): the reward's notice, {{1}} the customer and {{2}} the business; its text
 	// is in notifications.md (aviso de premio de fidelización).
 	domain.KindLoyaltyReward: {Name: "premio_fidelidad", Language: spanish, Params: func(c domain.Content) []string {
 		return []string{c.CustomerName, c.BusinessName}

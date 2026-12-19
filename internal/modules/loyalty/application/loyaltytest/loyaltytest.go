@@ -368,3 +368,39 @@ func (t *tx) ReleaseReward(_ context.Context, businessID, appointmentID uuid.UUI
 	}
 	return nil
 }
+
+func (t *tx) LoyaltyMetrics(_ context.Context, businessID uuid.UUID) (application.Metrics, error) {
+	var out application.Metrics
+	back := map[uuid.UUID]bool{}
+	for _, r := range t.data.rewards {
+		if r.BusinessID != businessID {
+			continue
+		}
+		out.RewardsEarned++
+		switch r.Status {
+		case "AVAILABLE":
+			out.RewardsAvailable++
+		case "RESERVED":
+			out.RewardsReserved++
+		case "REDEEMED":
+			out.RewardsRedeemed++
+			back[r.CustomerID] = true
+		}
+	}
+	visits := map[uuid.UUID]int{}
+	for _, m := range t.data.moves {
+		if m.business == businessID && m.m.AppointmentID != uuid.Nil {
+			out.AppointmentStamps++
+			if visits[m.customer]++; visits[m.customer] >= 2 {
+				back[m.customer] = true
+			}
+		}
+	}
+	for k, c := range t.data.cards {
+		if k.business == businessID && c.TotalStamps > 0 {
+			out.CustomersWithStamps++
+		}
+	}
+	out.ReturningCustomers = len(back)
+	return out, nil
+}

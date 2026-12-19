@@ -28,6 +28,7 @@ type Service interface {
 	CustomerCard(ctx context.Context, p contract.Principal, businessID, customerID uuid.UUID) (application.CustomerCard, error)
 	AdjustStamps(ctx context.Context, p contract.Principal, businessID, customerID uuid.UUID, in application.Adjustment) (application.CustomerCard, error)
 	PublicProgram(ctx context.Context, slug string) (application.PublicProgram, bool, error)
+	Metrics(ctx context.Context, p contract.Principal, businessID uuid.UUID) (application.Metrics, error)
 }
 
 // Handler serves the loyalty endpoints.
@@ -51,6 +52,36 @@ func (h *Handler) Routes(rt *httpx.Router) {
 	rt.Handle("GET /api/v1/business/{businessId}/customers/{customerId}/loyalty", auth(h.customerCard))
 	rt.Handle("POST /api/v1/business/{businessId}/customers/{customerId}/loyalty/adjustments", auth(h.adjust))
 	rt.HandleFunc("GET /api/v1/businesses/{slug}/loyalty-program", h.publicProgram)
+	rt.Handle("GET /api/v1/business/{businessId}/loyalty/metrics", auth(h.metrics))
+}
+
+type metricsDTO struct {
+	RewardsEarned       int `json:"rewardsEarned"`
+	RewardsAvailable    int `json:"rewardsAvailable"`
+	RewardsReserved     int `json:"rewardsReserved"`
+	RewardsRedeemed     int `json:"rewardsRedeemed"`
+	AppointmentStamps   int `json:"appointmentStamps"`
+	CustomersWithStamps int `json:"customersWithStamps"`
+	ReturningCustomers  int `json:"returningCustomers"`
+}
+
+// metrics serves GET /api/v1/business/{businessId}/loyalty/metrics (FID-7).
+func (h *Handler) metrics(w http.ResponseWriter, r *http.Request) {
+	biz, err := uuid.Parse(r.PathValue("businessId"))
+	if err != nil || biz == uuid.Nil {
+		h.fail(w, r, contract.ErrNotFound)
+		return
+	}
+	m, err := h.svc.Metrics(r.Context(), principal(r), biz)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, metricsDTO{
+		RewardsEarned: m.RewardsEarned, RewardsAvailable: m.RewardsAvailable, RewardsReserved: m.RewardsReserved,
+		RewardsRedeemed: m.RewardsRedeemed, AppointmentStamps: m.AppointmentStamps,
+		CustomersWithStamps: m.CustomersWithStamps, ReturningCustomers: m.ReturningCustomers,
+	})
 }
 
 type programDTO struct {

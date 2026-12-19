@@ -273,8 +273,8 @@ sale de inmediato**.
   las preferencias del cliente; se omite (`CHANGED`) si al enviarlo la cita ya no está completada.
   Correo: asunto «¡Ganaste un servicio gratis en {negocio}!», botón «Reservar mi servicio gratis»
   hacia `PUBLIC_APP_URL/{slug}`. Meta: plantilla `premio_fidelidad` ({{1}} nombre, {{2}} negocio);
-  Evolution: texto con «Reserva aquí: PUBLIC_APP_URL/{slug}». **Textos en borrador hasta la
-  aprobación del usuario (P81):**
+  Evolution: texto con «Reserva aquí: PUBLIC_APP_URL/{slug}». **Textos aprobados por el usuario
+  el 2026-12-19 (P81):**
   - Correo: título «¡Ganaste un servicio gratis!»; «Hola {nombre}, con esta visita completaste tu
     tarjeta de sellos de {negocio}. Tu próximo servicio es gratis: al agendar, elige «Usar mi
     premio».»; nota «Inicia sesión con tu cuenta de Booka para usar tu premio.» (sin la página del
