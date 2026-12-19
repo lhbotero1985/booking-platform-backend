@@ -42,7 +42,8 @@ jobs:
     # PRs that only touch docs/ or *.md skip this job (scripts/ci-docs-only.sh).
     if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # internal/app takes 6-9 min under -race (2026-12-19: 553 s); 15 was cut off.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
