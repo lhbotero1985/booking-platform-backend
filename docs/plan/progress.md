@@ -3056,3 +3056,17 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   El código la usa en lugar de `premio_fidelidad` (`whatsapp/templates.go`, `TestTemplates`).
 - **Sigue:** prueba del asistente con premio en un número
   real; PR a `qa`, luego `qa` → `main` y `release-prod` (con autorización).
+
+### 2026-12-19 · FID en PROD (`35cf4f2`)
+
+- Autorizado por el usuario («apenas pase pasa todo a productivo»). PR #179 (`feature/loyalty-plan`
+  → `qa`) y PR #181 (CI: el job `race` pasa de 15 a 25 min; `internal/app` tardó 553 s con
+  `-race` y el job se cortaba sin fallos) unidos a `qa`; QA desplegado con `35cf4f2`.
+- PR #180 (`qa` → `main`, 19/19 checks) unido; `release-prod` (run 50547016479) ✅: respaldo
+  `predeploy-20261219T221948Z-35cf4f2.dump`, migraciones 00071–00077, reinicio.
+- **Verificado:** `/healthz` → `35cf4f2`; goose en 77; 6 tablas nuevas; `loyalty_programs` = 0;
+  api y worker sin errores; endpoint público de un slug inexistente → 404.
+- Desde hoy, el aviso de las 20:00 de citas sin cerrar sale para todos los negocios de PROD
+  (decisión del usuario).
+- **Sigue:** el frontend implementa el prompt de fidelización; prueba del usuario del asistente con
+  premio en un número real.

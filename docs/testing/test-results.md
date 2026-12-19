@@ -1,3 +1,11 @@
+## 2026-12-19 · FID — Despliegue en PROD (`35cf4f2`)
+
+- CI: el job `build + unit tests (race)` se cortó 3 veces a los 15 min con todos los paquetes en
+  `ok` (`internal/app` 553 s con `-race`); con el límite en 25 min (PR #181) pasó (11 y 15 min).
+  PR #180: 19/19 ✅.
+- `release-prod` ✅; PROD: `/healthz` `35cf4f2`, goose 77, `loyalty_programs` 0, 0 errores en api
+  y worker, `GET /api/v1/businesses/no-existe-zz/loyalty-program` → 404.
+
 ## 2026-12-19 · FID — Plantilla `tarjeta_sellos_completa`
 
 - `go test ./internal/modules/notifications/...` ✅ (`TestTemplates` con 4 parámetros).
