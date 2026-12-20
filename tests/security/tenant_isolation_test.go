@@ -23,6 +23,7 @@ import (
 // tenantBodies are valid request bodies for the business-scoped write operations, so a 404
 // cannot come from body validation. Unknown operations default to "{}" and still must be 404.
 var tenantBodies = map[string]string{
+	"POST /api/v1/business/{businessId}/waitlist":                                             `{"customerId":"01900000-0000-7000-8000-000000000001","serviceId":"01900000-0000-7000-8000-000000000002","date":"2026-11-24","window":"MORNING"}`,
 	"POST /api/v1/business/{businessId}/customers/{customerId}/loyalty/adjustments":           `{"delta":1,"reason":"Sello de prueba"}`,
 	"PATCH /api/v1/business/{businessId}/assistant/channel":                                   `{"enabled":false}`,
 	"POST /api/v1/business/{businessId}/assistant/channel/link":                               `{"acceptTerms":true,"termsVersion":"v1"}`,
@@ -158,7 +159,7 @@ func TestEveryBusinessRouteIsTenantIsolated(t *testing.T) {
 				body = "{}"
 			}
 			url := func(biz string) string {
-				return strings.NewReplacer("{businessId}", biz, "{userId}", staffID, "{professionalId}", prof.ID, "{absenceId}", absence.ID, "{categoryId}", categoryID, "{serviceId}", serviceID, "{customerId}", customerID, "{appointmentId}", appt.ID, "{imageId}", missing, "{reviewId}", missing, "{paymentId}", missing, "{discountId}", discountID,
+				return strings.NewReplacer("{businessId}", biz, "{userId}", staffID, "{professionalId}", prof.ID, "{absenceId}", absence.ID, "{categoryId}", categoryID, "{serviceId}", serviceID, "{customerId}", customerID, "{appointmentId}", appt.ID, "{imageId}", missing, "{reviewId}", missing, "{entryId}", missing, "{paymentId}", missing, "{discountId}", discountID,
 					"{conversationId}", conversationID).Replace(path)
 			}
 			if strings.Contains(url(bobBiz), "{") {
@@ -194,7 +195,7 @@ func TestEveryBusinessRouteIsTenantIsolated(t *testing.T) {
 			url := func(child func(string) string) string {
 				return strings.NewReplacer("{businessId}", anaBiz, "{userId}", child(staffID), "{professionalId}", child(prof.ID),
 					"{absenceId}", child(absence.ID), "{categoryId}", child(categoryID), "{serviceId}", child(serviceID), "{customerId}", child(customerID), "{appointmentId}", child(appt.ID), "{discountId}", child(discountID),
-					"{conversationId}", child(conversationID)).Replace(path)
+					"{conversationId}", child(conversationID), "{entryId}", child(uuid.Nil.String())).Replace(path)
 			}
 			foreign := h.call(t, method, url(func(id string) string { return id }), body, bearerH(ana))
 			none := h.call(t, method, url(func(string) string { return missing }), body, bearerH(ana))

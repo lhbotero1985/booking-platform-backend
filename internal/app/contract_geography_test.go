@@ -45,6 +45,9 @@ import (
 	subapp "github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/application"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/application/subtest"
 	subscriptionshttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/interfaces/http"
+	waitapp "github.com/lhbotero1985/booking-platform-backend/internal/modules/waitlist/application"
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/waitlist/application/waitlisttest"
+	waitlisthttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/waitlist/interfaces/http"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/clock"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/config"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/media"
@@ -68,6 +71,7 @@ type geoEnv struct {
 	versions *appversionstest.Store
 	sched    *schedtest.Store
 	loyalty  *loyaltytest.Store
+	waitlist *waitlisttest.Store
 }
 
 // newGeoServer wires identity (authentication, authorizer) and geography like cmd/api does.
@@ -122,6 +126,11 @@ func newGeoServer(t *testing.T) geoEnv {
 	e.loyalty = loyaltytest.NewStore()
 	loyalty := loyaltyapp.NewService(loyaltyapp.Deps{Store: e.loyalty, Identity: e.identity, Services: cat, Customers: sched, Businesses: biz, Clock: clk})
 	LinkLoyalty(sched, loyalty)
+	e.waitlist = waitlisttest.NewStore()
+	waitlist := waitapp.NewService(waitapp.Deps{Store: e.waitlist, Identity: e.identity, Customers: sched,
+		Availability: WaitlistAvailability{Businesses: biz, Offer: cat, Scheduling: sched}, Clock: clk})
+	LinkWaitlist(sched, waitlist)
+	LinkWaitlistNotices(waitlist, notif)
 	LinkPause(biz, e.identity, sched)
 	LinkAccountDeactivation(e.identity, sched, profs, biz)
 	subs.SetPauses(biz)
@@ -144,6 +153,7 @@ func newGeoServer(t *testing.T) geoEnv {
 		professionalshttp.New(profs, logger, idh.RequireAuth),
 		cataloghttp.New(cat, logger, idh.RequireAuth).WithRatings(sched),
 		loyaltyhttp.New(loyalty, logger, idh.RequireAuth),
+		waitlisthttp.New(waitlist, logger, idh.RequireAuth),
 		schedulinghttp.New(sched, logger, idh.RequireAuth),
 		notificationshttp.New(notif, logger, idh.RequireAuth),
 		notificationshttp.NewWebhook(notif, notificationshttp.WebhookConfig{AppSecret: testWebhookSecret, VerifyToken: testWebhookVerifyToken}, logger),

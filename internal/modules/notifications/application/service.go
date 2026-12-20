@@ -18,6 +18,7 @@ import (
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/notifications/domain"
 	scheduling "github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/contract"
 	subscriptions "github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/contract"
+	waitlist "github.com/lhbotero1985/booking-platform-backend/internal/modules/waitlist/contract"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/clock"
 )
 
@@ -162,6 +163,9 @@ type Deps struct {
 	// Plans gives the WhatsApp cap of each business's plan (phase PG); nil: the environment's
 	// default (Policy.WhatsAppMonthlyLimit).
 	Plans subscriptions.PlanFeatures
+	// Waitlist reads the offers of the waitlist when their notices are sent (LE-3); nil skips
+	// them.
+	Waitlist waitlist.Offers
 }
 
 // Service implements the notification use cases.
@@ -173,6 +177,10 @@ func NewService(d Deps) *Service { return &Service{d: d} }
 // SetPlanFeatures links the plans (phase PG): the WhatsApp cap of a business comes from its plan
 // unless the platform set one for it. Wiring only, before serving.
 func (s *Service) SetPlanFeatures(f subscriptions.PlanFeatures) { s.d.Plans = f }
+
+// SetWaitlist links the waitlist (LE-3), whose offers' notices this module sends. Wiring only,
+// before serving.
+func (s *Service) SetWaitlist(w waitlist.Offers) { s.d.Waitlist = w }
 
 // AppointmentEventRecorded implements scheduling.EventListener: it stores the messages of the
 // change and queues their delivery, in the change's transaction.
@@ -189,6 +197,15 @@ func (s *Service) AppointmentEventRecorded(ctx context.Context, e scheduling.App
 // reward the completed appointment earned, in the appointment's transaction.
 func (s *Service) LoyaltyRewardEarned(ctx context.Context, e scheduling.AppointmentEvent) error {
 	return s.queue(ctx, domain.PlanLoyaltyReward(changeOf(e), newMessageID))
+}
+
+// WaitlistOfferMade implements waitlist's OfferListener (LE-3): it queues the notice of the offer,
+// in the offer's transaction.
+func (s *Service) WaitlistOfferMade(ctx context.Context, o waitlist.OfferMade) error {
+	return s.queue(ctx, domain.PlanWaitlistOffer(domain.WaitlistOffer{
+		OfferID: o.OfferID, BusinessID: o.BusinessID, ProfessionalID: o.ProfessionalID, Start: o.Start,
+		Phone: o.Phone, Location: o.Location, At: o.At,
+	}, newMessageID))
 }
 
 func newMessageID() uuid.UUID { return uuid.Must(uuid.NewV7()) }
@@ -263,6 +280,9 @@ func (s *Service) Send(ctx context.Context, id uuid.UUID, lastAttempt bool) erro
 	if reason := s.d.Policy.gate(m); reason != "" {
 		return s.skip(ctx, m, reason)
 	}
+	if m.WaitlistOfferID != uuid.Nil {
+		return s.sendWaitlist(ctx, m, lastAttempt)
+	}
 	st, err := s.d.Appointments.AppointmentState(ctx, m.BusinessID, m.AppointmentID)
 	if errors.Is(err, scheduling.ErrAppointmentNotFound) {
 		return s.skip(ctx, m, domain.SkipNotFound)
@@ -311,6 +331,11 @@ func (s *Service) Send(ctx context.Context, id uuid.UUID, lastAttempt bool) erro
 			out.Links[a] = raws[i]
 		}
 	}
+	return s.deliver(ctx, sender, m, out, lastAttempt)
+}
+
+// deliver hands the message to its sender and records the outcome.
+func (s *Service) deliver(ctx context.Context, sender Sender, m domain.Message, out Outgoing, lastAttempt bool) error {
 	providerID, sendErr := sender.Send(ctx, out)
 	m.UpdatedAt = s.d.Clock.Now()
 	if sendErr != nil {
@@ -331,6 +356,68 @@ func (s *Service) Send(ctx context.Context, id uuid.UUID, lastAttempt bool) erro
 	}
 	m.Status, m.ProviderMessageID, m.SentAt, m.ErrorCode = domain.StatusSent, providerID, m.UpdatedAt, ""
 	return s.d.Store.FinishAttempt(ctx, m, true)
+}
+
+// sendWaitlist delivers the notice of a waitlist offer (LE-3) while the offer holds: the customer
+// is still waiting, the time is still free and has not passed.
+func (s *Service) sendWaitlist(ctx context.Context, m domain.Message, lastAttempt bool) error {
+	if s.d.Waitlist == nil {
+		return s.skip(ctx, m, domain.SkipChannelDisabled)
+	}
+	st, err := s.d.Waitlist.OfferState(ctx, m.BusinessID, m.WaitlistOfferID)
+	if errors.Is(err, waitlist.ErrOfferNotFound) {
+		return s.skip(ctx, m, domain.SkipOfferGone)
+	}
+	if err != nil {
+		return err
+	}
+	if !st.Valid {
+		return s.skip(ctx, m, domain.SkipOfferGone)
+	}
+	if m.Channel == domain.ChannelEmail && m.Recipient == "" {
+		m.Recipient = st.CustomerEmail
+		if m.Recipient == "" && st.UserID != uuid.Nil && s.d.Recipients != nil {
+			if m.Recipient, err = s.d.Recipients.AccountEmail(ctx, st.UserID); err != nil {
+				return err
+			}
+		}
+	}
+	if m.Recipient == "" {
+		return s.skip(ctx, m, domain.SkipNoRecipient)
+	}
+	if st.UserID != uuid.Nil {
+		p, err := s.d.Store.CustomerPreferences(ctx, st.UserID)
+		if err != nil {
+			return err
+		}
+		if reason := p.SkipFor(m); reason != "" {
+			return s.skip(ctx, m, reason)
+		}
+	}
+	if m.Channel == domain.ChannelWhatsApp {
+		if reason, err := s.overCap(ctx, m.BusinessID); err != nil || reason != "" {
+			if err != nil {
+				return err
+			}
+			return s.skip(ctx, m, reason)
+		}
+	}
+	sender, ok := s.d.Senders[m.Channel]
+	if !ok {
+		return s.skip(ctx, m, domain.SkipChannelDisabled)
+	}
+	loc := st.Location
+	if loc == nil {
+		loc = time.UTC
+	}
+	return s.deliver(ctx, sender, m, Outgoing{
+		MessageID: m.ID, Kind: m.Kind, Channel: m.Channel, Role: m.RecipientRole, To: m.Recipient,
+		Content: domain.Content{
+			CustomerName: st.CustomerName, BusinessName: st.BusinessName, ServiceName: st.ServiceName,
+			ProfessionalName: st.ProfessionalName, Start: st.Start, Location: loc, BusinessSlug: st.BusinessSlug,
+			ServiceID: st.ServiceID, ProfessionalID: st.ProfessionalID,
+		},
+	}, lastAttempt)
 }
 
 // contentOf is what a message says about an appointment.

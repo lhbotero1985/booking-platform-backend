@@ -297,6 +297,31 @@ sale de inmediato**.
   Los premios por ajuste manual o por bajar los sellos requeridos
   no se avisan.
 
+- **Aviso de lista de espera (LE-3, ADR-0044):** cuando la lista ofrece una hora liberada a una
+  anotación (`waitlist_offers`, turnos de 3), waitlist llama a `WaitlistOfferMade` (contrato
+  `waitlist/contract.OfferListener`, en la transacción de la oferta) y se encolan
+  `WAITLIST_SLOT_AVAILABLE` por correo (enseguida) y por WhatsApp si hay teléfono (entre las 21:00 y
+  las 7:00 del negocio queda para las 7:00). Los mensajes llevan `waitlist_offer_id` en lugar de cita
+  y evento (migración 00079; uno por oferta y canal). Al enviar se pregunta a waitlist si la oferta
+  sigue válida (anotación activa y hora libre); si no, se omite con `WAITLIST_OFFER_GONE`. El
+  WhatsApp cuenta para el tope del plan; ambos respetan las preferencias del cliente si tiene cuenta.
+  Destinatario del correo: el del cliente del negocio o, si no tiene, el de la cuenta.
+  - Correo: asunto «Se liberó un horario en {negocio}», título «Se liberó un horario», «Hola
+    {nombre}, se liberó un horario que estabas esperando en {negocio}. También avisamos a otras
+    personas de la lista de espera: si te sirve, resérvalo pronto. Si ya no lo necesitas, puedes
+    salir de la lista de espera desde la app de Booka.», detalles (servicio, profesional, fecha),
+    botón «Reservar este horario» hacia
+    `PUBLIC_APP_URL/{slug}?date=AAAA-MM-DD&professionalId=…&serviceId=…` y pie «Recibes este correo
+    porque estás en la lista de espera de {negocio}.».
+  - Evolution: «Hola {nombre}, se liberó un horario que estabas esperando en *{negocio}*.» + detalles
+    + «También avisamos…» + «Reserva aquí: {enlace}» + la línea para salir de la lista.
+  - Meta: plantilla `horario_disponible` (UTILITY, `es`; **aún no creada**, ver P82): {{1}} nombre,
+    {{2}} negocio, {{3}} servicio, {{4}} fecha y hora, {{5}} profesional. Texto propuesto: «Hola
+    {{1}}, estás en la lista de espera de {{2}} y se liberó un horario para {{3}}: {{4}} con {{5}}.
+    Si te sirve, resérvalo en la app de Booka; también avisamos a otras personas de la lista. Si ya
+    no lo necesitas, puedes salir de la lista desde la app.» Hasta que exista y Meta la apruebe, con
+    `WHATSAPP_PROVIDER=meta` el WhatsApp falla (`FAILED`) y el correo sale igual.
+
 - **Invitación a calificar (2026-11-28, ADR-0021):** al quedar COMPLETED una cita de un cliente con
   cuenta sale un correo `APPOINTMENT_REVIEW_REQUEST` (sin WhatsApp ni aviso al barbero) con el
   botón «Calificar» hacia `APPOINTMENT_REVIEW_URL?appointmentId=…`; sin esa URL invita a calificar

@@ -29,7 +29,7 @@ func (s *Service) record(ctx context.Context, tx Tx, a domain.Appointment, e dom
 		ID: e.ID, BusinessID: a.BusinessID, AppointmentID: a.ID, Type: string(e.Type), ActorRole: string(e.ActorRole), Status: string(e.Status),
 		ProfessionalID: e.ProfessionalID, Start: e.Start, CustomerPhone: a.Customer.Phone,
 		CustomerHasAccount: a.Customer.UserID != uuid.Nil, At: e.At,
-		CustomerID: a.Customer.CustomerID, ServiceID: a.Service.ServiceID,
+		CustomerID: a.Customer.CustomerID, ServiceID: a.Service.ServiceID, CustomerUserID: a.Customer.UserID,
 	}
 	for _, l := range s.events {
 		if err := l.AppointmentEventRecorded(ctx, ev); err != nil {

@@ -39,6 +39,8 @@ tags:
     description: Service categories and services of a business (T5.5).
   - name: Loyalty
     description: Stamp card of a business, every N completed services one free (ADR-0043).
+  - name: Waitlist
+    description: Customers waiting for a time of a full day; freed times are offered in waves (ADR-0044).
   - name: Notifications
     description: Messages to customers about their appointments (WhatsApp, push; Phase 7).
   - name: Assistant
@@ -7870,6 +7872,246 @@ paths:
         "415":
           $ref: "#/components/responses/UnsupportedMediaType"
 
+  /api/v1/me/waitlist:
+    post:
+      tags: [Waitlist]
+      operationId: joinWaitlist
+      summary: Join the waitlist of a full day (customer; LE-1, ADR-0044)
+      description: |
+        Only when no free time fits (409 `WAITLIST_SLOTS_AVAILABLE` lists them: book one). When a
+        time that fits is freed (a cancellation, a move or a change of professional), it is offered
+        to up to 3 waiting customers by WhatsApp and email, the first to book it gets it; 30
+        minutes later the next ones. Offers are times at least 1 hour ahead. Booking any
+        appointment of the service inside the window closes the entry as BOOKED. At most 3 active
+        entries per business (`WAITLIST_LIMIT`); the same service, professional, day and window
+        twice is `WAITLIST_DUPLICATE`. Requires a mobile number (422 `PHONE_REQUIRED`).
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WaitlistRequest"
+      responses:
+        "201":
+          description: The entry.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WaitlistEntry"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+    get:
+      tags: [Waitlist]
+      operationId: getMyWaitlist
+      summary: My active waitlist entries (customer; LE-1)
+      description: Every business, newest first (at most 50).
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The active entries.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WaitlistEntries"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/v1/me/waitlist/{entryId}:
+    parameters:
+      - name: entryId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      tags: [Waitlist]
+      operationId: leaveWaitlist
+      summary: Leave the waitlist (customer; LE-1)
+      description: The entry is CANCELLED. 409 `WAITLIST_ENTRY_NOT_ACTIVE` when it already ended.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "204":
+          description: Left.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /api/v1/business/{businessId}/waitlist:
+    parameters:
+      - name: businessId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Waitlist]
+      operationId: getBusinessWaitlist
+      summary: Waitlist of a day (staff; LE-4)
+      description: Every entry of the day, in order of arrival, with the customer's name and phone.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      parameters:
+        - name: date
+          in: query
+          required: true
+          description: "The business's calendar day (`date`: `INVALID`)."
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: The entries.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WaitlistEntries"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [Waitlist]
+      operationId: addToBusinessWaitlist
+      summary: Add a customer of the business to the waitlist (staff; LE-4)
+      description: |
+        As `POST /api/v1/me/waitlist` for a customer of the business (`customerId` required). The
+        customer gets the offers at the phone and email of their record. Audited.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WaitlistRequest"
+      responses:
+        "201":
+          description: The entry.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WaitlistEntry"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+  /api/v1/business/{businessId}/waitlist/{entryId}:
+    parameters:
+      - name: businessId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: entryId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      tags: [Waitlist]
+      operationId: removeFromBusinessWaitlist
+      summary: Remove an entry of the waitlist (staff; LE-4)
+      description: The entry is CANCELLED. Audited.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "204":
+          description: Removed.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /api/v1/business/{businessId}/waitlist/metrics:
+    parameters:
+      - name: businessId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Waitlist]
+      operationId: getWaitlistMetrics
+      summary: Waitlist figures of the business (OWNER; LE-6)
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The figures.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WaitlistMetrics"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /api/v1/me/loyalty:
     get:
       tags: [Loyalty]
@@ -9258,25 +9500,38 @@ components:
           type: array
           description: |
             Records that block the request. With `AGENDA_CONFLICTS` (T6.7): the active
-            appointments an absence or a weekly schedule would break.
+            appointments an absence or a weekly schedule would break. With
+            `WAITLIST_SLOTS_AVAILABLE` (LE-1): the free times that fit the request.
           items:
-            type: object
-            additionalProperties: false
-            required: [id, startAt, endAt, customerName, status]
-            properties:
-              id:
-                type: string
-                format: uuid
-              startAt:
-                type: string
-                format: date-time
-              endAt:
-                type: string
-                format: date-time
-              customerName:
-                type: string
-              status:
-                type: string
+            oneOf:
+              - type: object
+                additionalProperties: false
+                required: [id, startAt, endAt, customerName, status]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  startAt:
+                    type: string
+                    format: date-time
+                  endAt:
+                    type: string
+                    format: date-time
+                  customerName:
+                    type: string
+                  status:
+                    type: string
+              - type: object
+                description: With `WAITLIST_SLOTS_AVAILABLE` (LE-1) a free time that fits, earliest first.
+                additionalProperties: false
+                required: [professionalId, startAt]
+                properties:
+                  professionalId:
+                    type: string
+                    format: uuid
+                  startAt:
+                    type: string
+                    format: date-time
 
     AppVersionNumber:
       type: string
@@ -10920,6 +11175,109 @@ components:
           minLength: 3
           maxLength: 200
 
+    WaitlistWindow:
+      type: string
+      enum: [MORNING, AFTERNOON, EVENING, ALL_DAY]
+      description: |
+        Part of the local day of the business (D2): MORNING before 12:00, AFTERNOON 12:00–18:00,
+        EVENING from 18:00, ALL_DAY the whole day.
+    WaitlistRequest:
+      type: object
+      additionalProperties: false
+      description: |
+        `professionalId` absent or null: any professional who performs the service. `date` is the
+        business's calendar day, from today up to its booking horizon (`DATE_OUT_OF_RANGE`), and
+        the window must not have ended (`window`: `DATE_OUT_OF_RANGE`). Field codes: `REQUIRED`,
+        `INVALID`, `DATE_OUT_OF_RANGE`.
+      properties:
+        businessId:
+          type: [string, "null"]
+          format: uuid
+          description: Required in `POST /api/v1/me/waitlist`; ignored by the staff's endpoint (the path's).
+        customerId:
+          type: [string, "null"]
+          format: uuid
+          description: The customer of the business (staff only, required there; ignored for a customer).
+        serviceId:
+          type: [string, "null"]
+          format: uuid
+        professionalId:
+          type: [string, "null"]
+          format: uuid
+        date:
+          type: string
+          format: date
+        window:
+          $ref: "#/components/schemas/WaitlistWindow"
+    WaitlistEntry:
+      type: object
+      additionalProperties: false
+      required: [id, businessId, businessName, businessSlug, serviceId, serviceName, professionalId, professionalName, date, window,
+                 windowStartAt, windowEndAt, status, source, appointmentId, createdAt, closedAt]
+      properties:
+        id: { type: string, format: uuid }
+        businessId: { type: string, format: uuid }
+        businessName: { type: string }
+        businessSlug: { type: string }
+        serviceId: { type: string, format: uuid }
+        serviceName: { type: string }
+        professionalId:
+          type: [string, "null"]
+          format: uuid
+          description: null for any professional.
+        professionalName: { type: [string, "null"] }
+        date: { type: string, format: date }
+        window:
+          $ref: "#/components/schemas/WaitlistWindow"
+        windowStartAt: { type: string, format: date-time }
+        windowEndAt: { type: string, format: date-time }
+        status:
+          type: string
+          enum: [ACTIVE, BOOKED, EXPIRED, CANCELLED]
+          description: |
+            BOOKED when the customer booked an appointment of the service inside the window
+            (`appointmentId`); EXPIRED when the window ended; CANCELLED when the customer or the
+            staff removed it.
+        source: { type: string, enum: [CUSTOMER, STAFF, ASSISTANT] }
+        appointmentId: { type: [string, "null"], format: uuid }
+        createdAt: { type: string, format: date-time }
+        closedAt: { type: [string, "null"], format: date-time }
+        customer:
+          description: The staff's views only.
+          type: object
+          additionalProperties: false
+          required: [customerId, name, phone]
+          properties:
+            customerId:
+              type: [string, "null"]
+              format: uuid
+              description: The customer of the business; null when the account has no record in it yet.
+            name: { type: string }
+            phone: { type: string, description: "E.164; empty when unknown." }
+    WaitlistEntries:
+      type: object
+      additionalProperties: false
+      required: [entries]
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/WaitlistEntry"
+    WaitlistMetrics:
+      type: object
+      additionalProperties: false
+      description: |
+        Waitlist figures of a business since it exists (closed entries are deleted after 30 days).
+        `notified`: entries that got at least one offer; `bookedAfterNotice`: booked after an offer.
+      required: [entries, active, notified, booked, bookedAfterNotice, expired, cancelled]
+      properties:
+        entries: { type: integer, minimum: 0 }
+        active: { type: integer, minimum: 0 }
+        notified: { type: integer, minimum: 0 }
+        booked: { type: integer, minimum: 0 }
+        bookedAfterNotice: { type: integer, minimum: 0 }
+        expired: { type: integer, minimum: 0 }
+        cancelled: { type: integer, minimum: 0 }
     LoyaltyMetrics:
       type: object
       additionalProperties: false
@@ -13034,7 +13392,10 @@ components:
         (`ASSISTANT_DISABLED`) or not in the business's plan (`PLAN_FEATURE_UNAVAILABLE`), its number is linked already (`ASSISTANT_ALREADY_LINKED`) or not linked
         (`ASSISTANT_NOT_LINKED`), or the server has no room for another number
         (`ASSISTANT_CAPACITY_REACHED`), or the numbers are linked by Booka's team, not by their
-        owner (`ASSISTANT_LINK_UNAVAILABLE`, ADR-0041).
+        owner (`ASSISTANT_LINK_UNAVAILABLE`, ADR-0041), or the day still has free times that fit a
+        waitlist request (`WAITLIST_SLOTS_AVAILABLE`, listed in `conflicts`), the customer already
+        waits for that (`WAITLIST_DUPLICATE`) or has 3 active entries in the business
+        (`WAITLIST_LIMIT`), or the waitlist entry already ended (`WAITLIST_ENTRY_NOT_ACTIVE`).
       headers:
         X-Request-ID:
           $ref: "#/components/headers/XRequestID"

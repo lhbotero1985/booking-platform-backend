@@ -10,6 +10,18 @@ INSERT INTO notification_messages (
 ON CONFLICT ON CONSTRAINT notification_messages_once DO NOTHING
 RETURNING id;
 
+-- name: InsertWaitlistMessage :many
+-- LE-3: the notice of a waitlist offer; returns the row only when it was inserted.
+INSERT INTO notification_messages (
+    id, business_id, waitlist_offer_id, kind, channel, recipient_role, recipient,
+    professional_id, start_at, status, send_at, created_at, updated_at
+) VALUES (
+    @id, @business_id, @waitlist_offer_id, @kind, @channel, @recipient_role, @recipient,
+    @professional_id, @start_at, 'PENDING', @send_at, @created_at, @created_at
+)
+ON CONFLICT (waitlist_offer_id, channel) WHERE waitlist_offer_id IS NOT NULL DO NOTHING
+RETURNING id;
+
 -- name: MessageByID :one
 SELECT * FROM notification_messages WHERE id = @id;
 

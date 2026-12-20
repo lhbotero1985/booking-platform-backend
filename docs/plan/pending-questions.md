@@ -114,3 +114,10 @@ la Fase 0, se adopta la propuesta.
 | P79 | Comando único de PROD (B2): `api admin convert-to-free` cuenta en seco; `--apply` convierte los negocios `EXPIRED`/`PENDING_PAYMENT` a Booka Gratis (sin correo) y ajusta sus profesionales. | ⏳ Ejecutar en PROD solo con autorización explícita, después del despliegue. |
 | P80 | Fidelización (FID-2): canal y hora del aviso diario al profesional con sus citas sin cerrar. | ✅ **Respondida (2026-12-19): aprobada la propuesta (usuario).** correo a las 20:00 hora del negocio, al profesional si tiene cuenta y si no al dueño; WhatsApp solo si el usuario lo pide (consume el tope del plan). ⏳ Usuario. |
 | P81 | Fidelización (FID-5): textos del aviso «Ganaste un servicio gratis» por correo y de la plantilla `premio_fidelidad` de WhatsApp. | ✅ **Respondida (2026-12-19): textos aprobados por el usuario** (`docs/architecture/notifications.md`, «Aviso de premio de fidelización»). Meta aprobó `premio_fidelidad` como MARKETING; el usuario pidió una de utilidad: `tarjeta_sellos_completa` (2026-12-19, texto informativo sin «gratis»), **aprobada por Meta como UTILITY**. |
+
+## Nuevas (2026-12-19, fase LE — Lista de espera)
+
+| # | Pregunta | Propuesta por defecto |
+|---|---|---|
+| P82 | Textos del aviso «Se liberó un horario» (correo y Evolution, implementados) y de la plantilla de Meta `horario_disponible` (UTILITY, 5 parámetros; texto propuesto en `notifications.md`, «Aviso de lista de espera»). | ⏳ El usuario revisa los textos y confirma la vista previa antes de crear la plantilla en la cuenta real. |
+| P83 | Enlace del aviso: `PUBLIC_APP_URL/{slug}?date=…&professionalId=…&serviceId=…`. El frontend debe leer esos parámetros para dejar elegidos servicio, profesional y día en la página del negocio. | ⏳ Confirmar con el frontend (`waitlist-frontend-prompt.md`). |

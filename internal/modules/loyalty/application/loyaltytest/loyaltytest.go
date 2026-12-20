@@ -283,6 +283,11 @@ func (c *Customers) CustomerExists(_ context.Context, businessID, customerID uui
 	return ok, nil
 }
 
+// CustomerContact implements scheduling.CustomerDirectory (not used by loyalty).
+func (c *Customers) CustomerContact(context.Context, uuid.UUID, uuid.UUID) (scheduling.CustomerContact, error) {
+	return scheduling.CustomerContact{}, scheduling.ErrCustomerNotFound
+}
+
 // Businesses is an in-memory directory of businesses by id (the ACTIVE ones are public).
 type Businesses map[uuid.UUID]businesses.BusinessSummary
 

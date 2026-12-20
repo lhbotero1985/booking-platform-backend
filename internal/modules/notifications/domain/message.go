@@ -31,6 +31,9 @@ const (
 	// KindLoyaltyReward tells the customer that the completed appointment filled the stamp card
 	// of the business and earned a free service (FID-5, ADR-0043), by WhatsApp and by email.
 	KindLoyaltyReward Kind = "LOYALTY_REWARD_EARNED"
+	// KindWaitlistSlot tells a customer of the waitlist that a time it wanted is free (LE-3,
+	// ADR-0044), by WhatsApp and by email. It is about an offer, not an appointment.
+	KindWaitlistSlot Kind = "WAITLIST_SLOT_AVAILABLE"
 )
 
 // Channel of delivery.
@@ -86,6 +89,9 @@ const (
 	SkipProfessionalOptedOut SkipReason = "PROFESSIONAL_OPTED_OUT" // the specialist's emails are off
 	SkipMonthlyLimit         SkipReason = "MONTHLY_LIMIT_REACHED"  // the business's WhatsApp cap
 	SkipDailyLimit           SkipReason = "DAILY_LIMIT_REACHED"    // the platform's daily WhatsApp cap
+	// LE-3: the waitlist offer is gone or no longer holds (the time was taken, the customer left
+	// the list or already booked).
+	SkipOfferGone SkipReason = "WAITLIST_OFFER_GONE"
 )
 
 // Values of the scheduling module's events (the domain imports no other module).
@@ -104,7 +110,10 @@ const (
 
 // Message is one notification to one recipient through one channel.
 type Message struct {
+	// AppointmentID and EventID are the appointment change it announces; uuid.Nil for the notice
+	// of a waitlist offer, which has WaitlistOfferID instead (LE-3).
 	ID, BusinessID, AppointmentID, EventID uuid.UUID
+	WaitlistOfferID                        uuid.UUID
 	Kind                                   Kind
 	Channel                                Channel
 	RecipientRole                          Role
@@ -220,6 +229,58 @@ func PlanLoyaltyReward(c Change, newID func() uuid.UUID) []Message {
 		out = append(out, msg(ChannelWhatsApp, c.CustomerPhone))
 	}
 	return append(out, msg(ChannelEmail, ""))
+}
+
+// WaitlistOffer is a free time offered to a customer of the waitlist (LE-3).
+type WaitlistOffer struct {
+	OfferID, BusinessID, ProfessionalID uuid.UUID
+	Start                               time.Time
+	Phone                               string // "" without WhatsApp
+	Location                            *time.Location
+	At                                  time.Time
+}
+
+// Hours without WhatsApp in the business's zone (D5): from 21:00 to 07:00.
+const (
+	quietFrom = 21
+	quietTo   = 7
+)
+
+// PlanWaitlistOffer returns the notice of a waitlist offer (D5): by WhatsApp when there is a
+// phone, held until 07:00 when the offer is made between 21:00 and 07:00 of the business, and by
+// email at once. The WhatsApp counts for the business's cap like any other.
+func PlanWaitlistOffer(o WaitlistOffer, newID func() uuid.UUID) []Message {
+	at, start := o.At.UTC(), o.Start.UTC()
+	msg := func(ch Channel, to string, sendAt time.Time) Message {
+		return Message{
+			ID: newID(), BusinessID: o.BusinessID, WaitlistOfferID: o.OfferID,
+			Kind: KindWaitlistSlot, Channel: ch, RecipientRole: RecipientCustomer, Recipient: to,
+			ProfessionalID: o.ProfessionalID, Start: start, Status: StatusPending, SendAt: sendAt, CreatedAt: at, UpdatedAt: at,
+		}
+	}
+	var out []Message
+	if o.Phone != "" {
+		out = append(out, msg(ChannelWhatsApp, o.Phone, AfterQuietHours(at, o.Location)))
+	}
+	return append(out, msg(ChannelEmail, "", at))
+}
+
+// AfterQuietHours is at, or 07:00 of the business when at falls between 21:00 and 07:00 there.
+func AfterQuietHours(at time.Time, loc *time.Location) time.Time {
+	if loc == nil {
+		loc = time.UTC
+	}
+	local := at.In(loc)
+	h := local.Hour()
+	if h >= quietTo && h < quietFrom {
+		return at
+	}
+	day := local
+	if h >= quietFrom {
+		day = local.AddDate(0, 0, 1)
+	}
+	y, m, d := day.Date()
+	return time.Date(y, m, d, quietTo, 0, 0, 0, loc).UTC()
 }
 
 // customerKind is what the customer is told of a change, if anything.

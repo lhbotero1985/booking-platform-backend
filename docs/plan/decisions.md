@@ -693,3 +693,16 @@ aparecieron más o menos cada hora), Evolution **no reconecta** y además **no a
   el mensaje de respaldo del asistente, como hasta hoy.
 - Se vuelve a Opus sin código: `ASSISTANT_MODEL=claude-opus-5-5` y `ASSISTANT_EFFORT=low` en el `.env`.
 
+## 2026-12-19 · Lista de espera (fase LE, ADR-0044)
+
+- Decisiones D1–D9 del usuario («Sí, dale e inicia con el backend…»): turnos de 3 sin apartar la hora
+  (30 min entre turnos), franjas mañana/tarde/noche/todo el día, máximo 3 anotaciones activas por
+  cliente y negocio, solo si el día no tiene horas que sirvan, avisos por cancelación, cambio de hora o
+  de profesional (≥1 h antes), correo + WhatsApp `horario_disponible` (sin WhatsApp de 21:00 a 7:00,
+  cuenta para el tope del plan), todos los planes, lado del negocio, asistente con botón, retención de
+  30 días. Detalle en `waitlist-plan.md`.
+- Técnicas: módulo nuevo `waitlist` que solo depende de los contratos de identity y scheduling;
+  `notification_messages` admite como sujeto una oferta de la lista (`waitlist_offer_id`) en lugar de
+  cita y evento; el asistente anota con origen `ASSISTANT` buscando o creando el cliente del número
+  dentro de la transacción del botón.
+

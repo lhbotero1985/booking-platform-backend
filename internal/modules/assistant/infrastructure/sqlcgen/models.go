@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type AssistantChannel struct {
@@ -101,4 +102,6 @@ type AssistantProposal struct {
 	ErrorCode        *string
 	CreatedAt        time.Time
 	UseLoyaltyReward bool
+	WaitlistDate     pgtype.Date
+	WaitlistWindow   *string
 }

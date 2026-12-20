@@ -402,7 +402,7 @@ func (s *Service) runModel(ctx context.Context, t modelTurn) (domain.Reply, mode
 		Instructions:  instructions,
 		Context:       businessContext(prof, cat, biz.PublicURL, st.program) + customerContext(customer, loc),
 		History:       hist,
-		Tools:         tools(st.program != nil),
+		Tools:         tools(st.program != nil, s.waitlist != nil),
 		MaxToolRounds: maxToolRounds,
 	}, s.executor(t, prof, cat, customer, st))
 	usage := modelUsage{Usage: Usage{ToolCalls: st.toolCalls, Tokens: ans.Usage}, handOff: st.handOff}

@@ -24,7 +24,39 @@ const (
 	ToolProposeBooking    = "proponer_cita"
 	ToolProposeCancel     = "proponer_cancelacion"
 	ToolProposeReschedule = "proponer_cambio"
+	ToolProposeWaitlist   = "proponer_lista_espera"
 )
+
+// waitlistWindows maps the tool's band to the waitlist's window.
+var waitlistWindows = map[string]string{
+	"manana": "MORNING", "tarde": "AFTERNOON", "noche": "EVENING", "todo_el_dia": "ALL_DAY",
+}
+
+var waitlistWindowText = map[string]string{
+	"MORNING": "en la mañana", "AFTERNOON": "en la tarde", "EVENING": "en la noche", "ALL_DAY": "a cualquier hora",
+}
+
+// waitlistTool proposes the waitlist of a full day (LE-5).
+func waitlistTool() ToolSpec {
+	return ToolSpec{
+		Name: ToolProposeWaitlist,
+		Description: "Propone anotar al cliente en la lista de espera de un día sin cupo: úsala solo cuando buscar_horarios no encontró " +
+			"ningún horario que le sirva ese día. Si se libera uno, el sistema le avisa por WhatsApp y correo. El sistema le envía el " +
+			"resumen con los botones Anotarme y No; solo se anota si toca Anotarme.",
+		Schema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"servicio_id":    map[string]any{"type": "string", "description": "id del servicio (sección Servicios)"},
+				"profesional_id": map[string]any{"type": "string", "description": "id del profesional, solo si el cliente lo pidió"},
+				"fecha":          map[string]any{"type": "string", "description": "día que espera, AAAA-MM-DD, local del negocio"},
+				"franja": map[string]any{"type": "string", "enum": []string{"manana", "tarde", "noche", "todo_el_dia"},
+					"description": "mañana antes de 12, tarde 12-18, noche desde 18, o todo el día"},
+				"nombre_cliente": map[string]any{"type": "string", "description": "nombre y apellido; obligatorio si el cliente es nuevo"},
+			},
+			"required": []string{"servicio_id", "fecha", "franja"},
+		},
+	}
+}
 
 // maxNameRunes bounds a new customer's name (as the scheduling module does).
 const maxNameRunes = 120
@@ -87,6 +119,7 @@ type proposalInput struct {
 	Time           string `json:"hora"`
 	Name           string `json:"nombre_cliente"`
 	AppointmentID  string `json:"cita_id"`
+	Band           string `json:"franja"`
 	UseReward      bool   `json:"usar_premio"`
 }
 
@@ -149,6 +182,10 @@ func (s *Service) propose(ctx context.Context, name string, input json.RawMessag
 			lines = append(lines, "A nombre de: "+full)
 		}
 		p.Summary = strings.Join(lines, "\n")
+	case ToolProposeWaitlist:
+		if err := s.proposeWaitlist(in, cat, names, customer, loc, now, &p); err != nil {
+			return nil, err
+		}
 	case ToolProposeCancel, ToolProposeReschedule:
 		v, err := upcomingVisit(customer, in.AppointmentID)
 		if err != nil {
@@ -175,6 +212,61 @@ func (s *Service) propose(ctx context.Context, name string, input json.RawMessag
 	}
 	st.proposal = &p
 	return map[string]any{"ok": true, "resumen": p.Summary, "nota": proposalNote}, nil
+}
+
+// proposeWaitlist checks a waitlist proposal: the service, the professional, a date from today
+// on and the band. The waitlist checks again, when the customer accepts, that the day is still
+// full and the limits.
+func (s *Service) proposeWaitlist(in proposalInput, cat Catalog, names map[uuid.UUID]string, customer *Customer, loc *time.Location,
+	now time.Time, p *domain.Proposal,
+) error {
+	if s.waitlist == nil {
+		return toolError("herramienta desconocida")
+	}
+	svc := findService(cat, in.ServiceID)
+	if svc == nil {
+		return toolError("ese servicio no existe en este negocio; usa un id de la sección Servicios")
+	}
+	who := "con cualquier profesional"
+	if raw := strings.TrimSpace(in.ProfessionalID); raw != "" {
+		pro, err := uuid.Parse(raw)
+		if err != nil || !slices.Contains(svc.ProfessionalIDs, pro) {
+			return toolError("ese profesional no hace este servicio")
+		}
+		p.ProfessionalID, who = pro, "con "+names[pro]
+	}
+	day, err := time.ParseInLocation(time.DateOnly, strings.TrimSpace(in.Date), loc)
+	if err != nil {
+		return toolError("fecha inválida (usa AAAA-MM-DD)")
+	}
+	if day.Before(dayStart(now.In(loc))) {
+		return toolError("esa fecha ya pasó")
+	}
+	window, ok := waitlistWindows[strings.TrimSpace(in.Band)]
+	if !ok {
+		return toolError("franja inválida: manana, tarde, noche o todo_el_dia")
+	}
+	p.Kind, p.ServiceID, p.WaitlistDate, p.WaitlistWindow = domain.ProposalWaitlist, svc.ID, day.Format(time.DateOnly), window
+	lines := []string{
+		fmt.Sprintf("*%s* %s", svc.Name, who),
+		fmt.Sprintf("%s %d de %s, %s", weekdays[day.Weekday()], day.Day(), months[day.Month()], waitlistWindowText[window]),
+		"Si se libera un horario te avisamos por aquí y por correo. No es una cita: gana quien reserve primero.",
+	}
+	if customer == nil {
+		full := strings.Join(strings.Fields(in.Name), " ")
+		if full == "" || len([]rune(full)) > maxNameRunes {
+			return toolError("el cliente es nuevo: pregúntale su nombre y apellido y pásalo en nombre_cliente")
+		}
+		p.CustomerName = full
+		lines = append(lines, "A nombre de: "+full)
+	}
+	p.Summary = strings.Join(lines, "\n")
+	return nil
+}
+
+func dayStart(t time.Time) time.Time {
+	y, m, d := t.Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, t.Location())
 }
 
 // checkReward checks the customer has an available reward and the program gives the service for
@@ -295,6 +387,13 @@ func (s *Service) acceptProposal(ctx context.Context, tx Tx, conv domain.Convers
 			err = s.booking.Cancel(ctx, p.BusinessID, p.AppointmentID, p.CustomerPhone)
 		case domain.ProposalReschedule:
 			err = s.booking.Reschedule(ctx, p.BusinessID, p.AppointmentID, p.CustomerPhone, p.Start)
+		case domain.ProposalWaitlist:
+			if s.waitlist == nil {
+				return ErrNotBookable
+			}
+			err = s.waitlist.Join(ctx, WaitlistRequest{BusinessID: p.BusinessID, ServiceID: p.ServiceID,
+				ProfessionalID: p.ProfessionalID, Phone: p.CustomerPhone, Name: p.CustomerName, Date: p.WaitlistDate,
+				Window: p.WaitlistWindow})
 		}
 		return err
 	})
@@ -348,6 +447,12 @@ func refusal(err error, kind domain.ProposalKind) (string, string) {
 		return "NOT_CHANGEABLE", "Esa cita ya no se puede cambiar (puede que ya esté cancelada o atendida)."
 	case errors.Is(err, ErrInvalidName):
 		return "INVALID_NAME", "Necesito tu nombre y apellido para agendar. ¿Cómo te llamas?"
+	case errors.Is(err, ErrWaitlistSlotsAvailable):
+		return "WAITLIST_SLOTS_AVAILABLE", "¡Buenas noticias! Ya hay horarios libres ese día, así que no hace falta la lista de espera. ¿Te busco uno?"
+	case errors.Is(err, ErrWaitlistLimit):
+		return "WAITLIST_LIMIT", "Ya estás en el máximo de listas de espera de este negocio. Puedes salir de alguna desde la app de Booka o escribir *HUMANO*."
+	case errors.Is(err, ErrWaitlistDuplicate):
+		return "WAITLIST_DUPLICATE", "Ya estás en la lista de espera de ese servicio para ese día 👍 Te avisamos si se libera un horario."
 	case errors.Is(err, ErrRewardUnavailable):
 		return "REWARD_UNAVAILABLE", "Ya no tienes un premio disponible para ese servicio. ¿Quieres que lo agende con su precio normal?"
 	}
@@ -360,6 +465,9 @@ func acceptedText(p domain.Proposal) string {
 		return "Listo, tu cita fue cancelada:\n" + p.Summary + "\n\nSi quieres agendar otra, escríbeme."
 	case domain.ProposalReschedule:
 		return "✅ Listo, cambié tu cita:\n" + p.Summary
+	case domain.ProposalWaitlist:
+		return "✅ Listo, quedaste en la lista de espera:\n" + p.Summary +
+			"\n\nSi ya no lo necesitas, puedes salir de la lista desde la app de Booka o escribirme."
 	case domain.ProposalBook:
 	}
 	return "✅ ¡Listo! Tu cita quedó agendada:\n" + p.Summary +
@@ -372,6 +480,8 @@ func declinedText(k domain.ProposalKind) string {
 		return "Perfecto, tu cita sigue en pie 👍"
 	case domain.ProposalReschedule:
 		return "Perfecto, tu cita queda como estaba 👍"
+	case domain.ProposalWaitlist:
+		return "Entendido, no te anoto. Si quieres, te busco otro día con cupo."
 	case domain.ProposalBook:
 	}
 	return "Claro. ¿Qué quieres cambiar: el día, la hora, el profesional o el servicio?"
