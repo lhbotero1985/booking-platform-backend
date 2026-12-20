@@ -8,7 +8,10 @@
   `booka-app-qa.duckdns.org` (`date`/`professionalId`/`serviceId`), WhatsApp `SKIPPED
   CHANNEL_DISABLED`, una oferta, reserva → `BOOKED`, salir, personal con auditoría, cifras
   (3/0/1/1/1/0/2).
-- Pendiente: WhatsApp real del aviso (plantilla `horario_disponible`, P82) y el asistente con un
+- PROD: PR #183 (`qa` → `main`, 19 checks ✅) unido; `release-prod` con `7becec0` ✅. `/healthz`
+  público → `7becec0`; Goose en 80; `waitlist_entries` 0; API y worker sin errores.
+- Plantilla Meta `horario_disponible` (UTILITY, `es`) creada el 2026-12-19, en revisión (P82).
+- Pendiente: WhatsApp real del aviso (cuando Meta apruebe la plantilla) y el asistente con un
   número real.
 
 ## 2026-12-19 · LE — Lista de espera (backend, prueba local)
