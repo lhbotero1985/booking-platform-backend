@@ -1,5 +1,12 @@
 # Siguiente tarea
 
+**Fase LE — Lista de espera** (`docs/plan/waitlist-plan.md`, ADR-0044): backend LE-0 a LE-6 hecho en
+`feature/waitlist` (2026-12-19) y probado en DEV (LE-7 local). Sigue: (1) PR `feature/waitlist` → `qa`
+(autorizado por el usuario: un solo PR) y CI; merge a `qa` solo con autorización; (2) prueba en QA;
+(3) P82: el usuario revisa los textos y confirma la vista previa de la plantilla `horario_disponible`
+antes de crearla en Meta; (4) frontend con `docs/plan/waitlist-frontend-prompt.md` (P83);
+(5) PROD con autorización aparte.
+
 **Fase FID — Fidelización de clientes** (`docs/plan/loyalty-plan.md`, ADR-0043 aceptado): FID-0 a
 FID-7 y el prompt del frontend (`loyalty-frontend-prompt.md`) hechos en `feature/loyalty-plan`
 (2026-12-19). Prueba local en DEV ✅ (migraciones arriba, abajo y arriba; 37 comprobaciones de los

@@ -54,6 +54,7 @@ var titles = map[domain.Kind]string{
 	domain.KindReminder:          "Recordatorio de cita",
 	domain.KindCancelled:         "Cita cancelada",
 	domain.KindLoyaltyReward:     "Ganaste un servicio gratis",
+	domain.KindWaitlistSlot:      "Se liberó un horario",
 }
 
 // Button is a reply button: its label and the single-use code it answers with.
@@ -86,8 +87,13 @@ func RescheduleLink(cfg Config, tok string) string {
 }
 
 func appLink(b *strings.Builder, m application.Outgoing, cfg Config) {
-	if m.Kind == domain.KindLoyaltyReward && cfg.BusinessPageBaseURL != "" && m.Content.BusinessSlug != "" {
-		b.WriteString("\nReserva aquí: " + strings.TrimRight(cfg.BusinessPageBaseURL, "/") + "/" + url.PathEscape(m.Content.BusinessSlug) + "\n")
+	if m.Kind == domain.KindLoyaltyReward || m.Kind == domain.KindWaitlistSlot {
+		if u := m.Content.BookingPage(cfg.BusinessPageBaseURL); u != "" {
+			b.WriteString("\nReserva aquí: " + u + "\n")
+		}
+	}
+	if m.Kind == domain.KindWaitlistSlot {
+		b.WriteString("\nSi ya no lo necesitas, puedes salir de la lista de espera desde la app de Booka.\n")
 	}
 	if m.Kind == domain.KindCreatedByBusiness && cfg.LinksBaseURL != "" {
 		b.WriteString("\nDescarga la app: " + strings.TrimRight(cfg.LinksBaseURL, "/") + "/app\n")
@@ -123,6 +129,10 @@ func body(b *strings.Builder, m application.Outgoing) bool {
 	case domain.KindLoyaltyReward: // FID-5, approved by the user on 2026-12-19 (P81)
 		b.WriteString("¡Hola " + name + "! Completaste tu tarjeta de sellos en *" + biz + "* y ganaste un servicio gratis 🎉\n\n") //nolint:misspell // Spanish
 		b.WriteString("Resérvalo cuando quieras: al agendar, elige «Usar mi premio».\n")
+	case domain.KindWaitlistSlot: // LE-3 (ADR-0044)
+		b.WriteString("Hola " + name + ", se liberó un horario que estabas esperando en *" + biz + "*.\n\n")
+		details(b, svc, pro, when)
+		b.WriteString("\nTambién avisamos a otras personas de la lista de espera: si te sirve, resérvalo pronto.\n")
 	default:
 		return false
 	}

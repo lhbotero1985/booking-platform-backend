@@ -16,6 +16,7 @@ import (
 	notifpg "github.com/lhbotero1985/booking-platform-backend/internal/modules/notifications/infrastructure/postgres"
 	profpg "github.com/lhbotero1985/booking-platform-backend/internal/modules/professionals/infrastructure/postgres"
 	schedpg "github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/infrastructure/postgres"
+	waitpg "github.com/lhbotero1985/booking-platform-backend/internal/modules/waitlist/infrastructure/postgres"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/config"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/db"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/media"
@@ -30,6 +31,7 @@ type accountPurger struct {
 	scheduling *schedpg.Store
 	profs      *profpg.Store
 	businesses *bizpg.Store
+	waitlist   *waitpg.Store
 	files      media.Store
 	owned      interface {
 		PurgeOwnedBusiness(ctx context.Context, businessID uuid.UUID) error
@@ -53,6 +55,11 @@ func (a accountPurger) PurgeAccount(ctx context.Context, userID uuid.UUID, cutof
 			return err
 		}
 		if err := a.notif.AnonymizeAccount(ctx, userID); err != nil {
+			return err
+		}
+		// LE-1: its own entries go; those the business registered for its customer stay without
+		// the account. The offers made to it go with their notices.
+		if err := a.waitlist.AnonymizeAccount(ctx, userID); err != nil {
 			return err
 		}
 		if err := a.scheduling.AnonymizeAccount(ctx, userID, now); err != nil {
@@ -91,7 +98,7 @@ func LinkAccountDeletion(cfg config.Config, pool *pgxpool.Pool, identity *idapp.
 	}
 	identity.SetAccountPurger(accountPurger{
 		pool: pool, identity: idpg.NewStore(pool, nil), notif: notifpg.NewStore(pool, nil), scheduling: schedpg.NewStore(pool),
-		profs: profpg.NewStore(pool), businesses: bizpg.NewStore(pool), files: files, owned: businesses, logger: logger,
+		profs: profpg.NewStore(pool), businesses: bizpg.NewStore(pool), waitlist: waitpg.NewStore(pool, nil), files: files, owned: businesses, logger: logger,
 	})
 	return nil
 }

@@ -172,6 +172,33 @@ func (s *Service) BookForAssistant(ctx context.Context, in AssistantBookingInput
 	return out, err
 }
 
+// CustomerForAssistantNumber returns the id of the business's customer with that mobile, creating
+// it with name (CreatedVia ASSISTANT) when there is none (LE-5: the waitlist from the assistant).
+// Internal: no principal, as BookForAssistant. Runs inside the caller's transaction when ctx
+// carries one. Errors: ErrNotFound (no such public business), ErrInvalidCustomer,
+// ErrCustomerPhoneTaken (a concurrent record).
+func (s *Service) CustomerForAssistantNumber(ctx context.Context, businessID uuid.UUID, phone, name string) (uuid.UUID, error) {
+	p, err := domain.ParsePhone(phone)
+	if err != nil {
+		return uuid.Nil, ErrInvalidCustomer
+	}
+	if _, err := s.d.Businesses.PublicBookingPolicyOf(ctx, businessID); errors.Is(err, businesses.ErrBusinessNotFound) {
+		return uuid.Nil, ErrNotFound
+	} else if err != nil {
+		return uuid.Nil, err
+	}
+	var id uuid.UUID
+	err = s.d.Store.WithinTx(ctx, func(ctx context.Context, tx Tx) error {
+		if err := tx.LockPhoneBookings(ctx, businessID, p); err != nil {
+			return err
+		}
+		c, err := assistantCustomer(ctx, tx, businessID, p, name, s.d.Clock.Now())
+		id = c.ID
+		return err
+	})
+	return id, err
+}
+
 // ErrInvalidCustomer means the assistant's customer has no valid mobile or, being new, no valid
 // name.
 var ErrInvalidCustomer = errors.New("scheduling: invalid customer for the assistant")

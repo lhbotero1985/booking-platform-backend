@@ -331,3 +331,41 @@ func TestRenderLoyaltyReward(t *testing.T) {
 		t.Error("reward notice to the professional")
 	}
 }
+
+// TestRenderWaitlistSlot (LE-3): the notice of a freed time links to the business's page with
+// the service, professional and day preselected and says how to leave the list.
+func TestRenderWaitlistSlot(t *testing.T) {
+	c := content()
+	c.Status, c.BusinessSlug = "", "barberia-el-paisa"
+	c.ServiceID, c.ProfessionalID = uuid.MustParse("01900000-0000-7000-8000-000000000001"), uuid.MustParse("01900000-0000-7000-8000-000000000002")
+	m := out(domain.KindWaitlistSlot, domain.RecipientCustomer, c)
+	r, ok, err := Render(m, Config{BusinessPageBaseURL: "https://app.booka.example/"})
+	if err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	h := html.UnescapeString(r.HTML)
+	if r.Subject != "Se liberó un horario en Barbería El Paisa" {
+		t.Errorf("subject %q", r.Subject)
+	}
+	link := "https://app.booka.example/barberia-el-paisa?date=" + c.Start.In(c.Location).Format(time.DateOnly) +
+		"&professionalId=01900000-0000-7000-8000-000000000002&serviceId=01900000-0000-7000-8000-000000000001"
+	for _, want := range []string{"Se liberó un horario", "Hola Laura,", "estabas esperando en Barbería El Paisa",
+		">Reservar este horario<", link, "salir de la lista de espera", "estás en la lista de espera de Barbería El Paisa"} {
+		if !strings.Contains(h, want) {
+			t.Errorf("html without %q", want)
+		}
+	}
+	if strings.Contains(h, "Políticas del negocio") || strings.Contains(h, "por una cita en") {
+		t.Error("policies or the appointment footer in a waitlist notice")
+	}
+	if !strings.Contains(r.Text, "Reservar este horario: "+link) || !strings.Contains(r.Text, "salir de la lista de espera") {
+		t.Errorf("text:\n%s", r.Text)
+	}
+	r, _, _ = Render(m, Config{})
+	if strings.Contains(r.HTML, "Reservar este horario<") || !strings.Contains(html.UnescapeString(r.HTML), "salir de la lista de espera") {
+		t.Error("without the client web")
+	}
+	if _, ok, _ := Render(out(domain.KindWaitlistSlot, domain.RecipientProfessional, c), Config{}); ok {
+		t.Error("waitlist notice to the professional")
+	}
+}

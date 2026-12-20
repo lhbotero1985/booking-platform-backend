@@ -2,8 +2,11 @@ package domain
 
 import (
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 // Content is what a message says about its appointment (T7.3), read when it is sent.
@@ -29,6 +32,29 @@ type Content struct {
 
 	// BusinessSlug is the business's public page (FID-5: where the customer books the reward).
 	BusinessSlug string
+
+	// LE-3: the service and professional of a waitlist offer (the booking link preselects them).
+	ServiceID, ProfessionalID uuid.UUID
+}
+
+// BookingPage is the business's public page under base (FID-5, LE-3); with a waitlist offer it
+// preselects the service, the professional and the day: "base/slug?serviceId=…&professionalId=…&date=2026-12-20".
+// "" without base or slug.
+func (c Content) BookingPage(base string) string {
+	if base == "" || c.BusinessSlug == "" {
+		return ""
+	}
+	u := strings.TrimRight(base, "/") + "/" + url.PathEscape(c.BusinessSlug)
+	if c.ServiceID == uuid.Nil {
+		return u
+	}
+	q := url.Values{}
+	q.Set("serviceId", c.ServiceID.String())
+	if c.ProfessionalID != uuid.Nil {
+		q.Set("professionalId", c.ProfessionalID.String())
+	}
+	q.Set("date", c.Start.In(c.loc()).Format(time.DateOnly))
+	return u + "?" + q.Encode()
 }
 
 // CanReschedule tells whether the customer still may move the appointment (within the business's limit).

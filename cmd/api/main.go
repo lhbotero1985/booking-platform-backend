@@ -36,6 +36,7 @@ import (
 	professionalshttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/professionals/interfaces/http"
 	schedulinghttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/interfaces/http"
 	subscriptionshttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/interfaces/http"
+	waitlisthttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/waitlist/interfaces/http"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/buildinfo"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/clock"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/config"
@@ -154,9 +155,14 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	}
 	app.LinkNotifications(schedulingSvc, notificationsSvc)
 	loyaltySvc := app.NewLoyaltyService(pool, identitySvc, catalogSvc, schedulingSvc, businessesSvc)
-	app.LinkLoyalty(schedulingSvc, loyaltySvc)               // FID-2: completed appointments add stamps
-	app.LinkLoyaltyNotices(loyaltySvc, notificationsSvc)     // FID-5: the customer hears of each reward
-	notificationsSvc.SetPlanFeatures(subscriptionsSvc)       // the WhatsApp cap of each plan (phase PG)
+	app.LinkLoyalty(schedulingSvc, loyaltySvc)           // FID-2: completed appointments add stamps
+	app.LinkLoyaltyNotices(loyaltySvc, notificationsSvc) // FID-5: the customer hears of each reward
+	notificationsSvc.SetPlanFeatures(subscriptionsSvc)   // the WhatsApp cap of each plan (phase PG)
+	// LE (ADR-0044): the waitlist; freed times are offered by the worker.
+	waitlistSvc := app.NewWaitlistService(pool, jobClient, identitySvc, schedulingSvc,
+		app.WaitlistAvailability{Businesses: businessesSvc, Offer: catalogSvc, Scheduling: schedulingSvc})
+	app.LinkWaitlist(schedulingSvc, waitlistSvc)
+	app.LinkWaitlistNotices(waitlistSvc, notificationsSvc)
 	app.LinkPause(businessesSvc, identitySvc, schedulingSvc) // after LinkNotifications: the cancellations tell the customers
 	app.LinkAccountDeactivation(identitySvc, schedulingSvc, professionalsSvc, businessesSvc)
 	// The WhatsApp assistant of the businesses (BOT1, ADR-0039/0040).
@@ -187,6 +193,8 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 			cataloghttp.New(catalogSvc, logger, identityHandler.RequireAuth).WithRatings(schedulingSvc),
 			// FID-1 (ADR-0043): the loyalty program (stamp card) of each business.
 			loyaltyhttp.New(loyaltySvc, logger, identityHandler.RequireAuth),
+			// LE (ADR-0044): the waitlist of the customers and of the staff.
+			waitlisthttp.New(waitlistSvc, logger, identityHandler.RequireAuth),
 			schedulinghttp.New(schedulingSvc, logger, identityHandler.RequireAuth),
 			notificationshttp.New(notificationsSvc, logger, identityHandler.RequireAuth),
 			// T7.7: the links of the appointment emails (two taps), with the strict limit.

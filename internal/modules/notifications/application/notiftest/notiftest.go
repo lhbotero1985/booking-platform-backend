@@ -110,7 +110,13 @@ func (t *tx) InsertMessage(_ context.Context, m domain.Message) (bool, error) {
 	t.s.mu.Lock()
 	defer t.s.mu.Unlock()
 	for _, old := range t.s.msgs {
-		if old.EventID == m.EventID && old.Kind == m.Kind && old.Channel == m.Channel && old.RecipientRole == m.RecipientRole {
+		if m.WaitlistOfferID != uuid.Nil { // LE-3: one notice per offer and channel
+			if old.WaitlistOfferID == m.WaitlistOfferID && old.Channel == m.Channel {
+				return false, nil
+			}
+			continue
+		}
+		if old.WaitlistOfferID == uuid.Nil && old.EventID == m.EventID && old.Kind == m.Kind && old.Channel == m.Channel && old.RecipientRole == m.RecipientRole {
 			return false, nil
 		}
 	}

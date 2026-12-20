@@ -50,6 +50,9 @@ import (
 	subapp "github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/application"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/application/subtest"
 	subscriptionshttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/interfaces/http"
+	waitapp "github.com/lhbotero1985/booking-platform-backend/internal/modules/waitlist/application"
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/waitlist/application/waitlisttest"
+	waitlisthttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/waitlist/interfaces/http"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/clock"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/config"
 	"github.com/lhbotero1985/booking-platform-backend/internal/platform/logging"
@@ -140,6 +143,8 @@ func startAuth(t *testing.T) authHarness {
 		professionalshttp.New(profs, logger, idh.RequireAuth),
 		cataloghttp.New(cat, logger, idh.RequireAuth).WithRatings(sched),
 		loyaltyhttp.New(loyaltyapp.NewService(loyaltyapp.Deps{Store: loyaltytest.NewStore(), Identity: h.svc, Services: cat, Customers: sched, Businesses: biz, Clock: h.clock}), logger, idh.RequireAuth),
+		waitlisthttp.New(waitapp.NewService(waitapp.Deps{Store: waitlisttest.NewStore(), Identity: h.svc, Customers: sched,
+			Availability: app.WaitlistAvailability{Businesses: biz, Offer: cat, Scheduling: sched}, Clock: h.clock}), logger, idh.RequireAuth),
 		schedulinghttp.New(sched, logger, idh.RequireAuth),
 		notificationshttp.New(notif, logger, idh.RequireAuth),
 		notificationshttp.NewWebhook(notif, notificationshttp.WebhookConfig{AppSecret: testWebhookSecret, VerifyToken: testWebhookVerifyToken}, logger),

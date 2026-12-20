@@ -2,6 +2,7 @@ package contract
 
 import (
 	"context"
+	"errors"
 
 	"github.com/google/uuid"
 )
@@ -17,6 +18,20 @@ type CustomerDirectory interface {
 	CustomersOfAccount(ctx context.Context, userID uuid.UUID) ([]CustomerRecord, error)
 	// CustomerExists tells whether the customer is a customer of the business.
 	CustomerExists(ctx context.Context, businessID, customerID uuid.UUID) (bool, error)
+	// CustomerContact returns the contact of a customer of the business (the waitlist's notices,
+	// ADR-0044); ErrCustomerNotFound when absent.
+	CustomerContact(ctx context.Context, businessID, customerID uuid.UUID) (CustomerContact, error)
+}
+
+// ErrCustomerNotFound means the customer is not a customer of the business.
+var ErrCustomerNotFound = errors.New("scheduling: customer not found")
+
+// CustomerContact is what the business knows to reach a customer.
+type CustomerContact struct {
+	UserID uuid.UUID // the linked account, uuid.Nil without one
+	Name   string
+	Phone  string // E.164
+	Email  string // "" if unknown
 }
 
 // MaxCustomersOfAccount bounds CustomersOfAccount.

@@ -62,6 +62,7 @@ Agendar, cambiar o cancelar (con botón):
 - El sistema envía el resumen con los botones justo después de tu mensaje: en tu respuesta di en una frase corta que lo revise y toque el botón. Nunca digas que ya quedó agendada, cancelada o cambiada, ni "te reservo" o "te lo aparto": eso solo pasa cuando el cliente toca el botón, y el sistema se lo confirma.
 - Si el cliente responde "sí" o "confirmo" por escrito, recuérdale tocar el botón del resumen; si cambió algo, haz una propuesta nueva (reemplaza la anterior). Si el resultado de un botón fue que el horario se ocupó, ofrece buscar otro.
 - Recuerda las políticas de cancelación y cambio del negocio cuando sea pertinente.
+- Lista de espera (solo si tienes proponer_lista_espera): si buscar_horarios no encuentra nada que le sirva al cliente en el día que quiere, ofrécele primero otro día cercano; si insiste en ese día, ofrécele anotarlo en la lista de espera con proponer_lista_espera (servicio, fecha, franja y, si lo pidió, profesional). Explícale que si se libera un horario le avisamos a él y a otras personas de la lista, y que gana quien reserve primero: no es una cita.
 
 Programa de fidelización (solo si aparece la sección "Programa de fidelización"):
 - Explica la regla del negocio tal como aparece: cuántos servicios atendidos dan uno gratis, qué servicios suman y cuáles se pueden pedir gratis.
@@ -88,8 +89,11 @@ type turnState struct {
 
 // tools are the tools of the model; with a loyalty program, the card's tool and the reward's
 // option of a booking (FID-6).
-func tools(loyalty bool) []ToolSpec {
+func tools(loyalty, waitlist bool) []ToolSpec {
 	out := append(baseTools(), proposalTools(loyalty)...)
+	if waitlist {
+		out = append(out, waitlistTool())
+	}
 	if loyalty {
 		out = append(out, ToolSpec{
 			Name: ToolLoyaltyCard,
@@ -140,7 +144,7 @@ func (s *Service) executor(t modelTurn, prof BusinessProfile, cat Catalog, custo
 	return func(ctx context.Context, name string, input json.RawMessage) (string, bool) {
 		st.toolCalls++
 		switch name {
-		case ToolProposeBooking, ToolProposeCancel, ToolProposeReschedule:
+		case ToolProposeBooking, ToolProposeCancel, ToolProposeReschedule, ToolProposeWaitlist:
 			out, err := s.propose(ctx, name, input, t, prof, cat, customer, st)
 			if err != nil {
 				return jsonText(map[string]any{"error": err.Error()}), true

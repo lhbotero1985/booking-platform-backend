@@ -34,14 +34,14 @@ func (q *Queries) ActionTokenByHash(ctx context.Context, tokenHash []byte) (Appo
 }
 
 const appointmentMessages = `-- name: AppointmentMessages :many
-SELECT id, business_id, appointment_id, event_id, kind, channel, recipient_role, recipient, professional_id, start_at, status, skip_reason, error_code, provider_message_id, attempts, created_at, updated_at, sent_at, send_at FROM notification_messages
+SELECT id, business_id, appointment_id, event_id, kind, channel, recipient_role, recipient, professional_id, start_at, status, skip_reason, error_code, provider_message_id, attempts, created_at, updated_at, sent_at, send_at, waitlist_offer_id FROM notification_messages
 WHERE business_id = $1 AND appointment_id = $2
 ORDER BY created_at, id
 `
 
 type AppointmentMessagesParams struct {
 	BusinessID    uuid.UUID
-	AppointmentID uuid.UUID
+	AppointmentID *uuid.UUID
 }
 
 func (q *Queries) AppointmentMessages(ctx context.Context, arg AppointmentMessagesParams) ([]NotificationMessage, error) {
@@ -73,6 +73,7 @@ func (q *Queries) AppointmentMessages(ctx context.Context, arg AppointmentMessag
 			&i.UpdatedAt,
 			&i.SentAt,
 			&i.SendAt,
+			&i.WaitlistOfferID,
 		); err != nil {
 			return nil, err
 		}
@@ -259,8 +260,8 @@ RETURNING id
 type InsertMessageParams struct {
 	ID             uuid.UUID
 	BusinessID     uuid.UUID
-	AppointmentID  uuid.UUID
-	EventID        uuid.UUID
+	AppointmentID  *uuid.UUID
+	EventID        *uuid.UUID
 	Kind           string
 	Channel        string
 	RecipientRole  string
@@ -278,6 +279,65 @@ func (q *Queries) InsertMessage(ctx context.Context, arg InsertMessageParams) ([
 		arg.BusinessID,
 		arg.AppointmentID,
 		arg.EventID,
+		arg.Kind,
+		arg.Channel,
+		arg.RecipientRole,
+		arg.Recipient,
+		arg.ProfessionalID,
+		arg.StartAt,
+		arg.SendAt,
+		arg.CreatedAt,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const insertWaitlistMessage = `-- name: InsertWaitlistMessage :many
+INSERT INTO notification_messages (
+    id, business_id, waitlist_offer_id, kind, channel, recipient_role, recipient,
+    professional_id, start_at, status, send_at, created_at, updated_at
+) VALUES (
+    $1, $2, $3, $4, $5, $6, $7,
+    $8, $9, 'PENDING', $10, $11, $11
+)
+ON CONFLICT (waitlist_offer_id, channel) WHERE waitlist_offer_id IS NOT NULL DO NOTHING
+RETURNING id
+`
+
+type InsertWaitlistMessageParams struct {
+	ID              uuid.UUID
+	BusinessID      uuid.UUID
+	WaitlistOfferID *uuid.UUID
+	Kind            string
+	Channel         string
+	RecipientRole   string
+	Recipient       string
+	ProfessionalID  uuid.UUID
+	StartAt         time.Time
+	SendAt          time.Time
+	CreatedAt       time.Time
+}
+
+// LE-3: the notice of a waitlist offer; returns the row only when it was inserted.
+func (q *Queries) InsertWaitlistMessage(ctx context.Context, arg InsertWaitlistMessageParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, insertWaitlistMessage,
+		arg.ID,
+		arg.BusinessID,
+		arg.WaitlistOfferID,
 		arg.Kind,
 		arg.Channel,
 		arg.RecipientRole,
@@ -331,7 +391,7 @@ func (q *Queries) LockMessageTokens(ctx context.Context, messageID uuid.UUID) ([
 }
 
 const messageByID = `-- name: MessageByID :one
-SELECT id, business_id, appointment_id, event_id, kind, channel, recipient_role, recipient, professional_id, start_at, status, skip_reason, error_code, provider_message_id, attempts, created_at, updated_at, sent_at, send_at FROM notification_messages WHERE id = $1
+SELECT id, business_id, appointment_id, event_id, kind, channel, recipient_role, recipient, professional_id, start_at, status, skip_reason, error_code, provider_message_id, attempts, created_at, updated_at, sent_at, send_at, waitlist_offer_id FROM notification_messages WHERE id = $1
 `
 
 func (q *Queries) MessageByID(ctx context.Context, id uuid.UUID) (NotificationMessage, error) {
@@ -357,6 +417,7 @@ func (q *Queries) MessageByID(ctx context.Context, id uuid.UUID) (NotificationMe
 		&i.UpdatedAt,
 		&i.SentAt,
 		&i.SendAt,
+		&i.WaitlistOfferID,
 	)
 	return i, err
 }
