@@ -1,3 +1,16 @@
+## 2026-12-19 · LE — Lista de espera en QA
+
+- PR #182 unido a `qa` (merge `7becec0`); `release-qa` ✅ (imagen, Trivy, SBOM, despliegue).
+  `/healthz` → `7becec0`; migración Goose en 80; worker sin errores.
+- Smoke de la API en el host de QA (mismo script que DEV, datos sintéticos `@example.test`):
+  **41/41, 0 fallos** — 409 `WAITLIST_SLOTS_AVAILABLE`, día lleno, duplicado, listas del cliente y del
+  personal, cancelación → correo «Se liberó un horario» en Mailpit con enlace a
+  `booka-app-qa.duckdns.org` (`date`/`professionalId`/`serviceId`), WhatsApp `SKIPPED
+  CHANNEL_DISABLED`, una oferta, reserva → `BOOKED`, salir, personal con auditoría, cifras
+  (3/0/1/1/1/0/2).
+- Pendiente: WhatsApp real del aviso (plantilla `horario_disponible`, P82) y el asistente con un
+  número real.
+
 ## 2026-12-19 · LE — Lista de espera (backend, prueba local)
 
 - `task check` ✅: build, vet, lint (0 issues), pruebas unitarias, `govulncheck` («No vulnerabilities
