@@ -1,5 +1,14 @@
 # Siguiente tarea
 
+**Fase PR — Prospección de negocios** (`docs/plan/prospecting-plan.md`, ADR-0045): backend en QA
+(`1907172`) con la llave real; primer barrido de Cali: 5.104 lugares, 330 detallados (cuota diaria de
+Google: 300 detalles). Sigue: (1) PR `feature/prospecting-daily-details` → `qa` (corrida diaria de
+detalle, tope de Google como DONE `QUOTA`, categorías por turnos) y merge con autorización; (2) revisar
+en QA las corridas diarias (~300 por día; Cali completa en unas 3 semanas, casi todo en el cupo gratis);
+(3) frontend con `docs/plan/prospecting-frontend-prompt.md`; (4) PROD con autorización aparte (la llave
+ya admite la IP de PROD; poner `PROSPECTING_GOOGLE_PLACES_KEY` en su `.env`). Opcional: pedir a Google
+más cuota diaria de Place Details.
+
 **Fase LE — Lista de espera** (`docs/plan/waitlist-plan.md`, ADR-0044): backend LE-0 a LE-6 hecho en
 `feature/waitlist` (2026-12-19) y probado en DEV (LE-7 local). Sigue: (1) PR `feature/waitlist` → `qa`
 (autorizado por el usuario: un solo PR) y CI; merge a `qa` solo con autorización; (2) prueba en QA;

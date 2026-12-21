@@ -56,6 +56,25 @@ func (s *Store) ActiveBusinessesInCity(ctx context.Context, cityID uuid.UUID) (i
 	return int(n), err
 }
 
+// KnownContact is a business's phone, name and city name (prospecting, ADR-0045).
+type KnownContact struct {
+	Phone, Name, City string
+}
+
+// KnownContacts lists the phone, name and city of every business, for the platform
+// administrator's prospecting to hide the prospects that already use Booka.
+func (s *Store) KnownContacts(ctx context.Context) ([]KnownContact, error) {
+	rows, err := sqlcgen.New(s.pool).KnownBusinessContacts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]KnownContact, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, KnownContact{Phone: r.ContactPhone, Name: r.Name, City: r.CityName})
+	}
+	return out, nil
+}
+
 type txStore struct {
 	tx pgx.Tx
 	q  *sqlcgen.Queries

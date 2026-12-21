@@ -217,6 +217,10 @@ services:
       META_APP_ID: ${META_APP_ID:-}
       META_EMBEDDED_SIGNUP_CONFIG_ID: ${META_EMBEDDED_SIGNUP_CONFIG_ID:-}
       ASSISTANT_META_TOKEN_KEY: ${ASSISTANT_META_TOKEN_KEY:-}
+      # Prospecting (ADR-0045): Google Places server key; empty turns it off.
+      PROSPECTING_GOOGLE_PLACES_KEY: ${PROSPECTING_GOOGLE_PLACES_KEY:-}
+      PROSPECTING_CITIES: ${PROSPECTING_CITIES:-cali}
+      PROSPECTING_MONTHLY_BUDGET_USD: ${PROSPECTING_MONTHLY_BUDGET_USD:-10}
       EVOLUTION_ASSISTANT_WEBHOOK_TOKEN: ${EVOLUTION_ASSISTANT_WEBHOOK_TOKEN:-}
       EVOLUTION_ASSISTANT_WEBHOOK_URL: http://booka-api:8080/webhooks/evolution/assistant
       # Booka Clinical QA (medical-qa, ADR-0034): the key that signs its tokens (published in
@@ -285,6 +289,10 @@ services:
       # BOT7 M4: the numbers the businesses connected send and are checked with their own
       # token, sealed with this key (the same as the API's).
       ASSISTANT_META_TOKEN_KEY: ${ASSISTANT_META_TOKEN_KEY:-}
+      # Prospecting (ADR-0045): Google Places server key; empty turns it off.
+      PROSPECTING_GOOGLE_PLACES_KEY: ${PROSPECTING_GOOGLE_PLACES_KEY:-}
+      PROSPECTING_CITIES: ${PROSPECTING_CITIES:-cali}
+      PROSPECTING_MONTHLY_BUDGET_USD: ${PROSPECTING_MONTHLY_BUDGET_USD:-10}
       ASSISTANT_MAX_MESSAGES_PER_HOUR: ${ASSISTANT_MAX_MESSAGES_PER_HOUR:-30}
       ARGON2_MAX_CONCURRENT: "1"
       GOMEMLIMIT: 110MiB

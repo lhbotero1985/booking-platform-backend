@@ -1,3 +1,47 @@
+## 2026-12-21 · PR — Primer barrido real en QA y corrida diaria de detalle
+
+| Comando | Resultado |
+|---|---|
+| Llave `PROSPECTING_GOOGLE_PLACES_KEY` en QA (verificada sin mostrarla) y Text Search solo IDs desde el servidor de QA | 1 línea, formato correcto; HTTP 200, 20 lugares |
+| Despliegue de `1907172` (PR #185) en QA | `/healthz` = `1907172`; Goose en 81; variables `PROSPECTING_*` en API y worker |
+| Primer barrido real (manual, Cali) con administrador sintético `@example.test` (rol retirado al terminar) | **FAILED `QUOTA`** en 3 min: 789 búsquedas, 7.308 resultados, **5.104 lugares nuevos**, 330 detallados (todos barberías), 4.774 pendientes, costo 0 USD. Causa: cuota de Google «GetPlaceRequest per day» = 300 en el proyecto |
+| `go test ./internal/modules/prospecting/...` (nuevo `TestDailySlot`) | ok |
+| `go test -tags integration -run TestProspecting ./internal/app/` (nuevo `TestProspectingDailyDetailsOnPostgres`: tope de Google → DONE `QUOTA`, categorías por turnos, corrida `DETAILS` desde las 07:00 sin búsquedas, una por día, sin presupuesto no corre) | ok |
+| `task sqlc:check` | ok |
+| `task check` | build, vet, lint 0 issues, test ok, vuln ok |
+| `task migrate -- up / down / up` en DEV | 00082 aplicada, revertida y reaplicada |
+| Smoke DEV con la clave `fake` (`prospecting_dev_smoke.py`) | 25/25, 0 fallos |
+
+## 2026-12-21 · PR — Prospección de negocios (backend, prueba local)
+
+| Comando | Resultado |
+|---|---|
+| `go test ./internal/modules/prospecting/...` (dominio: clase de web, puntaje, teléfonos y enlaces, nombre, cuadrícula —Cali 80 celdas—, tope, franja semanal; cliente de Google con httptest, errores sin filtrar la llave; `Fake`) | ok |
+| `go test -tags integration -run TestProspectingOnPostgres ./internal/app/` — primera corrida **falló**: la celda con 60 resultados no se dividía (Google no trae `nextPageToken` en la página 3). Corregido; segunda corrida | ok (68 lugares; tope 0 / 0,20 / 10 USD → 0 / 10 / 58 detalles; lista 66 sin el de Booka ni el no encontrado; auditoría) |
+| `go test -run TestContractProspecting ./internal/app/` (7 endpoints contra el OpenAPI; 403 sin rol, 401 sin sesión, 409 `SWEEP_RUNNING`, 400 de filtros, 404) | ok |
+| `go test ./tests/security/` (rutas de prospección con sesión revocada, usuario suspendido y sesión vencida) | ok |
+| `task sqlc:check` | ok |
+| `task check` | build, vet, lint 0 issues (tras corregir gofmt y QF1001), test ok; `vuln` falló por DNS y pasó al reintentar |
+| `task test:integration` | ok (73 paquetes, 0 fallos) |
+| `task migrate -- up / down / up` en DEV | 00081 aplicada, revertida y reaplicada |
+| Smoke DEV con `PROSPECTING_GOOGLE_PLACES_KEY=fake` (`prospecting_dev_smoke.py`, datos sintéticos `@example.test`) | **25/25, 0 fallos**: 403/401, resumen, barrido manual 202 → 409 el segundo → DONE en el worker (9 nuevos, 9 detallados), lista 8 ordenada sin el cerrado, filtros con enlaces wa.me, 400, ficha, cambio de estado y marca, nota 201; auditoría con las 4 acciones |
+
+## 2026-12-19 · LE — Lista de espera en QA
+
+- PR #182 unido a `qa` (merge `7becec0`); `release-qa` ✅ (imagen, Trivy, SBOM, despliegue).
+  `/healthz` → `7becec0`; migración Goose en 80; worker sin errores.
+- Smoke de la API en el host de QA (mismo script que DEV, datos sintéticos `@example.test`):
+  **41/41, 0 fallos** — 409 `WAITLIST_SLOTS_AVAILABLE`, día lleno, duplicado, listas del cliente y del
+  personal, cancelación → correo «Se liberó un horario» en Mailpit con enlace a
+  `booka-app-qa.duckdns.org` (`date`/`professionalId`/`serviceId`), WhatsApp `SKIPPED
+  CHANNEL_DISABLED`, una oferta, reserva → `BOOKED`, salir, personal con auditoría, cifras
+  (3/0/1/1/1/0/2).
+- PROD: PR #183 (`qa` → `main`, 19 checks ✅) unido; `release-prod` con `7becec0` ✅. `/healthz`
+  público → `7becec0`; Goose en 80; `waitlist_entries` 0; API y worker sin errores.
+- Plantilla Meta `horario_disponible` (UTILITY, `es`) creada el 2026-12-19, en revisión (P82).
+- Pendiente: WhatsApp real del aviso (cuando Meta apruebe la plantilla) y el asistente con un
+  número real.
+
 ## 2026-12-19 · LE — Lista de espera (backend, prueba local)
 
 - `task check` ✅: build, vet, lint (0 issues), pruebas unitarias, `govulncheck` («No vulnerabilities

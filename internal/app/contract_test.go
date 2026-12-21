@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/pb33f/libopenapi"
@@ -23,17 +24,33 @@ type contract struct {
 	doc libopenapi.Document
 }
 
+// shared is the contract compiled once for the whole package: compiling every schema of the
+// spec takes seconds (minutes under the race detector), and the validator only reads it.
+var shared struct {
+	once sync.Once
+	c    contract
+	err  error
+}
+
 func loadContract(t *testing.T) contract {
 	t.Helper()
-	doc, err := libopenapi.NewDocument(api.Spec)
-	if err != nil {
-		t.Fatal(err)
+	shared.once.Do(func() {
+		doc, err := libopenapi.NewDocument(api.Spec)
+		if err != nil {
+			shared.err = err
+			return
+		}
+		v, errs := validator.NewValidator(doc)
+		if len(errs) > 0 {
+			shared.err = errors.Join(errs...)
+			return
+		}
+		shared.c = contract{v: v, doc: doc}
+	})
+	if shared.err != nil {
+		t.Fatal(shared.err)
 	}
-	v, errs := validator.NewValidator(doc)
-	if len(errs) > 0 {
-		t.Fatal(errs)
-	}
-	return contract{v: v, doc: doc}
+	return shared.c
 }
 
 // assertConforms performs the request against srv and validates the response (status,

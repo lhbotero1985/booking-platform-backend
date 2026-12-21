@@ -66,6 +66,13 @@ tags:
       registers each store release (mandatory by default: the minimum becomes that version); the
       apps ask what to do when they open and the API answers 426 to the versions below the
       minimum.
+  - name: Prospecting
+    description: |
+      The platform administrator's prospecting (ADR-0045): businesses found on Google Places
+      (barbershops, salons, nails, spas, aesthetics) that could use Booka, scored by how good a
+      prospect they are, with the phone to call them from the administrator's own phone. Booka
+      sends nothing. Every route requires `PLATFORM_ADMIN` (403 `FORBIDDEN` otherwise); opening a
+      card and every change are audited. The data comes from Google Maps: show the attribution.
   - name: Businesses
     description: |
       Businesses (tenants). The normal flow is self-service (ADR-0018): a verified account
@@ -2244,6 +2251,226 @@ paths:
                 $ref: "#/components/schemas/AppVersionLookup"
         "400":
           $ref: "#/components/responses/BadRequest"
+
+  /api/v1/admin/prospects:
+    get:
+      tags: [Prospecting]
+      operationId: adminListProspects
+      summary: The prospects, best first (PLATFORM_ADMIN)
+      description: |
+        Only detailed, open places that are not Booka businesses. Without `status` the
+        `DO_NOT_CONTACT` ones are left out. `noWebsite` keeps those with no website or only a
+        social network or WhatsApp link.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      parameters:
+        - { name: city, in: query, schema: { type: string, enum: [cali, jamundi, yumbo, palmira] } }
+        - { name: category, in: query, schema: { $ref: "#/components/schemas/ProspectCategory" } }
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/ProspectStatus" } }
+        - { name: noWebsite, in: query, schema: { type: boolean } }
+        - { name: withPhone, in: query, schema: { type: boolean } }
+        - { name: minRating, in: query, schema: { type: number, minimum: 0, maximum: 5 } }
+        - { name: minReviews, in: query, schema: { type: integer, minimum: 0 } }
+        - { name: minScore, in: query, schema: { type: integer, minimum: 0, maximum: 100 } }
+        - { name: q, in: query, description: Part of the name., schema: { type: string, maxLength: 100 } }
+        - { name: sort, in: query, schema: { type: string, enum: [score, reviews, rating, recent], default: score } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        "200":
+          description: A page of prospects and how many match.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProspectPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/v1/admin/prospects/summary:
+    get:
+      tags: [Prospecting]
+      operationId: adminProspectsSummary
+      summary: Figures, Google usage of the month and the last sweep (PLATFORM_ADMIN)
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The figures.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProspectSummary"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/v1/admin/prospects/sweeps:
+    get:
+      tags: [Prospecting]
+      operationId: adminListProspectSweeps
+      summary: The last 20 sweeps (PLATFORM_ADMIN)
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Newest first.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProspectSweepList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      tags: [Prospecting]
+      operationId: adminStartProspectSweep
+      summary: Search Google again now (PLATFORM_ADMIN)
+      description: |
+        The worker runs it: finding places is free; only new places are detailed, within the
+        month's budget. 409 `PROSPECTING_NOT_CONFIGURED` without the Google key, 409
+        `SWEEP_RUNNING` while another runs. Audited (`admin.prospect_sweep_started`). The weekly
+        sweep starts by itself on Mondays at 06:00 (Bogota).
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      responses:
+        "202":
+          description: The sweep, RUNNING.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProspectSweep"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /api/v1/admin/prospects/{prospectId}:
+    get:
+      tags: [Prospecting]
+      operationId: adminGetProspect
+      summary: The card of a prospect with its notes (PLATFORM_ADMIN)
+      description: |
+        Details older than a day are asked again to Google (within the budget; `refreshed`
+        says so). Audited (`admin.prospect_viewed`): it shows the phone.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/ProspectId"
+      responses:
+        "200":
+          description: The card.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProspectCard"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Prospecting]
+      operationId: adminUpdateProspect
+      summary: Change the status or the AI mark (PLATFORM_ADMIN)
+      description: Audited (`admin.prospect_updated`) when something changes.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/ProspectId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateProspectRequest"
+      responses:
+        "200":
+          description: The prospect after the change.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Prospect"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+
+  /api/v1/admin/prospects/{prospectId}/notes:
+    post:
+      tags: [Prospecting]
+      operationId: adminAddProspectNote
+      summary: Write a note on a prospect (PLATFORM_ADMIN)
+      description: Audited (`admin.prospect_note_added`) without the text.
+      security:
+        - bearerAuth: []
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/ProspectId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProspectNoteRequest"
+      responses:
+        "201":
+          description: The note.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/XRequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProspectNote"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
 
   /api/v1/admin/app-versions:
     get:
@@ -8675,6 +8902,11 @@ paths:
 
 components:
   parameters:
+    ProspectId:
+      name: prospectId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
     ClinicalSignature:
       name: X-Clinical-Signature
       in: header
@@ -9577,6 +9809,197 @@ components:
           description: The administrator who made the last change.
           type: [string, "null"]
           format: uuid
+    ProspectStatus:
+      type: string
+      enum: [NEW, INTERESTING, CONTACTED, CUSTOMER, DISCARDED, DO_NOT_CONTACT]
+    ProspectCategory:
+      type: string
+      enum: [barber, hair, beauty, nails, spa, aesthetics]
+    Prospect:
+      allOf:
+        - $ref: "#/components/schemas/ProspectBase"
+      unevaluatedProperties: false
+    ProspectBase:
+      type: object
+      required: [id, name, address, city, cityName, category, categoryName, phone, telUrl, whatsappUrl, website,
+        websiteKind, rating, ratingsCount, hasHours, googleStatus, mapsUrl, lat, lng, score, scoreReasons, status,
+        aiUse, firstSeenAt, detailsAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        address: { type: string }
+        city: { type: string, enum: [cali, jamundi, yumbo, palmira] }
+        cityName: { type: string }
+        category: { $ref: "#/components/schemas/ProspectCategory" }
+        categoryName: { type: string }
+        phone:
+          description: E.164; null when Google has none.
+          type: [string, "null"]
+        telUrl:
+          description: "`tel:` link that dials it."
+          type: [string, "null"]
+        whatsappUrl:
+          description: wa.me link that opens an empty chat in the administrator's own WhatsApp (mobiles only).
+          type: [string, "null"]
+        website: { type: [string, "null"] }
+        websiteKind:
+          description: NONE, a social network, a WhatsApp link, a competitor's booking system, a Booka page or its own site.
+          type: string
+          enum: [UNKNOWN, NONE, SOCIAL, WHATSAPP, COMPETITOR, BOOKA, OWN]
+        rating: { type: [number, "null"], minimum: 0, maximum: 5 }
+        ratingsCount: { type: integer, minimum: 0 }
+        hasHours: { type: boolean }
+        googleStatus: { type: string, description: "OPERATIONAL, CLOSED_TEMPORARILY, …" }
+        mapsUrl: { type: [string, "null"] }
+        lat: { type: [number, "null"] }
+        lng: { type: [number, "null"] }
+        score: { type: integer, minimum: 0, maximum: 100 }
+        scoreReasons:
+          description: |
+            Why it has that score: NO_WEBSITE, SOCIAL_WEBSITE, WHATSAPP_WEBSITE, OWN_WEBSITE,
+            USES_COMPETITOR, MANY_REVIEWS, GOOD_RATING, PUBLISHED_HOURS, NO_PHONE, CLOSED_TEMPORARILY.
+          type: array
+          items: { type: string }
+        status: { $ref: "#/components/schemas/ProspectStatus" }
+        aiUse:
+          description: Whether it already answers with an AI agent; Google cannot tell, the administrator marks it.
+          type: string
+          enum: [UNKNOWN, YES, NO]
+        firstSeenAt: { type: string, format: date-time }
+        detailsAt: { type: [string, "null"], format: date-time }
+        updatedAt: { type: string, format: date-time }
+    ProspectPage:
+      type: object
+      additionalProperties: false
+      required: [items, total, limit, offset]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Prospect" }
+        total: { type: integer, minimum: 0 }
+        limit: { type: integer }
+        offset: { type: integer }
+    ProspectNote:
+      type: object
+      additionalProperties: false
+      required: [id, body, authorId, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        body: { type: string }
+        authorId: { type: [string, "null"], format: uuid }
+        createdAt: { type: string, format: date-time }
+    ProspectCard:
+      allOf:
+        - $ref: "#/components/schemas/ProspectBase"
+      unevaluatedProperties: false
+      required: [notes, refreshed]
+      properties:
+        notes:
+          type: array
+          items: { $ref: "#/components/schemas/ProspectNote" }
+        refreshed: { type: boolean, description: Opening it asked Google again for the details. }
+    ProspectNoteRequest:
+      type: object
+      additionalProperties: false
+      required: [body]
+      properties:
+        body: { type: string, minLength: 1, maxLength: 2000 }
+    UpdateProspectRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        status: { $ref: "#/components/schemas/ProspectStatus" }
+        aiUse: { type: string, enum: [UNKNOWN, YES, NO] }
+    ProspectSweep:
+      type: object
+      additionalProperties: false
+      required: [id, trigger, status, cities, startedAt, finishedAt, startedBy, searchCalls, detailCalls, found,
+        newPlaces, detailed, pending, costMicros, error]
+      properties:
+        id: { type: string, format: uuid }
+        trigger:
+          description: SCHEDULED (weekly, Monday 06:00 Bogota), MANUAL (from the Admin) or DETAILS (daily
+            from 07:00, only details pending places, no search).
+          type: string
+          enum: [SCHEDULED, MANUAL, DETAILS]
+        status: { type: string, enum: [RUNNING, DONE, FAILED] }
+        cities:
+          type: array
+          items: { type: string }
+        startedAt: { type: string, format: date-time }
+        finishedAt: { type: [string, "null"], format: date-time }
+        startedBy: { type: [string, "null"], format: uuid }
+        searchCalls: { type: integer, description: Text Search calls asking only for IDs (free). }
+        detailCalls: { type: integer, description: Place Details calls (billed past 1,000 a month). }
+        found: { type: integer }
+        newPlaces: { type: integer }
+        detailed: { type: integer }
+        pending: { type: integer, description: Places left without details by the budget. }
+        costMicros: { type: integer, description: Estimated cost of this sweep in micro-USD. }
+        error:
+          description: Why it failed (NOT_CONFIGURED, KEY_REJECTED, QUOTA, INTERRUPTED, GOOGLE_ERROR). A DONE
+            run with QUOTA stopped at Google's daily cap on details; the pending places wait for the next run.
+          type: [string, "null"]
+    ProspectSweepList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/ProspectSweep" }
+    ProspectCount:
+      type: object
+      additionalProperties: false
+      required: [key, count]
+      properties:
+        key: { type: string }
+        count: { type: integer }
+    ProspectOption:
+      type: object
+      additionalProperties: false
+      required: [key, name]
+      properties:
+        key: { type: string }
+        name: { type: string }
+    ProspectSummary:
+      type: object
+      additionalProperties: false
+      required: [configured, cities, categories, budgetMicros, monthDetailCalls, monthCostMicros, total, pending,
+        inBooka, closed, noWebsite, withPhone, scoreAtLeast80, byStatus, byCategory, byCity, lastSweep]
+      properties:
+        configured: { type: boolean, description: The Google Places key is set. }
+        cities:
+          description: The cities swept.
+          type: array
+          items: { $ref: "#/components/schemas/ProspectOption" }
+        categories:
+          type: array
+          items: { $ref: "#/components/schemas/ProspectOption" }
+        budgetMicros: { type: integer, description: Monthly cap of the estimated Google cost (micro-USD). }
+        monthDetailCalls: { type: integer }
+        monthCostMicros: { type: integer }
+        total: { type: integer }
+        pending: { type: integer }
+        inBooka: { type: integer }
+        closed: { type: integer }
+        noWebsite: { type: integer }
+        withPhone: { type: integer }
+        scoreAtLeast80: { type: integer }
+        byStatus:
+          type: array
+          items: { $ref: "#/components/schemas/ProspectCount" }
+        byCategory:
+          type: array
+          items: { $ref: "#/components/schemas/ProspectCount" }
+        byCity:
+          type: array
+          items: { $ref: "#/components/schemas/ProspectCount" }
+        lastSweep:
+          oneOf:
+            - $ref: "#/components/schemas/ProspectSweep"
+            - type: "null"
     AppVersionPolicyList:
       type: object
       additionalProperties: false

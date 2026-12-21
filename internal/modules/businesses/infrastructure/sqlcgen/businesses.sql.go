@@ -460,6 +460,39 @@ func (q *Queries) InsertBusinessType(ctx context.Context, arg InsertBusinessType
 	return err
 }
 
+const knownBusinessContacts = `-- name: KnownBusinessContacts :many
+SELECT b.contact_phone, b.name, c.name AS city_name
+FROM businesses b JOIN cities c ON c.id = b.city_id
+`
+
+type KnownBusinessContactsRow struct {
+	ContactPhone string
+	Name         string
+	CityName     string
+}
+
+// Prospecting (ADR-0045): every business's phone, name and city, to hide the prospects that are
+// already Booka businesses. Platform administrator only (no business_id by design).
+func (q *Queries) KnownBusinessContacts(ctx context.Context) ([]KnownBusinessContactsRow, error) {
+	rows, err := q.db.Query(ctx, knownBusinessContacts)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []KnownBusinessContactsRow{}
+	for rows.Next() {
+		var i KnownBusinessContactsRow
+		if err := rows.Scan(&i.ContactPhone, &i.Name, &i.CityName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listBusinessTypes = `-- name: ListBusinessTypes :many
 SELECT key, name, sort_order, active, created_at, updated_at, clinical, clinical_profession FROM business_types WHERE (NOT $1::bool OR active) ORDER BY sort_order, lower(name), key
 `

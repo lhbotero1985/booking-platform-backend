@@ -706,3 +706,25 @@ aparecieron más o menos cada hora), Evolution **no reconecta** y además **no a
   cita y evento; el asistente anota con origen `ASSISTANT` buscando o creando el cliente del número
   dentro de la transacción del botón.
 
+## 2026-12-21 · Prospección de negocios (fase PR, ADR-0045)
+
+- Decisiones D1–D10 del usuario: Cali, Jamundí, Yumbo y Palmira, empezando solo por Cali; todos los tipos de negocio; solo el
+  administrador de la plataforma; sin mensajes automáticos (enlaces `tel:` y `wa.me` para que él
+  contacte); barrido semanal y manual; tope de gasto de pocos dólares; teléfono en la lista y la ficha.
+  Detalle en `prospecting-plan.md`.
+- Términos de Google: las políticas de Places solo permiten guardar sin límite el `placeId`
+  (coordenadas 30 días). Se le presentaron opciones (en vivo, datos abiertos, combinación); el usuario
+  decidió guardar los datos para uso interno del Admin («seguir como estaba, los datos de admin solo
+  son para mí»). Se recomendó un proyecto de Google Cloud aparte; el usuario eligió el mismo proyecto de la app con
+  una llave de servidor propia (P84).
+- Técnicas: módulo de plataforma `prospecting` sin `business_id` (protegido por `RequirePlatformAdmin`);
+  descubrir con Text Search solo IDs (gratis) y detallar solo lugares nuevos (Enterprise, con tope).
+- Implementación (PR-1 a PR-6): tope de 10 USD al mes (P85); primera ciudad Cali (D1); sin rol → 403
+  (patrón de las demás rutas de admin, no 404); los lugares que Google da por cerrados o ya no encuentra
+  se ocultan (la fila queda para no volver a pagar su detalle) en vez de borrarse; la página 3 de Text
+  Search no trae `nextPageToken`, así que una celda con 60 resultados se divide aunque falte el token;
+  la clave `fake` (lugares sintéticos) está prohibida en QA/PROD.
+- Tras el primer barrido real en QA (usuario: «Sí, implementa las mejoras»): el tope diario de Google
+  en Place Details cierra la corrida DONE con `QUOTA`; corrida diaria `DETAILS` desde las 07:00
+  Bogotá; pendientes por turnos de categoría. Se usa una llave de servidor propia y no «Booka web
+  QA» (restringida por referencia HTTP, visible en el frontend).
