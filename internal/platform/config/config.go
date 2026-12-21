@@ -222,7 +222,28 @@ type Config struct {
 	Payments Payments
 	// ClinicalToken signs the tokens of Booka Clínica (ADR-0034).
 	ClinicalToken ClinicalToken
+	// Prospecting searches Google Places for businesses that could use Booka (ADR-0045).
+	Prospecting Prospecting
 }
+
+// Prospecting configures the platform administrator's prospecting (ADR-0045).
+type Prospecting struct {
+	// GooglePlacesKey (PROSPECTING_GOOGLE_PLACES_KEY) is the server key of Google Places API
+	// (New); secret, never logged. Without it the sweeps do not run. "fake" (development and test
+	// only) answers with synthetic places, without calling Google.
+	GooglePlacesKey string
+	// GooglePlacesURL (PROSPECTING_GOOGLE_PLACES_URL) overrides Google's base URL (tests).
+	GooglePlacesURL string
+	// Cities (PROSPECTING_CITIES, default "cali") are the cities swept: cali, jamundi, yumbo,
+	// palmira (D1).
+	Cities []string
+	// MonthlyBudgetUSD (PROSPECTING_MONTHLY_BUDGET_USD, default 10) caps the estimated Google cost
+	// of a month (D6).
+	MonthlyBudgetUSD int
+}
+
+// ProspectingFakeKey makes prospecting use synthetic places (development and test).
+const ProspectingFakeKey = "fake"
 
 // Assistant configures the WhatsApp assistant (BOT1). It uses the Evolution API server of
 // Notifications (EVOLUTION_API_URL and EVOLUTION_API_KEY), one instance per business.
@@ -437,6 +458,7 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 	p.payments(&cfg)
 	cfg.ClinicalToken = p.clinicalToken()
+	cfg.Prospecting = p.prospecting(cfg.Env)
 
 	p.validateOrigins(cfg.Env, cfg.HTTP.CORSAllowedOrigins)
 	p.validateSMTP(cfg.Env, cfg.SMTP)
@@ -584,6 +606,44 @@ var clinicalKeyID = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
 type parser struct {
 	getenv func(string) string
 	errs   []error
+}
+
+// prospectingCities are the city keys prospecting knows (domain.Cities).
+var prospectingCities = map[string]bool{"cali": true, "jamundi": true, "yumbo": true, "palmira": true}
+
+var googleKey = regexp.MustCompile(`^[A-Za-z0-9_-]{20,100}$`)
+
+func (p *parser) prospecting(env Env) Prospecting {
+	out := Prospecting{
+		GooglePlacesKey:  strings.TrimSpace(p.getenv("PROSPECTING_GOOGLE_PLACES_KEY")),
+		GooglePlacesURL:  strings.TrimRight(p.str("PROSPECTING_GOOGLE_PLACES_URL", ""), "/"),
+		Cities:           p.list("PROSPECTING_CITIES"),
+		MonthlyBudgetUSD: int(p.intRange("PROSPECTING_MONTHLY_BUDGET_USD", 10, 0, 500)),
+	}
+	switch k := out.GooglePlacesKey; {
+	case k == "":
+	case k == ProspectingFakeKey:
+		if env.IsDeployed() {
+			p.fail("PROSPECTING_GOOGLE_PLACES_KEY", "the fake key is only for development and test")
+		}
+	case !googleKey.MatchString(k):
+		p.fail("PROSPECTING_GOOGLE_PLACES_KEY", "must be 20-100 letters, digits, - or _")
+	}
+	if len(out.Cities) == 0 {
+		out.Cities = []string{"cali"}
+	}
+	for i, c := range out.Cities {
+		out.Cities[i] = strings.ToLower(c)
+		if !prospectingCities[out.Cities[i]] {
+			p.fail("PROSPECTING_CITIES", "unknown city (cali, jamundi, yumbo, palmira)")
+		}
+	}
+	if u := out.GooglePlacesURL; u != "" {
+		if pu, err := url.Parse(u); err != nil || pu.Host == "" || (pu.Scheme != "https" && (env.IsDeployed() || pu.Scheme != "http")) {
+			p.fail("PROSPECTING_GOOGLE_PLACES_URL", "must be an absolute https URL")
+		}
+	}
+	return out
 }
 
 func (p *parser) fail(key, msg string) {

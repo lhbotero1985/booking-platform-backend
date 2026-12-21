@@ -63,6 +63,12 @@ SELECT count(*) FROM businesses WHERE division_id = $1 AND status = 'ACTIVE';
 -- name: CountActiveBusinessesInCity :one
 SELECT count(*) FROM businesses WHERE city_id = $1 AND status = 'ACTIVE';
 
+-- name: KnownBusinessContacts :many
+-- Prospecting (ADR-0045): every business's phone, name and city, to hide the prospects that are
+-- already Booka businesses. Platform administrator only (no business_id by design).
+SELECT b.contact_phone, b.name, c.name AS city_name
+FROM businesses b JOIN cities c ON c.id = b.city_id;
+
 -- name: ListBusinesses :many
 -- Administrator list: optional status and city filters, keyset pagination by id (UUIDv7, so
 -- roughly by creation time).

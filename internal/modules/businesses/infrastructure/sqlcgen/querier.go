@@ -47,6 +47,9 @@ type Querier interface {
 	InsertBusinessType(ctx context.Context, arg InsertBusinessTypeParams) error
 	InsertFavorite(ctx context.Context, arg InsertFavoriteParams) error
 	IsFavorite(ctx context.Context, arg IsFavoriteParams) (bool, error)
+	// Prospecting (ADR-0045): every business's phone, name and city, to hide the prospects that are
+	// already Booka businesses. Platform administrator only (no business_id by design).
+	KnownBusinessContacts(ctx context.Context) ([]KnownBusinessContactsRow, error)
 	ListBusinessTypes(ctx context.Context, onlyActive bool) ([]BusinessType, error)
 	// Administrator list: optional status and city filters, keyset pagination by id (UUIDv7, so
 	// roughly by creation time).
