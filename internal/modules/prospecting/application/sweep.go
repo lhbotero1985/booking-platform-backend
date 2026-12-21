@@ -11,8 +11,11 @@ import (
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/prospecting/domain"
 )
 
-// maxPages is how many pages Text Search gives (60 results).
-const maxPages = 3
+// maxPages and pageSize are how Text Search pages its results (60 at most).
+const (
+	maxPages = 3
+	pageSize = 20
+)
 
 // detailsBatch is how many prospects are detailed per database round.
 const detailsBatch = 50
@@ -151,7 +154,9 @@ func (s *Service) searchCell(ctx context.Context, sw *domain.Sweep, cat domain.C
 		}
 		ids = append(ids, res.IDs...)
 		if res.NextPageToken == "" {
-			return ids, false, nil
+			// Google stops at 60 results without saying there are more: a full last page means
+			// the cell may hide others.
+			return ids, page == maxPages && len(ids) >= maxPages*pageSize, nil
 		}
 		token = res.NextPageToken
 	}

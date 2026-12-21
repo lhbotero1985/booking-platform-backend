@@ -44,6 +44,10 @@ import (
 	profapp "github.com/lhbotero1985/booking-platform-backend/internal/modules/professionals/application"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/professionals/application/proftest"
 	professionalshttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/professionals/interfaces/http"
+	prosapp "github.com/lhbotero1985/booking-platform-backend/internal/modules/prospecting/application"
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/prospecting/application/prospectingtest"
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/prospecting/infrastructure/googleplaces"
+	prospectinghttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/prospecting/interfaces/http"
 	schedapp "github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/application"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/application/schedtest"
 	schedulinghttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/interfaces/http"
@@ -145,6 +149,8 @@ func startAuth(t *testing.T) authHarness {
 		loyaltyhttp.New(loyaltyapp.NewService(loyaltyapp.Deps{Store: loyaltytest.NewStore(), Identity: h.svc, Services: cat, Customers: sched, Businesses: biz, Clock: h.clock}), logger, idh.RequireAuth),
 		waitlisthttp.New(waitapp.NewService(waitapp.Deps{Store: waitlisttest.NewStore(), Identity: h.svc, Customers: sched,
 			Availability: app.WaitlistAvailability{Businesses: biz, Offer: cat, Scheduling: sched}, Clock: h.clock}), logger, idh.RequireAuth),
+		prospectinghttp.New(prosapp.NewService(prosapp.Deps{Store: prospectingtest.NewStore(), Places: googleplaces.Fake{}, Authz: h.svc, Clock: h.clock,
+			Config: prosapp.Config{Configured: true, Cities: []string{"cali"}, BudgetMicros: 10_000_000, Location: time.UTC}}), logger, idh.RequireAuth),
 		schedulinghttp.New(sched, logger, idh.RequireAuth),
 		notificationshttp.New(notif, logger, idh.RequireAuth),
 		notificationshttp.NewWebhook(notif, notificationshttp.WebhookConfig{AppSecret: testWebhookSecret, VerifyToken: testWebhookVerifyToken}, logger),
