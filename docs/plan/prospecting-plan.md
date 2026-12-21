@@ -90,8 +90,8 @@ abren (dentro del cupo gratis). Tope por defecto: `PROSPECTING_MONTHLY_BUDGET_US
 
 ## Lo que hace el usuario
 
-1. En Google Cloud, preferiblemente en un **proyecto aparte** para prospección (P84), activar
-   *Places API (New)* y crear una llave restringida a Places API y a las IP de los servidores de QA y
+1. En el **mismo proyecto** de Google Cloud de la app (P84, decisión del usuario), confirmar que
+   *Places API (New)* está activa y crear una llave **nueva** restringida a Places API y a las IP de los servidores de QA y
    PROD.
 2. Poner la llave en el `.env` de QA y PROD como `PROSPECTING_GOOGLE_PLACES_KEY` (nunca en el chat ni
    en Git). Opcional: alerta de presupuesto en Google Cloud.

@@ -715,6 +715,7 @@ aparecieron más o menos cada hora), Evolution **no reconecta** y además **no a
 - Términos de Google: las políticas de Places solo permiten guardar sin límite el `placeId`
   (coordenadas 30 días). Se le presentaron opciones (en vivo, datos abiertos, combinación); el usuario
   decidió guardar los datos para uso interno del Admin («seguir como estaba, los datos de admin solo
-  son para mí»). Mitigación recomendada: proyecto de Google Cloud aparte (P84).
+  son para mí»). Se recomendó un proyecto de Google Cloud aparte; el usuario eligió el mismo proyecto de la app con
+  una llave de servidor propia (P84).
 - Técnicas: módulo de plataforma `prospecting` sin `business_id` (protegido por `RequirePlatformAdmin`);
   descubrir con Text Search solo IDs (gratis) y detallar solo lugares nuevos (Enterprise, con tope).

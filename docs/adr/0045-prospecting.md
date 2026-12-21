@@ -36,8 +36,9 @@ integración desde el servidor.
 4. **Datos guardados (D7).** Se guardan el `placeId` (permitido sin límite) y los datos del detalle.
    Las políticas de Google Places limitan guardar contenido distinto del `placeId` (coordenadas: 30
    días); el usuario conoce el riesgo y decidió guardarlos para uso interno del Admin
-   (2026-12-21, «seguir como estaba, los datos de admin solo son para mí»). Mitigaciones: proyecto de
-   Google Cloud **aparte** del que usa el frontend (P84), datos que nunca salen del Admin (no hay API
+   (2026-12-21, «seguir como estaba, los datos de admin solo son para mí»). El usuario eligió usar el
+   **mismo proyecto** de Google Cloud de la app, con una llave de servidor propia (P84; una
+   suspensión del proyecto afectaría también el mapa de la app). Mitigaciones: datos que nunca salen del Admin (no hay API
    pública, exportación ni mensajes automáticos), atribución «Datos de Google Maps» en la pantalla y
    borrado de un prospecto cuando Google ya no lo devuelve o lo da por cerrado.
 5. **Puntaje 0–100 calculado en el servidor** al detallar, con las razones guardadas para mostrarlas:
@@ -59,8 +60,8 @@ integración desde el servidor.
 - Positivas: lista priorizada de prospectos de las 4 ciudades, con teléfono, sin trabajo manual;
   costo bajo (descubrir es gratis; se detalla una vez cada lugar nuevo).
 - Negativas: riesgo de incumplir las políticas de Google Places al guardar contenido (asumido por el
-  usuario, D7); si Google suspende el proyecto de prospección, el módulo se apaga sin afectar la app
-  si el proyecto es aparte. La primera carga puede costar algunas decenas de dólares o repartirse en
+  usuario, D7); si Google suspende el proyecto, se afecta también el mapa y las direcciones de la app
+  (mismo proyecto, P84); pasar a un proyecto aparte solo requiere cambiar la llave. La primera carga puede costar algunas decenas de dólares o repartirse en
   varios meses con el tope.
 - Excepción documentada a «toda consulta filtra por `business_id`»: son datos de plataforma,
   protegidos por el rol de administrador de la plataforma y probados en `tests/security`.
