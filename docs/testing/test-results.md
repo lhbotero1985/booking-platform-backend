@@ -1,3 +1,17 @@
+## 2026-12-21 · PR — Primer barrido real en QA y corrida diaria de detalle
+
+| Comando | Resultado |
+|---|---|
+| Llave `PROSPECTING_GOOGLE_PLACES_KEY` en QA (verificada sin mostrarla) y Text Search solo IDs desde el servidor de QA | 1 línea, formato correcto; HTTP 200, 20 lugares |
+| Despliegue de `1907172` (PR #185) en QA | `/healthz` = `1907172`; Goose en 81; variables `PROSPECTING_*` en API y worker |
+| Primer barrido real (manual, Cali) con administrador sintético `@example.test` (rol retirado al terminar) | **FAILED `QUOTA`** en 3 min: 789 búsquedas, 7.308 resultados, **5.104 lugares nuevos**, 330 detallados (todos barberías), 4.774 pendientes, costo 0 USD. Causa: cuota de Google «GetPlaceRequest per day» = 300 en el proyecto |
+| `go test ./internal/modules/prospecting/...` (nuevo `TestDailySlot`) | ok |
+| `go test -tags integration -run TestProspecting ./internal/app/` (nuevo `TestProspectingDailyDetailsOnPostgres`: tope de Google → DONE `QUOTA`, categorías por turnos, corrida `DETAILS` desde las 07:00 sin búsquedas, una por día, sin presupuesto no corre) | ok |
+| `task sqlc:check` | ok |
+| `task check` | build, vet, lint 0 issues, test ok, vuln ok |
+| `task migrate -- up / down / up` en DEV | 00082 aplicada, revertida y reaplicada |
+| Smoke DEV con la clave `fake` (`prospecting_dev_smoke.py`) | 25/25, 0 fallos |
+
 ## 2026-12-21 · PR — Prospección de negocios (backend, prueba local)
 
 | Comando | Resultado |

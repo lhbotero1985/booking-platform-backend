@@ -82,7 +82,10 @@ abren (dentro del cupo gratis). Tope por defecto: `PROSPECTING_MONTHLY_BUDGET_US
 - **Worker:** `prospecting.tick` (periódico cada hora; lanza el barrido semanal el lunes desde las
   06:00 Bogotá si no hubo uno esa semana y cierra como fallidos los `RUNNING` de más de 3 h) y
   `prospecting.sweep` (un intento, tiempo máximo 2 h): descubre por cuadrícula y luego detalla en
-  lotes de 50 dentro del tope. Si el tope se agota, los pendientes esperan al siguiente barrido.
+  lotes de 50 dentro del tope. Si el tope se agota, los pendientes esperan a la siguiente corrida.
+  Desde las 07:00 de cada día, el tick lanza una corrida `DETAILS` (solo detalle, sin búsquedas) si
+  hay pendientes y presupuesto. El tope diario de Google (~300 detalles; cuota «GetPlaceRequest per
+  day») cierra la corrida DONE con error `QUOTA`. Los pendientes se toman alternando categorías.
 
 ## Tareas
 

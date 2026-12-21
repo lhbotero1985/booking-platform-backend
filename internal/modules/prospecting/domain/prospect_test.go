@@ -183,3 +183,18 @@ func TestWeeklySlot(t *testing.T) {
 		t.Errorf("monday slot %v", got)
 	}
 }
+
+func TestDailySlot(t *testing.T) {
+	loc := time.FixedZone("Bogota", -5*3600)
+	for _, c := range []struct{ now, want time.Time }{
+		{time.Date(2026, 12, 23, 9, 0, 0, 0, loc), time.Date(2026, 12, 23, 7, 0, 0, 0, loc)},
+		{time.Date(2026, 12, 23, 7, 0, 0, 0, loc), time.Date(2026, 12, 23, 7, 0, 0, 0, loc)},
+		{time.Date(2026, 12, 23, 6, 59, 0, 0, loc), time.Date(2026, 12, 22, 7, 0, 0, 0, loc)},
+		{time.Date(2027, 1, 1, 3, 0, 0, 0, loc), time.Date(2026, 12, 31, 7, 0, 0, 0, loc)},
+		{time.Date(2026, 12, 23, 13, 30, 0, 0, time.UTC), time.Date(2026, 12, 23, 7, 0, 0, 0, loc)}, // 08:30 in Bogota
+	} {
+		if got := domain.DailySlot(c.now, loc); !got.Equal(c.want) {
+			t.Errorf("DailySlot(%v) = %v, want %v", c.now, got, c.want)
+		}
+	}
+}

@@ -25,6 +25,8 @@ type Querier interface {
 	ListProspects(ctx context.Context, arg ListProspectsParams) ([]ListProspectsRow, error)
 	ListSweeps(ctx context.Context, lim int32) ([]ProspectSweep, error)
 	Notes(ctx context.Context, prospectID uuid.UUID) ([]ProspectNote, error)
+	// The categories take turns (the oldest of each first) so a capped day does not detail only the
+	// category searched first.
 	PendingDetails(ctx context.Context, lim int32) ([]Prospect, error)
 	Prospect(ctx context.Context, id uuid.UUID) (Prospect, error)
 	ProspectForUpdate(ctx context.Context, id uuid.UUID) (Prospect, error)

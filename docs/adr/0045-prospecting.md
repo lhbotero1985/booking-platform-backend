@@ -56,7 +56,10 @@ integración desde el servidor.
    nunca se usa para prospección.
 8. **Barrido semanal** (lunes 06:00 `America/Bogota`) con un trabajo periódico de River y lanzamiento a
    mano desde el Admin; uno a la vez (trabajo único), con registro de llamadas por SKU y costo
-   estimado.
+   estimado. **Corrida diaria de detalle** (desde las 07:00, sin búsquedas) mientras haya lugares
+   pendientes y presupuesto del mes: Google limita Place Details a unas 300 llamadas por día en el
+   proyecto (visto en el primer barrido real en QA, 2026-12-21); llegar a ese tope cierra la corrida
+   como DONE con `QUOTA`, no como fallo. Los pendientes se detallan alternando categorías.
 
 ## Consecuencias
 

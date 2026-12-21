@@ -23,6 +23,9 @@ type SweepTrigger string
 const (
 	TriggerScheduled SweepTrigger = "SCHEDULED"
 	TriggerManual    SweepTrigger = "MANUAL"
+	// TriggerDetails is the daily run that only details pending places (no search): Google caps
+	// Place Details per day, so a weekly sweep alone would take months to detail a city.
+	TriggerDetails SweepTrigger = "DETAILS"
 )
 
 // Sweep is one search of the cities on Google Places.
@@ -71,6 +74,19 @@ const (
 	SweepWeekday = time.Monday
 	SweepHour    = 6
 )
+
+// DetailsHour is when the daily details run starts, in Bogota time (after the weekly sweep).
+const DetailsHour = 7
+
+// DailySlot is the start of the current daily details slot at now: the last 07:00 in loc.
+func DailySlot(now time.Time, loc *time.Location) time.Time {
+	t := now.In(loc)
+	slot := time.Date(t.Year(), t.Month(), t.Day(), DetailsHour, 0, 0, 0, loc)
+	if slot.After(t) {
+		slot = slot.AddDate(0, 0, -1)
+	}
+	return slot
+}
 
 // WeeklySlot is the start of the current weekly slot at now: the last Monday 06:00 in loc.
 func WeeklySlot(now time.Time, loc *time.Location) time.Time {

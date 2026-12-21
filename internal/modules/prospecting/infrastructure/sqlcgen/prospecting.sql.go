@@ -411,12 +411,18 @@ func (q *Queries) Notes(ctx context.Context, prospectID uuid.UUID) ([]ProspectNo
 }
 
 const pendingDetails = `-- name: PendingDetails :many
-SELECT id, place_id, city, category, name, address, phone, website, website_kind, rating_x10, ratings_count, has_hours, google_status, maps_url, primary_type, lat, lng, in_booka, score, score_reasons, status, ai_use, first_seen_at, last_seen_at, details_at, updated_at, updated_by FROM prospects
-WHERE details_at IS NULL AND status <> 'DO_NOT_CONTACT'
-ORDER BY first_seen_at, id
+SELECT p.id, p.place_id, p.city, p.category, p.name, p.address, p.phone, p.website, p.website_kind, p.rating_x10, p.ratings_count, p.has_hours, p.google_status, p.maps_url, p.primary_type, p.lat, p.lng, p.in_booka, p.score, p.score_reasons, p.status, p.ai_use, p.first_seen_at, p.last_seen_at, p.details_at, p.updated_at, p.updated_by FROM (
+  SELECT id, row_number() OVER (PARTITION BY category ORDER BY first_seen_at, id) AS turn
+  FROM prospects
+  WHERE details_at IS NULL AND status <> 'DO_NOT_CONTACT'
+) q
+JOIN prospects p ON p.id = q.id
+ORDER BY q.turn, p.category, p.id
 LIMIT $1
 `
 
+// The categories take turns (the oldest of each first) so a capped day does not detail only the
+// category searched first.
 func (q *Queries) PendingDetails(ctx context.Context, lim int32) ([]Prospect, error) {
 	rows, err := q.db.Query(ctx, pendingDetails, lim)
 	if err != nil {
