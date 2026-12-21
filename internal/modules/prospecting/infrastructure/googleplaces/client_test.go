@@ -14,7 +14,8 @@ import (
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/prospecting/infrastructure/googleplaces"
 )
 
-const testKey = "test-key-0123456789abcdef"
+// testKey is a synthetic, low-entropy key (gitleaks flags realistic-looking ones).
+var testKey = strings.Repeat("k", 24)
 
 func TestSearchIDs(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

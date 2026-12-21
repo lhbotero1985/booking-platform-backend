@@ -28,3 +28,7 @@ fecb48e56d101d246704f224cef227e85559e8d2:internal/modules/assistant/infrastructu
 a546d15715a6e0e4ce97c38c59da635101db7301:internal/app/loyalty_rewards_integration_test.go:generic-api-key:76
 a546d15715a6e0e4ce97c38c59da635101db7301:internal/app/loyalty_rewards_integration_test.go:generic-api-key:122
 a546d15715a6e0e4ce97c38c59da635101db7301:internal/app/loyalty_rewards_integration_test.go:generic-api-key:146
+
+# 2026-12-21 (PR-5): synthetic Google Places key of a unit test ("test-key-0123…"); replaced by a
+# low-entropy strings.Repeat value in the next commit.
+d415c911d7ce4d74b4d48097faa2369ef3a6b145:internal/modules/prospecting/infrastructure/googleplaces/client_test.go:generic-api-key:17
