@@ -23,6 +23,8 @@ import (
 	businessesworker "github.com/lhbotero1985/booking-platform-backend/internal/modules/businesses/infrastructure/worker"
 	identityworker "github.com/lhbotero1985/booking-platform-backend/internal/modules/identity/infrastructure/worker"
 	notificationsworker "github.com/lhbotero1985/booking-platform-backend/internal/modules/notifications/infrastructure/worker"
+	prospectingapp "github.com/lhbotero1985/booking-platform-backend/internal/modules/prospecting/application"
+	prospectingworker "github.com/lhbotero1985/booking-platform-backend/internal/modules/prospecting/infrastructure/worker"
 	schedulingworker "github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/infrastructure/worker"
 	subscriptionsworker "github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/infrastructure/worker"
 	waitlistworker "github.com/lhbotero1985/booking-platform-backend/internal/modules/waitlist/infrastructure/worker"
@@ -168,6 +170,12 @@ func run() error {
 		return err
 	}
 	periodic = append(periodic, waitlistworker.PeriodicJobs()...)
+	// PR (ADR-0045): the weekly sweep of Google Places for the administrator's prospecting.
+	prospectingSvc := app.NewProspectingService(cfg, pool, inserter, identitySvc)
+	if err := prospectingworker.Register(workers, prospectingSvc, logger, prospectingapp.SweepTimeout); err != nil {
+		return err
+	}
+	periodic = append(periodic, prospectingworker.PeriodicJobs()...)
 	var knowledge assistantapp.Knowledge
 	var booking assistantapp.Booking
 	if cfg.Assistant.AnthropicAPIKey != "" {

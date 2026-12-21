@@ -39,6 +39,10 @@ import (
 	profapp "github.com/lhbotero1985/booking-platform-backend/internal/modules/professionals/application"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/professionals/application/proftest"
 	professionalshttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/professionals/interfaces/http"
+	prosapp "github.com/lhbotero1985/booking-platform-backend/internal/modules/prospecting/application"
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/prospecting/application/prospectingtest"
+	"github.com/lhbotero1985/booking-platform-backend/internal/modules/prospecting/infrastructure/googleplaces"
+	prospectinghttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/prospecting/interfaces/http"
 	schedapp "github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/application"
 	"github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/application/schedtest"
 	schedulinghttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/interfaces/http"
@@ -72,6 +76,9 @@ type geoEnv struct {
 	sched    *schedtest.Store
 	loyalty  *loyaltytest.Store
 	waitlist *waitlisttest.Store
+	// PR (ADR-0045): prospecting with the synthetic places of Cali.
+	prospects   *prospectingtest.Store
+	prospecting *prosapp.Service
 }
 
 // newGeoServer wires identity (authentication, authorizer) and geography like cmd/api does.
@@ -131,6 +138,11 @@ func newGeoServer(t *testing.T) geoEnv {
 		Availability: WaitlistAvailability{Businesses: biz, Offer: cat, Scheduling: sched}, Clock: clk})
 	LinkWaitlist(sched, waitlist)
 	LinkWaitlistNotices(waitlist, notif)
+	e.prospects = prospectingtest.NewStore()
+	e.prospecting = prosapp.NewService(prosapp.Deps{
+		Store: e.prospects, Places: googleplaces.Fake{}, Authz: e.identity, Clock: clk,
+		Config: prosapp.Config{Configured: true, Cities: []string{"cali"}, BudgetMicros: 10_000_000, Location: time.UTC},
+	})
 	LinkPause(biz, e.identity, sched)
 	LinkAccountDeactivation(e.identity, sched, profs, biz)
 	subs.SetPauses(biz)
@@ -154,6 +166,7 @@ func newGeoServer(t *testing.T) geoEnv {
 		cataloghttp.New(cat, logger, idh.RequireAuth).WithRatings(sched),
 		loyaltyhttp.New(loyalty, logger, idh.RequireAuth),
 		waitlisthttp.New(waitlist, logger, idh.RequireAuth),
+		prospectinghttp.New(e.prospecting, logger, idh.RequireAuth),
 		schedulinghttp.New(sched, logger, idh.RequireAuth),
 		notificationshttp.New(notif, logger, idh.RequireAuth),
 		notificationshttp.NewWebhook(notif, notificationshttp.WebhookConfig{AppSecret: testWebhookSecret, VerifyToken: testWebhookVerifyToken}, logger),

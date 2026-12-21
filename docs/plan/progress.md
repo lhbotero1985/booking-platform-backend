@@ -3080,3 +3080,26 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - **Pendiente:** P82 (textos y plantilla `horario_disponible`, con confirmación del usuario antes de
   crearla en Meta), P83 (parámetros del enlace en el frontend).
 
+### 2026-12-21 · PR-1 a PR-6 — Prospección de negocios (backend)
+
+- **Estado:** ✅ backend completo en `feature/prospecting`; probado en DEV con Google simulado.
+- **Hecho:** módulo `prospecting` (dominio, aplicación, cliente de Google Places API New, clave
+  `fake` con lugares sintéticos, PostgreSQL, worker de River, 7 endpoints del Admin); migración
+  00081 (`prospects`, `prospect_notes`, `prospect_sweeps`, `prospect_usage`); consulta
+  `KnownBusinessContacts` en `businesses`; variables `PROSPECTING_*` en config, `.env.example` y los
+  compose de DEV/QA/PROD; OpenAPI (tag Prospecting); depguard; prompt del frontend
+  `docs/plan/prospecting-frontend-prompt.md`.
+- **Pruebas:** unitarias, contrato, seguridad, integración con PostgreSQL y smoke DEV 25/25 (detalle
+  en `docs/testing/test-results.md`). La integración encontró un error real (la celda saturada no se
+  dividía) que se corrigió.
+- **Problemas:** ninguno abierto.
+- **Siguiente:** PR `feature/prospecting` → `qa`; el usuario crea la llave (mismo proyecto, P84) y la
+  pone en el `.env` de QA; barrido real chico en QA; luego frontend y PROD con autorización.
+
+### 2026-12-21 · PR-0 — Prospección de negocios (diseño)
+
+- **Estado:** ✅ PR-0 en `feature/prospecting`.
+- **Hecho:** plan `docs/plan/prospecting-plan.md` (D1–D10), ADR-0045, precios y políticas de Google
+  Places (New) verificados en las páginas oficiales, decisiones y preguntas P84–P85.
+- **Pruebas:** no aplica (solo documentación).
+- **Siguiente:** PR-1.

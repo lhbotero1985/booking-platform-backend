@@ -34,6 +34,7 @@ import (
 	loyaltyhttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/loyalty/interfaces/http"
 	notificationshttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/notifications/interfaces/http"
 	professionalshttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/professionals/interfaces/http"
+	prospectinghttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/prospecting/interfaces/http"
 	schedulinghttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/scheduling/interfaces/http"
 	subscriptionshttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/subscriptions/interfaces/http"
 	waitlisthttp "github.com/lhbotero1985/booking-platform-backend/internal/modules/waitlist/interfaces/http"
@@ -195,6 +196,8 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 			loyaltyhttp.New(loyaltySvc, logger, identityHandler.RequireAuth),
 			// LE (ADR-0044): the waitlist of the customers and of the staff.
 			waitlisthttp.New(waitlistSvc, logger, identityHandler.RequireAuth),
+			// PR (ADR-0045): the platform administrator's prospecting; the worker runs the sweeps.
+			prospectinghttp.New(app.NewProspectingService(cfg, pool, jobClient, identitySvc), logger, identityHandler.RequireAuth),
 			schedulinghttp.New(schedulingSvc, logger, identityHandler.RequireAuth),
 			notificationshttp.New(notificationsSvc, logger, identityHandler.RequireAuth),
 			// T7.7: the links of the appointment emails (two taps), with the strict limit.

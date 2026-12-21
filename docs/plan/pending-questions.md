@@ -121,3 +121,10 @@ la Fase 0, se adopta la propuesta.
 |---|---|---|
 | P82 | Textos del aviso «Se liberó un horario» (correo y Evolution, implementados) y de la plantilla de Meta `horario_disponible` (UTILITY, 5 parámetros; texto propuesto en `notifications.md`, «Aviso de lista de espera»). | ⏳ El usuario revisa los textos y confirma la vista previa antes de crear la plantilla en la cuenta real. |
 | P83 | Enlace del aviso: `PUBLIC_APP_URL/{slug}?date=…&professionalId=…&serviceId=…`. El frontend debe leer esos parámetros para dejar elegidos servicio, profesional y día en la página del negocio. | ⏳ Confirmar con el frontend (`waitlist-frontend-prompt.md`). |
+
+## Nuevas (2026-12-21, fase PR — Prospección)
+
+| # | Pregunta | Propuesta por defecto |
+|---|---|---|
+| P84 | ¿La llave de Google Places del servidor va en un proyecto de Google Cloud aparte del que usa el frontend para las direcciones? | ✅ **Respondida (2026-12-21): mismo proyecto de la app** (usuario: «mismo proyecto»), con una llave de servidor propia. Se le explicó que una suspensión del proyecto afectaría también el mapa y las direcciones de la app; cambiar de proyecto después solo requiere cambiar la llave. |
+| P85 | Tope de gasto mensual de prospección (`PROSPECTING_MONTHLY_BUDGET_USD`). La primera carga de las 4 ciudades puede costar ~30 USD (≈2.500 lugares × 0,02 USD; 1.000 gratis al mes). | ✅ **Respondida (2026-12-21): 10 USD al mes** (usuario: «Sí, tope 10 USD»). Valor por defecto de `PROSPECTING_MONTHLY_BUDGET_USD`. Con Cali sola (D1) la primera carga cabe casi entera en el cupo gratis. |
