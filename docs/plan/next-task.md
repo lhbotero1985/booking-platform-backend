@@ -1,10 +1,9 @@
 # Siguiente tarea
 
 **Fase PR — Prospección de negocios** (`docs/plan/prospecting-plan.md`, ADR-0045): en PROD desde el
-2026-12-21 (`6d7734c`, PR #187, migraciones 81 y 82) pero **apagada**: el `.env` de PROD aún no tiene
-`PROSPECTING_GOOGLE_PLACES_KEY`. QA y DEV quedan sin llave a propósito (solo PROD corre la prospección).
-Sigue: (1) el usuario pone la llave en `/opt/booking/prod/.env` (la llave ya admite la IP de PROD);
-luego se recrean `api` y `worker` y se verifica el primer barrido semanal o uno manual; (2) frontend con
+2026-12-21 (`6d7734c`, PR #187, migraciones 81 y 82) y **encendida** (llave en el `.env` de PROD desde el
+2026-12-21). QA y DEV quedan sin llave a propósito (solo PROD corre la prospección).
+Sigue: (1) revisar el primer barrido de PROD y las corridas diarias de las 07:00; (2) frontend con
 `docs/plan/prospecting-frontend-prompt.md`; (3) rotar la llave (quedó expuesta en el chat).
 Opcional: pedir a Google más cuota diaria de Place Details.
 
