@@ -5,6 +5,7 @@
 - PROD: `/healthz` interno y público = `6d7734c`; migraciones 81 y 82 aplicadas; 0 líneas ERROR en `api`/`worker` tras arrancar.
 - `.env` de PROD sin variables `PROSPECTING_*` → módulo no configurado (no hay barridos ni gasto).
 - Llave en PROD (puesta por el usuario copiándola de QA): 1 línea, 39 caracteres; traía un `\r` final (fin de línea de Windows) que se quitó. `api` y `worker` recreados: la llave llega a ambos; `/healthz` = `6d7734c`; 0 ERROR. Text Search solo IDs desde PROD: HTTP 200, 20 lugares.
+- Primer barrido en PROD (MANUAL, 15:36–15:38 Bogotá): DONE `QUOTA`; 787 búsquedas, 7.326 encontrados, 5.135 lugares nuevos, 0 detallados (el cupo diario de Place Details ya lo había gastado QA), costo 0. Siguen las corridas diarias `DETAILS` de las 07:00.
 - QA y DEV: llave quitada (QA comentada en `.env`; DEV sin `fake`); `api` y `worker` recreados; `docker inspect` confirma 0 valores no vacíos de la llave en los cuatro contenedores; QA `/healthz` = `6d7734c`.
 
 ## 2026-12-21 · PR — Primer barrido real en QA y corrida diaria de detalle
