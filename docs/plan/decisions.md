@@ -708,7 +708,7 @@ aparecieron más o menos cada hora), Evolution **no reconecta** y además **no a
 
 ## 2026-12-21 · Prospección de negocios (fase PR, ADR-0045)
 
-- Decisiones D1–D10 del usuario: Cali, Jamundí, Yumbo y Palmira; todos los tipos de negocio; solo el
+- Decisiones D1–D10 del usuario: Cali, Jamundí, Yumbo y Palmira, empezando solo por Cali; todos los tipos de negocio; solo el
   administrador de la plataforma; sin mensajes automáticos (enlaces `tel:` y `wa.me` para que él
   contacte); barrido semanal y manual; tope de gasto de pocos dólares; teléfono en la lista y la ficha.
   Detalle en `prospecting-plan.md`.

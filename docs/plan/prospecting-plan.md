@@ -17,7 +17,7 @@ propio teléfono.
 
 | # | Decisión |
 |---|---|
-| D1 | Ciudades: Cali, Jamundí, Yumbo y Palmira. |
+| D1 | Ciudades: Cali, Jamundí, Yumbo y Palmira. **Primera instancia solo Cali** (usuario, 2026-12-21: «hagámosla en una primera instancia con Cali»); las demás se activan después agregándolas a la lista de ciudades del barrido, sin cambiar el diseño. |
 | D2 | Todos los tipos de negocio de Booka: barbería, peluquería, salón de belleza, uñas, spa, estética. |
 | D3 | Lo usa solo el administrador de la plataforma; sin asignación a vendedores. |
 | D4 | Sin mensajes automáticos. Solo listar y ver los mejores prospectos; el Admin da enlaces para llamar (`tel:`) y abrir WhatsApp desde el teléfono del administrador. |
@@ -45,7 +45,8 @@ Fuentes: precios de Google Maps Platform, documentación de Text Search (New) y 
   no tiene permiso de guardado (ver D7 y ADR-0045).
 
 **Costo estimado:** descubrir es gratis; cada lugar nuevo cuesta 0,02 USD al detallarlo (1.000 gratis
-al mes). Si las 4 ciudades tienen ~2.500 lugares, la primera carga cuesta ~30 USD o se reparte en
+al mes). Para Cali sola (primera instancia) se estiman ~1.500 lugares: ~10 USD la primera carga. Si las 4
+ciudades tienen ~2.500 lugares, la primera carga cuesta ~30 USD o se reparte en
 ~3 meses sin costo con el tope en 0 USD; después, solo los nuevos de cada semana y las fichas que se
 abren (dentro del cupo gratis). Tope por defecto: `PROSPECTING_MONTHLY_BUDGET_USD=10` (P85).
 

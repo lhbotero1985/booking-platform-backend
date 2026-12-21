@@ -9,7 +9,8 @@
 Booka necesita clientes. En Cali, Jamundí, Yumbo y Palmira hay cientos de barberías, peluquerías,
 salones de belleza, centros de uñas, spas y centros de estética que reciben citas por teléfono,
 Instagram o WhatsApp, sin página web ni sistema de reservas. El dueño de Booka quiere verlos en el
-Admin, ordenados por qué tan buen prospecto son, con el teléfono para llamarlos él mismo.
+Admin, ordenados por qué tan buen prospecto son (primera instancia: solo Cali; las demás ciudades se
+agregan a la lista del barrido), con el teléfono para llamarlos él mismo.
 
 Google Places API (New) es la fuente con mejor cobertura (teléfono, web, calificación y número de
 reseñas). Booka ya usa Google Maps en el frontend para las direcciones (ADR-0030), pero no hay
