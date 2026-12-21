@@ -3116,3 +3116,11 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
   Places (New) verificados en las páginas oficiales, decisiones y preguntas P84–P85.
 - **Pruebas:** no aplica (solo documentación).
 - **Siguiente:** PR-1.
+
+## 2026-12-21 · PR — Prospección en PROD
+
+- **Estado:** en PROD (`6d7734c`) sin llave, es decir apagada hasta que el usuario la ponga.
+- **Hecho:** PR #187 `qa` → `main` unida con CI en verde; `release-prod` exitoso; migraciones 81 y 82.
+  A pedido del usuario QA y DEV quedan sin llave (el cupo diario de Google es del proyecto completo).
+- **Pruebas:** ver `docs/testing/test-results.md` (2026-12-21 · Prospección en PROD).
+- **Próximo:** llave en el `.env` de PROD y verificación; frontend; rotar la llave.

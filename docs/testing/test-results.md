@@ -1,3 +1,11 @@
+## 2026-12-21 · PR — Prospección en PROD
+
+- PR #187 (`qa` → `main`): CI completo en verde (race, integración, lint, trivy, gitleaks, govulncheck), 0 pendientes; unido.
+- `release-prod` versión `6d7734c` (run 50877793346): promote ✅, deploy to PROD ✅.
+- PROD: `/healthz` interno y público = `6d7734c`; migraciones 81 y 82 aplicadas; 0 líneas ERROR en `api`/`worker` tras arrancar.
+- `.env` de PROD sin variables `PROSPECTING_*` → módulo no configurado (no hay barridos ni gasto).
+- QA y DEV: llave quitada (QA comentada en `.env`; DEV sin `fake`); `api` y `worker` recreados; `docker inspect` confirma 0 valores no vacíos de la llave en los cuatro contenedores; QA `/healthz` = `6d7734c`.
+
 ## 2026-12-21 · PR — Primer barrido real en QA y corrida diaria de detalle
 
 | Comando | Resultado |

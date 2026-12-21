@@ -728,3 +728,8 @@ aparecieron más o menos cada hora), Evolution **no reconecta** y además **no a
   en Place Details cierra la corrida DONE con `QUOTA`; corrida diaria `DETAILS` desde las 07:00
   Bogotá; pendientes por turnos de categoría. Se usa una llave de servidor propia y no «Booka web
   QA» (restringida por referencia HTTP, visible en el frontend).
+- Solo PROD corre la prospección (usuario, 2026-12-21: «En QA no debería quedar corriendo al igual que
+  en dev»). El cupo diario de Place Details (300) es del proyecto de Google completo, así que QA lo
+  quitaría a PROD. En QA la línea `PROSPECTING_GOOGLE_PLACES_KEY` del `.env` quedó comentada y en DEV
+  se quitó la clave `fake`: sin llave el módulo queda «no configurado» (ni barrido semanal, ni diario,
+  ni manual). Para reactivar QA temporalmente basta descomentar la línea y recrear `api` y `worker`.
