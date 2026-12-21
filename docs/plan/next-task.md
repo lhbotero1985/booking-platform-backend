@@ -1,5 +1,10 @@
 # Siguiente tarea
 
+**Fase PR — Prospección de negocios** (`docs/plan/prospecting-plan.md`, ADR-0045): PR-0 hecho en
+`feature/prospecting` (2026-12-21). Sigue PR-1 (cliente de Google Places con respuestas simuladas) a
+PR-6, prueba en DEV y un solo PR a `qa`. Pendiente del usuario: P84 (proyecto de Google Cloud aparte y
+llave `PROSPECTING_GOOGLE_PLACES_KEY` en QA/PROD) y P85 (tope mensual).
+
 **Fase LE — Lista de espera** (`docs/plan/waitlist-plan.md`, ADR-0044): backend LE-0 a LE-6 hecho en
 `feature/waitlist` (2026-12-19) y probado en DEV (LE-7 local). Sigue: (1) PR `feature/waitlist` → `qa`
 (autorizado por el usuario: un solo PR) y CI; merge a `qa` solo con autorización; (2) prueba en QA;

@@ -50,3 +50,4 @@ la fase.
 | [0042](0042-free-plan-and-plan-features.md) | Plan Booka Gratis y lo que incluye cada plan | Aceptado |
 | [0043](0043-loyalty-stamp-card.md) | Fidelización de clientes con tarjeta de sellos (módulo `loyalty`) | Aceptado |
 | [0044](0044-waitlist.md) | Lista de espera con avisos por turnos (módulo `waitlist`) | Aceptado |
+| [0045](0045-prospecting.md) | Prospección de negocios con Google Places (módulo `prospecting`) | Aceptado |

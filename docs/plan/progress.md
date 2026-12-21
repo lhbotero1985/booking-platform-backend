@@ -3080,3 +3080,10 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - **Pendiente:** P82 (textos y plantilla `horario_disponible`, con confirmación del usuario antes de
   crearla en Meta), P83 (parámetros del enlace en el frontend).
 
+### 2026-12-21 · PR-0 — Prospección de negocios (diseño)
+
+- **Estado:** ✅ PR-0 en `feature/prospecting`.
+- **Hecho:** plan `docs/plan/prospecting-plan.md` (D1–D10), ADR-0045, precios y políticas de Google
+  Places (New) verificados en las páginas oficiales, decisiones y preguntas P84–P85.
+- **Pruebas:** no aplica (solo documentación).
+- **Siguiente:** PR-1.

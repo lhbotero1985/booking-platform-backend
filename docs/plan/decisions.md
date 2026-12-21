@@ -706,3 +706,15 @@ aparecieron más o menos cada hora), Evolution **no reconecta** y además **no a
   cita y evento; el asistente anota con origen `ASSISTANT` buscando o creando el cliente del número
   dentro de la transacción del botón.
 
+## 2026-12-21 · Prospección de negocios (fase PR, ADR-0045)
+
+- Decisiones D1–D10 del usuario: Cali, Jamundí, Yumbo y Palmira; todos los tipos de negocio; solo el
+  administrador de la plataforma; sin mensajes automáticos (enlaces `tel:` y `wa.me` para que él
+  contacte); barrido semanal y manual; tope de gasto de pocos dólares; teléfono en la lista y la ficha.
+  Detalle en `prospecting-plan.md`.
+- Términos de Google: las políticas de Places solo permiten guardar sin límite el `placeId`
+  (coordenadas 30 días). Se le presentaron opciones (en vivo, datos abiertos, combinación); el usuario
+  decidió guardar los datos para uso interno del Admin («seguir como estaba, los datos de admin solo
+  son para mí»). Mitigación recomendada: proyecto de Google Cloud aparte (P84).
+- Técnicas: módulo de plataforma `prospecting` sin `business_id` (protegido por `RequirePlatformAdmin`);
+  descubrir con Text Search solo IDs (gratis) y detallar solo lugares nuevos (Enterprise, con tope).
