@@ -3080,6 +3080,19 @@ Registro cronológico. Una entrada por tarea. No borrar entradas anteriores.
 - **Pendiente:** P82 (textos y plantilla `horario_disponible`, con confirmación del usuario antes de
   crearla en Meta), P83 (parámetros del enlace en el frontend).
 
+### 2026-12-21 · PR — QA, primer barrido real y corrida diaria de detalle
+
+- **Estado:** PR #185 unido a `qa` (`1907172`) y desplegado; llave de Google creada en el proyecto
+  Booka (restringida a Places API (New) y a las IP de QA/PROD) y puesta por el usuario en QA.
+- **Primer barrido real (Cali):** 5.104 lugares; se detuvo a los 330 detalles por la cuota diaria de
+  Google (300 Place Details por día) y quedó FAILED.
+- **Mejoras en `feature/prospecting-daily-details`:** el tope de Google cierra la corrida DONE con
+  `QUOTA`; corrida diaria `DETAILS` desde las 07:00 (solo detalle, sin búsquedas) mientras haya
+  pendientes y presupuesto; pendientes por turnos de categoría; migración 00082 (disparo
+  `DETAILS`); prompt del frontend corregido (`SCHEDULED`, no `WEEKLY`).
+- **Pruebas:** ver `docs/testing/test-results.md`.
+- **Siguiente:** PR a `qa`; tras desplegar, ver la primera corrida diaria en QA.
+
 ### 2026-12-21 · PR-1 a PR-6 — Prospección de negocios (backend)
 
 - **Estado:** ✅ backend completo en `feature/prospecting`; probado en DEV con Google simulado.

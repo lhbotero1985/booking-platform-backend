@@ -44,7 +44,8 @@ A. Resumen (arriba de la pantalla) · GET /api/v1/admin/prospects/summary
     budgetMicros / 1e6 (barra de progreso). Cuando el tope se agota, los pendientes esperan al mes
     siguiente: dilo así.
  4. Último barrido (lastSweep, puede ser null): estado, fecha, encontrados, nuevos, detallados y
-    pendientes; error si FAILED.
+    pendientes; error si FAILED. DONE con error QUOTA no es un fallo: "Google limita las consultas
+    diarias; los pendientes siguen mañana".
  5. Las opciones de los filtros de ciudad y tipo salen de cities y categories ({key, name}); no las
     escribas a mano. Por ahora solo Cali.
 
@@ -53,8 +54,10 @@ B. Barridos
     haya uno RUNNING, el botón queda desactivado con "Buscando…" y la pantalla consulta
     GET /api/v1/admin/prospects/sweeps cada 10 s hasta DONE o FAILED; luego recarga resumen y lista.
  2. 409 SWEEP_RUNNING: "Ya hay una búsqueda en curso". 409 PROSPECTING_NOT_CONFIGURED: el aviso de A.1.
- 3. Historial (pestaña o panel): GET /sweeps, los últimos con disparo (WEEKLY = automático del lunes,
-    MANUAL), duración, conteos y costo estimado.
+ 3. Historial (pestaña o panel): GET /sweeps, los últimos con disparo (SCHEDULED = automático
+    del lunes, MANUAL = "Buscar ahora", DETAILS = corrida diaria que solo completa datos de los
+    pendientes, sin buscar), duración, conteos y costo estimado. Los conteos se guardan al terminar:
+    mientras está RUNNING muestra "En curso" en vez de ceros.
 
 C. Lista · GET /api/v1/admin/prospects
  1. Filtros (query): city, category, status, noWebsite=true, withPhone=true, minRating (0–5),

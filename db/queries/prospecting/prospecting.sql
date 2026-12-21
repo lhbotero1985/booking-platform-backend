@@ -9,9 +9,15 @@ ON CONFLICT (place_id) DO UPDATE SET last_seen_at = EXCLUDED.last_seen_at
 RETURNING (xmax = 0)::boolean AS inserted;
 
 -- name: PendingDetails :many
-SELECT * FROM prospects
-WHERE details_at IS NULL AND status <> 'DO_NOT_CONTACT'
-ORDER BY first_seen_at, id
+-- The categories take turns (the oldest of each first) so a capped day does not detail only the
+-- category searched first.
+SELECT p.* FROM (
+  SELECT id, row_number() OVER (PARTITION BY category ORDER BY first_seen_at, id) AS turn
+  FROM prospects
+  WHERE details_at IS NULL AND status <> 'DO_NOT_CONTACT'
+) q
+JOIN prospects p ON p.id = q.id
+ORDER BY q.turn, p.category, p.id
 LIMIT @lim;
 
 -- name: CountPendingDetails :one

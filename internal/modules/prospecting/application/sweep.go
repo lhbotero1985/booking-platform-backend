@@ -23,32 +23,51 @@ const detailsBatch = 50
 // maxConsecutiveErrors stops a sweep whose calls keep failing.
 const maxConsecutiveErrors = 10
 
-// Tick runs every hour in the worker: it closes dead sweeps and starts the weekly one (Monday
-// 06:00 Bogota) unless a sweep already started in this week's slot. Without a key it does
-// nothing.
+// Tick runs every hour in the worker. It starts the weekly sweep (Monday 06:00 Bogota) unless one
+// already started in this week's slot; otherwise, from 07:00 each day, a details-only run when
+// places wait for details and the month's budget allows more (none started since today's slot).
+// Without a key it does nothing.
 func (s *Service) Tick(ctx context.Context) (bool, error) {
 	if !s.cfg.Configured {
 		return false, nil
 	}
 	now := s.clock.Now()
-	slot := domain.WeeklySlot(now, s.cfg.Location)
-	var started bool
-	err := s.store.WithinTx(ctx, func(tx Tx) (err error) {
-		started, err = tx.SweepStartedSince(ctx, slot)
-		return err
+	weekly, daily := domain.WeeklySlot(now, s.cfg.Location), domain.DailySlot(now, s.cfg.Location)
+	var trigger domain.SweepTrigger
+	err := s.store.WithinTx(ctx, func(tx Tx) error {
+		started, err := tx.SweepStartedSince(ctx, weekly)
+		if err != nil || !started {
+			trigger = domain.TriggerScheduled
+			return err
+		}
+		if started, err = tx.SweepStartedSince(ctx, daily); err != nil || started {
+			return err
+		}
+		pending, err := tx.CountPendingDetails(ctx)
+		if err != nil || pending == 0 {
+			return err
+		}
+		calls, err := tx.DetailCalls(ctx, monthOf(now))
+		if err != nil || domain.DetailsAllowed(calls, s.cfg.BudgetMicros) <= 0 {
+			return err
+		}
+		trigger = domain.TriggerDetails
+		return nil
 	})
-	if err != nil || started {
+	if err != nil || trigger == "" {
 		return false, err
 	}
-	_, err = s.start(ctx, domain.TriggerScheduled, nil)
+	_, err = s.start(ctx, trigger, nil)
 	if errors.Is(err, ErrSweepRunning) {
 		return false, nil
 	}
 	return err == nil, err
 }
 
-// RunSweep runs a sweep (worker): it finds the places of each city and category (free) and then
-// details the new ones within the month's budget. The sweep row ends DONE or FAILED.
+// RunSweep runs a sweep (worker): it finds the places of each city and category (free; skipped by
+// the daily details run) and then details the pending ones within the month's budget. Google's
+// daily cap on details ends it DONE with error QUOTA: the rest wait for the next run. Any other
+// failure ends it FAILED.
 func (s *Service) RunSweep(ctx context.Context, id uuid.UUID) error {
 	var sw domain.Sweep
 	err := s.store.WithinTx(ctx, func(tx Tx) (err error) {
@@ -61,9 +80,15 @@ func (s *Service) RunSweep(ctx context.Context, id uuid.UUID) error {
 	if !s.cfg.Configured {
 		return s.finish(ctx, sw, ErrNotConfigured)
 	}
-	runErr := s.discover(ctx, &sw)
+	var runErr error
+	if sw.Trigger != domain.TriggerDetails {
+		runErr = s.discover(ctx, &sw)
+	}
 	if runErr == nil {
 		runErr = s.detail(ctx, &sw)
+		if errors.Is(runErr, ErrQuota) {
+			sw.Error, runErr = errorCode(runErr), nil
+		}
 	}
 	return s.finish(ctx, sw, runErr)
 }
@@ -183,8 +208,9 @@ func (s *Service) recordSeen(ctx context.Context, sw *domain.Sweep, ids []string
 	})
 }
 
-// detail loads the Google details of the prospects that have none, oldest first, as long as the
-// month's budget allows (D6); the rest wait for the next sweep.
+// detail loads the Google details of the prospects that have none, taking the categories in turn
+// (oldest first within each), as long as the month's budget allows (D6); the rest wait for the
+// next run.
 func (s *Service) detail(ctx context.Context, sw *domain.Sweep) error {
 	known, err := s.known(ctx)
 	if err != nil {

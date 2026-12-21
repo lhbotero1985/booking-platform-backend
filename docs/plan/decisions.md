@@ -724,3 +724,7 @@ aparecieron más o menos cada hora), Evolution **no reconecta** y además **no a
   se ocultan (la fila queda para no volver a pagar su detalle) en vez de borrarse; la página 3 de Text
   Search no trae `nextPageToken`, así que una celda con 60 resultados se divide aunque falte el token;
   la clave `fake` (lugares sintéticos) está prohibida en QA/PROD.
+- Tras el primer barrido real en QA (usuario: «Sí, implementa las mejoras»): el tope diario de Google
+  en Place Details cierra la corrida DONE con `QUOTA`; corrida diaria `DETAILS` desde las 07:00
+  Bogotá; pendientes por turnos de categoría. Se usa una llave de servidor propia y no «Booka web
+  QA» (restringida por referencia HTTP, visible en el frontend).

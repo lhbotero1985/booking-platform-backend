@@ -319,3 +319,154 @@ func TestProspectingOnPostgres(t *testing.T) {
 		t.Fatalf("queued sweep jobs %d %v", queued, err)
 	}
 }
+
+// cappedPlaces is Google with its daily cap on Place Details: three places of every category
+// around one point of Cali, and ErrQuota once the details of the day run out.
+type cappedPlaces struct {
+	mu       sync.Mutex
+	searches int
+	details  int
+	left     int // details left today
+}
+
+func (c *cappedPlaces) SearchIDs(_ context.Context, req prosapp.SearchRequest) (prosapp.SearchPage, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.searches++
+	a := req.Area
+	if hotspot.Lat < a.Low.Lat || hotspot.Lat >= a.High.Lat || hotspot.Lng < a.Low.Lng || hotspot.Lng >= a.High.Lng {
+		return prosapp.SearchPage{}, nil
+	}
+	return prosapp.SearchPage{IDs: []string{req.Type + "-1", req.Type + "-2", req.Type + "-3"}}, nil
+}
+
+func (c *cappedPlaces) Details(_ context.Context, placeID string) (prosdomain.Details, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.left <= 0 {
+		return prosdomain.Details{}, prosapp.ErrQuota
+	}
+	c.left--
+	c.details++
+	return prosdomain.Details{Name: "Negocio " + placeID, Address: "Cali", Phone: "+573005551000", RatingsCount: 20,
+		Rating: 4.6, GoogleStatus: prosdomain.GoogleOperational, Lat: 3.45, Lng: -76.53}, nil
+}
+
+// TestProspectingDailyDetailsOnPostgres (ADR-0045, after the first real sweep in QA): Google's
+// daily cap on details ends a sweep DONE with QUOTA and the categories take turns; from 07:00
+// Bogota the hourly tick starts a details-only run (no search) while places are pending and the
+// month's budget allows it, once a day.
+func TestProspectingDailyDetailsOnPostgres(t *testing.T) {
+	ctx := t.Context()
+	pool := migratedPool(t)
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	identity := idapp.NewService(idapp.Deps{
+		Store: idpg.NewStore(pool, nil), Hasher: &apptest.Hasher{}, Mailer: &apptest.Mailer{}, Clock: clock.System{}, Logger: logger,
+	})
+	inserter, err := jobs.NewInsertClient(pool, logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	loc := time.FixedZone("Bogota", -5*3600)
+	// Wednesday 2026-12-23 08:00 Bogota: after this week's slot (Monday 06:00) and today's 07:00.
+	clk := clock.NewFixed(time.Date(2026, 12, 23, 8, 0, 0, 0, loc))
+	google := &cappedPlaces{left: 4}
+	service := func(budgetUSD int64) *prosapp.Service {
+		return prosapp.NewService(prosapp.Deps{
+			Store: prospg.NewStore(pool, inserter), Places: google, Booka: knownBusinesses{bizpg.NewStore(pool)}, Authz: identity,
+			Clock: clk, Config: prosapp.Config{Configured: true, Cities: []string{"cali"}, BudgetMicros: budgetUSD * 1_000_000, Location: loc},
+		})
+	}
+	svc := service(10)
+	ownerID, _ := activeUser(t, pool, "ACTIVE")
+	admin := identitycontract.Principal{UserID: ownerID, IsPlatformAdmin: true}
+	last := func() prosdomain.Sweep {
+		t.Helper()
+		list, err := svc.Sweeps(ctx, admin)
+		if err != nil || len(list) == 0 {
+			t.Fatalf("sweeps %v %v", list, err)
+		}
+		return list[0]
+	}
+	tick := func(want bool) {
+		t.Helper()
+		if started, err := svc.Tick(ctx); err != nil || started != want {
+			t.Fatalf("tick = %v %v, want %v", started, err, want)
+		}
+	}
+	// backdate moves every sweep to 06:30 of the fixed day: this week's sweep ran, today's didn't.
+	backdate := func() {
+		t.Helper()
+		if _, err := pool.Exec(ctx, `UPDATE prospect_sweeps SET started_at = $1`, time.Date(2026, 12, 23, 6, 30, 0, 0, loc)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// A sweep finds 18 places (3 of each of the 6 categories); Google stops the details after 4.
+	sw, err := svc.StartSweep(ctx, admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.RunSweep(ctx, sw.ID); err != nil {
+		t.Fatalf("a capped sweep must not fail the job: %v", err)
+	}
+	got := last()
+	if got.Status != prosdomain.SweepDone || got.Error != "QUOTA" || got.NewPlaces != 18 || got.Detailed != 4 || got.Pending != 14 {
+		t.Fatalf("capped sweep: %+v", got)
+	}
+	var categories int
+	if err := pool.QueryRow(ctx, `SELECT count(DISTINCT category) FROM prospects WHERE details_at IS NOT NULL`).Scan(&categories); err != nil || categories != 4 {
+		t.Fatalf("the 4 detailed places span %d categories (%v), want 4: the categories take turns", categories, err)
+	}
+
+	// Today's run already happened (the sweep started after 07:00).
+	tick(false)
+	// Before 07:00 a new day's run does not start.
+	backdate()
+	clk.Set(time.Date(2026, 12, 23, 6, 45, 0, 0, loc))
+	tick(false)
+	// From 07:00: a details-only run, no searches; Google caps it again (6 more).
+	clk.Set(time.Date(2026, 12, 23, 9, 0, 0, 0, loc))
+	google.left = 6
+	searches := google.searches
+	tick(true)
+	got = last()
+	if got.Trigger != prosdomain.TriggerDetails || got.Status != prosdomain.SweepRunning {
+		t.Fatalf("daily run: %+v", got)
+	}
+	tick(false) // one at a time
+	if err := svc.RunSweep(ctx, got.ID); err != nil {
+		t.Fatal(err)
+	}
+	got = last()
+	if got.Status != prosdomain.SweepDone || got.Error != "QUOTA" || got.SearchCalls != 0 || got.Detailed != 6 || got.Pending != 8 || google.searches != searches {
+		t.Fatalf("capped daily run: %+v (searches %d → %d)", got, searches, google.searches)
+	}
+
+	// No budget left this month: no run even with places pending.
+	backdate()
+	if _, err := pool.Exec(ctx, `UPDATE prospect_usage SET detail_calls = 1000`); err != nil {
+		t.Fatal(err)
+	}
+	svc = service(0)
+	tick(false)
+	if _, err := pool.Exec(ctx, `UPDATE prospect_usage SET detail_calls = 10`); err != nil {
+		t.Fatal(err)
+	}
+	svc = service(10)
+
+	// The next run details the rest without a cap and ends clean.
+	google.left = 100
+	tick(true)
+	got = last()
+	if err := svc.RunSweep(ctx, got.ID); err != nil {
+		t.Fatal(err)
+	}
+	got = last()
+	if got.Status != prosdomain.SweepDone || got.Error != "" || got.Detailed != 8 || got.Pending != 0 {
+		t.Fatalf("last daily run: %+v", got)
+	}
+	// Nothing pending: no more daily runs.
+	backdate()
+	tick(false)
+}

@@ -9918,7 +9918,11 @@ components:
         newPlaces, detailed, pending, costMicros, error]
       properties:
         id: { type: string, format: uuid }
-        trigger: { type: string, enum: [SCHEDULED, MANUAL] }
+        trigger:
+          description: SCHEDULED (weekly, Monday 06:00 Bogota), MANUAL (from the Admin) or DETAILS (daily
+            from 07:00, only details pending places, no search).
+          type: string
+          enum: [SCHEDULED, MANUAL, DETAILS]
         status: { type: string, enum: [RUNNING, DONE, FAILED] }
         cities:
           type: array
@@ -9934,7 +9938,8 @@ components:
         pending: { type: integer, description: Places left without details by the budget. }
         costMicros: { type: integer, description: Estimated cost of this sweep in micro-USD. }
         error:
-          description: Why it failed (NOT_CONFIGURED, KEY_REJECTED, QUOTA, INTERRUPTED, GOOGLE_ERROR).
+          description: Why it failed (NOT_CONFIGURED, KEY_REJECTED, QUOTA, INTERRUPTED, GOOGLE_ERROR). A DONE
+            run with QUOTA stopped at Google's daily cap on details; the pending places wait for the next run.
           type: [string, "null"]
     ProspectSweepList:
       type: object
