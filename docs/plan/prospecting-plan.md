@@ -4,7 +4,8 @@
   estaba, los datos de admin solo son para mí»).
 - **ADR:** `docs/adr/0045-prospecting.md`.
 - **Rama:** `feature/prospecting` (nace de `qa`); un solo PR a `qa` al terminar el backend.
-- **Avance (2026-12-21):** PR-0 (diseño, ADR, plan) hecho. Sigue PR-1.
+- **Avance (2026-12-21):** PR-0 a PR-6 hechos en `feature/prospecting` (backend completo, probado en DEV
+  con Google simulado). Falta: PR a `qa` y, cuando el usuario cree la llave, un barrido real chico en QA.
 
 ## Objetivo
 
@@ -52,8 +53,8 @@ abren (dentro del cupo gratis). Tope por defecto: `PROSPECTING_MONTHLY_BUDGET_US
 
 ## Diseño
 
-- **Tipos y consultas** (a confirmar en PR-1 contra la tabla A de Google): `barber_shop` («barbería»),
-  `hair_salon` / `hair_care` («peluquería»), `beauty_salon` («salón de belleza»), `nail_salon`
+- **Tipos y consultas** (confirmados en PR-1): `barber_shop` («barbería»),
+  `hair_salon` («peluquería»), `beauty_salon` («salón de belleza»), `nail_salon`
   («uñas»), `spa` («spa»), `skin_care_clinic` («estética»).
 - **Cuadrícula:** un rectángulo por ciudad dividido en celdas de ~2 km; una celda con 60 resultados se
   parte en 4 hasta ~250 m. Solo se guarda el `placeId` y la celda/ciudad donde apareció.
@@ -63,31 +64,37 @@ abren (dentro del cupo gratis). Tope por defecto: `PROSPECTING_MONTHLY_BUDGET_US
     publicado, estado en Google, enlace de Maps, coordenadas, puntaje y razones, estado, marca de IA,
     negocio de Booka que coincide, `first_seen_at`, `last_seen_at`, `details_at`.
   - `prospect_notes`: nota, autor, fecha.
-  - `prospect_sweeps`: inicio, fin, estado, llamadas por SKU, costo estimado (micro-USD), nuevos,
-    error.
-- **Puntaje (0–100):** sin web +35; red social o WhatsApp como web +25; reseñas (escala logarítmica
-  hasta +25); calificación ≥ 4,3 +10; horario publicado +5; competidor −40 y etiqueta; cerrado
-  permanentemente → oculto. Pesos ajustables en código; razones guardadas.
+  - `prospect_sweeps`: inicio, fin, estado, ciudades, celdas, lugares vistos y nuevos, detallados,
+    pendientes, costo estimado (micro-USD), error. Un índice único impide dos barridos `RUNNING`.
+  - `prospect_usage`: llamadas de Place Details por mes (base del tope de gasto).
+- **Puntaje (0–100):** sin web +35; red social o WhatsApp como web +25; web propia +10; reseñas
+  (escala logarítmica hasta +25); calificación ≥ 4,3 +10; horario publicado +5; con teléfono +25, sin
+  teléfono −20; cerrado temporalmente −30; competidor o Booka −40 y etiqueta; cerrado
+  permanentemente (o que Google ya no encuentra) → oculto; ya en Booka (mismo teléfono E.164 o mismo
+  nombre normalizado y ciudad) → oculto. Pesos en código; razones guardadas.
 - **Endpoints** (`/api/v1/admin/prospects`, solo administrador de la plataforma):
   `GET /admin/prospects` (filtros: ciudad, tipo, web, con teléfono, calificación, reseñas, estado,
   puntaje; orden; paginado), `GET /admin/prospects/{id}` (refresca el detalle si tiene más de 1 día),
   `PATCH /admin/prospects/{id}` (estado, marca de IA), `POST /admin/prospects/{id}/notes`,
   `GET /admin/prospects/summary`, `GET /admin/prospects/sweeps`, `POST /admin/prospects/sweeps`
-  (409 si hay uno corriendo).
-- **Worker:** `prospecting.sweep` (único, periódico lunes 06:00 Bogotá) y `prospecting.details`
-  (lotes con el tope de gasto).
+  (202; 409 `SWEEP_RUNNING` si hay uno corriendo; 409 `PROSPECTING_NOT_CONFIGURED` sin llave). Sin
+  rol: 403. Auditoría: barrido lanzado, ficha abierta, cambio de estado o marca y nota (la lista no).
+- **Worker:** `prospecting.tick` (periódico cada hora; lanza el barrido semanal el lunes desde las
+  06:00 Bogotá si no hubo uno esa semana y cierra como fallidos los `RUNNING` de más de 3 h) y
+  `prospecting.sweep` (un intento, tiempo máximo 2 h): descubre por cuadrícula y luego detalla en
+  lotes de 50 dentro del tope. Si el tope se agota, los pendientes esperan al siguiente barrido.
 
 ## Tareas
 
 | Tarea | Qué incluye | Estado |
 |---|---|---|
 | PR-0 | Diseño, ADR-0045, precios y políticas, decisiones | ✅ 2026-12-21 |
-| PR-1 | Cliente de Google Places (Text Search solo IDs, Place Details Enterprise), cuadrícula adaptativa, tipos; pruebas con respuestas simuladas | ⏳ |
-| PR-2 | Migración y tablas, dominio (puntaje, clase de web, estados), exclusión de negocios de Booka, sqlc | ⏳ |
-| PR-3 | Trabajos de River (barrido semanal y manual, detalles con tope), registro de gasto | ⏳ |
-| PR-4 | Endpoints del Admin, auditoría, OpenAPI | ⏳ |
-| PR-5 | Pruebas unitarias, integración, contrato y seguridad (404 sin rol); smoke en DEV con Google simulado | ⏳ |
-| PR-6 | Docs, prompt del frontend (`prospecting-frontend-prompt.md`), PR a `qa`; barrido real chico en QA cuando exista la llave | ⏳ |
+| PR-1 | Cliente de Google Places (Text Search solo IDs, Place Details Enterprise), cuadrícula adaptativa, tipos; pruebas con respuestas simuladas | ✅ 2026-12-21 |
+| PR-2 | Migración y tablas, dominio (puntaje, clase de web, estados), exclusión de negocios de Booka, sqlc | ✅ 2026-12-21 |
+| PR-3 | Trabajos de River (barrido semanal y manual, detalles con tope), registro de gasto | ✅ 2026-12-21 |
+| PR-4 | Endpoints del Admin, auditoría, OpenAPI | ✅ 2026-12-21 |
+| PR-5 | Pruebas unitarias, integración, contrato y seguridad (403 sin rol); smoke en DEV con Google simulado | ✅ 2026-12-21 |
+| PR-6 | Docs, prompt del frontend (`prospecting-frontend-prompt.md`), PR a `qa`; barrido real chico en QA cuando exista la llave | ✅ docs y prompt; ⏳ PR y barrido real |
 
 ## Lo que hace el usuario
 

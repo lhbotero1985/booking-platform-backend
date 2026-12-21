@@ -21,7 +21,8 @@ integración desde el servidor.
 1. **Módulo nuevo `prospecting`** (dominio → aplicación → infraestructura/interfaces) con su paquete
    `contract`. Es un módulo **de plataforma**: sus datos no pertenecen a ningún negocio, no llevan
    `business_id` y solo los ve el administrador de la plataforma (`RequirePlatformAdmin`, igual que
-   `appversions` y las métricas de suscripciones). Toda lectura y cambio queda en la auditoría.
+   `appversions` y las métricas de suscripciones; 403 para los demás). Quedan en la auditoría el
+   barrido lanzado, cada ficha abierta, cada cambio de estado o marca y cada nota.
 2. **Cliente de Google Places API (New) en el servidor** (`infrastructure/googleplaces`), HTTP de la
    stdlib, máscara de campos explícita en cada llamada y llave propia del servidor
    (`PROSPECTING_GOOGLE_PLACES_KEY`, restringida por IP y a Places API). Sin llave, el módulo queda
@@ -41,7 +42,8 @@ integración desde el servidor.
    **mismo proyecto** de Google Cloud de la app, con una llave de servidor propia (P84; una
    suspensión del proyecto afectaría también el mapa de la app). Mitigaciones: datos que nunca salen del Admin (no hay API
    pública, exportación ni mensajes automáticos), atribución «Datos de Google Maps» en la pantalla y
-   borrado de un prospecto cuando Google ya no lo devuelve o lo da por cerrado.
+   un prospecto que Google da por cerrado o ya no encuentra se oculta del Admin (su fila queda solo
+   para no volver a pagar su detalle).
 5. **Puntaje 0–100 calculado en el servidor** al detallar, con las razones guardadas para mostrarlas:
    sin web, web que es una red social o un enlace de WhatsApp, reseñas, calificación, horario
    publicado; los que usan un sistema de reservas competidor quedan abajo con su etiqueta; los que ya

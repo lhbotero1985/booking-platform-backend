@@ -719,3 +719,8 @@ aparecieron más o menos cada hora), Evolution **no reconecta** y además **no a
   una llave de servidor propia (P84).
 - Técnicas: módulo de plataforma `prospecting` sin `business_id` (protegido por `RequirePlatformAdmin`);
   descubrir con Text Search solo IDs (gratis) y detallar solo lugares nuevos (Enterprise, con tope).
+- Implementación (PR-1 a PR-6): tope de 10 USD al mes (P85); primera ciudad Cali (D1); sin rol → 403
+  (patrón de las demás rutas de admin, no 404); los lugares que Google da por cerrados o ya no encuentra
+  se ocultan (la fila queda para no volver a pagar su detalle) en vez de borrarse; la página 3 de Text
+  Search no trae `nextPageToken`, así que una celda con 60 resultados se divide aunque falte el token;
+  la clave `fake` (lugares sintéticos) está prohibida en QA/PROD.

@@ -57,6 +57,10 @@ services:
       META_APP_ID: ${META_APP_ID:-}
       META_EMBEDDED_SIGNUP_CONFIG_ID: ${META_EMBEDDED_SIGNUP_CONFIG_ID:-}
       ASSISTANT_META_TOKEN_KEY: ${ASSISTANT_META_TOKEN_KEY:-}
+      # Prospecting (ADR-0045): Google Places server key; empty turns it off.
+      PROSPECTING_GOOGLE_PLACES_KEY: ${PROSPECTING_GOOGLE_PLACES_KEY:-}
+      PROSPECTING_CITIES: ${PROSPECTING_CITIES:-cali}
+      PROSPECTING_MONTHLY_BUDGET_USD: ${PROSPECTING_MONTHLY_BUDGET_USD:-10}
       # BOT7: Meta Cloud API (empty: off). With a token, WHATSAPP_PHONE_NUMBER_ID and
       # WHATSAPP_ALLOWLIST are required. Never a real token in Git.
       WHATSAPP_ACCESS_TOKEN: ${WHATSAPP_ACCESS_TOKEN:-}
@@ -121,6 +125,10 @@ services:
       # BOT7 M4: the numbers the businesses connected send and are checked with their own
       # token, sealed with this key (the same as the API's).
       ASSISTANT_META_TOKEN_KEY: ${ASSISTANT_META_TOKEN_KEY:-}
+      # Prospecting (ADR-0045): Google Places server key; empty turns it off.
+      PROSPECTING_GOOGLE_PLACES_KEY: ${PROSPECTING_GOOGLE_PLACES_KEY:-}
+      PROSPECTING_CITIES: ${PROSPECTING_CITIES:-cali}
+      PROSPECTING_MONTHLY_BUDGET_USD: ${PROSPECTING_MONTHLY_BUDGET_USD:-10}
       # BOT7: Meta Cloud API (empty: off). With a token, WHATSAPP_PHONE_NUMBER_ID and
       # WHATSAPP_ALLOWLIST are required. Never a real token in Git.
       WHATSAPP_ACCESS_TOKEN: ${WHATSAPP_ACCESS_TOKEN:-}
